@@ -900,6 +900,14 @@ owner's printer. Two parts:
   limits passed at 2.6, and the gate is not loosened. promote.mjs and
   validate-stl.mjs take KINO_XIAO: the soldered build promotes into
   final/print/ and final/coupons/, 19 files, every gate (230 in each build).
+- **Bench, 2026-11-28**, on the parts printed before the merge: the
+  shutter in T05 with B02, plunger first and the switch into its crush
+  ribs, "is good" (the mechanism is the one now on the top deck, mirrored
+  in place); the card door B03 snapped into T11, lifted with a nail and
+  passed the card, "good too", before the hatch was withdrawn in the
+  thirty-eighth cut; the carrier's corner "sits perfectly" on T03's ledge.
+  Open on the bed: T10 over the re-cut T05, the key through T06 and T03,
+  play at the slide's stops with the 1.3 arms, A03's pocket and lugs, B04.
 
 Depth, re-added by a gate every build: 2.0 frame + 0.4 off the glass + 4.6 module (DERIVED from the bench's 17.5 glass to carrier front) + 3.3 inserts
 + 8.0 spacers + 1.6 carrier + 8.5 socket + 2.5 XIAO header insulator
