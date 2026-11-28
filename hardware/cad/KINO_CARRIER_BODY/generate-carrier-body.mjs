@@ -34,7 +34,6 @@ import { P, Z, XY, IDS, BUILD } from "./params.mjs";
 import { SHELL, buildShell, buildFrame, cameraPocket, frameRibs, latchTooth } from "./shell.mjs";
 import { FACE, buildFace, bumpFootChamfer } from "./face.mjs";
 import { SHUTTER, PLACE, shutterPod, buildShutterButton, capPreview, plungerAtRest } from "./shutter.mjs";
-import { KEYS, keyHome, buildKeys } from "./keys.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const outDir = path.join(here, BUILD === "soldered" ? ".candidate-soldered" : ".candidate");
@@ -72,7 +71,6 @@ const frame = buildFrame();
 const dummy = buildDummy();
 const { face, cover, lipProud, markBox } = buildFace();
 const button = buildShutterButton();
-const faceKeys = KEYS.keys.map(keyHome), keysPrint = buildKeys();
 const coverOpen = cover.translate([0, -FACE.travel, 0]);
 const coverMid = cover.translate([0, -FACE.travel / 2, 0]);
 
@@ -321,31 +319,15 @@ const POD = PLACE.toReal(fuse(shutterPod().adds)).boundingBox();     // the pod'
 const MOUTH = (() => { const T = SHUTTER; return PLACE.toReal(box(T.X - T.rF, T.floorTop, Z.plateInner - 0.5, T.X + T.rF, T.guideBottom, Z.plateFront)).boundingBox(); })();
 const T10BOX = realBox(box(SHUTTER.podX0 - 1, SHUTTER.podInnerY - 4, FACE.back - 1, XY.outer[2] + 1, XY.outer[3] + 1, FACE.front + 1));   // the face's corner over the button
 const near2 = ([px, py], [x0, y0, x1, y1]) => Math.hypot(Math.max(x0 - px, 0, px - x1), Math.max(y0 - py, 0, py - y1));
-// The face's keys (keys.mjs): four printed hourglass keys in channels across
-// the joint, their heads in pockets spanning it. They hold the face flat on
-// the plate and stop it sliding; nothing bends, nothing is screwed.
+// The face is glued to the plate (thirty-ninth cut; the owner, after the
+// keys' print failed twice: "ill just glue the face to the body"). The joint
+// is two bed faces, the plate's front and the face's back, flat on each
+// other: the glue land is what is left of the plate's front outside the
+// mouth and the bores, under the face's back outside the window.
 {
-  const K = KEYS, [ox0k, oy0k, ox1k, oy1k] = XY.outer;
-  for (const [n, k] of KEYS.keys.entries()) {
-    const key = faceKeys[n], at = `key ${n + 1} (Y ${k.y}, from the X${k.left ? "-" : "+"} edge)`;
-    const ribs = vol(shell, key) + vol(face, key);
-    check(`${at} sits in its channels, only its head's ribs biting`, ribs > 0.001 && ribs < 0.2,
-      `${r2(k.len)} mm of hourglass bar, ${K.w0} at the waist and ${r2(K.w0 + 2 * (K.d - K.c))} at each end, ${K.c} off each flank; ${r2(ribs)} mm^3 of crush rib in the head's pocket`);
-    const ring = (sol, side) => { const z0 = side < 0 ? K.jp - K.d - 1.0 : K.jp, z1 = side < 0 ? K.jp : K.jp + K.d + 1.0, xa = Math.min(...k.keyX) + 1, xb = Math.max(...k.keyX) - 1, w = K.w0 + 2 * K.d;
-      const env = box(xa, k.y - w / 2 - 1.0, z0, xb, k.y + w / 2 + 1.0, z1).subtract(box(xa - 1, k.y - w / 2 - 0.2, z0 - 1, xb + 1, k.y + w / 2 + 0.2, z1 + 1));
-      return vol(sol, env) / env.volume(); };
-    const inShell = ring(shell, -1), inFace = ring(face, 1);
-    check(`${at} runs in solid plate and solid face its whole length`, inShell > 0.97 && inFace > 0.97,
-      `${r2(100 * inShell)} % of a 1.0 mm skin round the plate's channel in material, ${r2(100 * inFace)} % round the face's: clear of the bores, the mouth, the window, the signature`);
-    check(`${at} ends on the flat of the side edge, in the reveal`, k.y - K.hw / 2 >= oy0k + P.cornerR && k.y + K.hw / 2 <= oy1k - P.cornerR,
-      `its head ${K.hw} wide at Y ${r2(k.y - K.hw / 2)} to ${r2(k.y + K.hw / 2)}, flush with the face's edge ${P.faceInset} inside the shell's; the corners' rounds from Y ${r2(oy0k + P.cornerR)} and to ${r2(oy1k - P.cornerR)}`);
-  }
-  const keysAll = fuse(faceKeys);
-  const lifted = vol(face.translate([0, 0, 0.3]), keysAll), slidL = vol(face.translate([-0.3, 0, 0]), keysAll), slidR = vol(face.translate([0.3, 0, 0]), keysAll), slidY = vol(face.translate([0, 0.3, 0]), keysAll);
-  check("the keys hold the face flat and in place", lifted > 1 && slidL > 0.3 && slidR > 0.3 && slidY > 0.3,
-    `drawn 0.3 off the plate the face meets the keys' dovetails (${r2(lifted)} mm^3); slid 0.3 either way along them it meets their heads (${r2(slidL)}, ${r2(slidR)}), and 0.3 across them their bars (${r2(slidY)}): no screw, no insert`);
-  check("the keys' channels print as recesses in the bed faces", K.w0 + 2 * K.d + 2 * K.c <= 4.5 && K.hw + 0.1 <= 4.5,
-    `the channels' floors are ${r2(K.w0 + 2 * K.d + 2 * K.c)} mm bridges and the heads' pockets ${r2(K.hw + 0.1)}, their flanks 45 degrees, in the plate's front and the face's back, the faces each prints on`);
+  const land = vol(face.translate([0, 0, -0.2]), shell) / 0.2;   // the face pressed 0.2 into the plate: overlap over depth is the contact area
+  check("the face lies flat on the plate over a glue land", land >= P.glueLandMin,
+    `${Math.round(land)} mm^2 of the face's back on the plate's front (at least ${P.glueLandMin}): two bed faces, no channel, no bore, no key; the 0.3 reveal round the face is the glue's squeeze-out line`);
 }
 check("the face's stations stay off the mouth and the pod", S.faceScrewXY.every((pt) => near2(pt, [POD.min[0], POD.min[1], POD.max[0], POD.max[1]]) >= P.screwBoreD / 2 + 1.0),
   `the pod from X ${r2(POD.min[0])} to ${r2(POD.max[0])}, Y ${r2(POD.min[1])} to ${r2(POD.max[1])} on the X- wall; the nearest station ${r2(Math.min(...S.faceScrewXY.map((pt) => near2(pt, [POD.min[0], POD.min[1], POD.max[0], POD.max[1]]))))} mm from it`);
@@ -596,8 +578,8 @@ check("layer grooves leave the wall", P.wall - P.grooveD >= 4.0, `${P.grooveD} m
   {
     const d = P.sideGripD, h = d * 1.25, n = Math.round((P.sideGripZ[1] - P.sideGripZ[0]) / P.grooveP) + 1;
     const onRhythm = [P.sideGripZ[0], P.sideGripZ[1]].every((z) => Math.abs(((z - P.grooveZ[0]) / P.grooveP) - Math.round((z - P.grooveZ[0]) / P.grooveP)) < 1e-6);
-    check("the grip is on the right hand's side wall, the body's grooves cut deeper", onRhythm && 2 * h < P.grooveP && P.wall - d >= 4.0 && P.sideGripZ[0] - h > P.qsBridgeFront + 2.5 && P.sideGripZ[1] + h < Z.plateFront - P.faceKeyDepth && P.sideGripY[0] >= XY.outer[1] + P.cornerR && P.sideGripY[1] <= XY.outer[3] - P.cornerR,
-      `${n} grooves on the X- wall ${d} deep against the body's ${P.grooveD}, Z ${P.sideGripZ[0]} to ${P.sideGripZ[1]}, Y ${P.sideGripY[0]} to ${P.sideGripY[1]}: ${r2(2 * h)} wide on the ${P.grooveP} pitch, ${r2(P.wall - d)} of wall left; clear of the latch's bridge and the face's keys; the front's old grip at the X+ end is gone`);
+    check("the grip is on the right hand's side wall, the body's grooves cut deeper", onRhythm && 2 * h < P.grooveP && P.wall - d >= 4.0 && P.sideGripZ[0] - h > P.qsBridgeFront + 2.5 && P.sideGripZ[1] + h < Z.plateFront && P.sideGripY[0] >= XY.outer[1] + P.cornerR && P.sideGripY[1] <= XY.outer[3] - P.cornerR,
+      `${n} grooves on the X- wall ${d} deep against the body's ${P.grooveD}, Z ${P.sideGripZ[0]} to ${P.sideGripZ[1]}, Y ${P.sideGripY[0]} to ${P.sideGripY[1]}: ${r2(2 * h)} wide on the ${P.grooveP} pitch, ${r2(P.wall - d)} of wall left; clear of the latch's bridge and the face's joint; the front's old grip at the X+ end is gone`);
   }
 }
 // The shutter: the closed bore, the step all round, the chamber open
@@ -787,9 +769,7 @@ const GASK = (() => {
 // a bridge, a hole or a pocket, where a support could not stand or its scar
 // would never show. Everything else must be clean, so the slicer's supports
 // stay off and nothing it would grow could mark a visible surface.
-const keyZones = (side) => KEYS.keys.flatMap((k) => [[Math.min(k.x0, k.head[0]) - 0.5, k.y - KEYS.hw / 2 - 0.5, side < 0 ? KEYS.jp - KEYS.d - 0.5 : KEYS.jp - 0.1, Math.max(k.x1, k.head[1]) + 0.5, k.y + KEYS.hw / 2 + 0.5, side < 0 ? KEYS.jp + 0.1 : KEYS.jp + KEYS.d + 0.5]]);
 const shellZones = [
-  ...keyZones(-1),   // the keys' channels and pockets in the plate's front
   [cx0, cy0, Z.glass - 1, cx1, cy1, Z.plateInner + 0.5],
   [P.usbCX - S.usbOpenW / 2 - 1, oy0 - 1, S.usbOpenZ[0] - 1, P.usbCX + S.usbOpenW / 2 + 1, cy0 + 1, S.usbOpenZ[1] + 1],
   ...S.strapChannels.map(([x0, y0, x1, y1]) => [x0 - 0.5, y0 - 0.5, Z.glass - 1, x1 + 0.5, y1 + 0.5, Z.glass + P.strapTunnelSkin + P.strapChannelD + 1]),
@@ -798,7 +778,6 @@ const shellZones = [
 ];
 const idEdgeW = textWidth(IDS.face, P.idCapEdge);
 const faceZones = [
-  ...keyZones(1),   // the keys' channels and pockets in the back: 3.6 and 4.5 mm bridges, 45 degree flanks
   ...S.faceScrewXY.map(([px, py]) => [px - 2.5, py - 2.5, FACE.back - 0.5, px + 2.5, py + 2.5, FACE.back + FACE.insertHoleDepth + 0.3]),   // the insert holes: the mouth countersinks at the bed, the 3 mm floors as small bridges
   // the detent channels' ceilings fall at 45 degrees into the walls: no zone
   [P.innerMarkAt[0] - (P.modelW - P.innerMarkW) - 3, P.innerMarkAt[1] - MODEL_H - 5, FACE.back - 0.5, P.innerMarkAt[0] + P.innerMarkW + 3 + P.innerSymbolH * 1.25 + 3, P.innerMarkAt[1] + 10, FACE.back + P.innerMarkD + 0.5],
@@ -822,7 +801,6 @@ const printSpec = {
   "A02-KINO_CARRIER_FACE.stl": [face, [0, 0, 0], faceZones, 5, "the six insert holes' countersinks and the signature's 0.4 mm ceilings at the bed, the A02 letters' top edges in the bottom edge wall (0.3 mm bridges); the lips' undersides are steeper than 45"],
   "B01-KINO_CARRIER_LENS_COVER.stl": [cover, [0, 0, 0], [[(FACE.panel[0] + FACE.panel[2]) / 2 + FACE.railOff - P.sliderGroove[0] / 2 - 0.5, -1e3, FACE.floorZ - 1, (FACE.panel[0] + FACE.panel[2]) / 2 + FACE.railOff + P.sliderGroove[0] / 2 + 0.5, 1e3, FACE.floorZ + P.sliderGroove[1] + 0.3]], 2, "the groove's ceiling in the back (a 1.8 mm bridge at the bed)"],
   "B02-KINO_CARRIER_SHUTTER_BUTTON.stl": [button, [0, 0, 0], [], 1, "nothing: the flange lies on the bed"],
-  "B04-KINO_CARRIER_FACE_KEYS.stl": [keysPrint, [0, 0, 0], [], 2, "nothing: each key lies as it sits in the body, its hourglass flanks at 45 degrees"],
 };
 const placed = (part, rot, zones) => {
   const b = part.rotate(rot).boundingBox(), t = [-b.min[0], -b.min[1], -b.min[2]];
@@ -925,20 +903,18 @@ check("every coupon is labelled", ["T01", "T02", "T03", "T04", "T05", "T06", "T0
     `the window band from X ${r2(p0x - 8)} to ${r2(p1x + 8)}, Y ${r2(FACE.outline[1])} to ${r2(FACE.panel[3] + 3)}, the rail down it, the teeth in both walls; the real B01 runs and clicks in it as in the face`);
 }
 {
-  // T03 holds the face's station at (4, 4) and a piece of ledge; T04 holds
-  // the frame's station at X 40 with its boss and the first two strap
-  // slots over their tunnel; T06 is the face's corner over T03.
-  const k1 = KEYS.keys[0];
-  check("the ledge coupon carries the ledge and key 1's channel", k1.left && k1.y + KEYS.hw / 2 + 1 <= 48
-    && vol(shell, box(cx0 + 0.1, cy0 + 2, S.ledgeZ + 0.1, cx0 + P.ledgeW - 0.1, cy0 + 20, S.ledgeZ + 1)) > 17 * (P.ledgeW - 0.2) * 0.9 * 0.9,
-    `the lower-left corner to Y 48: ${P.ledgeW} mm of ledge on two walls, and the plate's channel for key 1 at Y ${k1.y} from the X- edge with its head's pocket`);
+  // T03 holds a piece of ledge and a piece of the plate's front, the glue
+  // land; T04 holds the first two strap slots over their tunnel; T06 is the
+  // face's corner over T03.
+  check("the ledge coupon carries the ledge and a piece of the glue land", vol(shell, box(cx0 + 0.1, cy0 + 2, S.ledgeZ + 0.1, cx0 + P.ledgeW - 0.1, cy0 + 20, S.ledgeZ + 1)) > 17 * (P.ledgeW - 0.2) * 0.9 * 0.9,
+    `the lower-left corner to Y 48: ${P.ledgeW} mm of ledge on two walls, and the plate's flat front round the corner for T06 to glue to`);
   check("the strap coupon carries two strap slots over their tunnel", S.strapSlots.filter(([x0]) => x0 < ox0 + 26).length >= 2,
     `the bottom wall's left end: the cord's slots and the tunnel between them`);
   const t06 = coupons["T06-KINO_COUPON_FACE_CORNER.stl"].translate([FACE.outline[0], FACE.outline[1], FACE.back]);   // back to the body frame: toBed put its corner at the origin
   const lower = FACE.teeth.find((t) => t.name === "lower");
   const lowerTooth = box(FACE.panel[0] - P.sliderChannelD + 0.05, lower.land[0] + 0.05, FACE.floorZ + 0.1, FACE.panel[0] - 0.05, lower.land[1] - 0.05, FACE.floorZ + P.sliderChannelTop - P.sliderChannelD - 0.1);
-  check("the face coupon carries key 1's channel and the left lower tooth", vol(t06, lowerTooth) > lowerTooth.volume() * 0.97,
-    `the face's channel for key 1 and the tooth's land from Y ${r2(lower.land[0])} to ${r2(lower.land[1])} inside the coupon; on T03 the real key 1 slides 20 mm in to try the joint`);
+  check("the face coupon carries the left lower tooth", vol(t06, lowerTooth) > lowerTooth.volume() * 0.97,
+    `the tooth's land from Y ${r2(lower.land[0])} to ${r2(lower.land[1])} inside the coupon; its flat back glues to T03 to try the joint`);
 }
 {
   // T10 is the face's corner over the button: the cover over the mouth and
@@ -991,7 +967,7 @@ const report = {
   stack: Object.fromEntries(Object.entries(Z).map(([k, v]) => [k, r2(v)])),
   face: { back: r2(FACE.back), front: r2(FACE.front), trackTop: r2(FACE.trackTop), outline: FACE.outline.map(r2), panel: FACE.panel.map(r2), horizon: FACE.horizon.map(r2), coverClosed: [r2(FACE.closedY0), r2(FACE.closedY1)], coverOpen: [r2(FACE.openY0), r2(FACE.openY1)], travel: r2(FACE.travel), horizonD: r2(FACE.horizonD), cellOuterD: r2(2 * FACE.outerR) },
   shutter: { at: "top deck, X- end", xReal: r2(PLACE.pt([P.shutterX, 0, 0])[0]), x: P.shutterX, zc: r2(SHUTTER.Zc), stem: r2(SHUTTER.stem), podInnerY: r2(SHUTTER.podInnerY), capD: P.shutterPressCapD, flangeD: P.shutterActuatorFlangeD, chamberW: r2(2 * SHUTTER.rF), chamberH: r2(SHUTTER.chamberH), free: P.shutterSwitchFree, legCrush: P.shutterLegCrush },
-  print: { shrinkPct: P.shrinkPct, ledgeW: P.ledgeW, inserts: 0, screws: { face: "none: four printed keys (B04)", frame: "none: two latches" }, gaugePockets: P.camGaugePockets },
+  print: { shrinkPct: P.shrinkPct, ledgeW: P.ledgeW, inserts: 0, screws: { face: "none: glued to the plate", frame: "none: two latches" }, gaugePockets: P.camGaugePockets },
   slide: { bumpClosedY: r2(FACE.bumpClosedY), bumpOpenY: r2(FACE.bumpOpenY), teeth: FACE.teeth.map((t) => ({ name: t.name, land: t.land.map(r2) })), arm: [P.sliderArmT, P.sliderArmSlit, P.sliderArmRoot], bumpOut: P.sliderBumpOut, restPress: P.sliderRestPress, lipGap: FACE.lipGap.map(r2) },
   files, gates: { total: checks.length, failed: checks.filter((c) => !c.pass).length }, checks,
 };

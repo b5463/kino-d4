@@ -20,7 +20,6 @@
 import fs from "node:fs";
 import { Manifold, CrossSection, cube, box, cylZ, coneZ, fuse, rbox, prismY, status, textSolid, textWidth } from "./lib.mjs";
 import { P, Z, XY, IDS } from "./params.mjs";
-import { keyCuts } from "./keys.mjs";
 
 const MAKER = JSON.parse(fs.readFileSync(new URL("./brand/odd-jobs-wordmark.json", import.meta.url), "utf8"));
 const SYMBOL = JSON.parse(fs.readFileSync(new URL("../../pcb/kino-d4-carrier-a0/brand/odd-jobs-symbol.json", import.meta.url), "utf8"));
@@ -115,9 +114,8 @@ export function buildFace({ armT = P.sliderArmT } = {}) {
     slices.push(roundedRectZ(fx0 + P.bedChamfer, fy0 + P.bedChamfer, F.back, fx1 - fx0 - 2 * P.bedChamfer, fy1 - fy0 - 2 * P.bedChamfer, 0.01, Math.max(0.5, F.outlineR - P.bedChamfer)));
     solids.push(Manifold.hull(slices));
   }
-  // The keys' channels in the back (keys.mjs): the face is held to the
-  // shell by four printed keys, no screw and no insert.
-  cuts.push(...keyCuts(1));
+  // The back is flat outside the window and the signature: it is the glue
+  // land on the plate's front (thirty-ninth cut), no channel, no bore.
   // The signature inside, engraved on the back (the bed face), mirrored so
   // it reads right when the face is turned over, and the part ID beside it.
   {

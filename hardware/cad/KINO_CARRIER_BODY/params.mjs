@@ -161,18 +161,8 @@ export const P = Object.freeze({
   // camera module PCBs, the signature's engraving, the window, the horizon
   // and the grip. Not a symmetric pattern, but the face goes on one way
   // anyway (the window and the shutter slot say so).
-  faceScrewXY: [],           // none since the thirty-seventh cut: the face is held by four printed keys (keys.mjs), no screw, no insert
-  // The face's keys (keys.mjs): rows clear of the signature (X 26 to 79, Y
-  // 48 to 62), the mouth (Y from 68.8 at the X- end), the window and its
-  // rims (to Y 38.2), the camera bores, and their ends on the flat of the
-  // side edges (Y 3.5 to 67.3): [Y, from which side (-1 the X- edge, +1 the
-  // X+ edge), the channel's closed end in X].
-  faceKeys: [[42.0, -1, 117.0], [62.5, -1, 23.0], [10.0, 1, 96.0], [62.5, 1, 82.0]],
-  faceKeyWaist: 1.6,         // the hourglass's waist at the joint
-  faceKeyDepth: 1.0,         // into each part, flaring at 45 degrees: 3.6 wide at the channel's floor (its bridge in print)
-  faceKeyClr: 0.08,          // the channel off the key, per flank
-  faceKeyHead: [4.4, 3.0],   // the head's width (Y) and length (X): its pocket's bridge 4.5
-  faceKeyRib: [0.6, 0.25],   // two crush ribs on the head's sides: base, how far they stand (0.15 into the pocket's walls)
+  faceScrewXY: [],           // none: the face is glued to the plate's front (thirty-ninth cut; the printed keys of the thirty-seventh failed to print twice), no screw, no insert, no key
+  glueLandMin: 8000,         // mm^2 of the face's back on the plate's front, flat on flat, for the glue
   idCap: 5.0,                // cap height of the IDs on the big hidden faces (A01, the coupons)
   idCapSmall: 3.0,           // A03 on the rear, under the thumb pad
   idCapEdge: 2.2,            // A02 in the face's bottom edge wall: 2.6 mm of vertical edge between its two chamfers
@@ -258,7 +248,7 @@ export const P = Object.freeze({
   // V-grooves cut deeper over the wall's front half. The front grip at the X+
   // end, the left hand's, is gone.
   sideGripY: [4.5, 66.3],    // the wall's flat between the corners' rounds
-  sideGripZ: SOLDERED ? [12.6, 24.6] : [15.0, 36.6],   // the groove centres it deepens: the front half (the soldered body is 11 shallower), clear of the latch's bridge (to Z 3.0) and the face's keys (from 38.9)
+  sideGripZ: SOLDERED ? [12.6, 24.6] : [15.0, 36.6],   // the groove centres it deepens: the front half (the soldered body is 11 shallower), clear of the latch's bridge (to Z 3.0) and the face's joint (at 39.9)
   sideGripD: 0.9,            // against the body's 0.5: 2.25 wide at the face on the 2.4 pitch, a 0.15 land between
   // The model name, "kino D4", engraved on the top deck left of the shutter
   // (the deck is a vertical wall in print, so an engraving there is free).

@@ -17,7 +17,6 @@ import fs from "node:fs";
 import { Manifold, CrossSection, cube, box, cylZ, coneZ, cylY, fuse, rbox, status, textSolid } from "./lib.mjs";
 import { P, Z, XY, IDS } from "./params.mjs";
 import { shutterPod, SHUTTER, PLACE } from "./shutter.mjs";
-import { keyCuts } from "./keys.mjs";
 
 const SYMBOL = JSON.parse(fs.readFileSync(new URL("../../pcb/kino-d4-carrier-a0/brand/odd-jobs-symbol.json", import.meta.url), "utf8"));
 const MODEL = JSON.parse(fs.readFileSync(new URL("../KINO_FIELD_BODY/brand/kino-d4-mark.json", import.meta.url), "utf8"));
@@ -227,8 +226,6 @@ export function buildShell() {
   // A01, engraved in the plate's inner face, which is up in print (read
   // from the cavity, so mirrored).
   cuts.push(textSolid(IDS.shell, P.idShellAt[0], P.idShellAt[1], Z.plateInner - 1, P.idCap, P.idDepth + 1, true));
-  // The face's key channels in the plate's front (keys.mjs).
-  cuts.push(...keyCuts(-1));
   // The grip on the X- side wall: the body's V-grooves cut deeper over the
   // wall's front half, where the right hand's middle finger wraps.
   {

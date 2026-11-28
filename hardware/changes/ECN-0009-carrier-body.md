@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Design in progress; thirty-eighth cut generated and gated in both builds (2026-11-28: the face held by four printed keys, B04; the whole stack out with the rear frame on two bridge latches; the shutter on the top deck at X-; the card hatch gone; the soldered build print-ready in `final/`; the cover's arm set at 1.3 from the sixth T07, "T08 is the one we go with"). Next on the bed: the sixth T07 with P3 (B01, T08, T09, brimmed), the new T05 with B02 and T10, T03 and T06 with a real key 1, A03 for the screen pocket and the lugs |
+| Status | Design in progress; thirty-ninth cut generated and gated in both builds (2026-11-28: the face glued to the plate, the printed keys withdrawn after they failed on the bed; the whole stack out with the rear frame on two bridge latches; the shutter on the top deck at X-; the card hatch gone; the soldered build print-ready in `final/`; the cover's arm set at 1.3 from the sixth T07, "T08 is the one we go with"). Next on the bed: the sixth T07 with P3 (B01, T08, T09, brimmed), the new T05 with B02 and T10, T06 glued on T03, A03 for the screen pocket and the lugs |
 | Date | 2026-11-20 |
 | Hardware revision | D4-V1 |
 | Design version before | 0.1.9 |
@@ -906,8 +906,18 @@ owner's printer. Two parts:
   in place); the card door B03 snapped into T11, lifted with a nail and
   passed the card, "good too", before the hatch was withdrawn in the
   thirty-eighth cut; the carrier's corner "sits perfectly" on T03's ledge.
-  Open on the bed: T10 over the re-cut T05, the key through T06 and T03,
-  play at the slide's stops with the 1.3 arms, A03's pocket and lugs, B04.
+  Open on the bed: T10 over the re-cut T05, the glued T06 on T03, play at
+  the slide's stops with the 1.3 arms, A03's pocket and lugs.
+- **The face glued** (thirty-ninth cut, 2026-11-28; the owner, after key 3
+  of B04 tore off the bed on two prints: "lets skip the keys ill just glue
+  the face to the body"). The dovetail channels and head pockets are gone
+  from the plate's front and the face's back, keys.mjs and B04 with them:
+  the two bed faces lie flat on each other, 10 158 mm^2 of land, the whole
+  plate front but the mouth and the bores (a gate, floor 8000), and a bead of
+  medium CA round the plate's front holds the face for the body's life.
+  The cover still loads from the front; the plunger stays in its bore. The
+  grip's gate reaches to the joint plane. T03 and T06 are the glue pair.
+  Five printed parts, no fastener, one glued joint.
 
 Depth, re-added by a gate every build: 2.0 frame + 0.4 off the glass + 4.6 module (DERIVED from the bench's 17.5 glass to carrier front) + 3.3 inserts
 + 8.0 spacers + 1.6 carrier + 8.5 socket + 2.5 XIAO header insulator

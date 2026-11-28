@@ -1,6 +1,6 @@
 {
   "package": "KINO_CARRIER_BODY",
-  "generated": "2026-11-28T15:09:14.245Z",
+  "generated": "2026-11-28T18:34:30.744Z",
   "body": {
     "width": 131.4,
     "height": 83.8,
@@ -82,7 +82,7 @@
     "ledgeW": 2,
     "inserts": 0,
     "screws": {
-      "face": "none: four printed keys (B04)",
+      "face": "none: glued to the plate",
       "frame": "none: two latches"
     },
     "gaugePockets": [
@@ -124,8 +124,8 @@
   },
   "files": {
     "A01-KINO_CARRIER_SHELL.stl": {
-      "triangles": 10642,
-      "volumeCm3": 118.92,
+      "triangles": 10444,
+      "volumeCm3": 119.57,
       "size": [
         131.4,
         83.8,
@@ -142,8 +142,8 @@
       ]
     },
     "A02-KINO_CARRIER_FACE.stl": {
-      "triangles": 8716,
-      "volumeCm3": 40.75,
+      "triangles": 8510,
+      "volumeCm3": 41.39,
       "size": [
         130.8,
         83.2,
@@ -168,18 +168,9 @@
         6
       ]
     },
-    "B04-KINO_CARRIER_FACE_KEYS.stl": {
-      "triangles": 256,
-      "volumeCm3": 1.07,
-      "size": [
-        123,
-        28.5,
-        1.88
-      ]
-    },
     "T03-KINO_COUPON_LEDGE_CORNER.stl": {
-      "triangles": 2404,
-      "volumeCm3": 12.94,
+      "triangles": 2352,
+      "volumeCm3": 13.01,
       "size": [
         26,
         54.5,
@@ -214,8 +205,8 @@
       ]
     },
     "T06-KINO_COUPON_FACE_CORNER.stl": {
-      "triangles": 1292,
-      "volumeCm3": 4.14,
+      "triangles": 1240,
+      "volumeCm3": 4.2,
       "size": [
         20.7,
         54.2,
@@ -223,8 +214,8 @@
       ]
     },
     "T10-KINO_COUPON_FACE_SHUTTER.stl": {
-      "triangles": 526,
-      "volumeCm3": 2.07,
+      "triangles": 500,
+      "volumeCm3": 2.09,
       "size": [
         31.6,
         13.6,
@@ -232,8 +223,8 @@
       ]
     },
     "T07-KINO_COUPON_TRACK.stl": {
-      "triangles": 3102,
-      "volumeCm3": 10.62,
+      "triangles": 3082,
+      "volumeCm3": 10.63,
       "size": [
         103,
         45.9,
@@ -277,8 +268,8 @@
       ]
     },
     "P2-COUPON_PLATE_T03_T04.stl": {
-      "triangles": 3524,
-      "volumeCm3": 17.47,
+      "triangles": 3472,
+      "volumeCm3": 17.55,
       "size": [
         87.5,
         54.5,
@@ -304,8 +295,8 @@
       ]
     },
     "KINO_CARRIER_ASSEMBLED_PREVIEW.stl": {
-      "triangles": 29908,
-      "volumeCm3": 257.05,
+      "triangles": 29526,
+      "volumeCm3": 258.35,
       "size": [
         131.4,
         83.8,
@@ -313,8 +304,8 @@
       ]
     },
     "KINO_CARRIER_OPEN_PREVIEW.stl": {
-      "triangles": 29920,
-      "volumeCm3": 257.05,
+      "triangles": 29538,
+      "volumeCm3": 258.35,
       "size": [
         131.4,
         83.8,
@@ -323,7 +314,7 @@
     }
   },
   "gates": {
-    "total": 230,
+    "total": 215,
     "failed": 0
   },
   "checks": [
@@ -605,7 +596,7 @@
     {
       "name": "the stack goes in one way",
       "pass": true,
-      "details": "turned round, 711.26 mm^3 of electronics inside the shell's material; the right way, 0.0000"
+      "details": "turned round, 712.26 mm^3 of electronics inside the shell's material; the right way, 0.0000"
     },
     {
       "name": "the screen sits in the frame's pocket on its crush ribs",
@@ -683,74 +674,9 @@
       "details": "the stack lands on the fingers, the fingers on the frame, the frame on two teeth: each bridge, 1.2 x 8 and 28 long, takes 63.77 N at its middle in its deep direction, 17.44 MPa along its layers"
     },
     {
-      "name": "key 1 (Y 42, from the X- edge) sits in its channels, only its head's ribs biting",
+      "name": "the face lies flat on the plate over a glue land",
       "pass": true,
-      "details": "123 mm of hourglass bar, 1.6 at the waist and 3.44 at each end, 0.08 off each flank; 0.1 mm^3 of crush rib in the head's pocket"
-    },
-    {
-      "name": "key 1 (Y 42, from the X- edge) runs in solid plate and solid face its whole length",
-      "pass": true,
-      "details": "99.74 % of a 1.0 mm skin round the plate's channel in material, 99.74 % round the face's: clear of the bores, the mouth, the window, the signature"
-    },
-    {
-      "name": "key 1 (Y 42, from the X- edge) ends on the flat of the side edge, in the reveal",
-      "pass": true,
-      "details": "its head 4.4 wide at Y 39.8 to 44.2, flush with the face's edge 0.3 inside the shell's; the corners' rounds from Y 3.5 and to 67.3"
-    },
-    {
-      "name": "key 2 (Y 62.5, from the X- edge) sits in its channels, only its head's ribs biting",
-      "pass": true,
-      "details": "29 mm of hourglass bar, 1.6 at the waist and 3.44 at each end, 0.08 off each flank; 0.1 mm^3 of crush rib in the head's pocket"
-    },
-    {
-      "name": "key 2 (Y 62.5, from the X- edge) runs in solid plate and solid face its whole length",
-      "pass": true,
-      "details": "98.84 % of a 1.0 mm skin round the plate's channel in material, 98.84 % round the face's: clear of the bores, the mouth, the window, the signature"
-    },
-    {
-      "name": "key 2 (Y 62.5, from the X- edge) ends on the flat of the side edge, in the reveal",
-      "pass": true,
-      "details": "its head 4.4 wide at Y 60.3 to 64.7, flush with the face's edge 0.3 inside the shell's; the corners' rounds from Y 3.5 and to 67.3"
-    },
-    {
-      "name": "key 3 (Y 10, from the X+ edge) sits in its channels, only its head's ribs biting",
-      "pass": true,
-      "details": "28.4 mm of hourglass bar, 1.6 at the waist and 3.44 at each end, 0.08 off each flank; 0.1 mm^3 of crush rib in the head's pocket"
-    },
-    {
-      "name": "key 3 (Y 10, from the X+ edge) runs in solid plate and solid face its whole length",
-      "pass": true,
-      "details": "98.82 % of a 1.0 mm skin round the plate's channel in material, 98.82 % round the face's: clear of the bores, the mouth, the window, the signature"
-    },
-    {
-      "name": "key 3 (Y 10, from the X+ edge) ends on the flat of the side edge, in the reveal",
-      "pass": true,
-      "details": "its head 4.4 wide at Y 7.8 to 12.2, flush with the face's edge 0.3 inside the shell's; the corners' rounds from Y 3.5 and to 67.3"
-    },
-    {
-      "name": "key 4 (Y 62.5, from the X+ edge) sits in its channels, only its head's ribs biting",
-      "pass": true,
-      "details": "42.4 mm of hourglass bar, 1.6 at the waist and 3.44 at each end, 0.08 off each flank; 0.1 mm^3 of crush rib in the head's pocket"
-    },
-    {
-      "name": "key 4 (Y 62.5, from the X+ edge) runs in solid plate and solid face its whole length",
-      "pass": true,
-      "details": "99.23 % of a 1.0 mm skin round the plate's channel in material, 99.23 % round the face's: clear of the bores, the mouth, the window, the signature"
-    },
-    {
-      "name": "key 4 (Y 62.5, from the X+ edge) ends on the flat of the side edge, in the reveal",
-      "pass": true,
-      "details": "its head 4.4 wide at Y 60.3 to 64.7, flush with the face's edge 0.3 inside the shell's; the corners' rounds from Y 3.5 and to 67.3"
-    },
-    {
-      "name": "the keys hold the face flat and in place",
-      "pass": true,
-      "details": "drawn 0.3 off the plate the face meets the keys' dovetails (48.09 mm^3); slid 0.3 either way along them it meets their heads (1.25, 1.25), and 0.3 across them their bars (39.28): no screw, no insert"
-    },
-    {
-      "name": "the keys' channels print as recesses in the bed faces",
-      "pass": true,
-      "details": "the channels' floors are 3.76 mm bridges and the heads' pockets 4.5, their flanks 45 degrees, in the plate's front and the face's back, the faces each prints on"
+      "details": "10192 mm^2 of the face's back on the plate's front (at least 8000): two bed faces, no channel, no bore, no key; the 0.3 reveal round the face is the glue's squeeze-out line"
     },
     {
       "name": "the face's stations stay off the mouth and the pod",
@@ -995,7 +921,7 @@
     {
       "name": "the grip is on the right hand's side wall, the body's grooves cut deeper",
       "pass": true,
-      "details": "6 grooves on the X- wall 0.9 deep against the body's 0.5, Z 12.6 to 24.6, Y 4.5 to 66.3: 2.25 wide on the 2.4 pitch, 5.1 of wall left; clear of the latch's bridge and the face's keys; the front's old grip at the X+ end is gone"
+      "details": "6 grooves on the X- wall 0.9 deep against the body's 0.5, Z 12.6 to 24.6, Y 4.5 to 66.3: 2.25 wide on the 2.4 pitch, 5.1 of wall left; clear of the latch's bridge and the face's joint; the front's old grip at the X+ end is gone"
     },
     {
       "name": "shutter bore open through the deck, round, from the step up",
@@ -1250,7 +1176,7 @@
     {
       "name": "A01-KINO_CARRIER_SHELL.stl overhangs only where a support's scar would hide",
       "pass": true,
-      "details": "2.2 mm^2 facing down past 45 degrees outside the named places (allowed 5), 1085.3 inside them: the cavity, the USB opening (a 13.4 mm bridge inside the wall), the strap tunnels, the bore's flat ceiling, the leg channels' crush ribs and the chamber's closed rear end (an 18.6 mm bridge inside the pod, under the face); the ledge, the counterbores and the rear insert holes face up; the largest stray at (18.1, 0.13, 14.18)"
+      "details": "2.2 mm^2 facing down past 45 degrees outside the named places (allowed 5), 230.28 inside them: the cavity, the USB opening (a 13.4 mm bridge inside the wall), the strap tunnels, the bore's flat ceiling, the leg channels' crush ribs and the chamber's closed rear end (an 18.6 mm bridge inside the pod, under the face); the ledge, the counterbores and the rear insert holes face up; the largest stray at (18.1, 0.13, 14.18)"
     },
     {
       "name": "A01-KINO_CARRIER_SHELL.stl fits the bed",
@@ -1270,7 +1196,7 @@
     {
       "name": "A02-KINO_CARRIER_FACE.stl overhangs only where a support's scar would hide",
       "pass": true,
-      "details": "2.4 mm^2 facing down past 45 degrees outside the named places (allowed 5), 1014.09 inside them: the six insert holes' countersinks and the signature's 0.4 mm ceilings at the bed, the A02 letters' top edges in the bottom edge wall (0.3 mm bridges); the lips' undersides are steeper than 45; the largest stray at (100.21, 7.95, 2.71)"
+      "details": "2.4 mm^2 facing down past 45 degrees outside the named places (allowed 5), 164.47 inside them: the six insert holes' countersinks and the signature's 0.4 mm ceilings at the bed, the A02 letters' top edges in the bottom edge wall (0.3 mm bridges); the lips' undersides are steeper than 45; the largest stray at (100.21, 7.95, 2.71)"
     },
     {
       "name": "A02-KINO_CARRIER_FACE.stl fits the bed",
@@ -1298,29 +1224,19 @@
       "details": "12 x 12 x 6"
     },
     {
-      "name": "B04-KINO_CARRIER_FACE_KEYS.stl overhangs only where a support's scar would hide",
-      "pass": true,
-      "details": "0.6 mm^2 facing down past 45 degrees outside the named places (allowed 2), 0 inside them: nothing: each key lies as it sits in the body, its hourglass flanks at 45 degrees; the largest stray at (26.95, 20.43, 0.05)"
-    },
-    {
-      "name": "B04-KINO_CARRIER_FACE_KEYS.stl fits the bed",
-      "pass": true,
-      "details": "123 x 28.5 x 1.88"
-    },
-    {
       "name": "T02-KINO_COUPON_POCKET_GAUGE.stl carries \"7.8\" in material",
       "pass": true,
-      "details": "2.5 mm letters at (6.1838999999999995, 15.4) in the face at Z 24.5, 0.4 deep; 100 % of the engraving in material"
+      "details": "2.5 mm letters at (6.1838, 15.4) in the face at Z 24.5, 0.4 deep; 100 % of the engraving in material"
     },
     {
       "name": "T02-KINO_COUPON_POCKET_GAUGE.stl carries \"8.1\" in material",
       "pass": true,
-      "details": "2.5 mm letters at (23.1855, 15.55) in the face at Z 24.5, 0.4 deep; 100 % of the engraving in material"
+      "details": "2.5 mm letters at (23.1854, 15.55) in the face at Z 24.5, 0.4 deep; 100 % of the engraving in material"
     },
     {
       "name": "T02-KINO_COUPON_POCKET_GAUGE.stl carries \"8.4\" in material",
       "pass": true,
-      "details": "2.5 mm letters at (40.1464, 15.7) in the face at Z 24.5, 0.4 deep; 100 % of the engraving in material"
+      "details": "2.5 mm letters at (40.1463, 15.7) in the face at Z 24.5, 0.4 deep; 100 % of the engraving in material"
     },
     {
       "name": "T02-KINO_COUPON_POCKET_GAUGE.stl carries \"T02\" in material",
@@ -1345,12 +1261,12 @@
     {
       "name": "T05-KINO_COUPON_DECK.stl carries \"T05\" in material",
       "pass": true,
-      "details": "3 mm letters at (15.174100000000006, 72.05) in the face at Z 8, 0.4 deep; 100 % of the engraving in material"
+      "details": "3 mm letters at (15.174300000000006, 72.05) in the face at Z 8, 0.4 deep; 100 % of the engraving in material"
     },
     {
       "name": "T10-KINO_COUPON_FACE_SHUTTER.stl carries \"T10\" in material",
       "pass": true,
-      "details": "3 mm letters at (14.583500000000006, 64) in the face at Z 34.1, 0.4 deep; 100 % of the engraving in material"
+      "details": "3 mm letters at (14.583600000000006, 64) in the face at Z 34.1, 0.4 deep; 100 % of the engraving in material"
     },
     {
       "name": "T06-KINO_COUPON_FACE_CORNER.stl carries \"T06\" in material",
@@ -1393,9 +1309,9 @@
       "details": "the window band from X -1.3 to 101.7, Y -6.2 to 39.7, the rail down it, the teeth in both walls; the real B01 runs and clicks in it as in the face"
     },
     {
-      "name": "the ledge coupon carries the ledge and key 1's channel",
+      "name": "the ledge coupon carries the ledge and a piece of the glue land",
       "pass": true,
-      "details": "the lower-left corner to Y 48: 2 mm of ledge on two walls, and the plate's channel for key 1 at Y 42 from the X- edge with its head's pocket"
+      "details": "the lower-left corner to Y 48: 2 mm of ledge on two walls, and the plate's flat front round the corner for T06 to glue to"
     },
     {
       "name": "the strap coupon carries two strap slots over their tunnel",
@@ -1403,9 +1319,9 @@
       "details": "the bottom wall's left end: the cord's slots and the tunnel between them"
     },
     {
-      "name": "the face coupon carries key 1's channel and the left lower tooth",
+      "name": "the face coupon carries the left lower tooth",
       "pass": true,
-      "details": "the face's channel for key 1 and the tooth's land from Y 5.67 to 6.67 inside the coupon; on T03 the real key 1 slides 20 mm in to try the joint"
+      "details": "the tooth's land from Y 5.67 to 6.67 inside the coupon; its flat back glues to T03 to try the joint"
     },
     {
       "name": "the face's shutter coupon covers the mouth, and the plunger runs clear of it",
