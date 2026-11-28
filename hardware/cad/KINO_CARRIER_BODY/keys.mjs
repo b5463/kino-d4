@@ -1,5 +1,5 @@
 // B04, the face's keys: how the face is held to the shell with nothing but
-// print (thirty-fourth cut; the owner: "completely 3d printable", no
+// print (thirty-seventh cut; the owner: "completely 3d printable", no
 // heat-set inserts). A dovetail channel is cut into the shell plate's front
 // and a matching one into the face's back, lined up across the joint; a
 // printed key with a double dovetail section (an hourglass) slides into the

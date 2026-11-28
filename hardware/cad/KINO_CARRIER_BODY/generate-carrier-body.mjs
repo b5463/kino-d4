@@ -32,7 +32,7 @@ import { fileURLToPath } from "node:url";
 import { cube, box, cylZ, coneZ, cylY, fuse, vol, rbox, toBed, r2, overhangOutside, writeStl, textSolid, textWidth } from "./lib.mjs";
 import { P, Z, XY, IDS, BUILD } from "./params.mjs";
 import { SHELL, buildShell, buildFrame, cameraPocket, frameRibs, latchTooth } from "./shell.mjs";
-import { FACE, buildFace } from "./face.mjs";
+import { FACE, buildFace, bumpFootChamfer } from "./face.mjs";
 import { SHUTTER, PLACE, shutterPod, buildShutterButton, capPreview, plungerAtRest } from "./shutter.mjs";
 import { KEYS, keyHome, buildKeys } from "./keys.mjs";
 
@@ -517,7 +517,7 @@ check("layer grooves leave the wall", P.wall - P.grooveD >= 4.0, `${P.grooveD} m
   // cover, the lips still hold it, and it still clicks.
   {
     const W = SLIDE.clicks(at, 0.3, 0.1), wornOpen = W.open, wornClose = W.close;
-    const F = k * P.sliderClosedRestPress / Math.cos(rad(P.sliderClosedLeaveDeg)), Lc = P.sliderBumpTop - 0.5 - (P.sliderBumpOut - P.sliderClr + 0.05 + P.sliderChannelFloor) + 0.5;
+    const F = k * P.sliderClosedRestPress / Math.cos(rad(P.sliderClosedLeaveDeg)), Lc = P.sliderBumpTop - 0.5 - bumpFootChamfer(P) + 0.5;
     const Es = 1 / ((1 - 0.36 ** 2) / 2000 + (1 - 0.36 ** 2) / 3500);
     const pHertz = Math.sqrt((F * Es) / (Math.PI * P.sliderBumpRLo * Math.max(Lc, 0.5)));
     check("heat and wear on the PLA teeth fail safe", wornOpen >= 2 && wornClose >= 1.2 && pHertz <= 35,

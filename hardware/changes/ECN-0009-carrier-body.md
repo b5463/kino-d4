@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Design in progress; twenty-fifth cut generated and gated (2026-11-21: the third pod coupon with the real plunger and switch "works perfectly"; the filament pins retired for M2 heat-set inserts and screws, the walls 6.0 for them, the cover's detents made leaf springs); the joint coupons T03, T04 and T06 are next on the bed, then the real face and cover |
+| Status | Design in progress; thirty-eighth cut generated and gated in both builds (2026-11-28: the face held by four printed keys, B04; the whole stack out with the rear frame on two bridge latches; the shutter on the top deck at X-; the card hatch gone; the soldered build print-ready in `final/`; the cover's arm set at 1.3 from the sixth T07, "T08 is the one we go with"). Next on the bed: the sixth T07 with P3 (B01, T08, T09, brimmed), the new T05 with B02 and T10, T03 and T06 with a real key 1, A03 for the screen pocket and the lugs |
 | Date | 2026-11-20 |
 | Hardware revision | D4-V1 |
 | Design version before | 0.1.9 |
@@ -741,7 +741,48 @@ owner's printer. Two parts:
   frame's screws, the straps and the shutter whole, the door flush and
   seated, its arms, the 0.4 nozzle, T11 taking B03 as the shell does.
   283 gates.
-- **The card hatch** (thirtieth cut, the same day; the owner: "rethink the
+- **The hold at the stops, after the fifth T07** (thirtieth cut,
+  2026-11-27; the owner: "the rail is printed and i had to stretch the
+  arms a bit on the cover a bit for it latch nicer but its a good route to
+  go but currently its loose enough for me to notice"). The rail runs and
+  the click is right; the rest press of 0.2 at the stops did not survive
+  printing (0.1 of error on the bump and 0.1 on the tooth), so the cover
+  hung in its play until the arms were bent out by hand, which PETG
+  relaxes out of. Now: the bump reaches 1.0 (`sliderBumpOut`, 0.7 over a
+  land), the channels 1.1 deep, the rest press 0.35 stowed
+  (`sliderRestPress`) and 0.25 closed (`sliderClosedRestPress`, the
+  standing contact on the PLA 34 MPa), the arms 1.45 (`sliderArmT`; T08
+  1.3, T09 1.6) in a 1.2 slit so the click stays near 5 N, the bump's
+  sides R0.9 and R1.5 (the tight side must reach within 0.2 of the tip;
+  the gentle side keeps opening 1.3 times closing), its top 1.5, the lips
+  0.9 wide (two nozzle lines) so the channels' ceilings rise to 2.1 over
+  the taller bumps, the wordmark 3.6 from the bar's end. A tenth of print
+  error on each part leaves the pair pressing 0.3 at a stop. T08 and T09
+  curled off the bed on P3 (their arm islands are 1 mm wide on the first
+  layer): the plate prints with a 4 mm outer brim. 283 gates.
+- **The bump's foot, for the printer** (thirty-first cut, 2026-11-27; the
+  owner: "the printing issue might come from the stub on the arms of the
+  cover", and both parts print at 0.20). The bump's foot was a 45 degree
+  chamfer 0.95 high, there to keep it inside the wall's face below a
+  channel floor 0.2 above the tray's: on the first layer that is a 0.05
+  sliver on a 1.45 strip, where the curl started. Now the channel's floor
+  is 0.2 below the tray's (`sliderChannelFloor` -0.2; 0.8 of the 1.0 floor
+  stays), the foot is the cover's own 0.4 bed chamfer
+  (`bumpFootChamfer` in face.mjs, read by the force model too), and the
+  heights are whole 0.20 layers: the bump 1.4 (`sliderBumpTop`), the
+  channel's ceiling 2.0 (`sliderChannelTop`). The click is unchanged; the
+  standing contact on the PLA falls to 28 MPa on the longer line. B01,
+  T08, T09 and P3 are recorded at 0.20. 283 gates.
+- **The arm, set on the bench** (thirty-second cut, 2026-11-28; the
+  owner, with B01, T08 and T09 from P3 in the sixth T07: "T08 is the one
+  we go with"). `sliderArmT` 1.3 (was 1.45): about 4.0 N to open from
+  closed, 3.0 N to close, 1.2 and 1.35 N into the rims at rest, 23 MPa
+  standing on the PLA. 1.3 is also the thinnest arm a 0.4 nozzle lays as
+  three lines, so T08 now equals B01 and T09 keeps 1.45 as the firmer
+  reference. Open: play at a stop at 1.3; the rest presses are the knobs.
+  283 gates.
+
+- **The card hatch** (thirty-third cut, the same day; the owner: "rethink the
   sd card door", then the service hatch of three ways offered). The
   photographs leave the camera over Wi-Fi (Roll) and USB (Studio), so the
   card comes out in service, not in use, and the snap door was the wrong
@@ -764,7 +805,7 @@ owner's printer. Two parts:
   shutter (12.6) whole, B03 home, flush and held every way, the seam on the
   groove rhythm, the 0.4 nozzle, T11 taking B03 as the shell does.
   283 gates.
-- **Two builds** (thirty-first cut, the same day; the owner: "one case
+- **Two builds** (thirty-fourth cut, the same day; the owner: "one case
   with the header female pins so i can just plug the xiaos on and the
   final one without the header pins and the xiaos soldered into the
   carrier", then "Smaller flange"). `KINO_XIAO`: `socketed` (the default,
@@ -784,7 +825,7 @@ owner's printer. Two parts:
   4.3 switch, passes. The gate is not loosened.
   283 gates.
 
-- **The quickswap** (thirty-second cut, the same day; the owner: "a board
+- **The quickswap** (thirty-fifth cut, the same day; the owner: "a board
   quickswap mechanism between bodies given we only have one p4", then "i
   more so want to be able to fully pull out the electronics and not just
   leave the carrier inside, so we will use the plastic m2"). The whole
@@ -803,7 +844,7 @@ owner's printer. Two parts:
   soldered build 257, the click force still open.
 
 - **The shutter to the right hand, the stops, and no spring across its
-  layers** (thirty-third cut, the same day; the owner: the button "on the
+  layers** (thirty-sixth cut, the same day; the owner: the button "on the
   right on the top not on the side", the switch staying in the shell; the
   stack "connected firmly", "but not firmly enough that the latches will
   snap off during assembly"; "will the frame not have a high risk of
@@ -827,7 +868,7 @@ owner's printer. Two parts:
   fixing; the face's grip, still at the X+ end; the click force; the
   pocket's hold. 270 gates.
 
-- **The face's printed keys** (thirty-fourth cut, the same day; the owner:
+- **The face's printed keys** (thirty-seventh cut, the same day; the owner:
   "completely 3d printable", "not sold on the heat inserts", then the
   bowtie keys of the options offered). The face's six M2 screws and heat-set
   inserts are gone. A dovetail channel in the plate's front and a matching
@@ -845,7 +886,7 @@ owner's printer. Two parts:
   243 gates (the six stations' gates gone).
 
 - **The soldered build print-ready, the grip on the right hand's side, the
-  hatch gone** (thirty-fifth cut, the same day; the owner: "move the face
+  hatch gone** (thirty-eighth cut, the same day; the owner: "move the face
   grip, the card hatch can be removed, keep the shutter lead as is, lets
   work on the soldered slimmer build", the side-wall grip and print-ready
   of the options). The card hatch (B03, T11) is removed: the card comes out
