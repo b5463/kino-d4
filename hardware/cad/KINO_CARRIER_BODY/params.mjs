@@ -12,6 +12,11 @@
 // frame by hand; an independent statement of the same measurement is worth
 // more than a shared constant, and the gates re-add the chain every build.
 
+// Which build: the dev camera on sockets (the default) or the final one with
+// the XIAOs soldered to the carrier.
+export const BUILD = process.env.KINO_XIAO === "soldered" ? "soldered" : "socketed";
+const SOLDERED = BUILD === "soldered";
+
 export const P = Object.freeze({
   // ---- The carrier D1, the chassis of this body ----------------------------
   carrierW: 118.40,
@@ -99,8 +104,12 @@ export const P = Object.freeze({
 
   // ---- The stack, the owner's decision -------------------------------------
   spacer: 8.0,               // M2 spacers on the inserts; the J100 socket floats 0.3 off home
-  socketH: 8.5,              // the XIAO female headers' insulator
-  xiaoHeaderInsulator: 2.5,  // PROVISIONAL: the soldered male header's insulator under the XIAO
+  // Two builds of one body (KINO_XIAO): "socketed", the dev camera, the
+  // XIAOs plugged into female headers on the carrier so they come off; and
+  // "soldered", the final camera, each XIAO reflowed flat on the carrier by
+  // its castellated edge, no header, 11.0 thinner.
+  socketH: SOLDERED ? 0 : 8.5,              // the XIAO female headers' insulator
+  xiaoHeaderInsulator: SOLDERED ? 0 : 2.5,  // PROVISIONAL: the soldered male header's insulator under the XIAO
   xiaoBoardT: 7.6,           // XIAO + Sense boards, back face to Sense top (MEASURED)
   camStackH: 15.0,           // XIAO back face to the lens's front face, Seeed's assembled figure
   xiaoBoardW: 17.8,
@@ -147,29 +156,30 @@ export const P = Object.freeze({
   screwHeadH: 1.3,
   screwBoreD: 4.4,           // counterbore round the head in the plate's inner face (the head sits flush, under the stack)
   faceScrewLen: 6.0,         // M2 x 6: 4.4 of plate less the counterbore, then the whole insert
-  frameScrewLen: 4.0,        // M2 x 4: 1.4 of frame under the head, 2.6 into the 3 mm insert (gated)
-  frameBoreD: 4.0,           // counterbore in the frame's rear face: the head 0.7 proud; its edge meets the chamfer's start exactly (gated)
-  frameBoreDepth: 0.6,
   // The face's six stations, in the plate's interior where the face is full
   // 4.2 and the plate's inner face is bare: inside the ledge, clear of the
   // camera module PCBs, the signature's engraving, the window, the horizon
   // and the grip. Not a symmetric pattern, but the face goes on one way
   // anyway (the window and the shutter slot say so).
-  faceScrewXY: [[4.0, 36.0], [4.0, 50.0], [18.0, 60.0], [95.0, 60.0], [114.0, 50.0], [105.0, 4.0]],   // (4, 36) sits above the left wall's detent channel, in the horizon band (the face is 4.2 there: 0.8 ahead of the insert, gated)
-  // The frame's six stations in the walls' rear ends, the hole's axis
-  // frameScrewIn from the body's outline (1.7 of wall outside it, 1.2 under a
-  // groove, 1.3 inside it toward the cavity; gated as a ring).
-  frameScrewsTop: [30.0, 90.0],  // X on the top and bottom walls, clear of the strap tunnels (X 2 to 11 from each end)
-  frameScrewsBottom: [40.0, 100.0],  // not the top pair's mirror: turned round, the frame's holes miss the shell's by 2.4 mm (a gate), so it goes on one way
-  frameScrewsSideY: 58.0,    // above the thumb pad (Y 18 to 52) on the right and the symbol on the left, below the top strap tunnels
-  frameScrewIn: 3.2,         // the axis from the outline: the frame's counterbore edge lands on its 1.2 chamfer's start
+  faceScrewXY: [],           // none since the thirty-fourth cut: the face is held by four printed keys (keys.mjs), no screw, no insert
+  // The face's keys (keys.mjs): rows clear of the signature (X 26 to 79, Y
+  // 48 to 62), the mouth (Y from 68.8 at the X- end), the window and its
+  // rims (to Y 38.2), the camera bores, and their ends on the flat of the
+  // side edges (Y 3.5 to 67.3): [Y, from which side (-1 the X- edge, +1 the
+  // X+ edge), the channel's closed end in X].
+  faceKeys: [[42.0, -1, 117.0], [62.5, -1, 23.0], [10.0, 1, 96.0], [62.5, 1, 82.0]],
+  faceKeyWaist: 1.6,         // the hourglass's waist at the joint
+  faceKeyDepth: 1.0,         // into each part, flaring at 45 degrees: 3.6 wide at the channel's floor (its bridge in print)
+  faceKeyClr: 0.08,          // the channel off the key, per flank
+  faceKeyHead: [4.4, 3.0],   // the head's width (Y) and length (X): its pocket's bridge 4.5
+  faceKeyRib: [0.6, 0.25],   // two crush ribs on the head's sides: base, how far they stand (0.15 into the pocket's walls)
   idCap: 5.0,                // cap height of the IDs on the big hidden faces (A01, the coupons)
   idCapSmall: 3.0,           // A03 on the rear, under the thumb pad
   idCapEdge: 2.2,            // A02 in the face's bottom edge wall: 2.6 mm of vertical edge between its two chamfers
   idDepth: 0.4,              // engraved into an up-facing surface in print: two layers at 0.20, four at 0.10
   idDepthWall: 0.3,          // engraved into a vertical wall in print
   idShellAt: [44.3, 35.5],   // A01 on the plate's inner face (up in print) between cells 2 and 3, above the lens row
-  idFrameAt: [110.5, 12.0],  // A03 on the rear face (up in print), right border under the thumb pad, between the strap slots and the pad
+  idFrameAt: [-0.1, 12.0],   // A03 on the rear face (on the bed in print), under the thumb pad on the X- border (the right hand's, screen toward you), between the strap slots and the pad
   idFaceX: 52.0,             // A02 centred here in the face's bottom edge wall (vertical in print), hidden in the 0.3 reveal
   gasketKPa: 25,             // PROVISIONAL: PORON or silicone foam at 35 % squeeze; PE takes a set in a year and the clamp with it
   stackMassG: 130,           // PROVISIONAL: P4 module, standoffs, carrier, four nodes, the cell
@@ -182,9 +192,50 @@ export const P = Object.freeze({
   // X) is clamped between foam and standoffs, and a rigid PETG frame never
   // touches glass.
   glassClear: 0.4,           // frame's inner face behind the glass front, gated against the module
+  // ---- The quickswap (thirty-first cut): one P4 between bodies --------------
+  // The whole stack comes out as one core: the rear frame, the P4 and its
+  // cell, and the carrier with its nodes, held to the P4 by its own four
+  // plastic M2 screws as before. Nothing printed flexes across its layers:
+  // the screen sits in a pocket in the frame, held by crush ribs; the
+  // frame latches to two springs in the shell's side walls.
+  qsStackPullN: 20,          // PROVISIONAL: the whole stack drawn out of the cavity: the pinch ribs on the four camera heads; MEASURE with a luggage scale on the frame
+  // The screen pocket: a wall round the module's outline on the frame's
+  // inner face, the module's edge pressed in past small crush ribs, like the
+  // camera heads in theirs. The ribs only ever crush; nothing bends.
+  qsPocketTop: -2.0,         // the wall's top, Z: 2.6 over the glass's front with the stack home, 1.8 with the module sitting on the uncompressed foam
+  qsPocketT: 1.2,            // the wall's thickness, in the 2.5 gaps round the module
+  qsPocketClr: 0.15,         // the wall's face off the module's outline, per side
+  qsPocketRib: [0.8, 0.3],   // a rib's base and how far it stands from the wall: 0.15 into the module's edge, nominal
+  qsPocketRibsX: [20.0, 59.0, 98.0],   // ribs along the long edges, top and bottom
+  qsPocketRibsY: [26.0, 44.0],         // ribs along the short ends, clear of the stops
+  qsPocketHoldN: 20,         // PROVISIONAL: what the ribs must hold, the stack drawn out of the cavity; TEST on the printed A03 with the real module
+  // The latches: a bridge in each side wall's outer skin near the rear, held
+  // at both ends and freed by its slot behind and a deepened groove in
+  // front; it bends in X along the wall, so along its own layers in print.
+  // A tooth on its inside drops into a window in a rigid lug on the frame.
+  // A nail in the groove pulls the bridge out to let the frame go.
+  qsBridgeY: [38.7, 66.7],   // the bridge's span: above the horizon channel (to 38.2), below the top corner's round (from 67.3)
+  qsBridgeT: 1.2,            // the bridge's thickness in X, the outer skin: 14 N to spring it out
+  qsBridgeFront: 3.0,        // the groove that frees its front edge, deepened through the skin (a groove centre on the rhythm)
+  qsLugY: [47.7, 57.7],      // the frame's lug, 10 wide, at the bridge's middle
+  qsLugT: 1.4,               // the lug's thickness in X
+  qsLugClr: 0.1,             // the lug off the bridge's inner face
+  qsLugBack: 0.2,            // the lug off the slot's inner wall: the wall backs it when the tooth pushes it in
+  qsToothStop: 0.0,          // the tooth's flat front face, Z
+  qsToothOut: 0.6,           // the tooth into the lug's window
+  qsLatchClr: 0.1,           // the window's front edge ahead of the tooth with the frame seated: the foam pushes the frame back onto it
+  // The stops: four rigid PETG fingers from the frame down the 2.5 gaps at
+  // the P4's short ends to just behind the carrier's back edge. The foam
+  // keeps the stack forward on the ledge; the fingers are a hard stop a
+  // fraction behind it, so the stack cannot move back more than that, and
+  // they never touch at assembly, so the latches carry no preload.
+  qsStopY: [10.0, 18.0, 52.0, 60.0],   // two fingers at each end: Y 10 to 18 and 52 to 60, clear of the hooks (30.4 to 40.4)
+  qsStopT: 1.8,              // the finger's thickness in X: 0.3 off the wall, 0.4 off the module's end
+  qsStopGap: 0.3,            // the finger's tip behind the carrier's back face, nominal
+  qsStopTol: 0.2,            // the stack's tolerance on it (shell to ledge, the carrier, the frame): the gap stays 0.1 to 0.5
+  qsShockG: 100,             // the drop the latches are sized for, in g, the stack on the fingers
   gasket: [1.8, 2.0, 2.0, 0.8],  // inset from the window's edge (past the 1.0 chamfer), strip width, foam thickness, groove depth: 2 mm PORON, 2 mm wide (a stock tape width), squeezed to 1.2 (40 %), 25 to 55 % over +-0.3 of stack; the strip's outer edge 0.5 inside the module's edge
   frameWindowChamfer: 1.0,   // 45 degrees, widening toward the rear, so the thumb slides onto the glass's edge targets; 1.0 of frame left at the window's edge
-  thumbPadProud: 1.2,        // the thumb pad stands off the frame; grooves cut into it
 
   // ---- The face: the form lives here, printed back-face down ---------------
   // ODD JOBS in two materials: a black PETG ribbed shell, a dark blue PLA
@@ -202,8 +253,13 @@ export const P = Object.freeze({
   horizonPad: 1.5,           // of groove floor above and below the closed bar, so the line shows round it
   // The grip: the horizon's right end, cut deeper, so the middle finger
   // pulls against its left wall. No ribs: ribs are the shell's texture.
-  gripX0: 101.0,             // a full groove width of flat floor between the window's right rim and the grip's ramp
-  gripD: 2.2,                // the middle finger's wall (2.0 of plate left under it in the 4.2 face); the floor ramps down to it at 45 degrees from the groove floor; 2.0 was a fingertip's edge
+  // The grip (thirty-fifth cut): on the X- side wall, the right hand's end
+  // with the screen toward you, where the middle finger wraps; the body's own
+  // V-grooves cut deeper over the wall's front half. The front grip at the X+
+  // end, the left hand's, is gone.
+  sideGripY: [4.5, 66.3],    // the wall's flat between the corners' rounds
+  sideGripZ: SOLDERED ? [12.6, 24.6] : [15.0, 36.6],   // the groove centres it deepens: the front half (the soldered body is 11 shallower), clear of the latch's bridge (to Z 3.0) and the face's keys (from 38.9)
+  sideGripD: 0.9,            // against the body's 0.5: 2.25 wide at the face on the 2.4 pitch, a 0.15 land between
   // The model name, "kino D4", engraved on the top deck left of the shutter
   // (the deck is a vertical wall in print, so an engraving there is free).
   modelW: 40.0,              // inside, with the signature: a 0.6 mm stroke engraved at the bed face prints; on a vertical deck it did not
@@ -217,12 +273,12 @@ export const P = Object.freeze({
   // The rear frame: a thumb pad with three half-round ridges on the right
   // border, the ODD JOBS symbol engraved on the left border, cut deep enough
   // to read as shadow (the rear face is up in print).
-  thumbPadX: [109.5, 121.0], // the full right border past the window's chamfer: a 20 mm thumb landed on the 1.5 mm step at 9 wide
+  thumbPadX: [-2.6, 8.9],    // the X- border past the window's chamfer, under the right thumb with the screen toward you, with the button above it (thirty-third cut: swapped with the symbol)
   thumbPadY: [18.0, 52.0],
   thumbGroove: [1.0, 0.6],   // width, depth: 0.8 wide was two line widths with ragged ends, 0.5 deep was two and a half layers
-  thumbPadProud: 1.5,        // with the body's own grooves on it: texture, not a rocker
+  thumbPadProud: 0,          // flush since the quickswap: the frame prints rear face down, so the pad is the body's grooves cut into the rear face
   symbolRearH: 8.0,
-  symbolRearAt: [-1.5, 31.0],
+  symbolRearAt: [110.1, 31.0],   // the ODD JOBS symbol on the X+ border, the left hand's
   symbolRearD: 1.0,
   symbolRearBevel: 0.3,      // a 0.4 mm step outside the outline, so the cut reads as shadow
   // The horizon carried round the body: the same groove continues across
@@ -350,10 +406,11 @@ export const P = Object.freeze({
   // all (the flange had no way in); the first front-entry chamber gave the
   // plunger and the switch 0.2 mm each and neither went in. Every number
   // here is read off the bench's switch.
-  shutterX: 105.5,
+  shutterX: 105.5,           // the shutter's axis in its own frame, the deck frame it was drawn in on the top wall
+  // placed on the top deck at the X- end (shutter.mjs, PLACE): the axis lands at X 12.9
   shutterFlangeToFace: 0.3,  // the flange's front edge to the face's back: the axis Z follows from it. The face is a cover; nothing of the button touches it (the cap sat 0.4 off it, the face its slot's front wall, and the round flange ran 1.4 into it)
   shutterPodLeft: 11.5,      // the pod's left face this far left of the axis (X 94: 1.9 clear of CAM 4's XIAO at 92.1, 2.2 of pod beside the chamber); the pod runs into the right wall
-  shutterPodBottomZ: 19.3,   // 2.2 of pod behind the chamber's rear end; 6.4 above the carrier's front face
+  shutterPodBehind: SOLDERED ? 2.1 : 2.2,     // pod behind the chamber's rear end: its bottom follows the stack (Z 19.3 socketed, 6.4 above the carrier's front face in both builds)
   shutterSwitchBody: [6.0, 6.0, 4.3],   // X, Z and the whole height, base to actuator top at rest (3.5 body + 0.8 actuator); MEASURE the bench's switch
   shutterSwitchTravel: 0.25, // the actuator's stroke to the click
   shutterSwitchFree: 0.3,    // between the actuator and the flange at rest (the plunger hangs on the step): the first 0.3 of press is free, then the click. A printed chamber 0.2 short still leaves the actuator untouched
@@ -364,21 +421,21 @@ export const P = Object.freeze({
   shutterLegT: 0.3,          // a leg's thickness in X (a 0.3 x 0.7 strip, 3.5 long below the base)
   shutterLegSlot: [2.0, 5.5],   // a leg channel's width in X (the second figure is unused: the channels run to the front)
   shutterLegCrush: 0.1,      // the channel narrows at its rear end to the leg's thickness less this: the rear legs are pressed into PETG crush ribs, the switch's only hold fore and aft (a pocket needs lift room, and the flange now leaves 0.3)
-  shutterGuideLen: 2.3,      // the slot's depth, deck to the step the flange rests under; the cap's guided length
+  shutterGuideLen: SOLDERED ? 1.7 : 2.3,   // soldered: 0.6 of guide traded for cap height (guide + proud is 4.4, set by the 4.3 switch); 1.3 guided on a 9.0 cap, the same 0.14 as 1.9 on 14.0      // the slot's depth, deck to the step the flange rests under; the cap's guided length
   shutterGuideRound: 1.0,    // the slot's round end is round for its last mm at the deck; below it the ceiling is flat
   shutterGuideCeil: 0.4,     // the flat ceiling above the round end's top: the print's bridge clears the cap
-  shutterActuatorGuideD: 14.6,  // the slot's width and its round end
-  shutterActuatorFlangeD: 17.6, // the flange: 1.5 over the step each side and at the rear (gated)
+  shutterActuatorGuideD: SOLDERED ? 9.6 : 14.6,  // the slot's width and its round end
+  shutterActuatorFlangeD: SOLDERED ? 12.0 : 17.6, // the flange: 1.5 over the step each side and at the rear (gated)
   shutterFlangeH: 1.6,
-  shutterSwitchForce: 2.6,   // PROVISIONAL: the click force of the bench's 6 x 6 switch, the top of the usual 1.6 to 2.6 N; MEASURE it
+  shutterSwitchForce: SOLDERED ? 1.6 : 2.6,   // the click force: the dev build's switch PROVISIONAL at the top of the usual 1.6 to 2.6 N (MEASURE it); the soldered build specifies the 160 gf (1.6 N) version of the same 6 x 6 x 4.3 switch, since its 9.0 cap sinks deeper into the fingertip and no geometry inside its limits passes at 2.6
   fingerE: 0.1,              // a fingertip pad's effective modulus, MPa: the soft-contact model of the press (a flat round punch into an elastic half-space)
   shutterFlangeBoreClear: 0.5,  // per side in the chamber: the flange only rides in, it is guided by the cap in the slot; the flange's bed edge is chamfered too
   shutterGuideRib: [0.2, 0.8],  // six ribs, proud x wide, round the closed bore (each side, and 60 degrees each side of its front and rear): the cap runs on six lines 0.1 off, not in a 0.6 mm gap
-  shutterPressCapD: 14.0,
-  shutterProud: 2.1,         // the cap's rim above the top face. The plunger slides in under the deck before it lifts into the closed bore, so flange + guide + proud + ride (6.2) can be no taller than the chamber the 4.3 switch sets: guide 2.3 + proud 2.1 (the owner kept the switch). The fingertip gate leaves 0.5; a 6x6x7 switch would leave room for more
+  shutterPressCapD: SOLDERED ? 9.0 : 14.0,   // soldered: the pod must end 1.0 in front of the carrier, so the flange is 12.0 at most; the lip 1.2 (gated) and the cap's 0.3 a side give 9.6 and 9.0
+  shutterProud: SOLDERED ? 2.7 : 2.1,         // the cap's rim above the top face. The plunger slides in under the deck before it lifts into the closed bore, so flange + guide + proud + ride (6.2) can be no taller than the chamber the 4.3 switch sets: guide 2.3 + proud 2.1 (the owner kept the switch). The fingertip gate leaves 0.5; a 6x6x7 switch would leave room for more
   shutterCapEdge: 0.5,       // 45 degrees round the cap's top edge: six even rings at 0.08
-  shutterCapDish: [11.0, 0.4],  // a spherical dish in the cap's top, diameter x depth (the owner: "a slight indent to give it a tactile feel"): the finger finds the centre; a 1.0 flat rim stays between it and the chamfer; five layers at 0.08, up in print
-  shutterCollarD: 20.0,
+  shutterCapDish: SOLDERED ? [6.0, 0.3] : [11.0, 0.4],  // a spherical dish in the cap's top, diameter x depth (the owner: "a slight indent to give it a tactile feel"): the finger finds the centre; a 1.0 flat rim stays between it and the chamfer; five layers at 0.08, up in print
+  shutterCollarD: SOLDERED ? 16.0 : 20.0,
   shutterCollarDepth: 0.4,   // a two-layer shadow line round the cap, clipped by the deck's front edge; the cap's guided length is the guide less this
   shutterFloor: 2.0,         // of pod under the switch's pocket: the press lands here; the leg channels cut through it
   // ---- The microSD card: the P4's TF slot, where the firmware keeps the
@@ -395,23 +452,6 @@ export const P = Object.freeze({
   tfCardZ: [0.4, 1.4],       // PROVISIONAL: the card's plane in front of the P4's back face (a 1.8 socket on the component side); not in the drawing
   tfCardProud: 1.0,          // PROVISIONAL: the seated card past the mouth
   tfCardEject: 3.5,          // PROVISIONAL: a push-push socket's eject travel
-  // The door: a 24 x 11 opening through the top wall over the slot, so a
-  // fingertip can push the card home and two fingernails can pinch it out,
-  // and a flush PETG door (B03) in a 2.0 recess round it, held by two
-  // in-plane spring arms whose bumps snap into a groove in the recess's side
-  // walls, the cover's arms again. A nail notch at its front edge lifts it.
-  tfDoorW: 24.0,             // the recess in X, centred on the slot
-  tfDoorZ: [-3.0, 8.0],      // the recess in Z: 2.0 of wall behind it to the frame's seat at Z -5
-  tfDoorT: 2.0,              // the recess's depth and the door's thickness: the door's top flush with the deck
-  tfDoorLedge: 1.5,          // the recess's floor each side of the opening: the door rests on it
-  tfDoorClr: 0.25,           // the door in its recess, a side
-  tfDoorR: 2.2,              // the recess's corners in plan, the door's 1.95 (at 2.0 a slit met the door's corner on its bed chamfer in a degenerate sliver)
-  tfDoorArmT: 1.0,           // the arm's width in X: 1.75 % strain to snap at 1.0 (1.2 was 3.1 %)
-  tfDoorArmSlit: 0.9,        // two lines of a 0.4 nozzle: a clean gap
-  tfDoorArmRoot: 1.5,        // of door ahead of the slits, toward the front: the arms root there and run back to the bumps
-  tfDoorBumpOut: 0.65,       // the bump past the door's edge: 0.4 into the groove past the clearance
-  tfDoorGroove: [0.5, 1.4],  // the groove in the recess's side walls, depth x height, 45 degree flanks so the bump cams in and out
-  tfDoorNotch: [6.0, 1.2],   // the nail notch in the recess's front wall, width x depth
   // ---- Strap: cord channels at both lower corners, inside the outline. Two
   // slots through the rear frame's border over a channel in the bottom
   // wall's end: the cord goes in one slot, along the channel, out the other,
@@ -432,7 +472,7 @@ export const P = Object.freeze({
 // only part of its shape and colour, and neither has a hidden face that is
 // not the bed.
 export const IDS = Object.freeze({
-  shell: "A01", face: "A02", frame: "A03", cover: "B01", plunger: "B02", door: "B03",
+  shell: "A01", face: "A02", frame: "A03", cover: "B01", plunger: "B02",
   inserts: "C01", foam: "C02", screws: "C03", shrinkBar: "T01",
 });
 

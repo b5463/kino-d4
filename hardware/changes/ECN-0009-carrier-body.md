@@ -741,6 +741,124 @@ owner's printer. Two parts:
   frame's screws, the straps and the shutter whole, the door flush and
   seated, its arms, the 0.4 nozzle, T11 taking B03 as the shell does.
   283 gates.
+- **The card hatch** (thirtieth cut, the same day; the owner: "rethink the
+  sd card door", then the service hatch of three ways offered). The
+  photographs leave the camera over Wi-Fi (Roll) and USB (Studio), so the
+  card comes out in service, not in use, and the snap door was the wrong
+  answer: its 21 x 8 opening was narrower than a fingertip over a card
+  8.4 below the deck, it was a loose lid on the deck held by two printed
+  arms that wear, it left 2.0 of wall at the frame's seat, and its fit
+  rested on the PROVISIONAL card height. Withdrawn. The card can only leave
+  upward, so the hatch stays in the top wall: a notch 20 wide over the slot
+  through the wall's rear end (Z -5 to 3.0) with a 1.0 x 2.4 rail slot in
+  each side wall, and B03, a 19.6 x 6.0 x 7.8 PETG plug on two rails slid
+  in from the rear, flush, the deck's grooves across it, its front seam in
+  a groove's valley. The rails hold it up and down, the notch's front wall
+  forward, the rear frame behind: no snap, no screw, nothing loose with the
+  frame on. Service: frame off, B03 out, the card pushed, sprung 3.5 into a
+  notch open from the top and the rear. B03 prints on its rear face, no
+  support; the notch is open at the shell's top in print. T11, the top wall
+  round the notch.
+  Gates: the notch over the slot, the card's way out clear, the plug 2.4
+  over the seated card, the frame's screws (8.6), the straps and the
+  shutter (12.6) whole, B03 home, flush and held every way, the seam on the
+  groove rhythm, the 0.4 nozzle, T11 taking B03 as the shell does.
+  283 gates.
+- **Two builds** (thirty-first cut, the same day; the owner: "one case
+  with the header female pins so i can just plug the xiaos on and the
+  final one without the header pins and the xiaos soldered into the
+  carrier", then "Smaller flange"). `KINO_XIAO`: `socketed` (the default,
+  the release, 52.1, unchanged) and `soldered` (41.1: the 8.5 socket and
+  the 2.5 insulator gone, written to `.candidate-soldered/`, not promoted;
+  needs a carrier with castellated XIAO footprints). The shutter pod's rear
+  end, a fixed Z 19.3, now follows the chamber (2.2 behind it, 2.1
+  soldered): in the soldered build the fixed end stood in front of the
+  chamber and the pod ran 4.6 into the carrier's corner. The soldered
+  shutter is its own smaller round button: flange 12.0 (the pod ends 1.0
+  in front of the carrier), lip 1.2, bore 9.6, cap 9.0, 2.7 proud over a
+  1.7 guide (the same 0.14 guided-to-cap as the tested button), dish 6.0 x
+  0.3, collar 16.0. The carrier's corner can't take a notch for the pod:
+  its USB-C sits there. Soldered: 282 of 283; the fingertip gate has 0.41
+  of its 0.45 at the PROVISIONAL 2.6 N click, and no geometry inside the
+  limits does better; a measured 2.4 N, or a 1.6 N variant of the same
+  4.3 switch, passes. The gate is not loosened.
+  283 gates.
+
+- **The quickswap** (thirty-second cut, the same day; the owner: "a board
+  quickswap mechanism between bodies given we only have one p4", then "i
+  more so want to be able to fully pull out the electronics and not just
+  leave the carrier inside, so we will use the plastic m2"). The whole
+  stack is one core: the rear frame, the P4 with its cell, and the carrier
+  with its nodes on its own four plastic M2 screws. The frame's six screws
+  and inserts became two latches, a PETG arm at each end in a side-wall
+  pocket with its tooth in a window (0.9 % per swap). Two hooks on the
+  frame snap over the P4 board's short ends once (2.1 %) and carry the
+  stack out of the camera pockets' ribs (20 N, PROVISIONAL). The frame
+  prints rear face down now; the thumb pad is cut in, not raised. A first
+  version that left the carrier in the body (set-screw pins through the
+  carrier, four catches in the walls) is withdrawn. Open: the shutter's
+  lead to J103 tethers the stack (a 120 mm lead, unplugged with the core
+  25 mm out, until it has a mechanism). The card is on the P4, so it comes
+  out with the core; the hatch is a second way to it. 258 gates; the
+  soldered build 257, the click force still open.
+
+- **The shutter to the right hand, the stops, and no spring across its
+  layers** (thirty-third cut, the same day; the owner: the button "on the
+  right on the top not on the side", the switch staying in the shell; the
+  stack "connected firmly", "but not firmly enough that the latches will
+  snap off during assembly"; "will the frame not have a high risk of
+  snapping off"; "keep the printed spring", "completely 3d printable", no
+  heat-set inserts; the screen held in a pocket in the frame). The shutter
+  is unchanged as a mechanism: drawn in its deck frame and mirrored across
+  the body's centre to the top deck's X- end (the right hand with the screen
+  toward you), its gates run on the shell mirrored back. The frame's latch
+  arms and P4 hooks grew up from it and bent across its layers; gone. The
+  screen now sits in a pocket on the frame's inner face, held by ten crush
+  ribs on its edge (20 N, PROVISIONAL: test on A03). The latches are
+  bridges in the side walls' outer skins, 1.2 x 8 x 28, bending along their
+  layers (1.29 %, 14 N), a tooth into a window in a rigid lug on the frame,
+  released by a nail in the deepened groove ahead of each. Four rigid stop
+  fingers on the frame sit 0.3 behind the carrier's back edge (0.1 to 0.5
+  over tolerance): no rattle (the foam), no travel past them, never a
+  preload at assembly; a 100 g drop is 17 MPa along each bridge's layers.
+  The frame's thumb pad and A03 moved under the button on the X- border,
+  the symbol to the X+ border (the owner: "swap the elements on the bezel
+  too"). Open: the face's six heat-set inserts, to be replaced by a printed
+  fixing; the face's grip, still at the X+ end; the click force; the
+  pocket's hold. 270 gates.
+
+- **The face's printed keys** (thirty-fourth cut, the same day; the owner:
+  "completely 3d printable", "not sold on the heat inserts", then the
+  bowtie keys of the options offered). The face's six M2 screws and heat-set
+  inserts are gone. A dovetail channel in the plate's front and a matching
+  one in the face's back, lined up across the joint (1.0 deep each, 45
+  degree flanks, 3.76 floors: recesses in the faces both parts print on),
+  and B04, four printed PETG keys with an hourglass section (1.6 waist,
+  0.08 a flank) slid in from the side edges: they hold the face flat on the
+  plate along their length; a square head on each, in a pocket spanning
+  both parts at the face's edge, stops it sliding along them; two crush
+  ribs on the head hold the key in. Rows at Y 42 (full width from the X-
+  edge), 62.5 (from each edge) and 10 (from the X+ edge), clear of the
+  signature, the mouth, the window and the bores, every end on the flat of
+  a side edge in the reveal. T03 and T06 carry key 1's channel to try the
+  fit with the real key. No screw and no insert anywhere in the body now.
+  243 gates (the six stations' gates gone).
+
+- **The soldered build print-ready, the grip on the right hand's side, the
+  hatch gone** (thirty-fifth cut, the same day; the owner: "move the face
+  grip, the card hatch can be removed, keep the shutter lead as is, lets
+  work on the soldered slimmer build", the side-wall grip and print-ready
+  of the options). The card hatch (B03, T11) is removed: the card comes out
+  with the core, and the top wall is whole. The face's grip at the X+ end
+  (the left hand's, since the button moved) is gone; the face has no room
+  for one at the X- end, where the lens row sits, so the grip is on the X-
+  side wall: the body's V-grooves cut 0.9 deep instead of 0.5 over the
+  wall's front half (Z 15 to 36.6, 12.6 to 24.6 soldered), 49 degree flanks
+  as everywhere. The soldered build's fingertip gate passes with the 160 gf
+  (1.6 N) version of the same 6 x 6 x 4.3 switch: no geometry inside its
+  limits passed at 2.6, and the gate is not loosened. promote.mjs and
+  validate-stl.mjs take KINO_XIAO: the soldered build promotes into
+  final/print/ and final/coupons/, 19 files, every gate (230 in each build).
 
 Depth, re-added by a gate every build: 2.0 frame + 0.4 off the glass + 4.6 module (DERIVED from the bench's 17.5 glass to carrier front) + 3.3 inserts
 + 8.0 spacers + 1.6 carrier + 8.5 socket + 2.5 XIAO header insulator

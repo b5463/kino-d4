@@ -20,6 +20,7 @@
 import fs from "node:fs";
 import { Manifold, CrossSection, cube, box, cylZ, coneZ, fuse, rbox, prismY, status, textSolid, textWidth } from "./lib.mjs";
 import { P, Z, XY, IDS } from "./params.mjs";
+import { keyCuts } from "./keys.mjs";
 
 const MAKER = JSON.parse(fs.readFileSync(new URL("./brand/odd-jobs-wordmark.json", import.meta.url), "utf8"));
 const SYMBOL = JSON.parse(fs.readFileSync(new URL("../../pcb/kino-d4-carrier-a0/brand/odd-jobs-symbol.json", import.meta.url), "utf8"));
@@ -109,13 +110,9 @@ export function buildFace({ armT = P.sliderArmT } = {}) {
     slices.push(roundedRectZ(fx0 + P.bedChamfer, fy0 + P.bedChamfer, F.back, fx1 - fx0 - 2 * P.bedChamfer, fy1 - fy0 - 2 * P.bedChamfer, 0.01, Math.max(0.5, F.outlineR - P.bedChamfer)));
     solids.push(Manifold.hull(slices));
   }
-  // Blind insert holes in the back (the bed face) at the six screw
-  // stations, countersunk at the mouth for the melt; the screws come from
-  // inside the cavity through the shell's plate.
-  for (const [px, py] of P.faceScrewXY) {
-    cuts.push(cylZ(px, py, F.back - 1, P.insertHoleD / 2, F.insertHoleDepth + 1, 32));
-    cuts.push(coneZ(px, py, F.back - 0.01, P.insertHoleD / 2 + P.insertMouthSink + 0.01, P.insertHoleD / 2, P.insertMouthSink + 0.01, 32));
-  }
+  // The keys' channels in the back (keys.mjs): the face is held to the
+  // shell by four printed keys, no screw and no insert.
+  cuts.push(...keyCuts(1));
   // The signature inside, engraved on the back (the bed face), mirrored so
   // it reads right when the face is turned over, and the part ID beside it.
   {
@@ -152,15 +149,6 @@ export function buildFace({ armT = P.sliderArmT } = {}) {
     const [ct, cb] = P.horizonChamfer, [h0, h1] = F.horizon;
     cuts.push(prismX(fx0 - 2, fx1 - fx0 + 4, [h1 - 0.01, F.front + 0.01], [h1 + ct, F.front + 0.01], [h1 - 0.01, F.front - ct]));
     cuts.push(prismX(fx0 - 2, fx1 - fx0 + 4, [h0 + 0.01, F.front + 0.01], [h0 - cb, F.front + 0.01], [h0 + 0.01, F.front - cb]));
-  }
-  // The grip: the horizon's right end, deeper, its floor ramping down from
-  // the groove floor at 45 degrees.
-  {
-    const ramp = P.gripD - F.horizonD;
-    cuts.push(Manifold.hull([
-      box(P.gripX0, F.horizon[0], F.trackTop - 0.01, P.gripX0 + 0.01, F.horizon[1], F.front + 2),
-      box(P.gripX0 + ramp, F.horizon[0], F.front - P.gripD, fx1 + 2, F.horizon[1], F.front + 2),
-    ]));
   }
   // The panel: the cover's track, cut down to the face's own floor. The
   // window's rims are the stops.

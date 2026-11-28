@@ -20,7 +20,13 @@ import { spawnSync } from "node:child_process";
 import { RELEASE_SET, RELEASE_DIRS, RELEASE_FILES, SWEEP_EXT } from "./release-set.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const cand = path.join(here, ".candidate");
+// Two builds of one body (params.mjs, KINO_XIAO): the socketed dev build
+// promotes into this folder's print/ and coupons/, the soldered final build
+// into final/print/ and final/coupons/, each from its own candidate folder.
+const soldered = process.env.KINO_XIAO === "soldered";
+const root = soldered ? path.join(here, "final") : here;
+const cand = path.join(here, soldered ? ".candidate-soldered" : ".candidate");
+if (soldered) console.log("the soldered final build: .candidate-soldered/ into final/");
 const run = (script, args = []) => {
   const r = spawnSync(process.execPath, [path.join(here, script), ...args], { stdio: "inherit" });
   return r.status === 0;
@@ -33,11 +39,11 @@ if (missing.length) { console.error(`no candidate for: ${missing.join(", ")} - r
 if (!run("validate-stl.mjs", RELEASE_SET.map((e) => path.join(cand, e.file)))) { console.error("candidates failed validation; nothing promoted"); process.exit(1); }
 
 step(2, "copy into the release folders");
-for (const d of [...RELEASE_DIRS, "reports"]) fs.mkdirSync(path.join(here, d), { recursive: true });
-for (const e of RELEASE_SET) fs.copyFileSync(path.join(cand, e.file), path.join(here, e.dir, e.file));
+for (const d of [...RELEASE_DIRS, "reports"]) fs.mkdirSync(path.join(root, d), { recursive: true });
+for (const e of RELEASE_SET) fs.copyFileSync(path.join(cand, e.file), path.join(root, e.dir, e.file));
 for (const e of RELEASE_FILES) {
   const src = path.join(cand, e.file);
-  if (fs.existsSync(src)) fs.copyFileSync(src, path.join(here, e.dir, e.file));
+  if (fs.existsSync(src)) fs.copyFileSync(src, path.join(root, e.dir, e.file));
   else console.warn(`  (no ${e.file} in .candidate - skipped)`);
 }
 console.log(`  ${RELEASE_SET.length} meshes and ${RELEASE_FILES.length} files copied`);
@@ -52,7 +58,7 @@ step(3, "remove stale artefacts");
 const wanted = new Map([...RELEASE_SET, ...RELEASE_FILES].map((e) => [e.file, e.dir]));
 let removed = 0;
 for (const d of [...RELEASE_DIRS, "."]) {
-  const dir = path.join(here, d);
+  const dir = path.join(root, d);
   for (const f of fs.readdirSync(dir)) {
     if (!SWEEP_EXT.includes(path.extname(f).toLowerCase())) continue;
     if (wanted.get(f) === d) continue;

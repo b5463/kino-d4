@@ -16,8 +16,8 @@
 import fs from "node:fs";
 import { Manifold, CrossSection, cube, box, cylZ, coneZ, cylY, fuse, rbox, status, textSolid } from "./lib.mjs";
 import { P, Z, XY, IDS } from "./params.mjs";
-import { shutterPod, SHUTTER } from "./shutter.mjs";
-import { doorCuts } from "./door.mjs";
+import { shutterPod, SHUTTER, PLACE } from "./shutter.mjs";
+import { keyCuts } from "./keys.mjs";
 
 const SYMBOL = JSON.parse(fs.readFileSync(new URL("../../pcb/kino-d4-carrier-a0/brand/odd-jobs-symbol.json", import.meta.url), "utf8"));
 const MODEL = JSON.parse(fs.readFileSync(new URL("../KINO_FIELD_BODY/brand/kino-d4-mark.json", import.meta.url), "utf8"));
@@ -44,14 +44,17 @@ export const SHELL = (() => {
   // The face's six screw stations in the plate (screwed from inside the
   // cavity into inserts in the face's back).
   const faceScrewXY = P.faceScrewXY.map(([x, y]) => [x, y]);
-  // The frame's six stations in the walls' rear ends, the axis frameScrewIn
-  // from the outline, each with its side (which wall it is in, so the boss
-  // grows inward from that wall); the bottom pair is not the top pair's
-  // mirror, so the frame goes on one way.
-  const frameScrewXY = [
-    ...P.frameScrewsTop.map((x) => [x, oy1 - P.frameScrewIn, "top"]), ...P.frameScrewsBottom.map((x) => [x, oy0 + P.frameScrewIn, "bottom"]),
-    [ox0 + P.frameScrewIn, P.frameScrewsSideY, "left"], [ox1 - P.frameScrewIn, P.frameScrewsSideY, "right"],
-  ];
+  // The quickswap's latches (params, "The latches"): in each side wall a
+  // bridge in the outer skin, the lug's slot behind it, a tooth on its inside.
+  const latches = [["left", ox0, 1], ["right", ox1, -1]].map(([side, xo, dir]) => {
+    const bi = xo + dir * P.qsBridgeT;                                   // the bridge's inner face
+    const lug = [bi + dir * P.qsLugClr, bi + dir * (P.qsLugClr + P.qsLugT)];
+    const slotIn = lug[1] + dir * P.qsLugBack;                           // the slot's inner wall
+    const zs = P.qsToothStop, reach = P.qsLugClr + P.qsToothOut;
+    return { side, xo, dir, bi, lug, slotIn, y0: P.qsBridgeY[0], y1: P.qsBridgeY[1], ly0: P.qsLugY[0], ly1: P.qsLugY[1],
+      slotZ1: P.qsBridgeFront + 0.5, zs, reach, toothX: bi + dir * reach, toothZ0: zs - 0.3 - reach,
+      winZ0: zs - 0.3 - reach - 0.3, winZ1: zs + P.qsLatchClr, lugTip: zs + P.qsLatchClr + 1.5 };
+  });
   // The face sits ON the plate inside a flat margin the width of the
   // wall. Walls running past the plate to pocket the face were tried first:
   // printed face down, the recessed plate hung 2.5 mm over the bed as
@@ -65,7 +68,7 @@ export const SHELL = (() => {
   const windowHalf = [P.activeArea[0] / 2 + P.windowMargin, P.activeArea[1] / 2 + P.windowMargin];
   const insertHoleDepth = P.insertLen + P.insertHoleExtra;
   const plateBoreDepth = P.plate - (P.faceScrewLen - P.insertLen);   // the counterbore in the plate's inner face: what is left of the plate is the screw's length less the insert
-  return Object.freeze({ strapSlots, strapChannels, faceScrewXY, frameScrewXY, insertHoleDepth, plateBoreDepth, rimFront, pocket, ledgeZ, usbOpenZ, usbOpenW, windowHalf,
+  return Object.freeze({ strapSlots, strapChannels, faceScrewXY, latches, insertHoleDepth, plateBoreDepth, rimFront, pocket, ledgeZ, usbOpenZ, usbOpenW, windowHalf,
     lensXY: P.cameraXs.map((x) => [x, XY.lensY]), headPocket: P.camBody + P.camBodySlack });
 })();
 
@@ -102,6 +105,16 @@ const outerAt = (d, z0, z1) => {
   const [ox0, oy0, ox1, oy1] = XY.outer;
   return rbox(ox0 + d, oy0 + d, z0, ox1 - d, oy1 - d, z1, Math.max(0.5, P.cornerR - d));
 };
+
+// A latch's tooth on the bridge's inside: a flat front face (the stop) and a
+// 45 degree ramp behind it that the lug's tip pushes the bridge out on.
+export function latchTooth(L) {
+  const face = L.bi, tip = L.toothX, ty0 = L.ly0 + 0.5, ty1 = L.ly1 - 0.5;
+  return Manifold.hull([
+    box(Math.min(face, tip), ty0, L.zs - 0.3, Math.max(face, tip), ty1, L.zs),
+    box(Math.min(face, face + L.dir * 0.01), ty0, L.toothZ0, Math.max(face, face + L.dir * 0.01), ty1, L.toothZ0 + 0.01),
+  ]);
+}
 
 export function buildShell() {
   const S = SHELL;
@@ -143,7 +156,7 @@ export function buildShell() {
     }
     // All the way round, the deck included: the body is one thing, one idea
     // carried through. One smooth ring of deckRing round the shutter collar.
-    const ring = cylY(P.shutterX, oy1 - P.wall - 2, SHUTTER.Zc, P.shutterCollarD / 2 + P.deckRing, P.wall + 4);
+    const ring = PLACE.toReal(cylY(P.shutterX, oy1 - P.wall - 2, SHUTTER.Zc, P.shutterCollarD / 2 + P.deckRing, P.wall + 4));   // round the collar on the X- wall
     void MODEL;
     shell = shell.subtract(fuse(grooves).subtract(ring));
     // The horizon carried round the LEFT wall only, from the front to the rear
@@ -157,7 +170,7 @@ export function buildShell() {
     shell = shell.subtract(box(ox0 - 1, hy0, Z.glass - 1, ox0 + P.horizonWallD, hy1, Z.plateFront + 1));
   }
 
-  const pod = shutterPod();
+  const pod0 = shutterPod(), pod = { adds: pod0.adds.map(PLACE.toReal), cuts: pod0.cuts.map(PLACE.toReal), ribs: pod0.ribs.map(PLACE.toReal) };
   shell = shell.add(fuse(pod.adds));
   // No engraving on the deck: a 0.6 mm stroke in a vertical wall is one
   // wobbling perimeter and the top wall of every letter droops. The deck
@@ -185,13 +198,17 @@ export function buildShell() {
     const [x0, x1] = [P.usbCX - S.usbOpenW / 2, P.usbCX + S.usbOpenW / 2];
     cuts.push(status("USB opening", rbox(x0, S.usbOpenZ[0], 0, x1, S.usbOpenZ[1], cy0 - oy0 + 2, P.usbOpenR, 24).rotate([90, 0, 0]).translate([0, cy0 + 1, 0])));
   }
-  // Blind insert holes in the walls' rear ends for the frame's six screws,
-  // countersunk at the mouth for the melt. The wall ends are the top of
-  // the print. (A boss on the wall's inner face for a thinner wall stood in
-  // the carrier's path from the rear; the wall is 6.0 instead.)
-  for (const [px, py] of S.frameScrewXY) {
-    cuts.push(cylZ(px, py, Z.glass - 1, P.insertHoleD / 2, S.insertHoleDepth + 1, 32));
-    cuts.push(coneZ(px, py, Z.glass - 0.01, P.insertHoleD / 2 + P.insertMouthSink + 0.01, P.insertHoleD / 2, P.insertMouthSink + 0.01, 32));
+  // The latches: the lug's slot behind each bridge, open at the wall's rear
+  // end; the groove ahead of the bridge cut through the skin into it, a V
+  // like the body's grooves, so nothing in it bridges in print.
+  for (const L of S.latches) {
+    const [sx0, sx1] = [Math.min(L.bi, L.slotIn), Math.max(L.bi, L.slotIn)];
+    cuts.push(box(sx0, L.y0, Z.glass - 1, sx1, L.y1, L.slotZ1));
+    const f = P.qsBridgeFront, d = P.qsBridgeT + 0.2, h = d * 1.25;
+    cuts.push(Manifold.hull([
+      box(Math.min(L.xo - L.dir * 0.02, L.xo - L.dir * 0.03), L.y0, f - h, Math.max(L.xo - L.dir * 0.02, L.xo - L.dir * 0.03), L.y1, f + h),
+      box(Math.min(L.xo + L.dir * d, L.xo + L.dir * (d - 0.01)), L.y0, f - 0.005, Math.max(L.xo + L.dir * d, L.xo + L.dir * (d - 0.01)), L.y1, f + 0.005),
+    ]));
   }
   // The face's screws pass through the plate from the cavity: a clearance
   // hole and a counterbore in the plate's inner face (up in print) that
@@ -210,10 +227,21 @@ export function buildShell() {
   // A01, engraved in the plate's inner face, which is up in print (read
   // from the cavity, so mirrored).
   cuts.push(textSolid(IDS.shell, P.idShellAt[0], P.idShellAt[1], Z.plateInner - 1, P.idCap, P.idDepth + 1, true));
-  // The card door's recess, opening, groove and notch over the P4's microSD
-  // slot (door.mjs).
-  cuts.push(...doorCuts());
-  const bare = shell.subtract(fuse(cuts));
+  // The face's key channels in the plate's front (keys.mjs).
+  cuts.push(...keyCuts(-1));
+  // The grip on the X- side wall: the body's V-grooves cut deeper over the
+  // wall's front half, where the right hand's middle finger wraps.
+  {
+    const d = P.sideGripD, h = d * 1.25, [gy0, gy1] = P.sideGripY;
+    for (let z = P.grooveZ[0]; z <= P.grooveZ[1] + 1e-9; z += P.grooveP) {
+      if (z < P.sideGripZ[0] - 1e-6 || z > P.sideGripZ[1] + 1e-6) continue;
+      cuts.push(Manifold.hull([
+        box(ox0 - 0.03, gy0, z - h, ox0 - 0.02, gy1, z + h),
+        box(ox0 + d - 0.01, gy0, z - 0.005, ox0 + d, gy1, z + 0.005),
+      ]));
+    }
+  }
+  const bare = shell.subtract(fuse(cuts)).add(fuse(S.latches.map(latchTooth)));
   // The four ribs along the shutter's slot come back after the cuts
   // (shutter.mjs); simplified like the face and the frame, so a rib meeting
   // the slot's round end leaves no sliver triangle.
@@ -232,7 +260,7 @@ export function buildFrame() {
   const R = P.frameEdgeR, bc = P.bedChamfer;
   const slices = [
     rbox(ox0 + R, oy0 + R, Z.frameRear, ox1 - R, oy1 - R, Z.frameRear + 0.01, Math.max(0.5, P.cornerR - R)),
-    rbox(ox0, oy0, Z.frameRear + R, ox1, oy1, Z.frameRear + R + 0.01, P.cornerR),
+    rbox(ox0, oy0, Z.frameRear + R + 0.05, ox1, oy1, Z.frameRear + R + 0.06, P.cornerR),   // a hair steeper than 45: the rear chamfer is on the bed now
     rbox(ox0, oy0, Z.glass - bc - 0.02, ox1, oy1, Z.glass - bc - 0.01, P.cornerR),   // rise exactly bc to the inset slice: 44 degrees counts as overhang
     rbox(ox0 + bc, oy0 + bc, Z.glass - 0.01, ox1 - bc, oy1 - bc, Z.glass, Math.max(0.5, P.cornerR - bc)),
   ];
@@ -249,12 +277,6 @@ export function buildFrame() {
     Manifold.hull([box(wx0, wy0, Z.frameRear + c, wx1, wy1, Z.frameRear + c + 0.01), box(wx0 - c, wy0 - c, Z.frameRear - 0.01, wx1 + c, wy1 + c, Z.frameRear)]),
     box(wx0 - c, wy0 - c, Z.frameRear - 2, wx1 + c, wy1 + c, Z.frameRear),
   ];
-  // Six screw holes through the frame, counterbored at the rear face (up in
-  // print) so the pan heads sit 0.7 proud: the concept's rear screws.
-  for (const [px, py] of S.frameScrewXY) {
-    cuts.push(cylZ(px, py, padZ0 - 1, P.screwClearD / 2, P.rearFrameT + P.thumbPadProud + 2, 32));
-    cuts.push(cylZ(px, py, padZ0 - 1, P.frameBoreD / 2, Z.frameRear + P.frameBoreDepth - padZ0 + 1, 32));
-  }
   // The gasket groove in the inner face round the window: the P4 module is
   // held at the rear by foam in it, squeezed on the glass's margin by the
   // frame seated on the wall ends; the frame itself stands glassClear off
@@ -285,5 +307,53 @@ export function buildFrame() {
     cuts.push(cs.extrude(P.symbolRearD + 1).translate([0, 0, Z.frameRear - 1]));
     cuts.push(cs.offset(P.symbolRearBevel, "Round").extrude(P.symbolRearD * 0.4 + 1).translate([0, 0, Z.frameRear - 1]));
   }
-  return status("frame", frame.subtract(fuse(cuts)).simplify(1e-3));
+  return status("frame", frame.subtract(fuse(cuts)).add(fuse([...frameArms(), ...frameRibs()])).simplify(1e-3));
+}
+
+// What the frame carries forward of its inner face for the quickswap: a
+// latch arm at each end, in the side wall's pocket, with a tooth for the
+// window (a flat stop toward the frame, a 45 degree ramp ahead); and a hook
+// on each of the P4's short ends, a flat lip over the board's back edge with
+// a 45 degree ramp ahead for the snap. Printed rear face down, all of it
+// grows up from the frame.
+export function frameArms() {
+  const S = SHELL, out = [];
+  // the lugs: rigid plates into the walls' slots, a window for the tooth,
+  // the tip's outer corner chamfered onto the tooth's ramp
+  for (const L of S.latches) {
+    const [x0, x1] = [Math.min(...L.lug), Math.max(...L.lug)];
+    const outer = L.lug[0], c = 0.5;
+    const lug = Manifold.hull([
+      box(x0, L.ly0, Z.glass - 0.5, x1, L.ly1, L.lugTip - c),
+      box(Math.min(outer + L.dir * c, L.lug[1]), L.ly0, L.lugTip - 0.01, Math.max(outer + L.dir * c, L.lug[1]), L.ly1, L.lugTip),
+    ]);
+    out.push(lug.subtract(box(x0 - 1, L.ly0 + 0.3, L.winZ0, x1 + 1, L.ly1 - 0.3, L.winZ1)));
+  }
+  // the screen pocket: a wall round the module's outline
+  const [px0, py0, px1, py1] = XY.p4, cl = P.qsPocketClr, t = P.qsPocketT;
+  out.push(box(px0 - cl - t, py0 - cl - t, Z.glass - 0.5, px1 + cl + t, py1 + cl + t, P.qsPocketTop)
+    .subtract(box(px0 - cl, py0 - cl, Z.glass - 1, px1 + cl, py1 + cl, P.qsPocketTop + 1)));
+  // the stops: rigid fingers down the gaps at the P4's short ends to just
+  // behind the carrier's back edge
+  const tipZ = Z.carrierBack - P.qsStopGap, ts = P.qsStopT;
+  for (const [edge, dir] of [[px0, 1], [px1, -1]]) {
+    const inner = edge - dir * 0.4, outer = inner - dir * ts;
+    for (const [y0, y1] of [[P.qsStopY[0], P.qsStopY[1]], [P.qsStopY[2], P.qsStopY[3]]])
+      out.push(box(Math.min(inner, outer), y0, Z.glass - 0.5, Math.max(inner, outer), y1, tipZ));
+  }
+  return out;
+}
+
+// The pocket's crush ribs: triangular, on the wall's inner faces, their tops
+// tapered so the module's edge rides onto them.
+export function frameRibs() {
+  const [px0, py0, px1, py1] = XY.p4, cl = P.qsPocketClr, [base, proud] = P.qsPocketRib;
+  const z0 = Z.glass - 0.1, z1 = P.qsPocketTop - 0.1, zt = z1 - 0.6;
+  const rib = (pts) => Manifold.hull(pts.map(([x, y, za, zb]) => box(x - 0.005, y - 0.005, za, x + 0.005, y + 0.005, zb)));
+  const out = [];
+  for (const x of P.qsPocketRibsX) for (const [yw, dir] of [[py0 - cl, 1], [py1 + cl, -1]])
+    out.push(rib([[x - base / 2, yw - dir * 0.05, z0, z1], [x + base / 2, yw - dir * 0.05, z0, z1], [x, yw + dir * proud, z0, zt]]));
+  for (const y of P.qsPocketRibsY) for (const [xw, dir] of [[px0 - cl, 1], [px1 + cl, -1]])
+    out.push(rib([[xw - dir * 0.05, y - base / 2, z0, z1], [xw - dir * 0.05, y + base / 2, z0, z1], [xw + dir * proud, y, z0, zt]]));
+  return out;
 }

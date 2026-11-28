@@ -50,7 +50,25 @@ export const SHUTTER = (() => {
   const seat = [X - P.shutterSwitchBody[0] / 2, Zc - P.shutterSwitchBody[1] / 2, X + P.shutterSwitchBody[0] / 2, Zc + P.shutterSwitchBody[1] / 2];   // x0, z0, x1, z1: the switch's body seated
   const lip = rF - P.shutterFlangeBoreClear - rG;         // the flange over the step, each side
   const stem = P.shutterProud + P.shutterGuideLen;        // cap top above the flange's top
-  return Object.freeze({ X, Zc, rG, oy1, cy1, guideTop, guideBottom, flangeBottomRest, switchTop, seatTop, floorTop, podInnerY, chamberH, plungerH, podX0, podX1, rF, chamberZ0, legStopZ, seat, lip, stem, plungerRideTop, legEndZ: legStopZ - 2 * P.shutterLegZ - 2 * P.shutterLegClr });
+  const podBottomZ = chamberZ0 - P.shutterPodBehind;            // the pod's rear end, behind the closed chamber
+  return Object.freeze({ podBottomZ, X, Zc, rG, oy1, cy1, guideTop, guideBottom, flangeBottomRest, switchTop, seatTop, floorTop, podInnerY, chamberH, plungerH, podX0, podX1, rF, chamberZ0, legStopZ, seat, lip, stem, plungerRideTop, legEndZ: legStopZ - 2 * P.shutterLegZ - 2 * P.shutterLegClr });
+})();
+
+// Where the shutter sits. It is drawn in the deck frame it was first
+// designed and tested in (the top deck at the X+ end, the pod joining the
+// right wall) and placed by one rigid move: mirrored across the body's
+// centre in X, so it sits on the top deck at the X- end, the right hand's
+// end with the screen toward you, the pod joining the left wall. The
+// mechanism is symmetric about its own axis, so the mirror changes nothing
+// in it. Everything here is in the deck frame; PLACE.toReal puts it in the body.
+export const PLACE = (() => {
+  const m = XY.outer[0] + XY.outer[2];                  // twice the body's centre in X
+  return Object.freeze({
+    mirror: m,
+    toReal: (s) => s.mirror([1, 0, 0]).translate([m, 0, 0]),
+    toVirt: (s) => s.translate([-m, 0, 0]).mirror([1, 0, 0]),
+    pt: ([x, y, z]) => [m - x, y, z],
+  });
 })();
 
 // A slot along Y open toward +Z: a round end at cz, straight sides from
@@ -67,7 +85,7 @@ const slotY = (cx, y, cz, r, len, up, zEnd) => fuse([
 // cuts, cut after everything else is fused.
 export function shutterPod() {
   const S = SHUTTER, X = S.X, Zc = S.Zc, rF = S.rF, rG = S.rG;
-  const adds = [cube(S.podX0, S.podInnerY, P.shutterPodBottomZ, S.podX1 - S.podX0, S.cy1 - S.podInnerY + 0.5, Z.plateInner + 0.3 - P.shutterPodBottomZ)];
+  const adds = [cube(S.podX0, S.podInnerY, S.podBottomZ, S.podX1 - S.podX0, S.cy1 - S.podInnerY + 0.5, Z.plateInner + 0.3 - S.podBottomZ)];
   const cuts = [
     // The guide: a closed round bore through the deck from the step up. In
     // print (the front plate on the bed) its rear half is the overhang: a

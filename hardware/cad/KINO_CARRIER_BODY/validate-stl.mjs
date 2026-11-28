@@ -3,6 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
+const root = process.env.KINO_XIAO === "soldered" ? path.join(here, "final") : here;   // the soldered final build's release folders
 const quantize = (value) => Math.round(value * 1e5) / 1e5;
 const vertexKey = (p) => p.map(quantize).join(",");
 const undirectedEdgeKey = (a, b) => {
@@ -155,7 +156,7 @@ const names = process.argv.slice(2);
 const fromArgs = names.length > 0;
 const listDir = (d) => fs.existsSync(d) ? fs.readdirSync(d).filter((n) => n.endsWith(".stl")).map((n) => path.join(d, n)) : [];
 const files = fromArgs ? names.map((name) => path.resolve(name))
-  : [...RELEASE_DIRS.flatMap((d) => listDir(path.join(here, d))), ...listDir(here)];
+  : [...RELEASE_DIRS.flatMap((d) => listDir(path.join(root, d))), ...listDir(root)];
 let passed = files.map(inspect).every(Boolean);
 if (!fromArgs) {
   const present = new Set(files.map((f) => path.basename(f)));
