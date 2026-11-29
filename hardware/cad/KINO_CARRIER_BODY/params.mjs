@@ -260,13 +260,17 @@ export const P = Object.freeze({
   grooveD: 0.5,              // 0.25 was three layers deep, at PETG's own ripple; these read as ribs
   grooveZ: [-6.6, 37.0],     // the waist on a whole 0.2 layer in print (Z -6.5 fell mid-layer and the V bottomed on a flat); -6.6 - 3 x 2.4 = -13.8 puts the frame joint on the rhythm; the first groove's bottom at -7.2 clears the frame pins' floors at -8.0 by 0.8 of wall
   deckRing: 1.5,             // the deck is grooved whole, one idea carried through; one smooth ring this wide round the shutter collar. The plateau carried a name that is gone, and bare 0.2 layer lines beside deliberate ribs lose the comparison
-  // The rear frame: a thumb pad with three half-round ridges on the right
-  // border, the ODD JOBS symbol engraved on the left border, cut deep enough
-  // to read as shadow (the rear face is up in print).
+  // The rear frame's rear face is the bed since the quickswap. Fortieth cut:
+  // it is PLAIN. The thumb grooves and the symbol cut into it broke the first
+  // layer into strips and islands, and the frame, a thin ring 128 x 80, lifted
+  // and was dragged on the first A03 print (the owner, 2026-11-29: "remove the
+  // hand grips and the logo on the part"). Their parameters stay for the day
+  // the frame prints the other way up; `rearFacePlain` switches them off.
+  rearFacePlain: true,
   thumbPadX: [-2.6, 8.9],    // the X- border past the window's chamfer, under the right thumb with the screen toward you, with the button above it (thirty-sixth cut: swapped with the symbol)
   thumbPadY: [18.0, 52.0],
   thumbGroove: [1.0, 0.6],   // width, depth: 0.8 wide was two line widths with ragged ends, 0.5 deep was two and a half layers
-  thumbPadProud: 0,          // flush since the quickswap: the frame prints rear face down, so the pad is the body's grooves cut into the rear face
+  thumbPadProud: 0,          // flush since the quickswap: the frame prints rear face down, so the pad was the body's grooves cut into the rear face (off: rearFacePlain)
   symbolRearH: 8.0,
   symbolRearAt: [110.1, 31.0],   // the ODD JOBS symbol on the X+ border, the left hand's
   symbolRearD: 1.0,

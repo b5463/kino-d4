@@ -1,6 +1,6 @@
 {
   "package": "KINO_CARRIER_BODY",
-  "generated": "2026-11-28T18:34:30.744Z",
+  "generated": "2026-11-29T17:53:56.516Z",
   "body": {
     "width": 131.4,
     "height": 83.8,
@@ -133,8 +133,8 @@
       ]
     },
     "A03-KINO_CARRIER_REAR_FRAME.stl": {
-      "triangles": 4776,
-      "volumeCm3": 11.77,
+      "triangles": 1672,
+      "volumeCm3": 11.91,
       "size": [
         131.4,
         83.8,
@@ -295,8 +295,8 @@
       ]
     },
     "KINO_CARRIER_ASSEMBLED_PREVIEW.stl": {
-      "triangles": 29526,
-      "volumeCm3": 258.35,
+      "triangles": 26422,
+      "volumeCm3": 258.48,
       "size": [
         131.4,
         83.8,
@@ -304,8 +304,8 @@
       ]
     },
     "KINO_CARRIER_OPEN_PREVIEW.stl": {
-      "triangles": 29538,
-      "volumeCm3": 258.35,
+      "triangles": 26434,
+      "volumeCm3": 258.48,
       "size": [
         131.4,
         83.8,
@@ -741,7 +741,7 @@
     {
       "name": "thumb pad and symbol stay on the frame's borders",
       "pass": true,
-      "details": "window from X 10.4 to 108 with its chamfer; the thumb pad X -2.6 to 8.9 on the X- border under the right thumb, the button above it; the symbol from X 110.1, 8 mm tall, on the X+ border"
+      "details": "window from X 10.4 to 108 with its chamfer; the thumb pad X -2.6 to 8.9 on the X- border under the right thumb, the button above it; the symbol from X 110.1, 8 mm tall, on the X+ border; BOTH OFF since the fortieth cut, the rear face is plain on the bed"
     },
     {
       "name": "layer grooves leave the wall",
@@ -1186,7 +1186,7 @@
     {
       "name": "A03-KINO_CARRIER_REAR_FRAME.stl overhangs only where a support's scar would hide",
       "pass": true,
-      "details": "0 mm^2 facing down past 45 degrees outside the named places (allowed 2), 247.78 inside them: rear face down since the quickswap, so the latch arms and the P4 hooks grow up from it: the latch teeth's and the hooks' flat stops (1.0 and 0.9 mm ledges), and the engravings and the thumb grooves cut into the bed face (small bridges)"
+      "details": "0 mm^2 facing down past 45 degrees outside the named places (allowed 2), 39.81 inside them: rear face down since the quickswap, so the lugs, the pocket and the fingers grow up from it: the lugs' window tops (9.4 mm bridges); the rear face plain since the fortieth cut but for the 3 mm ID (a small bridge in the bed face)"
     },
     {
       "name": "A03-KINO_CARRIER_REAR_FRAME.stl fits the bed",

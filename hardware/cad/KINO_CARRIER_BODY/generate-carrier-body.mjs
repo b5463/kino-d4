@@ -360,7 +360,7 @@ openProbe("USB-C plug passes the bottom wall",
   check("the frame overlaps the module's border on every side past the chamfer", lap[0] >= 3 && lap[1] >= 2, `${r2(lap[0])} mm in X, ${r2(lap[1])} mm in Y`);
   const winL = pcx - S.windowHalf[0] - P.frameWindowChamfer, winR = pcx + S.windowHalf[0] + P.frameWindowChamfer;
   check("thumb pad and symbol stay on the frame's borders", P.thumbPadX[0] >= ox0 + P.frameEdgeR + 0.5 && P.thumbPadX[1] <= winL - 1 && P.symbolRearAt[0] >= winR + 1 && P.symbolRearAt[0] + P.symbolRearH * 1.23 <= ox1 - P.frameEdgeR,
-    `window from X ${r2(winL)} to ${r2(winR)} with its chamfer; the thumb pad X ${P.thumbPadX[0]} to ${P.thumbPadX[1]} on the X- border under the right thumb, the button above it; the symbol from X ${P.symbolRearAt[0]}, ${P.symbolRearH} mm tall, on the X+ border`);
+    `window from X ${r2(winL)} to ${r2(winR)} with its chamfer; the thumb pad X ${P.thumbPadX[0]} to ${P.thumbPadX[1]} on the X- border under the right thumb, the button above it; the symbol from X ${P.symbolRearAt[0]}, ${P.symbolRearH} mm tall, on the X+ border${P.rearFacePlain ? "; BOTH OFF since the fortieth cut, the rear face is plain on the bed" : ""}`);
 }
 check("layer grooves leave the wall", P.wall - P.grooveD >= 4.0, `${P.grooveD} mm V-grooves at ${P.grooveP} mm pitch in a ${P.wall} mm wall`);
 // The cover in its window: the stops, the teeth, the arms.
@@ -790,14 +790,14 @@ const frameZones = (() => {
   const z = [];
   for (const L of S.latches) z.push([Math.min(...L.lug) - 1, L.ly0, L.winZ1 - 0.3, Math.max(...L.lug) + 1, L.ly1, L.winZ1 + 0.3]);   // the lugs' window tops (9.4 mm bridges)
   const [px0, , px1] = XY.p4;
-  z.push([P.thumbPadX[0] - 1.5, P.thumbPadY[0] - 1, Z.frameRear - 0.5, P.thumbPadX[1] + 1.5, P.thumbPadY[1] + 1, Z.frameRear + P.thumbGroove[1] + 0.3]);
+  if (!P.rearFacePlain) z.push([P.thumbPadX[0] - 1.5, P.thumbPadY[0] - 1, Z.frameRear - 0.5, P.thumbPadX[1] + 1.5, P.thumbPadY[1] + 1, Z.frameRear + P.thumbGroove[1] + 0.3]);
   z.push([P.idFrameAt[0] - 10, P.idFrameAt[1] - 2, Z.frameRear - 0.5, P.idFrameAt[0] + 10, P.idFrameAt[1] + P.idCapSmall + 2, Z.frameRear + P.idDepth + 0.3]);
-  z.push([P.symbolRearAt[0] - 1, P.symbolRearAt[1] - 1, Z.frameRear - 0.5, P.symbolRearAt[0] + P.symbolRearH * 1.6 + 1, P.symbolRearAt[1] + P.symbolRearH + 1, Z.frameRear + P.symbolRearD + 0.3]);
+  if (!P.rearFacePlain) z.push([P.symbolRearAt[0] - 1, P.symbolRearAt[1] - 1, Z.frameRear - 0.5, P.symbolRearAt[0] + P.symbolRearH * 1.6 + 1, P.symbolRearAt[1] + P.symbolRearH + 1, Z.frameRear + P.symbolRearD + 0.3]);
   return z;
 })();
 const printSpec = {
   "A01-KINO_CARRIER_SHELL.stl": [shell, [180, 0, 0], shellZones, 5, "the cavity, the USB opening (a 13.4 mm bridge inside the wall), the strap tunnels, the bore's flat ceiling, the leg channels' crush ribs and the chamber's closed rear end (an 18.6 mm bridge inside the pod, under the face); the ledge, the counterbores and the rear insert holes face up"],
-  "A03-KINO_CARRIER_REAR_FRAME.stl": [frame, [0, 0, 0], frameZones, 2, "rear face down since the quickswap, so the latch arms and the P4 hooks grow up from it: the latch teeth's and the hooks' flat stops (1.0 and 0.9 mm ledges), and the engravings and the thumb grooves cut into the bed face (small bridges)"],
+  "A03-KINO_CARRIER_REAR_FRAME.stl": [frame, [0, 0, 0], frameZones, 2, "rear face down since the quickswap, so the lugs, the pocket and the fingers grow up from it: the lugs' window tops (9.4 mm bridges); the rear face plain since the fortieth cut but for the 3 mm ID (a small bridge in the bed face)"],
   "A02-KINO_CARRIER_FACE.stl": [face, [0, 0, 0], faceZones, 5, "the six insert holes' countersinks and the signature's 0.4 mm ceilings at the bed, the A02 letters' top edges in the bottom edge wall (0.3 mm bridges); the lips' undersides are steeper than 45"],
   "B01-KINO_CARRIER_LENS_COVER.stl": [cover, [0, 0, 0], [[(FACE.panel[0] + FACE.panel[2]) / 2 + FACE.railOff - P.sliderGroove[0] / 2 - 0.5, -1e3, FACE.floorZ - 1, (FACE.panel[0] + FACE.panel[2]) / 2 + FACE.railOff + P.sliderGroove[0] / 2 + 0.5, 1e3, FACE.floorZ + P.sliderGroove[1] + 0.3]], 2, "the groove's ceiling in the back (a 1.8 mm bridge at the bed)"],
   "B02-KINO_CARRIER_SHUTTER_BUTTON.stl": [button, [0, 0, 0], [], 1, "nothing: the flange lies on the bed"],

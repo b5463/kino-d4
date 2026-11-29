@@ -261,10 +261,12 @@ export function buildFrame() {
     rbox(ox0, oy0, Z.glass - bc - 0.02, ox1, oy1, Z.glass - bc - 0.01, P.cornerR),   // rise exactly bc to the inset slice: 44 degrees counts as overhang
     rbox(ox0 + bc, oy0 + bc, Z.glass - 0.01, ox1 - bc, oy1 - bc, Z.glass, Math.max(0.5, P.cornerR - bc)),
   ];
-  // The thumb pad stands off the rear face (raised is free: the rear is up
-  // in print), with the body's own grooves across it: texture, not a rocker.
+  // The thumb pad: grooves across the rear face. Off since the fortieth cut
+  // (rearFacePlain): the rear face is the bed, and cuts into it lifted the
+  // first A03 off the bed. The hull alone is the frame.
   const padZ0 = Z.frameRear - P.thumbPadProud;
-  const frame = Manifold.hull(slices).add(rbox(P.thumbPadX[0], P.thumbPadY[0], padZ0, P.thumbPadX[1], P.thumbPadY[1], Z.frameRear + 0.3, 3.0));
+  const frame = P.rearFacePlain ? Manifold.hull(slices)
+    : Manifold.hull(slices).add(rbox(P.thumbPadX[0], P.thumbPadY[0], padZ0, P.thumbPadX[1], P.thumbPadY[1], Z.frameRear + 0.3, 3.0));
   const [wx0, wy0, wx1, wy1] = [pcx - S.windowHalf[0], pcy - S.windowHalf[1], pcx + S.windowHalf[0], pcy + S.windowHalf[1]];
   const c = P.frameWindowChamfer;
   const cuts = [
@@ -284,7 +286,7 @@ export function buildFrame() {
     cuts.push(box(wx0 - gIn - gW, wy0 - gIn - gW, Z.glass - gD, wx1 + gIn + gW, wy1 + gIn + gW, Z.glass + 1)
       .subtract(box(wx0 - gIn, wy0 - gIn, Z.glass - gD - 1, wx1 + gIn, wy1 + gIn, Z.glass + 2)));
   }
-  for (let y = P.thumbPadY[0] + 2.4; y + P.thumbGroove[0] <= P.thumbPadY[1] - 2.0; y += P.grooveP) {
+  if (!P.rearFacePlain) for (let y = P.thumbPadY[0] + 2.4; y + P.thumbGroove[0] <= P.thumbPadY[1] - 2.0; y += P.grooveP) {
     cuts.push(box(P.thumbPadX[0] - 1, y, padZ0 - 1, P.thumbPadX[1] + 1, y + P.thumbGroove[0], padZ0 + P.thumbGroove[1]));
   }
   // The strap slots through the frame's border at the corners.
@@ -295,7 +297,8 @@ export function buildFrame() {
   cuts.push(textSolid(IDS.frame, P.idFrameAt[0], P.idFrameAt[1], Z.frameRear - 1, P.idCapSmall, P.idDepth + 1, true));
   // The ODD JOBS symbol, engraved on the left border, deep enough to read as
   // shadow, with a shallower step outside its outline. Pixel rows run down.
-  {
+  // Off since the fortieth cut (rearFacePlain), with the thumb grooves.
+  if (!P.rearFacePlain) {
     const [bx0, by0, bx1, by1] = SYMBOL.pixel_bounds;
     const s = P.symbolRearH / (by1 - by0);
     const pts = SYMBOL.points.map(([px, py]) => [P.symbolRearAt[0] + (px - bx0) * s, P.symbolRearAt[1] + (by1 - py) * s]);
