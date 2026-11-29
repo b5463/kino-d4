@@ -211,6 +211,7 @@ export const P = Object.freeze({
   qsLugT: 1.4,               // the lug's thickness in X
   qsLugClr: 0.1,             // the lug off the bridge's inner face
   qsLugBack: 0.2,            // the lug off the slot's inner wall: the wall backs it when the tooth pushes it in
+  qsLugRoot: 1.0,            // a 45 degree fillet round the lug's root on its inner face and both ends, this tall, into the slot's flared mouth (forty-first cut: the second A03's lugs snapped at the root when the supports the slicer had put under their windows were pried off; the root section 1.4 x 10 is now 2.4 x 12)
   qsToothStop: 0.0,          // the tooth's flat front face, Z
   qsToothOut: 0.6,           // the tooth into the lug's window
   qsLatchClr: 0.1,           // the window's front edge ahead of the tooth with the frame seated: the foam pushes the frame back onto it

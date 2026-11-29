@@ -1,6 +1,6 @@
 {
   "package": "KINO_CARRIER_BODY",
-  "generated": "2026-11-29T17:53:39.153Z",
+  "generated": "2026-11-29T22:57:45.716Z",
   "body": {
     "width": 131.4,
     "height": 83.8,
@@ -124,8 +124,8 @@
   },
   "files": {
     "A01-KINO_CARRIER_SHELL.stl": {
-      "triangles": 11882,
-      "volumeCm3": 151.8,
+      "triangles": 11914,
+      "volumeCm3": 151.79,
       "size": [
         131.4,
         83.8,
@@ -133,8 +133,8 @@
       ]
     },
     "A03-KINO_CARRIER_REAR_FRAME.stl": {
-      "triangles": 1672,
-      "volumeCm3": 11.91,
+      "triangles": 1696,
+      "volumeCm3": 11.92,
       "size": [
         131.4,
         83.8,
@@ -295,7 +295,7 @@
       ]
     },
     "KINO_CARRIER_ASSEMBLED_PREVIEW.stl": {
-      "triangles": 28108,
+      "triangles": 28164,
       "volumeCm3": 297.52,
       "size": [
         131.4,
@@ -304,7 +304,7 @@
       ]
     },
     "KINO_CARRIER_OPEN_PREVIEW.stl": {
-      "triangles": 28040,
+      "triangles": 28096,
       "volumeCm3": 297.52,
       "size": [
         131.4,
@@ -314,7 +314,7 @@
     }
   },
   "gates": {
-    "total": 215,
+    "total": 217,
     "failed": 0
   },
   "checks": [
@@ -401,7 +401,7 @@
     {
       "name": "shell and frame do not overlap",
       "pass": true,
-      "details": "-0.0000 mm^3 shared"
+      "details": "0.0000 mm^3 shared"
     },
     {
       "name": "face sits on the shell without overlap",
@@ -629,6 +629,11 @@
       "details": "the lug 0.2 off the wall behind it: the ramp pushes the lug in and the wall takes it, so the lug only ever carries tension along its length"
     },
     {
+      "name": "the left lug's root is filleted into the slot's flared mouth",
+      "pass": true,
+      "details": "27.14 mm^2 of lug 0.1 above the frame's inner face against 27.14 for a 1 fillet: the root 2.4 x 12 where it was 1.4 x 10; the slot's mouth flared 1.2 for it (the second A03's lugs snapped here when their supports came off)"
+    },
+    {
       "name": "the right latch's bridge bends along its layers, within PETG's",
       "pass": true,
       "details": "a 1.2 x 8 bridge 28 long in the wall's outer skin, held at both ends, bending 0.7 in X for the lug: 1.29 % at its ends, along the print's layers (it lies along the wall)"
@@ -642,6 +647,11 @@
       "name": "the right latch's lug is backed by the slot's inner wall",
       "pass": true,
       "details": "the lug 0.2 off the wall behind it: the ramp pushes the lug in and the wall takes it, so the lug only ever carries tension along its length"
+    },
+    {
+      "name": "the right lug's root is filleted into the slot's flared mouth",
+      "pass": true,
+      "details": "27.14 mm^2 of lug 0.1 above the frame's inner face against 27.14 for a 1 fillet: the root 2.4 x 12 where it was 1.4 x 10; the slot's mouth flared 1.2 for it (the second A03's lugs snapped here when their supports came off)"
     },
     {
       "name": "the latches stop the frame just off its seat",
@@ -1186,7 +1196,7 @@
     {
       "name": "A03-KINO_CARRIER_REAR_FRAME.stl overhangs only where a support's scar would hide",
       "pass": true,
-      "details": "0 mm^2 facing down past 45 degrees outside the named places (allowed 2), 39.81 inside them: rear face down since the quickswap, so the lugs, the pocket and the fingers grow up from it: the lugs' window tops (9.4 mm bridges); the rear face plain since the fortieth cut but for the 3 mm ID (a small bridge in the bed face)"
+      "details": "0 mm^2 facing down past 45 degrees outside the named places (allowed 2), 39.81 inside them: rear face down since the quickswap, so the lugs, the pocket and the fingers grow up from it: the lugs' window tops (9.4 mm bridges: supports OFF, they bridge; the slicer's supports under them took the second A03's lugs with them); the rear face plain since the fortieth cut but for the 3 mm ID (a small bridge in the bed face)"
     },
     {
       "name": "A03-KINO_CARRIER_REAR_FRAME.stl fits the bed",

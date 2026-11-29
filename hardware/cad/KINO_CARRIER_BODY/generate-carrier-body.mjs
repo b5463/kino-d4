@@ -261,6 +261,13 @@ const hole = P.insertHoleD / 2;   // the face's insert holes
       `${r2(bend)} into the slot from the bridge, its flat face at Z ${L.zs}, a 45 degree ramp behind`);
     check(`the ${L.side} latch's lug is backed by the slot's inner wall`, P.qsLugBack <= 0.2 + 1e-9,
       `the lug ${P.qsLugBack} off the wall behind it: the ramp pushes the lug in and the wall takes it, so the lug only ever carries tension along its length`);
+    {
+      const fr = P.qsLugRoot, [lx0, lx1] = [Math.min(...L.lug), Math.max(...L.lug)], m = fr + 0.3;
+      const rootA = vol(frame, box(lx0 - m, L.ly0 - m, Z.glass + 0.05, lx1 + m, L.ly1 + m, Z.glass + 0.15)) / 0.1;
+      const want = (P.qsLugT + fr - 0.1) * (L.ly1 - L.ly0 + 2 * fr - 0.2);
+      check(`the ${L.side} lug's root is filleted into the slot's flared mouth`, fr >= 1.0 - 1e-9 && rootA >= want * 0.95,
+        `${r2(rootA)} mm^2 of lug 0.1 above the frame's inner face against ${r2(want)} for a ${fr} fillet: the root ${r2(P.qsLugT + fr)} x ${r2(L.ly1 - L.ly0 + 2 * fr)} where it was ${P.qsLugT} x ${r2(L.ly1 - L.ly0)}; the slot's mouth flared ${r2(fr + 0.2)} for it (the second A03's lugs snapped here when their supports came off)`);
+    }
   }
   const back = vol(shell, frame.translate([0, 0, -(P.qsLatchClr + 0.1)]));
   check("the latches stop the frame just off its seat", back > 0.3 && vol(shell, frame) < 1e-6,
@@ -797,7 +804,7 @@ const frameZones = (() => {
 })();
 const printSpec = {
   "A01-KINO_CARRIER_SHELL.stl": [shell, [180, 0, 0], shellZones, 5, "the cavity, the USB opening (a 13.4 mm bridge inside the wall), the strap tunnels, the bore's flat ceiling, the leg channels' crush ribs and the chamber's closed rear end (an 18.6 mm bridge inside the pod, under the face); the ledge, the counterbores and the rear insert holes face up"],
-  "A03-KINO_CARRIER_REAR_FRAME.stl": [frame, [0, 0, 0], frameZones, 2, "rear face down since the quickswap, so the lugs, the pocket and the fingers grow up from it: the lugs' window tops (9.4 mm bridges); the rear face plain since the fortieth cut but for the 3 mm ID (a small bridge in the bed face)"],
+  "A03-KINO_CARRIER_REAR_FRAME.stl": [frame, [0, 0, 0], frameZones, 2, "rear face down since the quickswap, so the lugs, the pocket and the fingers grow up from it: the lugs' window tops (9.4 mm bridges: supports OFF, they bridge; the slicer's supports under them took the second A03's lugs with them); the rear face plain since the fortieth cut but for the 3 mm ID (a small bridge in the bed face)"],
   "A02-KINO_CARRIER_FACE.stl": [face, [0, 0, 0], faceZones, 5, "the six insert holes' countersinks and the signature's 0.4 mm ceilings at the bed, the A02 letters' top edges in the bottom edge wall (0.3 mm bridges); the lips' undersides are steeper than 45"],
   "B01-KINO_CARRIER_LENS_COVER.stl": [cover, [0, 0, 0], [[(FACE.panel[0] + FACE.panel[2]) / 2 + FACE.railOff - P.sliderGroove[0] / 2 - 0.5, -1e3, FACE.floorZ - 1, (FACE.panel[0] + FACE.panel[2]) / 2 + FACE.railOff + P.sliderGroove[0] / 2 + 0.5, 1e3, FACE.floorZ + P.sliderGroove[1] + 0.3]], 2, "the groove's ceiling in the back (a 1.8 mm bridge at the bed)"],
   "B02-KINO_CARRIER_SHUTTER_BUTTON.stl": [button, [0, 0, 0], [], 1, "nothing: the flange lies on the bed"],

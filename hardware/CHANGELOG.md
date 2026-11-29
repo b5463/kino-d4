@@ -56,6 +56,8 @@ Status: a third CAD package for the dev carrier stack, twenty-first cut generate
 - Bench, 2026-11-28, on the parts printed before the merge: the shutter in T05 with B02 "is good" (the mechanism is unchanged by its move to the top deck); the card door B03 snapped into T11, lifted and passed the card ("good too") before the hatch was withdrawn; the carrier's corner "sits perfectly" on T03's ledge.
 - Thirty-ninth cut (2026-11-28), the face glued: key 3 of B04 tore off the bed twice, so the keys, their channels and pockets are withdrawn and the face's flat back is glued to the plate's flat front with medium CA (10 158 mm^2 of land, the whole plate front, gated at 8000); five printed parts, no fastener, one glued joint. T03 and T06 are the glue pair.
 - Bench, 2026-11-29: the re-cut T05 with B02 and the switch works; T03 and T06 glued hold; the first A03 lifted off the bed in its first layers.
+- Bench, 2026-11-29, the second A03: the P4 fits its screen pocket; both lugs snapped at the root when the slicer's supports under their windows were pried off.
+- Forty-first cut (2026-11-29), the lugs' roots filleted: a 1.0 mm 45 degree fillet on each lug's inner face and ends (`qsLugRoot`), the slot's mouth flared 1.2 for it, a gate on the root's section; A03's print plan says supports OFF (the windows bridge).
 - Fortieth cut (2026-11-29), the rear frame's bed face plain: the thumb grooves and the symbol cut into it broke the first layer into strips and the thin ring lifted; both off (`rearFacePlain`, parameters kept), the 3 mm ID stays; A03 prints with a 6 mm brim and a 0.20 first layer.
 
 Engineering change notice: [ECN-0009](changes/ECN-0009-carrier-body.md). Tracking: [issue #252](https://github.com/b5463/kino-d4/issues/252).

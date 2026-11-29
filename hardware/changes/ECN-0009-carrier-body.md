@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Design in progress; fortieth cut generated and gated in both builds (2026-11-29: the rear frame's bed face plain after the first A03 lifted; 2026-11-28: the face glued to the plate, the printed keys withdrawn after they failed on the bed; the whole stack out with the rear frame on two bridge latches; the shutter on the top deck at X-; the card hatch gone; the soldered build print-ready in `final/`; the cover's arm set at 1.3 from the sixth T07, "T08 is the one we go with"). Next on the bed: the sixth T07 with P3 (B01, T08, T09, brimmed), the new T05 with B02 and T10, T06 glued on T03, A03 for the screen pocket and the lugs |
+| Status | Design in progress; forty-first cut generated and gated in both builds (2026-11-29: the lugs' roots filleted after the second A03's lugs snapped off with their supports; the rear frame's bed face plain after the first A03 lifted; 2026-11-28: the face glued to the plate, the printed keys withdrawn after they failed on the bed; the whole stack out with the rear frame on two bridge latches; the shutter on the top deck at X-; the card hatch gone; the soldered build print-ready in `final/`; the cover's arm set at 1.3 from the sixth T07, "T08 is the one we go with"). Next on the bed: the sixth T07 with P3 (B01, T08, T09, brimmed), the new T05 with B02 and T10, T06 glued on T03, A03 a third time for the lugs (its pocket holds the P4) |
 | Date | 2026-11-20 |
 | Hardware revision | D4-V1 |
 | Design version before | 0.1.9 |
@@ -911,7 +911,10 @@ owner's printer. Two parts:
 - Bench, 2026-11-29: the re-cut T05 with B02 and the switch "works great";
   T03 and T06 glued "work fine"; the XIAO tray (a bench accessory, not in
   the package) "works great as storage". The first A03 lifted off the bed
-  and was dragged in its first layers.
+  and was dragged in its first layers. The second A03 (brimmed, the bed
+  face plain) printed: the P4 "fits perfectly" in the screen pocket; both
+  lugs "snapped off during removal of the supports" the slicer had put
+  under their windows.
 - **The face glued** (thirty-ninth cut, 2026-11-28; the owner, after key 3
   of B04 tore off the bed on two prints: "lets skip the keys ill just glue
   the face to the body"). The dovetail channels and head pockets are gone
@@ -932,6 +935,15 @@ owner's printer. Two parts:
   dragged. Both are off (`rearFacePlain`, their parameters kept for a
   rear-up print); the 3 mm ID stays. The print plan adds a 6 mm brim, a
   0.20 first layer, bed 85 C for it and the fan off for three layers.
+- **The lugs' roots filleted** (forty-first cut, 2026-11-29). The lug was
+  a 1.4 x 10 plate standing 6.6 off the frame's inner face, its root a
+  layer boundary; prying the supports off the windows broke both at the
+  root. A 45 degree fillet 1.0 tall on the lug's inner face and both
+  ends (`qsLugRoot`; the bridge side stays flat) makes the root 2.4 x 12,
+  and the slot's mouth in the side wall is flared 1.2 to clear it. Both
+  face up in print. A gate measures the section 0.1 above the frame. The
+  print plan says supports OFF in so many words: the windows bridge
+  9.4 mm, and a slicer's supports under them are what broke the lugs.
 
 Depth, re-added by a gate every build: 2.0 frame + 0.4 off the glass + 4.6 module (DERIVED from the bench's 17.5 glass to carrier front) + 3.3 inserts
 + 8.0 spacers + 1.6 carrier + 8.5 socket + 2.5 XIAO header insulator

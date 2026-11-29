@@ -203,6 +203,14 @@ export function buildShell() {
   for (const L of S.latches) {
     const [sx0, sx1] = [Math.min(L.bi, L.slotIn), Math.max(L.bi, L.slotIn)];
     cuts.push(box(sx0, L.y0, Z.glass - 1, sx1, L.y1, L.slotZ1));
+    // the slot's mouth flared on its inner side and both ends for the
+    // lug's root fillet, 0.2 clear of it; it widens toward the rear, up in
+    // print, so nothing in it overhangs
+    const fr = P.qsLugRoot + 0.2, xf = L.slotIn + L.dir * fr;
+    cuts.push(Manifold.hull([
+      box(Math.min(L.slotIn, xf), L.ly0 - fr, Z.glass - 1, Math.max(L.slotIn, xf), L.ly1 + fr, Z.glass),
+      box(Math.min(L.slotIn, L.slotIn + L.dir * 0.01), L.ly0 - fr, Z.glass + fr - 0.01, Math.max(L.slotIn, L.slotIn + L.dir * 0.01), L.ly1 + fr, Z.glass + fr),
+    ]));
     const f = P.qsBridgeFront, d = P.qsBridgeT + 0.2, h = d * 1.25;
     cuts.push(Manifold.hull([
       box(Math.min(L.xo - L.dir * 0.02, L.xo - L.dir * 0.03), L.y0, f - h, Math.max(L.xo - L.dir * 0.02, L.xo - L.dir * 0.03), L.y1, f + h),
@@ -327,7 +335,17 @@ export function frameArms() {
       box(x0, L.ly0, Z.glass - 0.5, x1, L.ly1, L.lugTip - c),
       box(Math.min(outer + L.dir * c, L.lug[1]), L.ly0, L.lugTip - 0.01, Math.max(outer + L.dir * c, L.lug[1]), L.ly1, L.lugTip),
     ]);
-    out.push(lug.subtract(box(x0 - 1, L.ly0 + 0.3, L.winZ0, x1 + 1, L.ly1 - 0.3, L.winZ1)));
+    // the root: a 45 degree fillet qsLugRoot tall on the lug's inner face
+    // and both ends (the bridge side stays flat), into the slot's flared
+    // mouth; it narrows going up, so it faces up in print. The second A03's
+    // lugs snapped at the root when the supports the slicer had put under
+    // the windows were pried off (forty-first cut)
+    const fr = P.qsLugRoot, xi = L.lug[1] + L.dir * fr;
+    const root = Manifold.hull([
+      box(Math.min(x0, xi), L.ly0 - fr, Z.glass - 0.5, Math.max(x1, xi), L.ly1 + fr, Z.glass),
+      box(x0, L.ly0, Z.glass + fr - 0.01, x1, L.ly1, Z.glass + fr),
+    ]);
+    out.push(lug.add(root).subtract(box(x0 - 1, L.ly0 + 0.3, L.winZ0, x1 + 1, L.ly1 - 0.3, L.winZ1)));
   }
   // the screen pocket: a wall round the module's outline
   const [px0, py0, px1, py1] = XY.p4, cl = P.qsPocketClr, t = P.qsPocketT;
