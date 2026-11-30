@@ -1,6 +1,6 @@
 {
   "package": "KINO_CARRIER_BODY",
-  "generated": "2026-11-30T02:44:22.723Z",
+  "generated": "2026-11-30T02:53:09.351Z",
   "body": {
     "width": 131.4,
     "height": 83.8,
@@ -142,8 +142,8 @@
       ]
     },
     "A02-KINO_CARRIER_FACE.stl": {
-      "triangles": 8514,
-      "volumeCm3": 41.37,
+      "triangles": 4958,
+      "volumeCm3": 41.4,
       "size": [
         130.8,
         83.2,
@@ -205,7 +205,7 @@
       ]
     },
     "T06-KINO_COUPON_FACE_CORNER.stl": {
-      "triangles": 1240,
+      "triangles": 1242,
       "volumeCm3": 4.2,
       "size": [
         20.7,
@@ -223,7 +223,7 @@
       ]
     },
     "T07-KINO_COUPON_TRACK.stl": {
-      "triangles": 3086,
+      "triangles": 3088,
       "volumeCm3": 10.63,
       "size": [
         103,
@@ -295,8 +295,8 @@
       ]
     },
     "KINO_CARRIER_ASSEMBLED_PREVIEW.stl": {
-      "triangles": 28202,
-      "volumeCm3": 297.49,
+      "triangles": 24646,
+      "volumeCm3": 297.52,
       "size": [
         131.4,
         83.8,
@@ -304,8 +304,8 @@
       ]
     },
     "KINO_CARRIER_OPEN_PREVIEW.stl": {
-      "triangles": 28134,
-      "volumeCm3": 297.49,
+      "triangles": 24578,
+      "volumeCm3": 297.52,
       "size": [
         131.4,
         83.8,
@@ -694,9 +694,9 @@
       "details": "the pod from X -1 to 24.4, Y 66.8 to 71.8 on the X- wall; the nearest station Infinity mm from it"
     },
     {
-      "name": "the signature is one line across the upper field, on the bar's alignment, clear of the lip and the edge",
+      "name": "the model mark sits in the upper field on the bar's alignment, clear of the lip and the edge",
       "pass": true,
-      "details": "the symbol 8.13 wide, \"odd jobs\" 29.4 wide and \"kino D4\" 49.55 wide, all 6.66 tall (the bar's wordmark's size), 0.4 deep in the front on one baseline at Y 54.07, from X 10.3 (the bar's wordmark's line) to 118.6, 18.22 between the lockup and the model mark; 15.07 above the horizon's lip, 15.07 under the top edge's round; 114.27 mm^2 cut at the engraving's floor"
+      "details": "\"kino D4\" 49.55 wide, 6.66 tall (the bar's wordmark's size), 0.4 deep in the front at Y 54.07, from X 10.3 (the bar's wordmark's line) to 59.85; 15.07 above the horizon's lip, 15.07 under the top edge's round; 75.72 mm^2 cut at the engraving's floor; the brand is on the bar and nowhere else on the face"
     },
     {
       "name": "the latches sit above the horizon channel",

@@ -22,7 +22,6 @@ import { Manifold, CrossSection, cube, box, cylZ, coneZ, fuse, rbox, prismY, sta
 import { P, Z, XY, IDS } from "./params.mjs";
 
 const MAKER = JSON.parse(fs.readFileSync(new URL("./brand/odd-jobs-wordmark.json", import.meta.url), "utf8"));
-const SYMBOL = JSON.parse(fs.readFileSync(new URL("../../pcb/kino-d4-carrier-a0/brand/odd-jobs-symbol.json", import.meta.url), "utf8"));
 const MODEL = JSON.parse(fs.readFileSync(new URL("../KINO_FIELD_BODY/brand/kino-d4-mark.json", import.meta.url), "utf8"));
 
 // ---- Derived figures, read by the builder and the gates ----------------------
@@ -95,19 +94,15 @@ export const FACE = (() => {
   const channel = [panel[1] + 0.3, bumpClosedY + rB + 4.0];
   const loadY0 = openY1 + 0.2 - P.sliderLoadStiff;                // the loading position: the cover's bottom edge
   const lipGap = [loadY0 + P.sliderBumpY - rB - 0.3, loadY0 + P.sliderH + 0.3];   // its bump's way in and its stiff part, one gap
-  // The signature on the front: one line across the upper field, centred
-  // between the horizon's top lip and the outline's round, everything the
-  // bar's wordmark's height. The symbol then "odd jobs" at the left on the
-  // bar's alignment line; "kino D4" at the right, frontMarkRight in from
-  // the face's edge.
+  // The model mark on the front: "kino D4" alone in the upper field,
+  // the bar's wordmark's height, starting on the bar's alignment line,
+  // centred between the horizon's top lip and the outline's round.
   const mark = (() => {
-    const wmW = P.markW, h = MAKER.heightMm * wmW / MAKER.widthMm;
-    const [bx0, by0, bx1, by1] = SYMBOL.pixel_bounds, ss = h / (by1 - by0), symW = (bx1 - bx0) * ss;
+    const h = MAKER.heightMm * P.markW / MAKER.widthMm;
     const modelW = MODEL.widthMm * h / MODEL.heightMm;
     const cy = (horizon[1] + P.horizonChamfer[0] + outline[3] - P.faceEdgeR) / 2, y0 = cy - h / 2;
-    const x0 = panel[0] + P.markLeft, x1 = outline[2] - P.frontMarkRight;
-    return { box: [x0, y0, x1, y0 + h], h, symAt: [x0, y0], symW, ss, wmAt: [x0 + symW + P.frontMarkGap, y0], wmW, modelAt: [x1 - modelW, y0], modelW,
-      gap: (x1 - modelW) - (x0 + symW + P.frontMarkGap + wmW) };
+    const x0 = panel[0] + P.markLeft;
+    return { box: [x0, y0, x0 + modelW, y0 + h], h, modelAt: [x0, y0], modelW };
   })();
   return Object.freeze({ back, front, trackTop, floorZ, horizonD, panel, horizon, outline, outlineR, closedY0, closedY1, openY0, openY1, travel,
     tanF, boreR, coneR, outerR, bevel, lipZ, lensY, insertHoleDepth, railX, railOff, bumpClosedY, bumpOpenY, teeth, channel, loadY0, lipGap, mark });
@@ -131,23 +126,14 @@ export function buildFace({ armT = P.sliderArmT } = {}) {
   // The back is flat: it is the glue land on the plate's front
   // (thirty-ninth cut), no channel, no bore, and since the forty-second
   // cut no signature either (glued, nobody would read it).
-  // The signature on the front, in the upper field (FACE.mark): the
-  // symbol, the wordmark, the model name, engraved frontMarkD into the
-  // top face in print, reading right from the front.
+  // The model mark on the front, in the upper field (FACE.mark): "kino
+  // D4" engraved frontMarkD into the top face in print, reading right
+  // from the front. The brand stays on the bar.
   {
-    const M = F.mark;
-    const upright = (data, w, [x, y]) => {
-      const s = w / data.widthMm;
-      const c0 = new CrossSection(data.polygons, "EvenOdd").scale([s, s]).translate([x, y]);
-      return c0.area() > 0 ? c0 : new CrossSection(data.polygons.map((p) => p.slice().reverse()), "EvenOdd").scale([s, s]).translate([x, y]);
-    };
-    const wm = upright(MAKER, M.wmW, M.wmAt);
-    const model = upright(MODEL, M.modelW, M.modelAt);
-    const [bx0, by0, bx1, by1] = SYMBOL.pixel_bounds;
-    const pts = SYMBOL.points.map(([px, py]) => [M.symAt[0] + (px - bx0) * M.ss, M.symAt[1] + (by1 - py) * M.ss]);
-    const sy0 = new CrossSection([pts], "Positive");
-    const sym = sy0.area() > 0 ? sy0 : new CrossSection([pts.slice().reverse()], "Positive");
-    cuts.push(fuse([wm.extrude(P.frontMarkD + 1), model.extrude(P.frontMarkD + 1), sym.extrude(P.frontMarkD + 1)]).translate([0, 0, F.front - P.frontMarkD]));
+    const M = F.mark, s = M.modelW / MODEL.widthMm;
+    const c0 = new CrossSection(MODEL.polygons, "EvenOdd").scale([s, s]).translate(M.modelAt);
+    const model = c0.area() > 0 ? c0 : new CrossSection(MODEL.polygons.map((p) => p.slice().reverse()), "EvenOdd").scale([s, s]).translate(M.modelAt);
+    cuts.push(model.extrude(P.frontMarkD + 1).translate([0, 0, F.front - P.frontMarkD]));
   }
   // A02, engraved in the face's bottom edge wall (vertical in print, hidden
   // in the reveal), between the back's 0.4 chamfer and the front's 1.2,

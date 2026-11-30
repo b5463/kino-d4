@@ -378,16 +378,14 @@ export const P = Object.freeze({
   // concept's nameplate, reading as shadow.
   markW: 29.4,               // the trace is 30 x 6.8 at 30; strokes about 1.27 mm at 29.4
   markLeft: 3.6,             // from the bar's left end: the brand left-aligns its plate; 3.6 so the firmest test cover's slit (1.6 + 1.2) leaves 0.8 of wall to the first letter, and the centred lip still clears the last letter by 0.4
-  // The signature on the FRONT (forty-second cut; it was on the back,
-  // mirrored, which the glue hides): one line across the upper field
-  // above the horizon, at the bar's type size and on its baseline rhythm.
-  // The symbol and "odd jobs" at the left, on the bar's own alignment
-  // line (markLeft in from the window's left rim); "kino D4" at the right,
-  // ending frontMarkRight in from the face's right edge. All three the
-  // wordmark's height (face.mjs computes the line from markW).
+  // The model mark on the FRONT (forty-second to forty-fourth cuts): "kino
+  // D4" alone in the upper field above the horizon, the bar's wordmark's
+  // height, starting on the bar's own alignment line (markLeft in from
+  // the window's left rim), centred between the horizon's lip and the top
+  // edge's round. The brand is on the bar and nowhere else on the face
+  // (the owner, 2026-11-30: "remove the odd jobs logo leave the kino
+  // logo"). face.mjs computes it from markW.
   frontMarkD: 0.4,           // two layers, in the top face: it reads as shadow like the bar's wordmark
-  frontMarkGap: 3.0,         // the symbol to the wordmark
-  frontMarkRight: 6.0,       // the model mark's end in from the face's right edge, past the 1.2 round
   markDepth: 0.4,            // the wordmark engraved in the bar's top: one material per part (PLA on PETG does not bond, so no raised mark in the face's colour); it reads as shadow, as the symbol on the back does
   bedChamfer: 0.4,           // two whole layers at 0.2 (0.3 sliced as one step and a sliver); 45 degrees on every bed-side edge that meets a fit or shows: the cover's and keeper's backs, the face's back outer edge, the shell's front outer edge
   markMinStroke: 0.8,
