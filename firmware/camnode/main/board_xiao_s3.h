@@ -56,4 +56,13 @@
 // --- User LED (Seeed: active-low yellow LED) ---
 #define BOARD_LED 21
 
+// --- Sensor mounting (dev carrier D1, #250) ---
+// In the D1 sockets the module stands USB-C toward its LINK header with the
+// camera head folded back over the board, which is the sensor turned 180
+// degrees from the loose-wire bench the image came out upright on. The
+// OV3660 turns the readout itself (vertical flip plus horizontal mirror,
+// 0x3820/0x3821), before the JPEG, at no cost. 1 on this carrier; 0 for a
+// module hanging the other way.
+#define BOARD_CAM_ROTATE_180 1
+
 #endif

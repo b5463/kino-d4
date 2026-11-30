@@ -674,4 +674,5 @@ export const PROFILE_FOR_VERSION: Record<string, FirmwareProfileId> = {
   // body on FW_BEGIN..FW_STATUS (0.4.58) and FACTORY_RESET, and lags it on
   // these two as well. d4-sim-full answers all of them.
   '0.4.62': 'd4-settings-0-4-9',
+  '0.4.64': 'd4-settings-0-4-9',
 };

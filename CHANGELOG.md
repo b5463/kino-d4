@@ -6,6 +6,15 @@ KINO has no published release yet. Changes intended for the first release collec
 
 ### Changed
 
+- **Firmware 0.4.64: the camera nodes turn their image 180 degrees for the dev carrier (#250).**
+  In the D1 sockets each XIAO stands USB-C toward its LINK header with the
+  camera head folded back over the board, so every photograph and the
+  viewfinder came out upside down on the first stacked bench
+  (2026-12-01). The node now sets the OV3660's vertical flip and
+  horizontal mirror once at init (`BOARD_CAM_ROTATE_180` in
+  `board_xiao_s3.h`); the sensor turns the readout before the JPEG, so
+  nothing on the P4, on the card or in Studio changes. Node image only;
+  the P4 image is unchanged.
 - **Firmware 0.4.62: update safety: Studio can update the camera, the shutter waits for it, and an image with rollback off does not build (#242).**
   Studio's updater opens with ENTER_MAINTENANCE (0x50), which the P4 never
   dispatched, so every Studio update stopped before a byte moved.
