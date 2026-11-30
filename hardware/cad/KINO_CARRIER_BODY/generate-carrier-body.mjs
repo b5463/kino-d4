@@ -316,7 +316,7 @@ for (const [px, py] of S.faceScrewXY) {
   const ahead = cylZ(px, py, FACE.back + FACE.insertHoleDepth + 0.05, hole + 0.5, faceThere - FACE.insertHoleDepth - 0.1, 24);
   check(`face insert hole at ${at} is blind with face ahead`, vol(face, ahead) > ahead.volume() * 0.95 && faceThere - FACE.insertHoleDepth >= 0.7, `${r2(faceThere - FACE.insertHoleDepth)} mm of face ahead of the hole, full${inBand ? " (under the horizon's floor)" : ""}`);
   const ring = cylZ(px, py, FACE.back + 0.5, hole + 1.0, FACE.insertHoleDepth - 0.6, 32).subtract(cylZ(px, py, FACE.back, hole + 0.1, P.faceBase, 32));
-  check(`face insert at ${at} has 1.0 mm of face all round`, vol(face, ring) > ring.volume() * 0.97, `${r2(100 * vol(face, ring) / ring.volume())} % of a 1.0 mm ring round the hole in material: clear of the window, the detent channels, the signature and the edge`);
+  check(`face insert at ${at} has 1.0 mm of face all round`, vol(face, ring) > ring.volume() * 0.97, `${r2(100 * vol(face, ring) / ring.volume())} % of a 1.0 mm ring round the hole in material: clear of the window, the detent channels and the edge`);
 }
 // The shutter is drawn in its deck frame and placed on the X- wall
 // (shutter.mjs, PLACE): its gates read the shell and the face moved back
@@ -338,10 +338,13 @@ const near2 = ([px, py], [x0, y0, x1, y1]) => Math.hypot(Math.max(x0 - px, 0, px
 }
 check("the face's stations stay off the mouth and the pod", S.faceScrewXY.every((pt) => near2(pt, [POD.min[0], POD.min[1], POD.max[0], POD.max[1]]) >= P.screwBoreD / 2 + 1.0),
   `the pod from X ${r2(POD.min[0])} to ${r2(POD.max[0])}, Y ${r2(POD.min[1])} to ${r2(POD.max[1])} on the X- wall; the nearest station ${r2(Math.min(...S.faceScrewXY.map((pt) => near2(pt, [POD.min[0], POD.min[1], POD.max[0], POD.max[1]]))))} mm from it`);
-const MODEL_H = 10.745 * P.modelW / 79.993;   // the model mark's height at modelW
-check("the signature inside sits on the plate, clear of the track and the stations", P.innerMarkAt[1] - MODEL_H - 2.5 > FACE.panel[3] + P.horizonPad + 2 && P.innerMarkAt[1] + 6 < FACE.outline[3] - P.faceEdgeR && P.innerMarkAt[0] - (P.modelW - P.innerMarkW) > 20 && P.innerMarkAt[0] + P.innerMarkW + 3 + P.innerSymbolH * 1.25 < 100
-  && S.faceScrewXY.every(([px, py]) => px + hole + 1.0 <= P.innerMarkAt[0] - (P.modelW - P.innerMarkW) || px - hole - 1.0 >= P.innerMarkAt[0] + P.innerMarkW + 3 + P.innerSymbolH * 1.25 || py + hole + 1.0 <= P.innerMarkAt[1] - MODEL_H - 2.5 || py - hole - 1.0 >= P.innerMarkAt[1] + 7),
-  `"odd jobs" ${P.innerMarkW} mm and the symbol ${P.innerSymbolH} mm, ${P.innerMarkD} deep in the face's back at (${P.innerMarkAt[0]}, ${P.innerMarkAt[1]}); the track ends at Y ${r2(FACE.panel[3])}; the stations 1.0 clear of its box`);
+{
+  const M = FACE.mark, [mx0, my0, mx1, my1] = M.box;
+  const probe = box(mx0 - 1, my0 - 1, FACE.front - P.frontMarkD - 0.05, mx1 + 1, my1 + 1, FACE.front - P.frontMarkD + 0.05);
+  const cut = probe.volume() - vol(face, probe);
+  check("the signature on the front sits in the upper field, clear of the horizon's lip and the edge", my0 >= FACE.horizon[1] + P.horizonChamfer[0] + 2 && my1 <= FACE.outline[3] - P.faceEdgeR - 2 && mx0 >= FACE.outline[0] + P.faceEdgeR + 5 && mx1 <= FACE.outline[2] - P.faceEdgeR - 5 && cut > 20 * 0.1,
+    `the symbol ${P.frontSymbolH} tall, "odd jobs" ${P.frontMarkW} wide, "kino D4" ${P.modelW} wide, ${P.frontMarkD} deep in the front from (${r2(mx0)}, ${r2(my0)}) to (${r2(mx1)}, ${r2(my1)}), ${r2(my0 - FACE.horizon[1] - P.horizonChamfer[0])} above the horizon's lip, ${r2(FACE.outline[3] - P.faceEdgeR - my1)} under the top edge's round; ${r2(cut / 0.1)} mm^2 cut at the engraving's floor`);
+}
 check("the latches sit above the horizon channel", P.qsBridgeY[0] >= XY.lensY + P.sliderH / 2 + P.horizonPad + 0.4, `the bridges from Y ${r2(P.qsBridgeY[0])}; the channel runs to Y ${r2(XY.lensY + P.sliderH / 2 + P.horizonPad)}, ${P.horizonWallD} mm into a ${P.wall} mm wall`);
 check("the horizon channel leaves wall", P.wall - P.horizonWallD - P.grooveD >= 2.0, `${r2(P.wall - P.horizonWallD - P.grooveD)} mm of wall under the channel where a layer groove crosses it`);
 check("the horizon channel is the pry point for the face and the frame", P.horizonWallD - P.faceInset >= 1.0 && P.horizonWallD - P.bedChamfer >= 1.0,
@@ -787,7 +790,7 @@ const idEdgeW = textWidth(IDS.face, P.idCapEdge);
 const faceZones = [
   ...S.faceScrewXY.map(([px, py]) => [px - 2.5, py - 2.5, FACE.back - 0.5, px + 2.5, py + 2.5, FACE.back + FACE.insertHoleDepth + 0.3]),   // the insert holes: the mouth countersinks at the bed, the 3 mm floors as small bridges
   // the detent channels' ceilings fall at 45 degrees into the walls: no zone
-  [P.innerMarkAt[0] - (P.modelW - P.innerMarkW) - 3, P.innerMarkAt[1] - MODEL_H - 5, FACE.back - 0.5, P.innerMarkAt[0] + P.innerMarkW + 3 + P.innerSymbolH * 1.25 + 3, P.innerMarkAt[1] + 10, FACE.back + P.innerMarkD + 0.5],
+  // the signature is in the front, the top face in print: nothing of it faces down
   [P.idFaceX - idEdgeW / 2 - 1, FACE.outline[1] - 1, FACE.back, P.idFaceX + idEdgeW / 2 + 1, FACE.outline[1] + P.idDepthWall + 0.2, FACE.back + P.idCapEdge + 1],   // the letters' 0.3 mm top edges in the edge wall
 ];
 // The frame prints rear face down: what faces down past 45 degrees is the
@@ -805,7 +808,7 @@ const frameZones = (() => {
 const printSpec = {
   "A01-KINO_CARRIER_SHELL.stl": [shell, [180, 0, 0], shellZones, 5, "the cavity, the USB opening (a 13.4 mm bridge inside the wall), the strap tunnels, the bore's flat ceiling, the leg channels' crush ribs and the chamber's closed rear end (an 18.6 mm bridge inside the pod, under the face); the ledge, the counterbores and the rear insert holes face up"],
   "A03-KINO_CARRIER_REAR_FRAME.stl": [frame, [0, 0, 0], frameZones, 2, "rear face down since the quickswap, so the lugs, the pocket and the fingers grow up from it: the lugs' window tops (9.4 mm bridges: supports OFF, they bridge; the slicer's supports under them took the second A03's lugs with them); the rear face plain since the fortieth cut but for the 3 mm ID (a small bridge in the bed face)"],
-  "A02-KINO_CARRIER_FACE.stl": [face, [0, 0, 0], faceZones, 5, "the six insert holes' countersinks and the signature's 0.4 mm ceilings at the bed, the A02 letters' top edges in the bottom edge wall (0.3 mm bridges); the lips' undersides are steeper than 45"],
+  "A02-KINO_CARRIER_FACE.stl": [face, [0, 0, 0], faceZones, 5, "the six insert holes' countersinks at the bed, the A02 letters' top edges in the bottom edge wall (0.3 mm bridges); the lips' undersides are steeper than 45"],
   "B01-KINO_CARRIER_LENS_COVER.stl": [cover, [0, 0, 0], [[(FACE.panel[0] + FACE.panel[2]) / 2 + FACE.railOff - P.sliderGroove[0] / 2 - 0.5, -1e3, FACE.floorZ - 1, (FACE.panel[0] + FACE.panel[2]) / 2 + FACE.railOff + P.sliderGroove[0] / 2 + 0.5, 1e3, FACE.floorZ + P.sliderGroove[1] + 0.3]], 2, "the groove's ceiling in the back (a 1.8 mm bridge at the bed)"],
   "B02-KINO_CARRIER_SHUTTER_BUTTON.stl": [button, [0, 0, 0], [], 1, "nothing: the flange lies on the bed"],
 };

@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Design in progress; forty-first cut generated and gated in both builds (2026-11-29: the lugs' roots filleted after the second A03's lugs snapped off with their supports; the rear frame's bed face plain after the first A03 lifted; 2026-11-28: the face glued to the plate, the printed keys withdrawn after they failed on the bed; the whole stack out with the rear frame on two bridge latches; the shutter on the top deck at X-; the card hatch gone; the soldered build print-ready in `final/`; the cover's arm set at 1.3 from the sixth T07, "T08 is the one we go with"). Next on the bed: the sixth T07 with P3 (B01, T08, T09, brimmed), the new T05 with B02 and T10, T06 glued on T03, A03 a third time for the lugs (its pocket holds the P4) |
+| Status | Design in progress; forty-second cut generated and gated in both builds (2026-11-30: the signature moved from the face's glued back to its front; 2026-11-29: the lugs' roots filleted after the second A03's lugs snapped off with their supports; the rear frame's bed face plain after the first A03 lifted; 2026-11-28: the face glued to the plate, the printed keys withdrawn after they failed on the bed; the whole stack out with the rear frame on two bridge latches; the shutter on the top deck at X-; the card hatch gone; the soldered build print-ready in `final/`; the cover's arm set at 1.3 from the sixth T07, "T08 is the one we go with"). Next on the bed: the sixth T07 with P3 (B01, T08, T09, brimmed), the new T05 with B02 and T10, T06 glued on T03, A03 a third time for the lugs (its pocket holds the P4) |
 | Date | 2026-11-20 |
 | Hardware revision | D4-V1 |
 | Design version before | 0.1.9 |
@@ -944,6 +944,16 @@ owner's printer. Two parts:
   face up in print. A gate measures the section 0.1 above the frame. The
   print plan says supports OFF in so many words: the windows bridge
   9.4 mm, and a slicer's supports under them are what broke the lugs.
+- **The signature on the front** (forty-second cut, 2026-11-30; the
+  owner, on the face's file: "the logo and the wordmark should be on the
+  upperside not on the plate side it gets glued so there is no reason
+  for it to have it downward"). The symbol, "odd jobs" and "kino D4"
+  were engraved 0.4 in the face's back, mirrored, from the days the face
+  was screwed on; the back has been the glue land since the thirty-ninth
+  cut. They are now engraved 0.4 in the front, centred in the upper field
+  above the horizon (the top face in print, two layers, no overhang), and
+  the back is plain. The owner decides the print set: all five parts
+  print now without A01 proving the latches first (2026-11-30).
 
 Depth, re-added by a gate every build: 2.0 frame + 0.4 off the glass + 4.6 module (DERIVED from the bench's 17.5 glass to carrier front) + 3.3 inserts
 + 8.0 spacers + 1.6 carrier + 8.5 socket + 2.5 XIAO header insulator

@@ -1,6 +1,6 @@
 {
   "package": "KINO_CARRIER_BODY",
-  "generated": "2026-11-29T22:57:45.716Z",
+  "generated": "2026-11-30T02:36:30.703Z",
   "body": {
     "width": 131.4,
     "height": 83.8,
@@ -142,7 +142,7 @@
       ]
     },
     "A02-KINO_CARRIER_FACE.stl": {
-      "triangles": 8510,
+      "triangles": 8512,
       "volumeCm3": 41.39,
       "size": [
         130.8,
@@ -223,7 +223,7 @@
       ]
     },
     "T07-KINO_COUPON_TRACK.stl": {
-      "triangles": 3082,
+      "triangles": 3086,
       "volumeCm3": 10.63,
       "size": [
         103,
@@ -295,7 +295,7 @@
       ]
     },
     "KINO_CARRIER_ASSEMBLED_PREVIEW.stl": {
-      "triangles": 28164,
+      "triangles": 28200,
       "volumeCm3": 297.52,
       "size": [
         131.4,
@@ -304,7 +304,7 @@
       ]
     },
     "KINO_CARRIER_OPEN_PREVIEW.stl": {
-      "triangles": 28096,
+      "triangles": 28132,
       "volumeCm3": 297.52,
       "size": [
         131.4,
@@ -686,7 +686,7 @@
     {
       "name": "the face lies flat on the plate over a glue land",
       "pass": true,
-      "details": "10158 mm^2 of the face's back on the plate's front (at least 8000): two bed faces, no channel, no bore, no key; the 0.3 reveal round the face is the glue's squeeze-out line"
+      "details": "10320 mm^2 of the face's back on the plate's front (at least 8000): two bed faces, no channel, no bore, no key; the 0.3 reveal round the face is the glue's squeeze-out line"
     },
     {
       "name": "the face's stations stay off the mouth and the pod",
@@ -694,9 +694,9 @@
       "details": "the pod from X -1 to 24.4, Y 66.8 to 71.8 on the X- wall; the nearest station Infinity mm from it"
     },
     {
-      "name": "the signature inside sits on the plate, clear of the track and the stations",
+      "name": "the signature on the front sits in the upper field, clear of the horizon's lip and the edge",
       "pass": true,
-      "details": "\"odd jobs\" 22 mm and the symbol 8 mm, 0.4 deep in the face's back at (44, 56); the track ends at Y 36.7; the stations 1.0 clear of its box"
+      "details": "the symbol 8 tall, \"odd jobs\" 22 wide, \"kino D4\" 40 wide, 0.4 deep in the front from (39.2, 49.46) to (79.2, 65.34), 10.46 above the horizon's lip, 10.46 under the top edge's round; 81.24 mm^2 cut at the engraving's floor"
     },
     {
       "name": "the latches sit above the horizon channel",
@@ -1206,7 +1206,7 @@
     {
       "name": "A02-KINO_CARRIER_FACE.stl overhangs only where a support's scar would hide",
       "pass": true,
-      "details": "4.75 mm^2 facing down past 45 degrees outside the named places (allowed 5), 164.47 inside them: the six insert holes' countersinks and the signature's 0.4 mm ceilings at the bed, the A02 letters' top edges in the bottom edge wall (0.3 mm bridges); the lips' undersides are steeper than 45; the largest stray at (100.61, 8.23, 2.31)"
+      "details": "4.75 mm^2 facing down past 45 degrees outside the named places (allowed 5), 1.98 inside them: the six insert holes' countersinks at the bed, the A02 letters' top edges in the bottom edge wall (0.3 mm bridges); the lips' undersides are steeper than 45; the largest stray at (100.61, 8.23, 2.31)"
     },
     {
       "name": "A02-KINO_CARRIER_FACE.stl fits the bed",

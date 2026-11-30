@@ -381,13 +381,15 @@ export const P = Object.freeze({
   // concept's nameplate, reading as shadow.
   markW: 29.4,               // the trace is 30 x 6.8 at 30; strokes about 1.27 mm at 29.4
   markLeft: 3.6,             // from the bar's left end: the brand left-aligns its plate; 3.6 so the firmest test cover's slit (1.6 + 1.2) leaves 0.8 of wall to the first letter, and the centred lip still clears the last letter by 0.4
-  // The signature inside: the symbol and the wordmark engraved on the BACK
-  // of the face, where only the person who opens the camera finds them. The
-  // work nobody sees, done as well as the work everyone sees.
-  innerMarkW: 22.0,
-  innerSymbolH: 8.0,
-  innerMarkAt: [44.0, 56.0],   // the wordmark's lower-left; the symbol sits to its left
-  innerMarkD: 0.4,
+  // The signature on the FRONT, in the upper field above the horizon: the
+  // symbol, "odd jobs" to its right, "kino D4" under them, engraved 0.4
+  // and centred in the field (face.mjs computes the block). It was on the
+  // back, mirrored, until the forty-second cut: the back is the glue land
+  // since the thirty-ninth, so nobody would ever have read it there.
+  frontMarkW: 22.0,          // the wordmark's width
+  frontSymbolH: 8.0,         // the symbol's height
+  frontMarkD: 0.4,           // two layers, in the top face: it reads as shadow like the bar's wordmark
+  frontMarkGap: 3.0,         // the symbol to the wordmark, and the wordmark's base to the model name's top 2.5
   markDepth: 0.4,            // the wordmark engraved in the bar's top: one material per part (PLA on PETG does not bond, so no raised mark in the face's colour); it reads as shadow, as the symbol on the back does
   bedChamfer: 0.4,           // two whole layers at 0.2 (0.3 sliced as one step and a sliver); 45 degrees on every bed-side edge that meets a fit or shows: the cover's and keeper's backs, the face's back outer edge, the shell's front outer edge
   markMinStroke: 0.8,

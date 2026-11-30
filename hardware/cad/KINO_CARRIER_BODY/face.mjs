@@ -95,8 +95,20 @@ export const FACE = (() => {
   const channel = [panel[1] + 0.3, bumpClosedY + rB + 4.0];
   const loadY0 = openY1 + 0.2 - P.sliderLoadStiff;                // the loading position: the cover's bottom edge
   const lipGap = [loadY0 + P.sliderBumpY - rB - 0.3, loadY0 + P.sliderH + 0.3];   // its bump's way in and its stiff part, one gap
+  // The signature block on the front, centred in the upper field between
+  // the horizon's top lip and the outline: the symbol at the left, the
+  // wordmark to its right on the same baseline, the model name under
+  // both, left-aligned with the symbol.
+  const mark = (() => {
+    const [bx0, by0, bx1, by1] = SYMBOL.pixel_bounds, ss = P.frontSymbolH / (by1 - by0), symW = (bx1 - bx0) * ss;
+    const wmH = MAKER.heightMm * P.frontMarkW / MAKER.widthMm, modelH = MODEL.heightMm * P.modelW / MODEL.widthMm;
+    const w = Math.max(P.modelW, symW + P.frontMarkGap + P.frontMarkW), h = P.frontSymbolH + 2.5 + modelH;
+    const cx = (outline[0] + outline[2]) / 2, cy = (horizon[1] + P.horizonChamfer[0] + outline[3] - P.faceEdgeR) / 2;
+    const x0 = cx - w / 2, y0 = cy - h / 2;
+    return { box: [x0, y0, x0 + w, y0 + h], symAt: [x0, y0 + modelH + 2.5], symW, ss, wmAt: [x0 + symW + P.frontMarkGap, y0 + modelH + 2.5 + (P.frontSymbolH - wmH) / 2], modelAt: [x0, y0], wmH, modelH };
+  })();
   return Object.freeze({ back, front, trackTop, floorZ, horizonD, panel, horizon, outline, outlineR, closedY0, closedY1, openY0, openY1, travel,
-    tanF, boreR, coneR, outerR, bevel, lipZ, lensY, insertHoleDepth, railX, railOff, bumpClosedY, bumpOpenY, teeth, channel, loadY0, lipGap });
+    tanF, boreR, coneR, outerR, bevel, lipZ, lensY, insertHoleDepth, railX, railOff, bumpClosedY, bumpOpenY, teeth, channel, loadY0, lipGap, mark });
 })();
 
 const roundedRectZ = (x, y, z, w, d, h, r) => rbox(x, y, z, x + w, y + d, z + h, r);
@@ -114,25 +126,26 @@ export function buildFace({ armT = P.sliderArmT } = {}) {
     slices.push(roundedRectZ(fx0 + P.bedChamfer, fy0 + P.bedChamfer, F.back, fx1 - fx0 - 2 * P.bedChamfer, fy1 - fy0 - 2 * P.bedChamfer, 0.01, Math.max(0.5, F.outlineR - P.bedChamfer)));
     solids.push(Manifold.hull(slices));
   }
-  // The back is flat outside the window and the signature: it is the glue
-  // land on the plate's front (thirty-ninth cut), no channel, no bore.
-  // The signature inside, engraved on the back (the bed face), mirrored so
-  // it reads right when the face is turned over, and the part ID beside it.
+  // The back is flat: it is the glue land on the plate's front
+  // (thirty-ninth cut), no channel, no bore, and since the forty-second
+  // cut no signature either (glued, nobody would read it).
+  // The signature on the front, in the upper field (FACE.mark): the
+  // symbol, the wordmark, the model name, engraved frontMarkD into the
+  // top face in print, reading right from the front.
   {
-    const [mx, my] = P.innerMarkAt;
-    const mirrored = (data, w, x, y) => {
+    const M = F.mark;
+    const upright = (data, w, [x, y]) => {
       const s = w / data.widthMm;
-      const c0 = new CrossSection(data.polygons, "EvenOdd").scale([-s, s]).translate([x + w, y]);
-      return c0.area() > 0 ? c0 : new CrossSection(data.polygons.map((p) => p.slice().reverse()), "EvenOdd").scale([-s, s]).translate([x + w, y]);
+      const c0 = new CrossSection(data.polygons, "EvenOdd").scale([s, s]).translate([x, y]);
+      return c0.area() > 0 ? c0 : new CrossSection(data.polygons.map((p) => p.slice().reverse()), "EvenOdd").scale([s, s]).translate([x, y]);
     };
-    const wm = mirrored(MAKER, P.innerMarkW, mx, my);
-    const model = mirrored(MODEL, P.modelW, mx - (P.modelW - P.innerMarkW), my - MODEL.heightMm * P.modelW / MODEL.widthMm - 2.5);
-    const [bx0, by0, bx1, by1] = SYMBOL.pixel_bounds, ss = P.innerSymbolH / (by1 - by0);
-    const sw = (bx1 - bx0) * ss;
-    const pts = SYMBOL.points.map(([px, py]) => [mx + P.innerMarkW + 3 + sw - (px - bx0) * ss, my - 1 + (by1 - py) * ss]);
+    const wm = upright(MAKER, P.frontMarkW, M.wmAt);
+    const model = upright(MODEL, P.modelW, M.modelAt);
+    const [bx0, by0, bx1, by1] = SYMBOL.pixel_bounds;
+    const pts = SYMBOL.points.map(([px, py]) => [M.symAt[0] + (px - bx0) * M.ss, M.symAt[1] + (by1 - py) * M.ss]);
     const sy0 = new CrossSection([pts], "Positive");
     const sym = sy0.area() > 0 ? sy0 : new CrossSection([pts.slice().reverse()], "Positive");
-    cuts.push(fuse([wm.extrude(P.innerMarkD + 1), model.extrude(P.innerMarkD + 1), sym.extrude(P.innerMarkD + 1)]).translate([0, 0, F.back - 1]));
+    cuts.push(fuse([wm.extrude(P.frontMarkD + 1), model.extrude(P.frontMarkD + 1), sym.extrude(P.frontMarkD + 1)]).translate([0, 0, F.front - P.frontMarkD]));
   }
   // A02, engraved in the face's bottom edge wall (vertical in print, hidden
   // in the reveal), between the back's 0.4 chamfer and the front's 1.2,
