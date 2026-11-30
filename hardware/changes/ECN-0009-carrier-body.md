@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Design in progress; forty-fifth cut generated and gated in both builds (2026-11-30: the camera pockets re-cut for four heads at once after the printed shell did not take them, T12 the plate gauge added; the signature moved from the face's glued back to its front, set at the bar's size on the bar's alignment, then cut down to "kino D4" alone; 2026-11-29: the lugs' roots filleted after the second A03's lugs snapped off with their supports; the rear frame's bed face plain after the first A03 lifted; 2026-11-28: the face glued to the plate, the printed keys withdrawn after they failed on the bed; the whole stack out with the rear frame on two bridge latches; the shutter on the top deck at X-; the card hatch gone; the soldered build print-ready in `final/`; the cover's arm set at 1.3 from the sixth T07, "T08 is the one we go with"). Next on the bed: the sixth T07 with P3 (B01, T08, T09, brimmed), the new T05 with B02 and T10, T06 glued on T03, A03 a third time for the lugs (its pocket holds the P4) |
+| Status | Design in progress; forty-sixth cut generated and gated in both builds (2026-11-30: the carrier located on eight wall ribs and the camera heads floating in clearance pockets, after the printed shell did not take the four heads; T12 is the ledge ring; the signature moved from the face's glued back to its front, set at the bar's size on the bar's alignment, then cut down to "kino D4" alone; 2026-11-29: the lugs' roots filleted after the second A03's lugs snapped off with their supports; the rear frame's bed face plain after the first A03 lifted; 2026-11-28: the face glued to the plate, the printed keys withdrawn after they failed on the bed; the whole stack out with the rear frame on two bridge latches; the shutter on the top deck at X-; the card hatch gone; the soldered build print-ready in `final/`; the cover's arm set at 1.3 from the sixth T07, "T08 is the one we go with"). Next on the bed: the sixth T07 with P3 (B01, T08, T09, brimmed), the new T05 with B02 and T10, T06 glued on T03, A03 a third time for the lugs (its pocket holds the P4) |
 | Date | 2026-11-20 |
 | Hardware revision | D4-V1 |
 | Design version before | 0.1.9 |
@@ -990,6 +990,28 @@ owner's printer. Two parts:
   in the open, and it prints in an hour and a half before the shell
   prints again. The first shell is scrap but for the bridges: spring them
   with a nail and tell the latches' story before it goes.
+- **The carrier is the datum, the heads float** (forty-sixth cut,
+  2026-11-30; the owner: "whats your plan to fix the issue of actually
+  inserting the cameras and the carrier at the same time?", then "do
+  it"). The forty-fifth still pinched the heads, and a pinch on the heads
+  locates four scattered parts and fights the quickswap, which wants the
+  stack out with the frame. Now eight triangular crush ribs on the
+  cavity's four walls (0.6 proud into the 0.5 gap, 0.1 of bite a side,
+  1.4 at the wall) take the carrier's edge over the last 3 mm before the
+  ledge, ramped at the rear, two per wall on bare edge, the bottom pair
+  clear of the USB opening. The head pockets are clearance only: 9.0
+  (the head + 0.4 of scatter + 0.15 of carrier location a side) with the
+  1.2 funnel kept; no rib touches a head. The view cone is 1.8 mm wide
+  where it passes the 7.5 bore, so a head 0.5 off clips nothing. Gates:
+  the carrier free up to the ribs, a rib on every station, the outline
+  free between them, the ribs clear of the USB opening, the bite 0.1 to
+  0.2; the crush gate now measures rib in the carrier's edge, not in the
+  heads. T12 is a 9 mm ring of the shell's walls round the ledge (6 mm
+  behind, 3 ahead) with the ribs, so the carrier can be watched landing
+  through the open front (the plate is 27 mm ahead of the ledge; a coupon
+  with both was most of the shell). One head's float is T02's. Insertion is
+  now: slide the carrier in on its walls until it stops on the ledge,
+  feel the ribs take it, click the frame; nothing needs finding.
 
 Depth, re-added by a gate every build: 2.0 frame + 0.4 off the glass + 4.6 module (DERIVED from the bench's 17.5 glass to carrier front) + 3.3 inserts
 + 8.0 spacers + 1.6 carrier + 8.5 socket + 2.5 XIAO header insulator

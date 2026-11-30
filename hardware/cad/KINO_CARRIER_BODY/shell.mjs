@@ -68,17 +68,17 @@ export const SHELL = (() => {
   const insertHoleDepth = P.insertLen + P.insertHoleExtra;
   const plateBoreDepth = P.plate - (P.faceScrewLen - P.insertLen);   // the counterbore in the plate's inner face: what is left of the plate is the screw's length less the insert
   return Object.freeze({ strapSlots, strapChannels, faceScrewXY, latches, insertHoleDepth, plateBoreDepth, rimFront, pocket, ledgeZ, usbOpenZ, usbOpenW, windowHalf,
-    lensXY: P.cameraXs.map((x) => [x, XY.lensY]), headPocket: P.camBody + 2 * P.camHeadScatter });
+    lensXY: P.cameraXs.map((x) => [x, XY.lensY]), headPocket: P.camBody + 2 * (P.camHeadScatter + P.camCarrierLocate) });
 })();
 
 // One camera pocket in a plate whose inner face is at Z.plateInner: the
-// square pocket with its corner reliefs, a 45 degree funnel at its mouth,
-// the bore and its chamfer (cuts), and two pinch ribs on each of the four
-// walls that begin under the funnel with a ramped start (adds, fused after
-// the cuts). The shell and the gauge coupons T02 and T12 draw their pockets
-// from this one function, so a fit proved on a gauge is the fit in the part.
+// square clearance pocket with its corner reliefs, a 45 degree funnel at
+// its mouth, the bore and its chamfer. Nothing in it touches the head
+// (forty-sixth cut: the carrier is located on the cavity's wall ribs, the
+// heads float). The shell and the gauge coupons T02 and T12 draw their
+// pockets from this one function.
 export function cameraPocket(lx, ly, pocket) {
-  const h = pocket / 2, cuts = [], ribs = [];
+  const h = pocket / 2, cuts = [];
   cuts.push(cube(lx - h, ly - h, Z.plateInner - 0.01, pocket, pocket, Z.camPocketDepth + 0.01));
   // The funnel: pocket + 2 x leadIn at the inner face, the pocket itself
   // leadIn deeper. Up in print (the plate is on the bed): no overhang.
@@ -97,24 +97,38 @@ export function cameraPocket(lx, ly, pocket) {
   cuts.push(cylZ(lx, ly, Z.lensFront - 0.01, P.lensBoreD / 2, P.platePocketAhead + 1, 64));
   // Exactly 45 degrees (the 0.01 overshoot in the radius, not the height).
   cuts.push(coneZ(lx, ly, Z.plateFront - P.lensBoreChamfer, P.lensBoreD / 2, P.lensBoreD / 2 + P.lensBoreChamfer + 0.01, P.lensBoreChamfer + 0.01, 64));
-  // Pinch ribs: triangular, camRibBase wide at the wall, camRibProud at the
-  // tip, on all four walls, from camRibBelow under the inner face to the
-  // pocket's floor, their start a 45 degree ramp camRibRamp tall. A rib is
-  // the hull of its section at the floor, at the ramp's top, and a flat
-  // sliver of it at the start (proud 0.02), so it faces up in print.
-  const z0 = Z.plateInner + P.camRibBelow, z1 = z0 + P.camRibRamp, zf = Z.plateInner + Z.camPocketDepth + 0.05;   // 0.05 into the floor, so a rib's end fuses with it (an end face a hair under the floor faces down in print)
+  return { cuts, ribs: [] };
+}
+
+// The cavity's wall ribs: triangular crush ribs, cavRibBase wide at the
+// wall and cavRibProud at the tip, on the four walls' inner faces over the
+// last cavRibLen before the ledge, their rear end a 45 degree ramp
+// cavRibRamp tall (the carrier comes from the rear and rides onto it), the
+// front end 0.05 into the ledge's step so it fuses. A rib is the hull of
+// its full section over the run and a flat sliver (0.02 proud) at the
+// ramp's foot. The ramp faces the rear, which is up in print.
+export function cavityRibs() {
+  const [cx0, cy0, cx1, cy1] = XY.cavity, S = SHELL;
+  const z0 = S.ledgeZ - P.cavRibLen, z1 = z0 + P.cavRibRamp, zf = S.ledgeZ + 0.05;
   const sec = (pts, z, dz) => { const cs = new CrossSection([pts], "Positive"); return (cs.area() > 0 ? cs : new CrossSection([pts.slice().reverse()], "Positive")).extrude(dz).translate([0, 0, z]); };
-  const rib = (wall) => Manifold.hull([sec(wall(P.camRibProud), z1, zf - z1), sec(wall(0.02), z0, 0.01)]);
-  for (const t of P.camRibSpan) {
-    const b = P.camRibBase / 2;
-    for (const s of [-1, 1]) {
-      const wx = lx + s * h, wy = ly + s * h;                               // the wall's face, and the rib stands off it toward the centre
-      const ry = ly - h + pocket * t, rx = lx - h + pocket * t;
-      ribs.push(rib((p) => [[wx + s * 0.01, ry - b], [wx - s * p, ry], [wx + s * 0.01, ry + b]]));
-      ribs.push(rib((p) => [[rx - b, wy + s * 0.01], [rx, wy - s * p], [rx + b, wy + s * 0.01]]));
-    }
+  const rib = (wall) => Manifold.hull([sec(wall(P.cavRibProud), z1, zf - z1), sec(wall(0.02), z0, 0.01)]);
+  const b = P.cavRibBase / 2, out = [];
+  for (const [x, y] of cavityRibStations()) {
+    if (y === cy0) out.push(rib((p) => [[x - b, cy0 - 0.01], [x, cy0 + p], [x + b, cy0 - 0.01]]));
+    else if (y === cy1) out.push(rib((p) => [[x - b, cy1 + 0.01], [x, cy1 - p], [x + b, cy1 + 0.01]]));
+    else if (x === cx0) out.push(rib((p) => [[cx0 - 0.01, y - b], [cx0 + p, y], [cx0 - 0.01, y + b]]));
+    else out.push(rib((p) => [[cx1 + 0.01, y - b], [cx1 - p, y], [cx1 + 0.01, y + b]]));
   }
-  return { cuts, ribs };
+  return out;
+}
+// Where the ribs stand: [x, y] on a wall's face. The bottom wall's second
+// rib sits at 0.6 of the width, clear of the USB opening at the right.
+export function cavityRibStations() {
+  const [cx0, cy0, cx1, cy1] = XY.cavity, st = [];
+  for (const f of P.cavRibX) st.push([f * P.carrierW, cy1]);
+  for (const f of [P.cavRibX[0], Math.min(P.cavRibX[1], 0.6)]) st.push([f * P.carrierW, cy0]);
+  for (const f of P.cavRibY) { st.push([cx0, f * P.carrierH]); st.push([cx1, f * P.carrierH]); }
+  return st;
 }
 
 // An rbox of the outer outline inset by `d` (negative grows it), between z0 and z1.
@@ -199,6 +213,7 @@ export function buildShell() {
     const pk = cameraPocket(lx, ly, S.headPocket);
     cuts.push(...pk.cuts); ribs.push(...pk.ribs);
   }
+  ribs.push(...cavityRibs());
   // The rear outer edge chamfered bedChamfer too (the top edge in print,
   // uniform steps): with the frame's bed edge chamfered the same, the joint
   // is a drawn V on the groove rhythm instead of a 0.2 mm step under the palm.

@@ -31,7 +31,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { cube, box, cylZ, coneZ, cylY, fuse, vol, rbox, toBed, r2, overhangOutside, writeStl, textSolid, textWidth } from "./lib.mjs";
 import { P, Z, XY, IDS, BUILD } from "./params.mjs";
-import { SHELL, buildShell, buildFrame, cameraPocket, frameRibs, latchTooth } from "./shell.mjs";
+import { SHELL, buildShell, buildFrame, cameraPocket, frameRibs, latchTooth, cavityRibStations } from "./shell.mjs";
 import { FACE, buildFace, bumpFootChamfer } from "./face.mjs";
 import { SHUTTER, PLACE, shutterPod, buildShutterButton, capPreview, plungerAtRest } from "./shutter.mjs";
 
@@ -189,24 +189,18 @@ const frameBare = frame.subtract(fuse(frameRibs()));
 check("stack dummy clears the frame (the pocket's ribs aside)", vol(frameBare, dummy) < 1e-6, `${vol(frameBare, dummy).toFixed(4)} mm^3`);
 {
   const crush = vol(shell, dummy);
-  check("pinch ribs bite the heads and nothing else does", crush > 1.0 && crush < 40, `${crush.toFixed(2)} mm^3 of rib inside the nominal heads: 32 triangular ribs ${P.camRibBase} wide, ${P.camRibProud} proud, ${r2(P.camRibProud - P.camHeadScatter)} into a head dead on nominal`);
+  check("the wall ribs bite the carrier's edge and nothing else touches the stack", crush > 0.03 && crush < 5, `${crush.toFixed(3)} mm^3 of rib inside the nominal carrier: eight triangular ribs ${P.cavRibBase} wide, ${P.cavRibProud} proud into the ${P.carrierClear} gap, ${r2(P.cavRibProud - P.carrierClear)} into the edge a side; the heads touch nothing`);
 }
 for (const [lx, ly] of S.lensXY) {
   const pocket = S.headPocket;
-  const clear = pocket - 2 * P.camRibProud - 0.3;   // ribs on both walls of each axis
+  const clear = pocket - 0.3;
   openProbe(`camera pocket at X ${lx} open`,
-    cube(lx - pocket / 2 + P.camRibProud + 0.15, ly - pocket / 2 + P.camRibProud + 0.15, Z.plateInner + 0.1, clear, clear, Z.camPocketDepth - 0.2),
-    `${pocket.toFixed(2)} mm pocket (the ${P.camBody} head + 2 x ${P.camHeadScatter} of scatter), ${clear.toFixed(2)} mm free between the rib tips, ${Z.camPocketDepth} mm deep, ${P.camPocketCornerRelief} mm corner reliefs`);
-  const ribZ = Z.plateInner + P.camRibBelow + P.camRibRamp;
-  check(`camera pocket at X ${lx} has pinch ribs on all four walls under the funnel`,
-    (() => { const w = P.camRibProud * 0.8, L = pocket - 2.0, hx = pocket / 2; return [
-      cube(lx - hx + 0.02, ly - L / 2, ribZ + 0.1, w, L, 0.4), cube(lx + hx - w - 0.02, ly - L / 2, ribZ + 0.1, w, L, 0.4),
-      cube(lx - L / 2, ly - hx + 0.02, ribZ + 0.1, L, w, 0.4), cube(lx - L / 2, ly + hx - w - 0.02, ribZ + 0.1, L, w, 0.4),
-    ].every((p) => vol(shell, p) > 0.05); })()
-    && vol(shell, cube(lx - pocket / 2 - P.camPocketLeadIn + 0.1, ly - pocket / 2 - P.camPocketLeadIn + 0.1, Z.plateInner + 0.02, pocket + 2 * P.camPocketLeadIn - 0.2, pocket + 2 * P.camPocketLeadIn - 0.2, 0.05)) < 1e-6
-    && vol(shell, cube(lx - pocket / 2 + 0.05, ly - pocket / 2 + 0.05, Z.plateInner + 0.1, pocket - 0.1, pocket - 0.1, P.camRibBelow - 0.2)) < 1e-6
-    && P.camRibBelow >= P.camPocketLeadIn + 0.2 - 1e-9 && P.camPocketLeadIn >= P.camHeadScatter + P.carrierClear - 1e-9 && Z.camPocketDepth - P.camRibBelow - P.camRibRamp >= 1.2,
-    `${P.camRibSpan.length} ribs on each wall, ${P.camRibProud} proud, ${P.camRibBase} at the wall, from ${P.camRibBelow} under the inner face (a ${P.camRibRamp} ramp) to the floor: ${r2(Z.camPocketDepth - P.camRibBelow - P.camRibRamp)} of full pinch; the mouth a ${P.camPocketLeadIn} funnel to ${r2(pocket + 2 * P.camPocketLeadIn)} at the face, wider than ${P.camHeadScatter} of head scatter plus the carrier's ${P.carrierClear} of float; the pocket's first ${P.camRibBelow} free of ribs`);
+    cube(lx - pocket / 2 + 0.15, ly - pocket / 2 + 0.15, Z.plateInner + 0.1, clear, clear, Z.camPocketDepth - 0.2),
+    `${pocket.toFixed(2)} mm clearance pocket (the ${P.camBody} head + 2 x ${r2(P.camHeadScatter + P.camCarrierLocate)}: ${P.camHeadScatter} of head scatter and ${P.camCarrierLocate} of carrier location a side), ${Z.camPocketDepth} mm deep, ${P.camPocketCornerRelief} mm corner reliefs, nothing in it`);
+  check(`camera pocket at X ${lx} has its funnel`,
+    vol(shell, cube(lx - pocket / 2 - P.camPocketLeadIn + 0.1, ly - pocket / 2 - P.camPocketLeadIn + 0.1, Z.plateInner + 0.02, pocket + 2 * P.camPocketLeadIn - 0.2, pocket + 2 * P.camPocketLeadIn - 0.2, 0.05)) < 1e-6
+    && P.camPocketLeadIn >= P.camHeadScatter + P.camCarrierLocate + 0.3 - 1e-9,
+    `a ${P.camPocketLeadIn} funnel to ${r2(pocket + 2 * P.camPocketLeadIn)} at the inner face: a head ${r2(P.camPocketLeadIn)} off still finds its pocket, against ${r2(P.camHeadScatter + P.camCarrierLocate)} of scatter and location`);
   openProbe(`lens bore at X ${lx} open through the plate`, cylZ(lx, ly, Z.plateInner + 0.1, P.lensBoreD / 2 - 0.1, P.plate - 0.2, 48), `${P.lensBoreD} mm bore to the plate's front face`);
   const zTop = FACE.floorZ + P.sliderT + 0.3;
   // The true view cone: a bore of boreR until the cone outgrows it, then the
@@ -362,8 +356,26 @@ check("the horizon channel is the pry point for the face and the frame", P.horiz
   openProbe("the horizon channel runs out under the frame", box(ox0 - 0.2, hy0 + 0.2, Z.glass - 0.3, ox0 + P.horizonWallD - 0.1, hy1 - 0.2, Z.glass + 2), `open to the joint; the frame's inner face shows in it`);
 }
 check("the lip stands proud of the face for the thumb", Math.abs(lipProud - ((FACE.front - (FACE.floorZ + P.sliderT)) + P.coverLipAboveFace)) < 1e-9 && P.coverLipAboveFace >= 0.4, `${r2(lipProud)} mm off the cover, ${P.coverLipAboveFace} above the face, closed and stowed; the thumb pushes it down and lifts it back`);
-openProbe("the carrier slides in from the rear up to the ledge",
-  rbox(-0.05, -0.05, Z.glass + 0.1, P.carrierW + 0.05, P.carrierH + 0.05, S.ledgeZ - 0.05, P.carrierR), `${P.carrierClear} mm a side; the ledge at Z=${r2(S.ledgeZ)} is the stop; the shutter pod ends at Z=${SHUTTER.podBottomZ}`);
+openProbe("the carrier slides in free from the rear up to the wall ribs",
+  rbox(-0.05, -0.05, Z.glass + 0.1, P.carrierW + 0.05, P.carrierH + 0.05, S.ledgeZ - P.cavRibLen - 0.05, P.carrierR), `${P.carrierClear} mm a side for ${r2(S.ledgeZ - P.cavRibLen - Z.glass)} mm, then the ribs; the ledge at Z=${r2(S.ledgeZ)} is the stop; the shutter pod ends at Z=${SHUTTER.podBottomZ}`);
+{
+  // The wall ribs: each stands on its wall over the last cavRibLen, its
+  // ramp at the rear; between them the carrier's outline stays free up to
+  // the ledge; and each sits on bare carrier edge (the ledge's own rule).
+  const st = cavityRibStations(), [cx0, cy0, cx1, cy1] = XY.cavity, z1 = S.ledgeZ - P.cavRibLen + P.cavRibRamp;
+  const ribsThere = st.every(([x, y]) => {
+    const w = P.cavRibProud * 0.8, L = 1.0;
+    const p = y === cy0 ? cube(x - L / 2, cy0 + 0.02, z1 + 0.2, L, w, 0.5) : y === cy1 ? cube(x - L / 2, cy1 - w - 0.02, z1 + 0.2, L, w, 0.5)
+      : x === cx0 ? cube(cx0 + 0.02, y - L / 2, z1 + 0.2, w, L, 0.5) : cube(cx1 - w - 0.02, y - L / 2, z1 + 0.2, w, L, 0.5);
+    return vol(shell, p) > 0.05;
+  });
+  const ribsOnly = st.map(([x, y]) => (y === cy0 || y === cy1) ? box(x - P.cavRibBase, y - 1, S.ledgeZ - P.cavRibLen - 0.5, x + P.cavRibBase, y + 1, S.ledgeZ + 0.1) : box(x - 1, y - P.cavRibBase, S.ledgeZ - P.cavRibLen - 0.5, x + 1, y + P.cavRibBase, S.ledgeZ + 0.1));
+  const between = rbox(-0.05, -0.05, S.ledgeZ - P.cavRibLen, P.carrierW + 0.05, P.carrierH + 0.05, S.ledgeZ - 0.05, P.carrierR).subtract(fuse(ribsOnly));
+  const usbX = [P.usbCX - S.usbOpenW / 2 - 1, P.usbCX + S.usbOpenW / 2 + 1];
+  const clearOfUsb = st.every(([x, y]) => y !== cy0 || x + P.cavRibBase < usbX[0] || x - P.cavRibBase > usbX[1]);
+  check("the carrier lands on eight wall ribs in the last millimetres, located", ribsThere && vol(shell, between) < 1e-6 && clearOfUsb && P.cavRibProud > P.carrierClear && P.cavRibProud - P.carrierClear <= 0.2 + 1e-9 && P.cavRibLen >= P.carrierT + 1.0,
+    `${st.length} ribs ${P.cavRibProud} proud (${r2(P.cavRibProud - P.carrierClear)} into the edge a side) over the last ${P.cavRibLen} before the ledge, a ${P.cavRibRamp} ramp at the rear; between them the outline runs free to the ledge; the bottom wall's ribs clear the USB opening; stations ${st.map(([x, y]) => `(${r2(x)}, ${r2(y)})`).join(" ")}`);
+}
 openProbe("USB-C plug passes the bottom wall",
   box(P.usbCX - P.usbPlug[0] / 2, oy0 - 0.5, S.usbOpenZ[0] + P.usbPlugClear, P.usbCX + P.usbPlug[0] / 2, cy0 + 0.5, S.usbOpenZ[1] - P.usbPlugClear), `${P.usbPlug[0]} x ${P.usbPlug[1]} overmold, ${P.usbPlugClear} mm a side`);
 {
@@ -866,18 +878,16 @@ const gauge = (() => {
   return engrave("T02-KINO_COUPON_POCKET_GAUGE.stl", m, "T02", 51.0, 8.5, Z.plateInner, -1, 3.0);
 })();
 const plateGauge = (() => {
-  // T12, the plate gauge: the shell's front plate alone, the full outline
-  // at the full thickness with the four real pockets, printed like the
-  // shell (plate on the bed). The real carrier with its four heads goes
-  // onto it in the open, where the heads can be seen finding the funnels
-  // and the ribs; what the shell hides, this shows. Labelled with the
-  // pocket width and the scatter it allows.
-  const plate = rbox(ox0, oy0, Z.plateInner, ox1, oy1, Z.plateFront, P.cornerR);
-  const cuts = [], ribs = [];
-  for (const [lx, ly] of S.lensXY) { const pk = cameraPocket(lx, ly, S.headPocket); cuts.push(...pk.cuts); ribs.push(...pk.ribs); }
-  let m = plate.subtract(fuse(cuts)).add(fuse(ribs));
-  m = engrave("T12-KINO_COUPON_PLATE_POCKETS.stl", m, S.headPocket.toFixed(1), P.cameraXs[0] - textWidth(S.headPocket.toFixed(1), 2.5) / 2, XY.lensY + S.headPocket / 2 + P.camPocketLeadIn + 2.0, Z.plateInner, -1, 2.5);
-  return engrave("T12-KINO_COUPON_PLATE_POCKETS.stl", m, "T12", ox1 - 16, oy0 + 3.0, Z.plateInner, -1, 3.0);
+  // T12, the ledge ring: the real shell cut 6 mm behind the ledge and 3 mm
+  // ahead of it, a 9 mm ring of the four walls with the eight ribs, their
+  // ramps and the ledge, open at both ends, printed like the shell (its
+  // front end on the bed). The real carrier with its four heads slides in
+  // from the rear: the edge rides the ramps and lands on the ribs and the
+  // ledge, and all of it can be seen through the open front. (The plate is
+  // 27 mm ahead of the ledge: a coupon with both was most of the shell.)
+  // One head's clearance in its pocket is T02's.
+  const ring = shell.intersect(box(ox0 - 1, oy0 - 1, S.ledgeZ - 6.0, ox1 + 1, oy1 + 1, S.ledgeZ + 3.0));
+  return engrave("T12-KINO_COUPON_LEDGE_RING.stl", ring, "T12", 14.0, oy0 + 0.75, S.ledgeZ - 6.0, -1, 3.0);
 })();
 const coupons = (() => {
   const cut = (m, b) => m.intersect(b);
@@ -899,7 +909,7 @@ const coupons = (() => {
   return {
     "T03-KINO_COUPON_LEDGE_CORNER.stl": toBed(t03.rotate([180, 0, 0])),
     "T02-KINO_COUPON_POCKET_GAUGE.stl": toBed(gauge.rotate([180, 0, 0])),
-    "T12-KINO_COUPON_PLATE_POCKETS.stl": toBed(plateGauge.rotate([180, 0, 0])),
+    "T12-KINO_COUPON_LEDGE_RING.stl": toBed(plateGauge.rotate([180, 0, 0])),
     "T05-KINO_COUPON_DECK.stl": toBed(t05.rotate([180, 0, 0])),
     "T04-KINO_COUPON_STRAP_SHELL.stl": toBed(t04.rotate([180, 0, 0])),
     "T06-KINO_COUPON_FACE_CORNER.stl": toBed(t06),

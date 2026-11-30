@@ -11,8 +11,9 @@ holes or its screw heads. The body's own joints: the face is glued flat to
 the shell's plate (thirty-ninth cut, after the printed keys failed on the
 bed twice), and the rear frame latches to two bridges in the side walls;
 no screw and no heat-set insert in the body.
-The shell captures each camera head in a funnelled pocket with pinch ribs on all four walls, so the
-picture does not shake on its ribbon. The face shell carries the form.
+The shell locates the carrier on eight crush ribs in its cavity walls, and
+each camera head floats in a funnelled clearance pocket, touching nothing.
+The face shell carries the form.
 Issue #252; twenty-fifth cut (2026-11-21): the button proved on the bench
 ("works perfectly"), the filament pins retired for M2 inserts and screws
 (the owner's kit), the walls 6.0 for the inserts, and the cover's detents
@@ -52,15 +53,19 @@ lenses at positive Z. The chain is re-added by a gate every build.
 The module's PCB face is the Z datum for the camera, as in the field body: it
 lands on the plate's inner face at Z 35.5 (the Sense board's top is at 31.5, so
 the 3.5 mm module PCB has 0.4 mm of fold behind it), the head (8.5 mm on
-paper; the gauge T02 said 7.9) sits in a 3.4 mm pocket 8.7 wide (the head +
-0.4 of scatter a side, PROVISIONAL until T12), a 1.2 mm 45 degree funnel at
-its mouth, two 0.6 mm pinch ribs on each of the four walls that begin 1.4
-under the inner face with a ramped start, so the head is in and square
-before the pinch; and the lens front is the pocket floor. Forty-fifth cut:
-the pocket had two rigid datum walls and 0.3 ribs on the other two, one
-head fitted the gauge, and the four heads of the real carrier did not fit
-the printed shell (the owner, 2026-11-30), each sitting off nominal by its
-own amount 26 mm inside the cavity where nothing can be seen. If the real header insulator is not
+paper; the gauge T02 said 7.9) floats in a 3.4 mm clearance pocket 9.0 wide
+(the head + 0.4 of scatter + 0.15 of carrier location a side, PROVISIONAL
+until T12) with a 1.2 mm 45 degree funnel at its mouth, touching nothing;
+the lens front is the pocket floor. The carrier is what is located: eight
+crush ribs on the cavity's walls (0.6 proud into the 0.5 gap, 0.1 of bite a
+side) take its edge over the last 3 mm before the ledge, their rear ends
+ramped, so it slides in free and lands located. Forty-fifth and forty-sixth
+cuts: the pocket had two rigid datum walls and 0.3 pinch ribs on the other
+two, one head fitted the gauge, and the four heads of the real carrier did
+not fit the printed shell (the owner, 2026-11-30), each sitting off nominal
+by its own amount 26 mm inside the cavity where nothing can be seen. A
+pinch on the heads located the wrong thing and fought the quickswap; the
+carrier is one rigid board, so it is the datum now. If the real header insulator is not
 2.5 mm, every Z above the socket moves by the difference and the plate must
 move with it; `xiaoHeaderInsulator` in `params.mjs` is the one number to change.
 
@@ -718,8 +723,8 @@ There is one P4 and two bodies, so the electronics move between them. The
 whole stack comes out as one core: the rear frame, the P4 with its cell,
 and the carrier with its nodes, held to the P4 by its own four plastic M2
 screws as before. Nothing in the body holds the stack but the frame: the
-ledge in front of it, the foam behind it, the camera heads in their
-pinch-ribbed pockets. No tool is needed.
+ledge in front of it, the foam behind it, the carrier's edge on the
+walls' eight crush ribs. The camera heads touch nothing. No tool is needed.
 
 (The first version left the carrier in the body: set-screw pins, and four
 catches in the walls. It moved the P4 alone; the owner wanted the whole of
@@ -885,8 +890,8 @@ chain re-added over the lens band, the lens front on the pocket floor, the
 module PCB with the plate to land on, the battery bay tall enough for the cell
 and clear of the spacers and the outline, each part one solid (the pins four,
 the button two), the face on the shell and the electronics dummy clear of
-every part with only the pinch ribs inside the nominal heads, every pocket
-open with its ribs standing, the field cone (bore then cone, two probes) clear
+every part with only the wall ribs inside the nominal carrier's edge, every pocket
+open with its funnel and nothing in it, the carrier free up to the ribs and landing on all eight, the field cone (bore then cone, two probes) clear
 of the shell, the face and the stowed cover at every station, the closed
 cover blanketing every cell, the ledge standing round the whole cavity and
 bearing on bare carrier edge inside the front-face keep-out, nothing of the
@@ -977,7 +982,7 @@ reported. Pass criteria, in numbers:
 | Coupon | What it proves | You need | Pass | If not, the number |
 |---|---|---|---|---|
 | T01 + T02 on one plate (done) | the printer's shrink (0.2 %); which pocket width holds the head (8.1) | callipers; one camera module seated on its XIAO | the bar measures 99.8 to 100.0 with the compensation on (99.9); on the gauge, the head pushes into one of the 7.8, 8.1 and 8.4 pockets with a thumb and does not fall out inverted, the lens centred in the bore by eye (8.1, "fits perfectly") | `camBody` 7.9; `lensBoreD` (bore). The T02 in the set now carries 8.4, 8.7 and 9.0 with the four-wall ribs, for one head again if T12 asks for it |
-| T12, the plate alone (print NOW, before A01) | the four heads at once: the real carrier with its four modules onto the shell's plate in the open | the carrier with its four XIAOs and heads; the stack dummy's spacers are not needed | the four heads drop into the four funnels and push home past the ribs with the palm, the carrier's front face flat on the plate all round, the lenses centred in their bores by eye; inverted, the plate hangs on the heads; pulled off, the heads come out of the pockets, not the connectors | `camHeadScatter` (0.4: if a head will not go, measure how far its lens is off its bore and raise it; if the carrier rattles on the plate, lower it); then A01 prints |
+| T12, the ledge ring (print NOW, before A01) | the carrier on the wall ribs: the real carrier with its four modules into a 9 mm ring of the shell's walls round the ledge, in the open | the carrier with its four XIAOs and heads | the carrier slides into the ring free, the edge rides the ramps and lands on the eight ribs with a push of the palm, flat on the ledge all round, seen through the open front; inverted, the ring hangs on the carrier by the ribs' bite; pushed back out by the carrier's ends it comes free without a tool | `cavRibProud` (0.6: if the carrier will not land, 0.55; if it rattles, 0.65); then A01 prints. One head's float in a 9.0 pocket is T02's (print its new cut if in doubt) |
 | T03 + T04, reprinted with the 6.0 walls (T03 now 26 x 49) | the ledge under the carrier's corner (done on the first piece: flat), a piece of the plate's flat front as the glue land, the strap tunnel and slots | the carrier, T06, medium CA, 0.3 m of 2.5 mm cord, 10 kg | the carrier's corner drops into T03 and sits flat on the ledge with no rock (done); 100 N on T04's cord, no tear at the 1.2 mm skin; T06 glued flat onto T03's front with a bead of medium CA, held 60 s: after an hour the two cannot be pulled apart by hand or pried with a nail at the reveal, and the window's corner shows no glue | `strapSlot`, `strapTunnelSkin` (`ledgeW`, `carrierClear` confirmed); the glue itself if the joint peels |
 | T06 (blue PLA), with T03 | the face's flat back as the glue land, the window's left wall with its channel and lower tooth | T03, medium CA | the back prints flat (a straight edge across it shows no light); glued to T03 it holds (above); the window's channel prints clean under its 45 degree ceiling, the tooth's land is flush with the wall and its ramps are crisp | `sliderChannelD` |
 | T07 (blue PLA) with B01, T08 and T09 (black PETG, 0.20, on P3, with a 4 mm outer brim), sixth piece | the slide: the whole window band with the rail down it, both walls with their channels and taller teeth, the lips with their loading gaps, the two rims, the cells; the 3.0 cover with its groove, its two spring arms and taller bumps, and the 2.5 lip | the printed cover; any flat plate held behind the coupon for the shell's plate | at the loading position (its top edge level with the top of the lip gap) the cover presses in from the front, groove on the rail, without force and without a crack; then each of B01, T08 and T09 in turn: it clicks closed and clicks open under a thumb, about 5 N, and runs free and straight between the clicks; closed, the top edge is hard on the top rim with no light between and no rattle when shaken, WITHOUT bending the arms; stowed, the bottom edge is hard on the bottom rim, and shaken hard it stays in; 200 cycles and both stops still have no play, no PLA dust on the bumps; in a jeans pocket, in and out ten times, the closed cover does not open. The fourth piece (the rail, PLA leaves in the face, 2026-11-23 and 24): ran straight, but the PLA wore, it got "looser and looser", rattled, never fully closed even new, and shaken hard stowed the cover flew off. The fifth (2026-11-27, the arms and teeth): "a good route", the click right, but loose at the stops until the arms were bent out by hand; T08 and T09 curled off the bed (their arm islands, hence the brim). The sixth (2026-11-28): "T08 is the one we go with", the 1.3 arm; B01 is 1.3 now and T09 1.45 the firmer reference. Still to say: whether a stop has play at 1.3, which stop and which side | `sliderRestPress` and `sliderClosedRestPress` (0.45 and 0.3 hold harder into the rims), `sliderToothDeg` (30 softer click, 40 harder), `sliderGroove` (1.9 looser, 1.7 tighter on the rail); the arm is set |
@@ -1036,13 +1041,13 @@ printed materials, no fastener, one glued joint.
 
 | ID | Part | Function | Material, colour | Qty | Print orientation | Supports | Joined by | Fit that matters | Step |
 |---|---|---|---|---:|---|---|---|---|---:|
-| A01 | shell | front plate with the four funnelled camera pockets, four walls, the ledge, shutter pod, the flat plate front A02 glues to, two latch bridges in the side walls, strap tunnels | black PETG | 1 | front plate on the bed | none | A02 glued on its plate; A03 latches to its bridges | pockets (T12, the plate alone with the real carrier); the ledge under the carrier's edge (T03); cavity 0.5 a side | 2 (the first shell's pockets did not take the four heads) |
+| A01 | shell | front plate with the four funnelled clearance pockets, four walls with eight crush ribs before the ledge, the ledge, shutter pod, the flat plate front A02 glues to, two latch bridges in the side walls, strap tunnels | black PETG | 1 | front plate on the bed | none | A02 glued on its plate; A03 latches to its bridges | the carrier on the wall ribs (T12, the ledge ring with the real carrier) and one head's clearance (T02); the ledge under the carrier's edge (T03); cavity 0.5 a side | 2 (the first shell's pockets did not take the four heads) |
 | A02 | face | the blue front: horizon, grip, the cover's window with its floor, lips, detent channels and teeth, the four cells, its flat back | dark blue PLA | 1 | back down | none | glued flat on A01's plate (medium CA) | the back flat (T06); rail 0.1 a side in the cover's groove; the bumps' press 0.5 over a land, 0.2 at rest | 3, 4 |
 | A03 | rear frame | the ring round the display with the gasket groove, strap slots, the screen pocket with ten crush ribs, two latch lugs with filleted roots, four stop fingers; the rear face plain | black PETG | 1 | rear face down, 6 mm brim, supports off | none | two latches into A01's side walls; carries the P4 on two hooks | latch pockets and windows in A01; the P4's board ends bare at the hooks (PROVISIONAL) | 5 |
 | B01 | lens cover | the sliding bar: closed over the cells, dropped into the tray; guided and keyed by the rail in its groove; a PETG spring arm with a bump at each end for the detents | black PETG | 1 | back down | none | captive in A02's lips, on A02's rail | groove 0.1 a side on the rail, 0.3 a side to the walls, 0.2 play under the lips | 3 |
 | B02 | shutter plunger | the blue cap at the deck's front, 0.1 off six ribs in the closed bore | dark blue PLA | 1 | flange down | none | in first, up into the bore, captive under A01's step all round by its flange; A02 only covers the mouth | bore 14.6, step 1.5 over the flange, the flange 0.3 short of the face (T05, T10) | 1 |
 | C02 | foam strips | the clamp on the stack: 2 mm PORON, 2 wide, 101 + 101 + 60 + 60 | foam | 4 | | | adhesive to A03 | 40 % squeeze | 5 |
-| T01 to T12 | coupons | shrink bar, pocket gauge, ledge corner, strap wall end, deck, the soft and the firm cover, the plate alone with the four pockets (PETG); face corner, track, face's shutter corner (PLA) | as the parent | 1 each | as the parent | none | | each row of the coupon table | 0 |
+| T01 to T12 | coupons | shrink bar, pocket gauge, ledge corner, strap wall end, deck, the soft and the firm cover, the ledge ring with the wall ribs (PETG); face corner, track, face's shutter corner (PLA) | as the parent | 1 each | as the parent | none | | each row of the coupon table | 0 |
 
 Not in the body: the four standoffs (the
 carrier's BOM), the switch and its 80 mm XH lead, the cell and its lead,
@@ -1065,7 +1070,7 @@ Inspection points, in the order they happen:
 |---|---|---|
 | after T01 | the shrink bar | 99.8 to 100.0 mm with the 0.2 % compensation on (99.9 on 2026-11-21) |
 | every print, off the bed | the ID reads (A parts and coupons; the B parts have none); no support scars (there are no supports); the bed chamfer present on every fitted edge; no elephant foot proud of it | by eye and thumbnail |
-| A01 | the four pockets take the real carrier's four heads at once, pushed home with the palm, and hold it inverted (T12 first, in the open); the carrier drops to the ledge and sits flat | T12, T03, T04 criteria |
+| A01 | the carrier slides in free and lands on the eight wall ribs with a push of the palm, flat on the ledge, the four heads floating in their pockets (T12 first, in the open); inverted without the frame the stack stays by the ribs' bite | T12, T03, T04 criteria |
 | A02 + B01 (the face subassembly) | the cover drops at 45 degrees of tilt, stays shut at 90, cannot lift past the lips; the wordmark reads; the four cells clear | before the face goes on |
 | the switch and B02 in A01 | the switch down in its pocket, legs in the channels, leads hanging free into the cavity; the plunger up in the bore, the cap 2.1 proud, clicks within 0.6 of travel, runs 200 times without tick, returns on the switch | before the stack goes in; the face on before the deck turns down |
 | A02 on A01 | flush all round, the 0.3 reveal even; an hour cured, hangs face-down from the cord for an hour, takes a 10 N pull | the glue holds |
@@ -1142,6 +1147,7 @@ Each one is a number in `params.mjs` and nothing else moves when it changes.
 - `camStackH` 15.0: a caliper on a seated node.
 - `camBody` 7.9 (done, 2026-11-21): the gauge's 8.1 pocket holds the head; the head's own calliper size is still unrecorded.
 - `camHeadScatter` 0.4 (PROVISIONAL, 2026-11-30): how far a head sits off nominal on the carrier; T12 with the real carrier confirms or moves it, and the pocket width follows.
+- `cavRibProud` 0.6 (PROVISIONAL, 2026-11-30): the wall ribs' bite on the carrier's edge, 0.1 a side; T12 says whether the carrier lands with a palm and stays inverted.
 - `sliderArmT` 1.3: SET ON THE BENCH (2026-11-28), T08 chosen of B01 (1.45), T08 (1.3) and T09 (1.6) on the sixth T07. Open: whether a stop has play at 1.3; the next knobs are the rest presses, not the arm.
 - `sliderGroove` [1.8, 1.2] on the 1.6 x 1.0 rail (the fifth T07: the rail runs right), `sliderToothDeg` 35, `sliderClosedLeaveDeg` 40, the bump's sides `sliderBumpRLo` 0.9 and `sliderBumpR` 1.5, the reach 1.0 and the rest presses 0.25 closed and 0.35 stowed: the hold at the stops on the sixth T07, without bending the arms; 0.3 and 0.45 if it still has play.
 - `ledgeW` 2.0 with `carrierClear` 0.5 (done, 2026-11-21): the carrier's corner sits flat on T03's ledge.
@@ -1151,7 +1157,7 @@ Each one is a number in `params.mjs` and nothing else moves when it changes.
 - `activeCentred`: the active area centred on the PCB is still an assumption; the window has 1.0 mm a side.
 - `camFovDeg` 78: the OV3660's real field is `MEASURE_REQUIRED`.
 - `tfSlotX` [64.43, 76.37] and `tfSlotMouthY` 67.89: from Guition's structure drawing (`OFFICIAL_CAD`); a caliper on the board's top edge makes them `MEASURED`.
-- `qsStackPullN` 20: the whole stack drawn out of the cavity by the frame, a luggage scale on it; the camera pockets' pinch ribs set it, and it sizes the hooks.
+- `qsStackPullN` 20: the whole stack drawn out of the cavity by the frame, a luggage scale on it; the eight wall ribs on the carrier's edge set it (the heads touch nothing since the forty-sixth cut).
 - The shutter's lead: J103's place against the pod, and a lead about 120 mm long so J103 can be unplugged with the core 25 mm out.
 - `qsPocketHoldN` 20: the screen pocket's crush ribs holding the module while the stack is drawn out; test on the printed A03 with the real module. The module's edge square and sound where the ribs bite.
 - (no longer needed since the hatch went: the card comes out with the core) `tfCardZ` [0.4, 1.4], `tfCardProud` 1.0, `tfCardEject` 3.5: the socket's height, the seated card past its mouth and its spring, none in the drawing; measure with a card in.

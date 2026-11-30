@@ -1,6 +1,6 @@
 {
   "package": "KINO_CARRIER_BODY",
-  "generated": "2026-11-30T03:18:05.296Z",
+  "generated": "2026-11-30T03:36:24.415Z",
   "body": {
     "width": 131.4,
     "height": 83.8,
@@ -86,9 +86,9 @@
       "frame": "none: two latches"
     },
     "gaugePockets": [
-      8.4,
       8.7,
-      9
+      9,
+      9.3
     ]
   },
   "slide": {
@@ -124,8 +124,8 @@
   },
   "files": {
     "A01-KINO_CARRIER_SHELL.stl": {
-      "triangles": 10892,
-      "volumeCm3": 119.33,
+      "triangles": 10460,
+      "volumeCm3": 119.24,
       "size": [
         131.4,
         83.8,
@@ -169,8 +169,8 @@
       ]
     },
     "T03-KINO_COUPON_LEDGE_CORNER.stl": {
-      "triangles": 2414,
-      "volumeCm3": 12.98,
+      "triangles": 2338,
+      "volumeCm3": 12.96,
       "size": [
         26,
         54.5,
@@ -178,21 +178,21 @@
       ]
     },
     "T02-KINO_COUPON_POCKET_GAUGE.stl": {
-      "triangles": 4868,
-      "volumeCm3": 4.27,
+      "triangles": 4640,
+      "volumeCm3": 4.2,
       "size": [
         60,
         20,
         4.4
       ]
     },
-    "T12-KINO_COUPON_PLATE_POCKETS.stl": {
-      "triangles": 4422,
-      "volumeCm3": 46.74,
+    "T12-KINO_COUPON_LEDGE_RING.stl": {
+      "triangles": 2588,
+      "volumeCm3": 22.22,
       "size": [
         131.4,
         83.8,
-        4.4
+        9
       ]
     },
     "T05-KINO_COUPON_DECK.stl": {
@@ -268,8 +268,8 @@
       ]
     },
     "P1-COUPON_PLATE_T01_T02.stl": {
-      "triangles": 5260,
-      "volumeCm3": 7.27,
+      "triangles": 5032,
+      "volumeCm3": 7.2,
       "size": [
         170,
         20,
@@ -277,8 +277,8 @@
       ]
     },
     "P2-COUPON_PLATE_T03_T04.stl": {
-      "triangles": 3534,
-      "volumeCm3": 17.52,
+      "triangles": 3458,
+      "volumeCm3": 17.5,
       "size": [
         87.5,
         54.5,
@@ -304,8 +304,8 @@
       ]
     },
     "KINO_CARRIER_ASSEMBLED_PREVIEW.stl": {
-      "triangles": 23696,
-      "volumeCm3": 258.39,
+      "triangles": 22880,
+      "volumeCm3": 258.31,
       "size": [
         131.4,
         83.8,
@@ -313,8 +313,8 @@
       ]
     },
     "KINO_CARRIER_OPEN_PREVIEW.stl": {
-      "triangles": 23708,
-      "volumeCm3": 258.39,
+      "triangles": 22892,
+      "volumeCm3": 258.31,
       "size": [
         131.4,
         83.8,
@@ -420,7 +420,7 @@
     {
       "name": "stack dummy clears the shell (ribs aside)",
       "pass": true,
-      "details": "-0.0000 mm^3 of electronics inside the shell's material"
+      "details": "0.0000 mm^3 of electronics inside the shell's material"
     },
     {
       "name": "stack dummy clears the frame (the pocket's ribs aside)",
@@ -428,19 +428,19 @@
       "details": "0.0000 mm^3"
     },
     {
-      "name": "pinch ribs bite the heads and nothing else does",
+      "name": "the wall ribs bite the carrier's edge and nothing else touches the stack",
       "pass": true,
-      "details": "2.22 mm^3 of rib inside the nominal heads: 32 triangular ribs 1.4 wide, 0.6 proud, 0.2 into a head dead on nominal"
+      "details": "0.147 mm^3 of rib inside the nominal carrier: eight triangular ribs 1.4 wide, 0.6 proud into the 0.5 gap, 0.1 into the edge a side; the heads touch nothing"
     },
     {
       "name": "camera pocket at X 17.195 open",
       "pass": true,
-      "details": "8.70 mm pocket (the 7.9 head + 2 x 0.4 of scatter), 7.20 mm free between the rib tips, 3.4000000000000004 mm deep, 0.5 mm corner reliefs"
+      "details": "9.00 mm clearance pocket (the 7.9 head + 2 x 0.55: 0.4 of head scatter and 0.15 of carrier location a side), 3.4000000000000004 mm deep, 0.5 mm corner reliefs, nothing in it"
     },
     {
-      "name": "camera pocket at X 17.195 has pinch ribs on all four walls under the funnel",
+      "name": "camera pocket at X 17.195 has its funnel",
       "pass": true,
-      "details": "2 ribs on each wall, 0.6 proud, 1.4 at the wall, from 1.4 under the inner face (a 0.6 ramp) to the floor: 1.4 of full pinch; the mouth a 1.2 funnel to 11.1 at the face, wider than 0.4 of head scatter plus the carrier's 0.5 of float; the pocket's first 1.4 free of ribs"
+      "details": "a 1.2 funnel to 11.4 at the inner face: a head 1.2 off still finds its pocket, against 0.55 of scatter and location"
     },
     {
       "name": "lens bore at X 17.195 open through the plate",
@@ -470,12 +470,12 @@
     {
       "name": "camera pocket at X 39.195 open",
       "pass": true,
-      "details": "8.70 mm pocket (the 7.9 head + 2 x 0.4 of scatter), 7.20 mm free between the rib tips, 3.4000000000000004 mm deep, 0.5 mm corner reliefs"
+      "details": "9.00 mm clearance pocket (the 7.9 head + 2 x 0.55: 0.4 of head scatter and 0.15 of carrier location a side), 3.4000000000000004 mm deep, 0.5 mm corner reliefs, nothing in it"
     },
     {
-      "name": "camera pocket at X 39.195 has pinch ribs on all four walls under the funnel",
+      "name": "camera pocket at X 39.195 has its funnel",
       "pass": true,
-      "details": "2 ribs on each wall, 0.6 proud, 1.4 at the wall, from 1.4 under the inner face (a 0.6 ramp) to the floor: 1.4 of full pinch; the mouth a 1.2 funnel to 11.1 at the face, wider than 0.4 of head scatter plus the carrier's 0.5 of float; the pocket's first 1.4 free of ribs"
+      "details": "a 1.2 funnel to 11.4 at the inner face: a head 1.2 off still finds its pocket, against 0.55 of scatter and location"
     },
     {
       "name": "lens bore at X 39.195 open through the plate",
@@ -505,12 +505,12 @@
     {
       "name": "camera pocket at X 61.195 open",
       "pass": true,
-      "details": "8.70 mm pocket (the 7.9 head + 2 x 0.4 of scatter), 7.20 mm free between the rib tips, 3.4000000000000004 mm deep, 0.5 mm corner reliefs"
+      "details": "9.00 mm clearance pocket (the 7.9 head + 2 x 0.55: 0.4 of head scatter and 0.15 of carrier location a side), 3.4000000000000004 mm deep, 0.5 mm corner reliefs, nothing in it"
     },
     {
-      "name": "camera pocket at X 61.195 has pinch ribs on all four walls under the funnel",
+      "name": "camera pocket at X 61.195 has its funnel",
       "pass": true,
-      "details": "2 ribs on each wall, 0.6 proud, 1.4 at the wall, from 1.4 under the inner face (a 0.6 ramp) to the floor: 1.4 of full pinch; the mouth a 1.2 funnel to 11.1 at the face, wider than 0.4 of head scatter plus the carrier's 0.5 of float; the pocket's first 1.4 free of ribs"
+      "details": "a 1.2 funnel to 11.4 at the inner face: a head 1.2 off still finds its pocket, against 0.55 of scatter and location"
     },
     {
       "name": "lens bore at X 61.195 open through the plate",
@@ -540,12 +540,12 @@
     {
       "name": "camera pocket at X 83.195 open",
       "pass": true,
-      "details": "8.70 mm pocket (the 7.9 head + 2 x 0.4 of scatter), 7.20 mm free between the rib tips, 3.4000000000000004 mm deep, 0.5 mm corner reliefs"
+      "details": "9.00 mm clearance pocket (the 7.9 head + 2 x 0.55: 0.4 of head scatter and 0.15 of carrier location a side), 3.4000000000000004 mm deep, 0.5 mm corner reliefs, nothing in it"
     },
     {
-      "name": "camera pocket at X 83.195 has pinch ribs on all four walls under the funnel",
+      "name": "camera pocket at X 83.195 has its funnel",
       "pass": true,
-      "details": "2 ribs on each wall, 0.6 proud, 1.4 at the wall, from 1.4 under the inner face (a 0.6 ramp) to the floor: 1.4 of full pinch; the mouth a 1.2 funnel to 11.1 at the face, wider than 0.4 of head scatter plus the carrier's 0.5 of float; the pocket's first 1.4 free of ribs"
+      "details": "a 1.2 funnel to 11.4 at the inner face: a head 1.2 off still finds its pocket, against 0.55 of scatter and location"
     },
     {
       "name": "lens bore at X 83.195 open through the plate",
@@ -605,7 +605,7 @@
     {
       "name": "the stack goes in one way",
       "pass": true,
-      "details": "turned round, 844.93 mm^3 of electronics inside the shell's material; the right way, -0.0000"
+      "details": "turned round, 844.93 mm^3 of electronics inside the shell's material; the right way, 0.0000"
     },
     {
       "name": "the screen sits in the frame's pocket on its crush ribs",
@@ -733,9 +733,14 @@
       "details": "2.7 mm off the cover, 1.5 above the face, closed and stowed; the thumb pushes it down and lifts it back"
     },
     {
-      "name": "the carrier slides in from the rear up to the ledge",
+      "name": "the carrier slides in free from the rear up to the wall ribs",
       "pass": true,
-      "details": "0.5 mm a side; the ledge at Z=12.9 is the stop; the shutter pod ends at Z=13.999999999999998"
+      "details": "0.5 mm a side for 14.9 mm, then the ribs; the ledge at Z=12.9 is the stop; the shutter pod ends at Z=13.999999999999998"
+    },
+    {
+      "name": "the carrier lands on eight wall ribs in the last millimetres, located",
+      "pass": true,
+      "details": "8 ribs 0.6 proud (0.1 into the edge a side) over the last 3 before the ledge, a 0.8 ramp at the rear; between them the outline runs free to the ledge; the bottom wall's ribs clear the USB opening; stations (35.52, 71.3) (82.88, 71.3) (35.52, -0.5) (71.04, -0.5) (-0.5, 21.24) (118.9, 21.24) (-0.5, 49.56) (118.9, 49.56)"
     },
     {
       "name": "USB-C plug passes the bottom wall",
@@ -1060,7 +1065,7 @@
     {
       "name": "the mouth in the plate clears the camera pockets and the face's stations",
       "pass": true,
-      "details": "the nearest camera pocket 36.6 mm from the mouth; the nearest station Infinity"
+      "details": "the nearest camera pocket 36.45 mm from the mouth; the nearest station Infinity"
     },
     {
       "name": "shutter plunger stem is positive",
@@ -1243,19 +1248,19 @@
       "details": "12 x 12 x 6"
     },
     {
-      "name": "T02-KINO_COUPON_POCKET_GAUGE.stl carries \"8.4\" in material",
-      "pass": true,
-      "details": "2.5 mm letters at (6.1463, 15.7) in the face at Z 24.5, 0.4 deep; 100 % of the engraving in material"
-    },
-    {
       "name": "T02-KINO_COUPON_POCKET_GAUGE.stl carries \"8.7\" in material",
       "pass": true,
-      "details": "2.5 mm letters at (23.2039, 15.85) in the face at Z 24.5, 0.4 deep; 100 % of the engraving in material"
+      "details": "2.5 mm letters at (6.2039, 15.85) in the face at Z 24.5, 0.4 deep; 100 % of the engraving in material"
     },
     {
       "name": "T02-KINO_COUPON_POCKET_GAUGE.stl carries \"9.0\" in material",
       "pass": true,
-      "details": "2.5 mm letters at (40.1334, 16) in the face at Z 24.5, 0.4 deep; 100 % of the engraving in material"
+      "details": "2.5 mm letters at (23.1334, 16) in the face at Z 24.5, 0.4 deep; 100 % of the engraving in material"
+    },
+    {
+      "name": "T02-KINO_COUPON_POCKET_GAUGE.stl carries \"9.3\" in material",
+      "pass": true,
+      "details": "2.5 mm letters at (40.1878, 16.15) in the face at Z 24.5, 0.4 deep; 100 % of the engraving in material"
     },
     {
       "name": "T02-KINO_COUPON_POCKET_GAUGE.stl carries \"T02\" in material",
@@ -1263,14 +1268,9 @@
       "details": "3 mm letters at (51, 8.5) in the face at Z 24.5, 0.4 deep; 100 % of the engraving in material"
     },
     {
-      "name": "T12-KINO_COUPON_PLATE_POCKETS.stl carries \"8.7\" in material",
+      "name": "T12-KINO_COUPON_LEDGE_RING.stl carries \"T12\" in material",
       "pass": true,
-      "details": "2.5 mm letters at (14.398900000000001, 36) in the face at Z 24.5, 0.4 deep; 100 % of the engraving in material"
-    },
-    {
-      "name": "T12-KINO_COUPON_PLATE_POCKETS.stl carries \"T12\" in material",
-      "pass": true,
-      "details": "3 mm letters at (108.9, -3.5) in the face at Z 24.5, 0.4 deep; 100 % of the engraving in material"
+      "details": "3 mm letters at (14, -5.75) in the face at Z 6.9, 0.4 deep; 100 % of the engraving in material"
     },
     {
       "name": "T07-KINO_COUPON_TRACK.stl carries \"T07\" in material",
@@ -1330,7 +1330,7 @@
     {
       "name": "every coupon is labelled",
       "pass": true,
-      "details": "8.4 in T02-KINO_COUPON_POCKET_GAUGE.stl; 8.7 in T02-KINO_COUPON_POCKET_GAUGE.stl; 9.0 in T02-KINO_COUPON_POCKET_GAUGE.stl; T02 in T02-KINO_COUPON_POCKET_GAUGE.stl; 8.7 in T12-KINO_COUPON_PLATE_POCKETS.stl; T12 in T12-KINO_COUPON_PLATE_POCKETS.stl; T07 in T07-KINO_COUPON_TRACK.stl; T03 in T03-KINO_COUPON_LEDGE_CORNER.stl; T04 in T04-KINO_COUPON_STRAP_SHELL.stl; T05 in T05-KINO_COUPON_DECK.stl; T10 in T10-KINO_COUPON_FACE_SHUTTER.stl; T06 in T06-KINO_COUPON_FACE_CORNER.stl; T01 in T01-KINO_COUPON_SHRINK_BAR.stl; T08 in T08-KINO_COUPON_COVER_SOFT.stl; T09 in T09-KINO_COUPON_COVER_FIRM.stl"
+      "details": "8.7 in T02-KINO_COUPON_POCKET_GAUGE.stl; 9.0 in T02-KINO_COUPON_POCKET_GAUGE.stl; 9.3 in T02-KINO_COUPON_POCKET_GAUGE.stl; T02 in T02-KINO_COUPON_POCKET_GAUGE.stl; T12 in T12-KINO_COUPON_LEDGE_RING.stl; T07 in T07-KINO_COUPON_TRACK.stl; T03 in T03-KINO_COUPON_LEDGE_CORNER.stl; T04 in T04-KINO_COUPON_STRAP_SHELL.stl; T05 in T05-KINO_COUPON_DECK.stl; T10 in T10-KINO_COUPON_FACE_SHUTTER.stl; T06 in T06-KINO_COUPON_FACE_CORNER.stl; T01 in T01-KINO_COUPON_SHRINK_BAR.stl; T08 in T08-KINO_COUPON_COVER_SOFT.stl; T09 in T09-KINO_COUPON_COVER_FIRM.stl"
     },
     {
       "name": "the track coupon carries all four teeth, both rims and the cover's whole run",
@@ -1383,9 +1383,9 @@
       "details": "60 x 20 x 4.4 mm, 1 piece(s)"
     },
     {
-      "name": "T12-KINO_COUPON_PLATE_POCKETS.stl is one piece on the bed",
+      "name": "T12-KINO_COUPON_LEDGE_RING.stl is one piece on the bed",
       "pass": true,
-      "details": "131.4 x 83.8 x 4.4 mm, 1 piece(s)"
+      "details": "131.4 x 83.8 x 9 mm, 1 piece(s)"
     },
     {
       "name": "T05-KINO_COUPON_DECK.stl is one piece on the bed",
