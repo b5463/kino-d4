@@ -116,13 +116,27 @@ export const P = Object.freeze({
   xiaoBoardH: 21.0,
   camModulePcb: [15.5, 17.9],
   camModulePcbT: 3.5,
-  camBody: 7.9,              // the head square, SET BY THE GAUGE (T02, 2026-11-21): the 8.1 pocket "fits perfectly", 7.8 and 8.4 did not; with camBodySlack the pocket is 8.1. The first T02 (8.7) was "extremely loose"
-  camBodySlack: 0.20,
-  camGaugePockets: [7.8, 8.1, 8.4],   // T02's three pocket widths (ribs the same): a sizing gauge, one print answered: 8.1
+  camBody: 7.9,              // the head square, SET BY THE GAUGE (T02, 2026-11-21): the 8.1 pocket with 0.3 ribs on two walls "fits perfectly", 7.8 and 8.4 did not. The first T02 (8.7) was "extremely loose"
+  // The four heads at once (forty-fifth cut, 2026-11-30). One head fitted
+  // the gauge; on the printed shell the four did not fit their pockets.
+  // The pocket had two rigid datum walls per axis and 0.3 ribs on the
+  // other two, so each head was located to nothing, and four heads on
+  // four XIAOs in headers each sit off nominal by their own amount: the
+  // first off by more than the rib crush cannot enter and the rest wait
+  // behind it, 26 mm inside the cavity where nothing can be seen. Now
+  // every pocket is wider than the head by twice the scatter, ribs on all
+  // four walls centre it, a funnel at the mouth catches it, and the ribs
+  // only begin under the funnel, so a head enters free and the pinch
+  // comes in the last 1.4 mm. T12, the plate alone, proves it in the open.
+  camHeadScatter: 0.40,      // PROVISIONAL: a head's place on the carrier off nominal, per side (the XIAO in its headers, the module in its connector); T12 confirms or moves it
+  camRibProud: 0.60,         // triangular crush ribs on all four walls: scatter + 0.2 of crush at nominal, so a head dead on nominal is still held, a head 0.4 off flattens one rib and touches the wall
+  camRibBase: 1.40,          // three extrusion lines at the wall (0.8 printed every time at 0.3 proud; the taller rib needs its base)
+  camRibSpan: [0.2, 0.8],    // two ribs per wall, along it
+  camPocketLeadIn: 1.2,      // a 45 degree funnel at the pocket's mouth in the plate's inner face, this deep and this much wider a side: it catches a head off by scatter + the carrier's own 0.5 of float
+  camRibBelow: 1.4,          // the ribs begin this far below the inner face, under the funnel: the head is in and square before it meets them
+  camRibRamp: 0.6,           // each rib's start is a 45 degree ramp over this height, so the head rides onto it
+  camGaugePockets: [8.4, 8.7, 9.0],   // T02's three pocket widths (ribs the same): a sizing gauge for one head; the body's pocket is camBody + 2 x camHeadScatter
   camPocketCornerRelief: 0.5, // round reliefs in the pocket corners: a printed inside corner has its own radius and an 8.5 mm square head hits it before the ribs
-  camRibProud: 0.30,         // triangular crush ribs, 0.8 wide at the wall: two extrusion lines, prints every time (0.4 mm round columns did not)
-  camRibBase: 0.80,
-  camRibSpan: [0.2, 0.8],
   camBarrelD: 7.0,
   lensBoreD: 7.5,            // 7.1 around a 7.0 barrel on the first layer, less the elephant foot, did not pass; the bore is hidden behind the face
   lensBoreChamfer: 0.4,      // at the plate's front, the bed side

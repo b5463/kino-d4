@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Design in progress; forty-fourth cut generated and gated in both builds (2026-11-30: the signature moved from the face's glued back to its front, set at the bar's size on the bar's alignment, then cut down to "kino D4" alone; 2026-11-29: the lugs' roots filleted after the second A03's lugs snapped off with their supports; the rear frame's bed face plain after the first A03 lifted; 2026-11-28: the face glued to the plate, the printed keys withdrawn after they failed on the bed; the whole stack out with the rear frame on two bridge latches; the shutter on the top deck at X-; the card hatch gone; the soldered build print-ready in `final/`; the cover's arm set at 1.3 from the sixth T07, "T08 is the one we go with"). Next on the bed: the sixth T07 with P3 (B01, T08, T09, brimmed), the new T05 with B02 and T10, T06 glued on T03, A03 a third time for the lugs (its pocket holds the P4) |
+| Status | Design in progress; forty-fifth cut generated and gated in both builds (2026-11-30: the camera pockets re-cut for four heads at once after the printed shell did not take them, T12 the plate gauge added; the signature moved from the face's glued back to its front, set at the bar's size on the bar's alignment, then cut down to "kino D4" alone; 2026-11-29: the lugs' roots filleted after the second A03's lugs snapped off with their supports; the rear frame's bed face plain after the first A03 lifted; 2026-11-28: the face glued to the plate, the printed keys withdrawn after they failed on the bed; the whole stack out with the rear frame on two bridge latches; the shutter on the top deck at X-; the card hatch gone; the soldered build print-ready in `final/`; the cover's arm set at 1.3 from the sixth T07, "T08 is the one we go with"). Next on the bed: the sixth T07 with P3 (B01, T08, T09, brimmed), the new T05 with B02 and T10, T06 glued on T03, A03 a third time for the lugs (its pocket holds the P4) |
 | Date | 2026-11-20 |
 | Hardware revision | D4-V1 |
 | Design version before | 0.1.9 |
@@ -968,6 +968,28 @@ owner's printer. Two parts:
   off the face; the brand is on the bar and nowhere else on it. The model
   mark stays where the lockup started, on the bar's alignment line, at
   the bar's type size.
+- Bench, 2026-11-30: the shell printed. The owner: "there is no easy way
+  to insert the carrier with the cameras attached given i need to do it
+  in a space that covered by the carrier and somehow the camera holes now
+  dont fit the cams"; "it did fit the one test we did but on the fully
+  body print it doesnt".
+- **The pockets for four heads at once** (forty-fifth cut, 2026-11-30).
+  The pocket was 8.1 with two rigid datum walls and 0.3 ribs on the other
+  two, sized on one head pushed into the gauge by hand and aligned by eye.
+  Four heads on four XIAOs in headers each sit off nominal by their own
+  amount; the first off by more than the rib crush cannot enter a rigid
+  wall, the others wait behind it, and all of it happens 26 mm inside the
+  cavity. Now: the pocket is the head plus 0.4 of scatter a side (8.7,
+  `camHeadScatter`, PROVISIONAL), two 0.6 ribs on each of the four walls
+  centre the head and still bite 0.2 at nominal, a 1.2 mm 45 degree
+  funnel at the mouth catches a head off by the scatter plus the carrier's
+  0.5 of float, and the ribs begin 1.4 under the inner face with a ramped
+  start, so a head is in and square before the pinch. The gates probe the
+  funnel, the rib-free entry and the ribs on each wall. T12 is the shell's
+  plate alone with the four real pockets: the real carrier goes onto it
+  in the open, and it prints in an hour and a half before the shell
+  prints again. The first shell is scrap but for the bridges: spring them
+  with a nail and tell the latches' story before it goes.
 
 Depth, re-added by a gate every build: 2.0 frame + 0.4 off the glass + 4.6 module (DERIVED from the bench's 17.5 glass to carrier front) + 3.3 inserts
 + 8.0 spacers + 1.6 carrier + 8.5 socket + 2.5 XIAO header insulator

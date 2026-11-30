@@ -68,17 +68,27 @@ export const SHELL = (() => {
   const insertHoleDepth = P.insertLen + P.insertHoleExtra;
   const plateBoreDepth = P.plate - (P.faceScrewLen - P.insertLen);   // the counterbore in the plate's inner face: what is left of the plate is the screw's length less the insert
   return Object.freeze({ strapSlots, strapChannels, faceScrewXY, latches, insertHoleDepth, plateBoreDepth, rimFront, pocket, ledgeZ, usbOpenZ, usbOpenW, windowHalf,
-    lensXY: P.cameraXs.map((x) => [x, XY.lensY]), headPocket: P.camBody + P.camBodySlack });
+    lensXY: P.cameraXs.map((x) => [x, XY.lensY]), headPocket: P.camBody + 2 * P.camHeadScatter });
 })();
 
 // One camera pocket in a plate whose inner face is at Z.plateInner: the
-// square pocket with its corner reliefs, the bore and its chamfer (cuts),
-// and the two pinch ribs per axis (adds, fused after the cuts). The shell
-// and the gauge coupon T02 draw their pockets from this one function, so a
-// fit proved on the gauge is the fit in the part.
+// square pocket with its corner reliefs, a 45 degree funnel at its mouth,
+// the bore and its chamfer (cuts), and two pinch ribs on each of the four
+// walls that begin under the funnel with a ramped start (adds, fused after
+// the cuts). The shell and the gauge coupons T02 and T12 draw their pockets
+// from this one function, so a fit proved on a gauge is the fit in the part.
 export function cameraPocket(lx, ly, pocket) {
   const h = pocket / 2, cuts = [], ribs = [];
   cuts.push(cube(lx - h, ly - h, Z.plateInner - 0.01, pocket, pocket, Z.camPocketDepth + 0.01));
+  // The funnel: pocket + 2 x leadIn at the inner face, the pocket itself
+  // leadIn deeper. Up in print (the plate is on the bed): no overhang.
+  {
+    const f = P.camPocketLeadIn;
+    cuts.push(Manifold.hull([
+      cube(lx - h - f, ly - h - f, Z.plateInner - 0.01, pocket + 2 * f, pocket + 2 * f, 0.01),
+      cube(lx - h, ly - h, Z.plateInner + f, pocket, pocket, 0.01),
+    ]));
+  }
   // Round reliefs in the four corners: a printed inside corner has its own
   // radius and the square head would land on it before the ribs.
   for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
@@ -88,13 +98,21 @@ export function cameraPocket(lx, ly, pocket) {
   // Exactly 45 degrees (the 0.01 overshoot in the radius, not the height).
   cuts.push(coneZ(lx, ly, Z.plateFront - P.lensBoreChamfer, P.lensBoreD / 2, P.lensBoreD / 2 + P.lensBoreChamfer + 0.01, P.lensBoreChamfer + 0.01, 64));
   // Pinch ribs: triangular, camRibBase wide at the wall, camRibProud at the
-  // tip, the full pocket depth. Two extrusion lines at the base.
-  const tri = (pts) => { const cs = new CrossSection([pts], "Positive"); return (cs.area() > 0 ? cs : new CrossSection([pts.slice().reverse()], "Positive")).extrude(Z.camPocketDepth).translate([0, 0, Z.plateInner]); };
+  // tip, on all four walls, from camRibBelow under the inner face to the
+  // pocket's floor, their start a 45 degree ramp camRibRamp tall. A rib is
+  // the hull of its section at the floor, at the ramp's top, and a flat
+  // sliver of it at the start (proud 0.02), so it faces up in print.
+  const z0 = Z.plateInner + P.camRibBelow, z1 = z0 + P.camRibRamp, zf = Z.plateInner + Z.camPocketDepth + 0.05;   // 0.05 into the floor, so a rib's end fuses with it (an end face a hair under the floor faces down in print)
+  const sec = (pts, z, dz) => { const cs = new CrossSection([pts], "Positive"); return (cs.area() > 0 ? cs : new CrossSection([pts.slice().reverse()], "Positive")).extrude(dz).translate([0, 0, z]); };
+  const rib = (wall) => Manifold.hull([sec(wall(P.camRibProud), z1, zf - z1), sec(wall(0.02), z0, 0.01)]);
   for (const t of P.camRibSpan) {
-    const wx = lx - h, wy = ly - h, b = P.camRibBase / 2, p = P.camRibProud;
-    const ry = wy + pocket * t, rx = wx + pocket * t;
-    ribs.push(tri([[wx - 0.01, ry - b], [wx + p, ry], [wx - 0.01, ry + b]]));
-    ribs.push(tri([[rx - b, wy - 0.01], [rx, wy + p], [rx + b, wy - 0.01]]));
+    const b = P.camRibBase / 2;
+    for (const s of [-1, 1]) {
+      const wx = lx + s * h, wy = ly + s * h;                               // the wall's face, and the rib stands off it toward the centre
+      const ry = ly - h + pocket * t, rx = lx - h + pocket * t;
+      ribs.push(rib((p) => [[wx + s * 0.01, ry - b], [wx - s * p, ry], [wx + s * 0.01, ry + b]]));
+      ribs.push(rib((p) => [[rx - b, wy + s * 0.01], [rx, wy - s * p], [rx + b, wy + s * 0.01]]));
+    }
   }
   return { cuts, ribs };
 }

@@ -59,7 +59,7 @@ function buildDummy() {
     if (P.socketH > 0) for (const sx of [-7.62, 7.62]) parts.push(box(x + sx - 1.27, cy - 8.89, Z.carrierFront, x + sx + 1.27, cy + 8.89, Z.socketTop));
     parts.push(box(x - P.xiaoBoardW / 2, cy - P.xiaoBoardH / 2, Z.socketTop, x + P.xiaoBoardW / 2, cy + P.xiaoBoardH / 2, Z.senseTop));
     parts.push(box(x - P.camModulePcb[0] / 2, ly - P.camModulePcb[1] / 2, Z.plateInner - 1.0, x + P.camModulePcb[0] / 2, ly + P.camModulePcb[1] / 2, Z.plateInner));
-    parts.push(box(x - P.camBody / 2, ly - P.camBody / 2, Z.plateInner, x + P.camBody / 2, ly + P.camBody / 2, Z.plateInner + 2.0));
+    parts.push(box(x - P.camBody / 2, ly - P.camBody / 2, Z.plateInner, x + P.camBody / 2, ly + P.camBody / 2, Z.plateInner + Z.camPocketDepth - 0.02));   // the head fills its pocket to the floor (the lens front is the floor); it was drawn 2.0 tall until the ribs moved below the funnel
     parts.push(cylZ(x, ly, Z.plateInner + 2.0, P.camBarrelD / 2, Z.lensFront - Z.plateInner - 2.0, 48));
   }
   return fuse(parts);
@@ -189,16 +189,24 @@ const frameBare = frame.subtract(fuse(frameRibs()));
 check("stack dummy clears the frame (the pocket's ribs aside)", vol(frameBare, dummy) < 1e-6, `${vol(frameBare, dummy).toFixed(4)} mm^3`);
 {
   const crush = vol(shell, dummy);
-  check("pinch ribs bite the heads and nothing else does", crush > 1.0 && crush < 40, `${crush.toFixed(2)} mm^3 of rib inside the nominal heads: 16 triangular ribs ${P.camRibBase} wide, ${P.camRibProud} proud`);
+  check("pinch ribs bite the heads and nothing else does", crush > 1.0 && crush < 40, `${crush.toFixed(2)} mm^3 of rib inside the nominal heads: 32 triangular ribs ${P.camRibBase} wide, ${P.camRibProud} proud, ${r2(P.camRibProud - P.camHeadScatter)} into a head dead on nominal`);
 }
 for (const [lx, ly] of S.lensXY) {
   const pocket = S.headPocket;
-  const clear = pocket - P.camRibProud - 0.3;   // one ribbed wall per axis
+  const clear = pocket - 2 * P.camRibProud - 0.3;   // ribs on both walls of each axis
   openProbe(`camera pocket at X ${lx} open`,
     cube(lx - pocket / 2 + P.camRibProud + 0.15, ly - pocket / 2 + P.camRibProud + 0.15, Z.plateInner + 0.1, clear, clear, Z.camPocketDepth - 0.2),
-    `${pocket.toFixed(2)} mm pocket, ${clear.toFixed(2)} mm free between the rib tips and the datum walls for an ${P.camBody} head, ${Z.camPocketDepth} mm deep, ${P.camPocketCornerRelief} mm corner reliefs`);
-  check(`camera pocket at X ${lx} has pinch ribs`,
-    vol(shell, cube(lx - pocket / 2, ly - pocket / 2 + 1.0, Z.plateInner + 0.3, P.camRibProud * 0.8, pocket - 2.0, 0.5)) > 0.05, `${P.camRibSpan.length} ribs per axis, ${P.camRibProud} mm proud, ${P.camRibBase} at the wall`);
+    `${pocket.toFixed(2)} mm pocket (the ${P.camBody} head + 2 x ${P.camHeadScatter} of scatter), ${clear.toFixed(2)} mm free between the rib tips, ${Z.camPocketDepth} mm deep, ${P.camPocketCornerRelief} mm corner reliefs`);
+  const ribZ = Z.plateInner + P.camRibBelow + P.camRibRamp;
+  check(`camera pocket at X ${lx} has pinch ribs on all four walls under the funnel`,
+    (() => { const w = P.camRibProud * 0.8, L = pocket - 2.0, hx = pocket / 2; return [
+      cube(lx - hx + 0.02, ly - L / 2, ribZ + 0.1, w, L, 0.4), cube(lx + hx - w - 0.02, ly - L / 2, ribZ + 0.1, w, L, 0.4),
+      cube(lx - L / 2, ly - hx + 0.02, ribZ + 0.1, L, w, 0.4), cube(lx - L / 2, ly + hx - w - 0.02, ribZ + 0.1, L, w, 0.4),
+    ].every((p) => vol(shell, p) > 0.05); })()
+    && vol(shell, cube(lx - pocket / 2 - P.camPocketLeadIn + 0.1, ly - pocket / 2 - P.camPocketLeadIn + 0.1, Z.plateInner + 0.02, pocket + 2 * P.camPocketLeadIn - 0.2, pocket + 2 * P.camPocketLeadIn - 0.2, 0.05)) < 1e-6
+    && vol(shell, cube(lx - pocket / 2 + 0.05, ly - pocket / 2 + 0.05, Z.plateInner + 0.1, pocket - 0.1, pocket - 0.1, P.camRibBelow - 0.2)) < 1e-6
+    && P.camRibBelow >= P.camPocketLeadIn + 0.2 - 1e-9 && P.camPocketLeadIn >= P.camHeadScatter + P.carrierClear - 1e-9 && Z.camPocketDepth - P.camRibBelow - P.camRibRamp >= 1.2,
+    `${P.camRibSpan.length} ribs on each wall, ${P.camRibProud} proud, ${P.camRibBase} at the wall, from ${P.camRibBelow} under the inner face (a ${P.camRibRamp} ramp) to the floor: ${r2(Z.camPocketDepth - P.camRibBelow - P.camRibRamp)} of full pinch; the mouth a ${P.camPocketLeadIn} funnel to ${r2(pocket + 2 * P.camPocketLeadIn)} at the face, wider than ${P.camHeadScatter} of head scatter plus the carrier's ${P.carrierClear} of float; the pocket's first ${P.camRibBelow} free of ribs`);
   openProbe(`lens bore at X ${lx} open through the plate`, cylZ(lx, ly, Z.plateInner + 0.1, P.lensBoreD / 2 - 0.1, P.plate - 0.2, 48), `${P.lensBoreD} mm bore to the plate's front face`);
   const zTop = FACE.floorZ + P.sliderT + 0.3;
   // The true view cone: a bore of boreR until the cone outgrows it, then the
@@ -846,7 +854,7 @@ const engrave = (name, m, text, x, y, zFace, dir, cap = P.idCap, xf = (t) => t) 
 const gauge = (() => {
   // T02, the pocket gauge: three real pockets of different widths in one
   // 4.4 mm plate, each labelled with its width in the pocket face (up in
-  // print); the one that holds the head sets camBody + camBodySlack.
+  // print); the one that holds one head sets camBody + 2 x camHeadScatter.
   const pitch = 17, y = 10, plate = box(0, 0, Z.plateInner, 60, 20, Z.plateFront);
   const cuts = [], ribs = [];
   P.camGaugePockets.forEach((w, i) => {
@@ -856,6 +864,20 @@ const gauge = (() => {
   let m = plate.subtract(fuse(cuts)).add(fuse(ribs));
   P.camGaugePockets.forEach((w, i) => { m = engrave("T02-KINO_COUPON_POCKET_GAUGE.stl", m, w.toFixed(1), 9 + i * pitch - textWidth(w.toFixed(1), 2.5) / 2, y + w / 2 + 1.5, Z.plateInner, -1, 2.5); });
   return engrave("T02-KINO_COUPON_POCKET_GAUGE.stl", m, "T02", 51.0, 8.5, Z.plateInner, -1, 3.0);
+})();
+const plateGauge = (() => {
+  // T12, the plate gauge: the shell's front plate alone, the full outline
+  // at the full thickness with the four real pockets, printed like the
+  // shell (plate on the bed). The real carrier with its four heads goes
+  // onto it in the open, where the heads can be seen finding the funnels
+  // and the ribs; what the shell hides, this shows. Labelled with the
+  // pocket width and the scatter it allows.
+  const plate = rbox(ox0, oy0, Z.plateInner, ox1, oy1, Z.plateFront, P.cornerR);
+  const cuts = [], ribs = [];
+  for (const [lx, ly] of S.lensXY) { const pk = cameraPocket(lx, ly, S.headPocket); cuts.push(...pk.cuts); ribs.push(...pk.ribs); }
+  let m = plate.subtract(fuse(cuts)).add(fuse(ribs));
+  m = engrave("T12-KINO_COUPON_PLATE_POCKETS.stl", m, S.headPocket.toFixed(1), P.cameraXs[0] - textWidth(S.headPocket.toFixed(1), 2.5) / 2, XY.lensY + S.headPocket / 2 + P.camPocketLeadIn + 2.0, Z.plateInner, -1, 2.5);
+  return engrave("T12-KINO_COUPON_PLATE_POCKETS.stl", m, "T12", ox1 - 16, oy0 + 3.0, Z.plateInner, -1, 3.0);
 })();
 const coupons = (() => {
   const cut = (m, b) => m.intersect(b);
@@ -877,6 +899,7 @@ const coupons = (() => {
   return {
     "T03-KINO_COUPON_LEDGE_CORNER.stl": toBed(t03.rotate([180, 0, 0])),
     "T02-KINO_COUPON_POCKET_GAUGE.stl": toBed(gauge.rotate([180, 0, 0])),
+    "T12-KINO_COUPON_PLATE_POCKETS.stl": toBed(plateGauge.rotate([180, 0, 0])),
     "T05-KINO_COUPON_DECK.stl": toBed(t05.rotate([180, 0, 0])),
     "T04-KINO_COUPON_STRAP_SHELL.stl": toBed(t04.rotate([180, 0, 0])),
     "T06-KINO_COUPON_FACE_CORNER.stl": toBed(t06),
