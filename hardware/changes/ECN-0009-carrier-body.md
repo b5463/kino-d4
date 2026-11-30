@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Design in progress; forty-second cut generated and gated in both builds (2026-11-30: the signature moved from the face's glued back to its front; 2026-11-29: the lugs' roots filleted after the second A03's lugs snapped off with their supports; the rear frame's bed face plain after the first A03 lifted; 2026-11-28: the face glued to the plate, the printed keys withdrawn after they failed on the bed; the whole stack out with the rear frame on two bridge latches; the shutter on the top deck at X-; the card hatch gone; the soldered build print-ready in `final/`; the cover's arm set at 1.3 from the sixth T07, "T08 is the one we go with"). Next on the bed: the sixth T07 with P3 (B01, T08, T09, brimmed), the new T05 with B02 and T10, T06 glued on T03, A03 a third time for the lugs (its pocket holds the P4) |
+| Status | Design in progress; forty-third cut generated and gated in both builds (2026-11-30: the signature moved from the face's glued back to its front, then set as one line at the bar's size on the bar's alignment; 2026-11-29: the lugs' roots filleted after the second A03's lugs snapped off with their supports; the rear frame's bed face plain after the first A03 lifted; 2026-11-28: the face glued to the plate, the printed keys withdrawn after they failed on the bed; the whole stack out with the rear frame on two bridge latches; the shutter on the top deck at X-; the card hatch gone; the soldered build print-ready in `final/`; the cover's arm set at 1.3 from the sixth T07, "T08 is the one we go with"). Next on the bed: the sixth T07 with P3 (B01, T08, T09, brimmed), the new T05 with B02 and T10, T06 glued on T03, A03 a third time for the lugs (its pocket holds the P4) |
 | Date | 2026-11-20 |
 | Hardware revision | D4-V1 |
 | Design version before | 0.1.9 |
@@ -954,6 +954,15 @@ owner's printer. Two parts:
   above the horizon (the top face in print, two layers, no overhang), and
   the back is plain. The owner decides the print set: all five parts
   print now without A01 proving the latches first (2026-11-30).
+- **The marks placed** (forty-third cut, 2026-11-30; the owner: "place
+  the marks nicer"). The first placing was a three-line block, the
+  symbol 8, the wordmark 22, the model mark 40, centred and floating. Now
+  one line: everything the bar's wordmark's height (6.65), the symbol and
+  "odd jobs" starting on the line the bar's wordmark starts on (3.6 in
+  from the window's left rim), "kino D4" ending 6 in from the face's
+  right edge, the line centred between the horizon's lip and the top
+  edge's round. The gate holds the alignment and 8 mm or more between the
+  lockup and the model mark.
 
 Depth, re-added by a gate every build: 2.0 frame + 0.4 off the glass + 4.6 module (DERIVED from the bench's 17.5 glass to carrier front) + 3.3 inserts
 + 8.0 spacers + 1.6 carrier + 8.5 socket + 2.5 XIAO header insulator

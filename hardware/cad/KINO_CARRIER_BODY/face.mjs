@@ -95,17 +95,19 @@ export const FACE = (() => {
   const channel = [panel[1] + 0.3, bumpClosedY + rB + 4.0];
   const loadY0 = openY1 + 0.2 - P.sliderLoadStiff;                // the loading position: the cover's bottom edge
   const lipGap = [loadY0 + P.sliderBumpY - rB - 0.3, loadY0 + P.sliderH + 0.3];   // its bump's way in and its stiff part, one gap
-  // The signature block on the front, centred in the upper field between
-  // the horizon's top lip and the outline: the symbol at the left, the
-  // wordmark to its right on the same baseline, the model name under
-  // both, left-aligned with the symbol.
+  // The signature on the front: one line across the upper field, centred
+  // between the horizon's top lip and the outline's round, everything the
+  // bar's wordmark's height. The symbol then "odd jobs" at the left on the
+  // bar's alignment line; "kino D4" at the right, frontMarkRight in from
+  // the face's edge.
   const mark = (() => {
-    const [bx0, by0, bx1, by1] = SYMBOL.pixel_bounds, ss = P.frontSymbolH / (by1 - by0), symW = (bx1 - bx0) * ss;
-    const wmH = MAKER.heightMm * P.frontMarkW / MAKER.widthMm, modelH = MODEL.heightMm * P.modelW / MODEL.widthMm;
-    const w = Math.max(P.modelW, symW + P.frontMarkGap + P.frontMarkW), h = P.frontSymbolH + 2.5 + modelH;
-    const cx = (outline[0] + outline[2]) / 2, cy = (horizon[1] + P.horizonChamfer[0] + outline[3] - P.faceEdgeR) / 2;
-    const x0 = cx - w / 2, y0 = cy - h / 2;
-    return { box: [x0, y0, x0 + w, y0 + h], symAt: [x0, y0 + modelH + 2.5], symW, ss, wmAt: [x0 + symW + P.frontMarkGap, y0 + modelH + 2.5 + (P.frontSymbolH - wmH) / 2], modelAt: [x0, y0], wmH, modelH };
+    const wmW = P.markW, h = MAKER.heightMm * wmW / MAKER.widthMm;
+    const [bx0, by0, bx1, by1] = SYMBOL.pixel_bounds, ss = h / (by1 - by0), symW = (bx1 - bx0) * ss;
+    const modelW = MODEL.widthMm * h / MODEL.heightMm;
+    const cy = (horizon[1] + P.horizonChamfer[0] + outline[3] - P.faceEdgeR) / 2, y0 = cy - h / 2;
+    const x0 = panel[0] + P.markLeft, x1 = outline[2] - P.frontMarkRight;
+    return { box: [x0, y0, x1, y0 + h], h, symAt: [x0, y0], symW, ss, wmAt: [x0 + symW + P.frontMarkGap, y0], wmW, modelAt: [x1 - modelW, y0], modelW,
+      gap: (x1 - modelW) - (x0 + symW + P.frontMarkGap + wmW) };
   })();
   return Object.freeze({ back, front, trackTop, floorZ, horizonD, panel, horizon, outline, outlineR, closedY0, closedY1, openY0, openY1, travel,
     tanF, boreR, coneR, outerR, bevel, lipZ, lensY, insertHoleDepth, railX, railOff, bumpClosedY, bumpOpenY, teeth, channel, loadY0, lipGap, mark });
@@ -139,8 +141,8 @@ export function buildFace({ armT = P.sliderArmT } = {}) {
       const c0 = new CrossSection(data.polygons, "EvenOdd").scale([s, s]).translate([x, y]);
       return c0.area() > 0 ? c0 : new CrossSection(data.polygons.map((p) => p.slice().reverse()), "EvenOdd").scale([s, s]).translate([x, y]);
     };
-    const wm = upright(MAKER, P.frontMarkW, M.wmAt);
-    const model = upright(MODEL, P.modelW, M.modelAt);
+    const wm = upright(MAKER, M.wmW, M.wmAt);
+    const model = upright(MODEL, M.modelW, M.modelAt);
     const [bx0, by0, bx1, by1] = SYMBOL.pixel_bounds;
     const pts = SYMBOL.points.map(([px, py]) => [M.symAt[0] + (px - bx0) * M.ss, M.symAt[1] + (by1 - py) * M.ss]);
     const sy0 = new CrossSection([pts], "Positive");

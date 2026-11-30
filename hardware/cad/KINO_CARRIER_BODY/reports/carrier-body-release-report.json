@@ -1,6 +1,6 @@
 {
   "package": "KINO_CARRIER_BODY",
-  "generated": "2026-11-30T02:36:30.703Z",
+  "generated": "2026-11-30T02:44:22.723Z",
   "body": {
     "width": 131.4,
     "height": 83.8,
@@ -142,8 +142,8 @@
       ]
     },
     "A02-KINO_CARRIER_FACE.stl": {
-      "triangles": 8512,
-      "volumeCm3": 41.39,
+      "triangles": 8514,
+      "volumeCm3": 41.37,
       "size": [
         130.8,
         83.2,
@@ -295,8 +295,8 @@
       ]
     },
     "KINO_CARRIER_ASSEMBLED_PREVIEW.stl": {
-      "triangles": 28200,
-      "volumeCm3": 297.52,
+      "triangles": 28202,
+      "volumeCm3": 297.49,
       "size": [
         131.4,
         83.8,
@@ -304,8 +304,8 @@
       ]
     },
     "KINO_CARRIER_OPEN_PREVIEW.stl": {
-      "triangles": 28132,
-      "volumeCm3": 297.52,
+      "triangles": 28134,
+      "volumeCm3": 297.49,
       "size": [
         131.4,
         83.8,
@@ -694,9 +694,9 @@
       "details": "the pod from X -1 to 24.4, Y 66.8 to 71.8 on the X- wall; the nearest station Infinity mm from it"
     },
     {
-      "name": "the signature on the front sits in the upper field, clear of the horizon's lip and the edge",
+      "name": "the signature is one line across the upper field, on the bar's alignment, clear of the lip and the edge",
       "pass": true,
-      "details": "the symbol 8 tall, \"odd jobs\" 22 wide, \"kino D4\" 40 wide, 0.4 deep in the front from (39.2, 49.46) to (79.2, 65.34), 10.46 above the horizon's lip, 10.46 under the top edge's round; 81.24 mm^2 cut at the engraving's floor"
+      "details": "the symbol 8.13 wide, \"odd jobs\" 29.4 wide and \"kino D4\" 49.55 wide, all 6.66 tall (the bar's wordmark's size), 0.4 deep in the front on one baseline at Y 54.07, from X 10.3 (the bar's wordmark's line) to 118.6, 18.22 between the lockup and the model mark; 15.07 above the horizon's lip, 15.07 under the top edge's round; 114.27 mm^2 cut at the engraving's floor"
     },
     {
       "name": "the latches sit above the horizon channel",

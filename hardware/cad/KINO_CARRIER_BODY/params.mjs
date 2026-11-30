@@ -251,9 +251,6 @@ export const P = Object.freeze({
   sideGripY: [4.5, 66.3],    // the wall's flat between the corners' rounds
   sideGripZ: SOLDERED ? [12.6, 24.6] : [15.0, 36.6],   // the groove centres it deepens: the front half (the soldered body is 11 shallower), clear of the latch's bridge (to Z 3.0) and the face's joint (at 39.9)
   sideGripD: 0.9,            // against the body's 0.5: 2.25 wide at the face on the 2.4 pitch, a 0.15 land between
-  // The model name, "kino D4", engraved on the top deck left of the shutter
-  // (the deck is a vertical wall in print, so an engraving there is free).
-  modelW: 40.0,              // inside, with the signature: a 0.6 mm stroke engraved at the bed face prints; on a vertical deck it did not
   // Layer texture: V-grooves around the whole body, parallel to the layers in
   // print, the deck included (it is a wall in print too), clear of the
   // shutter collar and the engraving. The body is one thing.
@@ -381,15 +378,16 @@ export const P = Object.freeze({
   // concept's nameplate, reading as shadow.
   markW: 29.4,               // the trace is 30 x 6.8 at 30; strokes about 1.27 mm at 29.4
   markLeft: 3.6,             // from the bar's left end: the brand left-aligns its plate; 3.6 so the firmest test cover's slit (1.6 + 1.2) leaves 0.8 of wall to the first letter, and the centred lip still clears the last letter by 0.4
-  // The signature on the FRONT, in the upper field above the horizon: the
-  // symbol, "odd jobs" to its right, "kino D4" under them, engraved 0.4
-  // and centred in the field (face.mjs computes the block). It was on the
-  // back, mirrored, until the forty-second cut: the back is the glue land
-  // since the thirty-ninth, so nobody would ever have read it there.
-  frontMarkW: 22.0,          // the wordmark's width
-  frontSymbolH: 8.0,         // the symbol's height
+  // The signature on the FRONT (forty-second cut; it was on the back,
+  // mirrored, which the glue hides): one line across the upper field
+  // above the horizon, at the bar's type size and on its baseline rhythm.
+  // The symbol and "odd jobs" at the left, on the bar's own alignment
+  // line (markLeft in from the window's left rim); "kino D4" at the right,
+  // ending frontMarkRight in from the face's right edge. All three the
+  // wordmark's height (face.mjs computes the line from markW).
   frontMarkD: 0.4,           // two layers, in the top face: it reads as shadow like the bar's wordmark
-  frontMarkGap: 3.0,         // the symbol to the wordmark, and the wordmark's base to the model name's top 2.5
+  frontMarkGap: 3.0,         // the symbol to the wordmark
+  frontMarkRight: 6.0,       // the model mark's end in from the face's right edge, past the 1.2 round
   markDepth: 0.4,            // the wordmark engraved in the bar's top: one material per part (PLA on PETG does not bond, so no raised mark in the face's colour); it reads as shadow, as the symbol on the back does
   bedChamfer: 0.4,           // two whole layers at 0.2 (0.3 sliced as one step and a sliver); 45 degrees on every bed-side edge that meets a fit or shows: the cover's and keeper's backs, the face's back outer edge, the shell's front outer edge
   markMinStroke: 0.8,
