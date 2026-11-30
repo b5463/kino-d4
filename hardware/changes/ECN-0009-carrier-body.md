@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Design in progress; forty-sixth cut generated and gated in both builds (2026-11-30: the carrier located on eight wall ribs and the camera heads floating in clearance pockets, after the printed shell did not take the four heads; T12 is the ledge ring; the signature moved from the face's glued back to its front, set at the bar's size on the bar's alignment, then cut down to "kino D4" alone; 2026-11-29: the lugs' roots filleted after the second A03's lugs snapped off with their supports; the rear frame's bed face plain after the first A03 lifted; 2026-11-28: the face glued to the plate, the printed keys withdrawn after they failed on the bed; the whole stack out with the rear frame on two bridge latches; the shutter on the top deck at X-; the card hatch gone; the soldered build print-ready in `final/`; the cover's arm set at 1.3 from the sixth T07, "T08 is the one we go with"). Next on the bed: the sixth T07 with P3 (B01, T08, T09, brimmed), the new T05 with B02 and T10, T06 glued on T03, A03 a third time for the lugs (its pocket holds the P4) |
+| Status | Design in progress; forty-seventh cut generated and gated in both builds (2026-11-30: 1.6 mm of slack in the depth chain, the carrier on the ledge the one Z datum; forty-sixth: the carrier located on eight wall ribs and the camera heads floating in clearance pockets, after the printed shell did not take the four heads; T12 is the ledge ring; the signature moved from the face's glued back to its front, set at the bar's size on the bar's alignment, then cut down to "kino D4" alone; 2026-11-29: the lugs' roots filleted after the second A03's lugs snapped off with their supports; the rear frame's bed face plain after the first A03 lifted; 2026-11-28: the face glued to the plate, the printed keys withdrawn after they failed on the bed; the whole stack out with the rear frame on two bridge latches; the shutter on the top deck at X-; the card hatch gone; the soldered build print-ready in `final/`; the cover's arm set at 1.3 from the sixth T07, "T08 is the one we go with"). Next on the bed: the sixth T07 with P3 (B01, T08, T09, brimmed), the new T05 with B02 and T10, T06 glued on T03, A03 a third time for the lugs (its pocket holds the P4) |
 | Date | 2026-11-20 |
 | Hardware revision | D4-V1 |
 | Design version before | 0.1.9 |
@@ -1012,6 +1012,25 @@ owner's printer. Two parts:
   with both was most of the shell). One head's float is T02's. Insertion is
   now: slide the carrier in on its walls until it stops on the ledge,
   feel the ribs take it, click the frame; nothing needs finding.
+- **Slack in the chain** (forty-seventh cut, 2026-11-30; the owner: "give
+  the carrier a bit of space like half or one mm so the body to carrier
+  to p4 to the p4 face part isnt so mm perfect incase of some miss
+  measurements"). The chain had two hard datums in the front direction,
+  the ledge and the pocket floor the lens front sat on, 26.0 apart on
+  paper through a socket, a PROVISIONAL 2.5 header insulator and Seeed's
+  15.0: anything running long would have held the carrier off the ledge.
+  Behind, the frame's inner face stood 0.4 off the glass, the never-touch
+  rule and nothing more. Now the lens front stops 1.0 short of the pocket
+  floor (`lensFloorGap`, five layers; the plate and the face move out by
+  it) and the frame stands 1.0 off the glass (0.4 the rule, 0.6 slack,
+  three layers; the frame and the joint move back by it), with 3 mm foam
+  in the same 0.8 groove, 40 % squeezed, 23 to 57 % over +-0.5 of stack
+  (`stackTol`). The carrier on the ledge is the one Z datum. Body 53.7
+  deep (52.1). Gates: the lens front short of the floor, slack at both
+  ends, the squeeze over the wider tolerance; the chain gate carries the
+  new term. The view cone is still inside the 7.5 bore (2.7 wide at the
+  bore's front). The T12 ring is unchanged: the ledge and the ribs did
+  not move.
 
 Depth, re-added by a gate every build: 2.0 frame + 0.4 off the glass + 4.6 module (DERIVED from the bench's 17.5 glass to carrier front) + 3.3 inserts
 + 8.0 spacers + 1.6 carrier + 8.5 socket + 2.5 XIAO header insulator

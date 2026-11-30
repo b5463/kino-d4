@@ -37,8 +37,8 @@ lenses at positive Z. The chain is re-added by a gate every build.
 
 | Term | mm | Z after | Source |
 |---|---:|---:|---|
-| rear frame | 2.0 | -7.0 | chosen; 1.2 under the gasket groove; the thumb climbs it to the glass, so its window edge is chamfered |
-| glass clearance | 0.4 | -5.0 | chosen; the frame never touches the glass; a foam gasket in the frame's groove takes the stack's tolerance and holds the module |
+| rear frame | 2.0 | -7.6 | chosen; 1.2 under the gasket groove; the thumb climbs it to the glass, so its window edge is chamfered |
+| glass clearance | 1.0 | -5.6 | chosen: 0.4 so the frame never touches the glass, 0.6 of slack (forty-seventh cut); a 3 mm foam gasket in the frame's groove takes +-0.5 of stack and holds the module |
 | P4 module, glass front to PCB back | 4.6 | 0.0 | DERIVED: the bench measured the P4 with its screen, the standoffs and the bare carrier at 17.5 glass front to carrier front (MEASURED, a gate); with the inserts and standoffs below as measured, 4.6 is what is left for the module. The official CAD's 13.8 included something not on the bench; the split is the bench's to confirm |
 | P4 inserts | 3.3 | 3.3 | MEASURED |
 | M2 spacers | 8.0 | 11.3 | the bench set; the J100 socket floats 0.3 mm off home |
@@ -46,17 +46,20 @@ lenses at positive Z. The chain is re-added by a gate every build.
 | XIAO socket insulator | 8.5 | 21.4 | Wurth 61300711821 |
 | XIAO male header insulator | 2.5 | 23.9 | **PROVISIONAL**: the headers soldered to the owner's XIAOs; the carrier's assembly print left this out |
 | XIAO back face to the lens front | 15.0 | 38.9 | Seeed's assembled Sense stack |
-| plate ahead of the lens | 1.0 | 39.9 | chosen; the shell's front; the bore and its 0.4 chamfer; five whole 0.2 layers |
-| face | 5.2 | 45.1 | its own 1.0 floor under the track, the lips 3.2 (a 3.0 cover and 0.2 of play), the horizon 1.0; its edge a 1.2 mm 45 degree chamfer; nothing stands proud of it but the cover's 1.5 mm lip |
-| **body** | **52.1** | | |
+| lens front to the pocket floor | 1.0 | 39.9 | chosen (forty-seventh cut): slack, so the lens cannot touch down before the carrier lands on the ledge; five whole 0.2 layers |
+| plate ahead of the lens | 1.0 | 40.9 | chosen; the shell's front; the bore and its 0.4 chamfer; five whole 0.2 layers |
+| face | 5.2 | 46.1 | its own 1.0 floor under the track, the lips 3.2 (a 3.0 cover and 0.2 of play), the horizon 1.0; its edge a 1.2 mm 45 degree chamfer; nothing stands proud of it but the cover's 1.5 mm lip |
+| **body** | **53.7** | | |
 
-The module's PCB face is the Z datum for the camera, as in the field body: it
-lands on the plate's inner face at Z 35.5 (the Sense board's top is at 31.5, so
-the 3.5 mm module PCB has 0.4 mm of fold behind it), the head (8.5 mm on
-paper; the gauge T02 said 7.9) floats in a 3.4 mm clearance pocket 9.0 wide
-(the head + 0.4 of scatter + 0.15 of carrier location a side, PROVISIONAL
-until T12) with a 1.2 mm 45 degree funnel at its mouth, touching nothing;
-the lens front is the pocket floor. The carrier is what is located: eight
+The carrier on the ledge is the one Z datum (forty-seventh cut): the
+module's PCB front stops 1.0 mm short of the plate's inner face at Z 36.5
+(the Sense board's top is at 31.5, so the 3.5 mm module PCB has 0.4 mm of
+fold behind it), the head (8.5 mm on paper; the gauge T02 said 7.9) floats
+in a 3.4 mm clearance pocket 9.0 wide (the head + 0.4 of scatter + 0.15 of
+carrier location a side, PROVISIONAL until T12) with a 1.2 mm 45 degree
+funnel at its mouth, touching nothing; the lens front stops 1.0 short of
+the pocket floor, so a socket or a header running long cannot hold the
+carrier off the ledge. The carrier is what is located: eight
 crush ribs on the cavity's walls (0.6 proud into the 0.5 gap, 0.1 of bite a
 side) take its edge over the last 3 mm before the ledge, their rear ends
 ramped, so it slides in free and lands located. Forty-fifth and forty-sixth
@@ -91,11 +94,11 @@ What the depth is made of, lens front to glass, and what the body adds:
 | of which the P4-to-carrier layer (inserts and spacers; the battery lives in it) | 11.3 |
 | of which the XIAO connectors (8.5 socket + 2.5 male header insulator) | 11.0 |
 | of which the XIAO, Sense board and camera | 15.0 |
-| body in front: plate ahead of the lens 1.0, face 5.2 | 6.2 |
-| body behind: the rear frame 2.0 and its 0.4 off the glass | 2.4 |
-| **in all** | **52.1** |
+| body in front: air ahead of the lens 1.0, plate 1.0, face 5.2 | 7.2 |
+| body behind: the rear frame 2.0 and its 1.0 off the glass | 3.0 |
+| **in all** | **53.7** |
 
-The body is 8.6 mm of the 52.1; the face's 5.2 is its own floor under the track, the lips for a 3.0 cover and the groove
+The body is 10.2 mm of the 53.7 (1.6 of it slack at the chain's two ends, the forty-seventh cut); the face's 5.2 is its own floor under the track, the lips for a 3.0 cover and the groove
 and the groove it sits in. The one stack term that is a bench choice
 is the XIAO connectors: the eight 1x07 sockets are hand-fit, so 4.3 mm
 low-profile strips in place of the 8.5 mm Wurth part, and XIAOs soldered on
@@ -105,9 +108,9 @@ socket fixes the 11.3 mm layer.
 
 ## Thinner
 
-The body is 7.6 mm of the depth and is at its floor: 2.0 of frame (1.2
-under the gasket groove), 0.4 off the glass, 1.0 of plate ahead of the
-lens (the bore and its chamfer), 4.2 of face (its own 1.0 track floor, so
+The body is 10.2 mm of the depth, 1.6 of it slack (forty-seventh cut): 2.0 of frame (1.2
+under the gasket groove), 1.0 off the glass, 1.0 of air ahead of the lens,
+1.0 of plate (the bore and its chamfer), 4.2 of face (its own 1.0 track floor, so
 the face and the cover are one tested subassembly in one material, 2.4 of
 track lips and a 0.8 groove). The other 43.5 mm are the electronics, and three of those terms
 are bench choices, each one number in `params.mjs`:
@@ -162,12 +165,13 @@ is held four ways, none of them a screw:
   round in its plane the stack does not go in: the carrier's USB-C meets
   the top wall (a gate).
 - Backward, by the rear frame through a gasket. The frame's inner face
-  stands 0.4 mm behind the glass front (a gate: a rigid PETG frame never
-  touches glass) and carries a 2 mm foam strip, 2 mm wide, in a 0.8 mm
+  stands 1.0 mm behind the glass front (a gate: 0.4 so a rigid PETG frame
+  never touches glass, 0.6 of slack since the forty-seventh cut) and
+  carries a 3 mm foam strip, 2 mm wide, in a 0.8 mm
   groove round the window, on the glass's margin: 1.8 mm outside the
   window past its chamfer, 0.5 mm inside the module's edge. The frame
-  seats on the wall ends (the drawn V) and squeezes the foam to 1.2 mm
-  (40 %; 25 to 55 % over +-0.3 mm of stack tolerance, a gate). The 114 x
+  seats on the wall ends (the drawn V) and squeezes the foam to 1.8 mm
+  (40 %; 23 to 57 % over +-0.5 mm of stack tolerance, a gate). The 114 x
   67 module hangs 26 mm past its standoffs in X; the foam carries that
   overhang, so a thumb on the glass loads foam and not the inserts,
   nothing rattles, and the window is sealed against dust. The foam pushes
@@ -208,7 +212,9 @@ just glue the face to the body"):
   switch behind it is reached with the core out.
 - **The frame** latches to bridges in the side walls (the quickswap section).
 
-Foam: 2 mm thick PORON or silicone foam with adhesive on one side (not PE
+Foam: 3 mm thick PORON or silicone foam with adhesive on one side (2 mm
+until the forty-seventh cut; the thicker strip takes the 0.6 of slack now
+in the chain, and a 2 mm strip leaves the stack loose) (not PE
 or EVA: they take a set in a year and the clamp goes with it), 2 mm wide
 (a stock 3M 4000-series tape width, or sheet cut with two blades 2 mm
 apart), four strips, two of 101 mm and two of 60 mm, butted at the corners,
@@ -240,11 +246,11 @@ not the bed.
 | ID, file | What | Material | Print |
 |---|---|---|---|
 | A01, `print/A01-KINO_CARRIER_SHELL.stl` | front plate with the four pockets (0.5 mm corner reliefs) and 7.5 mm bores, all four walls to the display plane with R10 plan corners, 0.5 mm V-grooves at 2.4 mm pitch round the whole body, the deck included whole (one 1.5 mm smooth ring round the collar); nothing engraved outside; the horizon carried round the left wall only, open at both ends; the 2.0 mm ledge round the cavity at the carrier's front face (no pillar, nothing at the carrier's holes), the shutter pod from X 94 into the right wall at the deck's front (a closed round 14.6 bore through the deck with six 0.2 ribs, the step all round it, a 6.2 chamber open through the plate's corner, a flat floor with two leg channels narrowing into crush ribs for the switch's rear legs; the collar a 0.4 mm shadow line clipped by the front edge), the plain USB-C opening, six countersunk pin holes in the walls' front ends for the face and six plain ones in their rear ends for the frame, four strap tunnels inside the top and bottom walls' ends under 1.2 mm of wall; the bores, the front edge and the rear edge chamfered 0.4; A01 engraved 5 mm in the plate's inner face, up in print | black PETG | front plate on the bed (`previews/A01-KINO_CARRIER_SHELL_PRINT.png`; the ledge and the rear pin holes in `_SHELL_LEDGE.png`), 0.20 mm, no support (gated) |
-| A03, `print/A03-KINO_CARRIER_REAR_FRAME.stl` | the 2.0 mm frame around the display, a 0.8 mm gasket groove in its inner face round the window (the P4 is held by 2 mm foam in it), its outer edge chamfered 1.2 toward the rear and 0.4 toward the shell (the joint is a drawn V on the groove rhythm), 95.6 x 58.2 window with a 1.0 mm chamfer toward the rear, the rear face plain (fortieth cut: the thumb grooves and the symbol cut into it lifted the first print off the bed; their parameters stay, off), eight 3.0 x 2.8 strap slots, two at each corner; A03 engraved 3 mm in the rear face on the X- border. Forward of its inner face: the screen pocket (a 1.2 wall round the module with ten crush ribs), two rigid latch lugs into the side walls' slots (their roots filleted 1.0 at 45 degrees into flared slot mouths since the forty-first cut), and four stop fingers to just behind the carrier's back edge, so the whole stack comes out with it as one core | black PETG | rear face DOWN since the quickswap (`previews/A03-KINO_CARRIER_REAR_FRAME_PRINT.png`), 0.10 mm, a 6 mm brim, supports OFF |
+| A03, `print/A03-KINO_CARRIER_REAR_FRAME.stl` | the 2.0 mm frame around the display, a 0.8 mm gasket groove in its inner face round the window (the P4 is held by 3 mm foam in it), its outer edge chamfered 1.2 toward the rear and 0.4 toward the shell (the joint is a drawn V on the groove rhythm), 95.6 x 58.2 window with a 1.0 mm chamfer toward the rear, the rear face plain (fortieth cut: the thumb grooves and the symbol cut into it lifted the first print off the bed; their parameters stay, off), eight 3.0 x 2.8 strap slots, two at each corner; A03 engraved 3 mm in the rear face on the X- border. Forward of its inner face: the screen pocket (a 1.2 wall round the module with ten crush ribs), two rigid latch lugs into the side walls' slots (their roots filleted 1.0 at 45 degrees into flared slot mouths since the forty-first cut), and four stop fingers to just behind the carrier's back edge, so the whole stack comes out with it as one core | black PETG | rear face DOWN since the quickswap (`previews/A03-KINO_CARRIER_REAR_FRAME_PRINT.png`), 0.10 mm, a 6 mm brim, supports OFF |
 | A02, `print/A02-KINO_CARRIER_FACE.stl` | the face: a 5.2 mm plate inset 0.3 mm from the shell's outline (a black reveal line round it), its front edge a 1.2 mm 45 degree chamfer, its back edge chamfered 0.4; the horizon, a 1.0 mm groove edge to edge at the bar's height with its lips chamfered 0.8 above and 0.4 below, its right end ramping at 45 degrees to 2.2 mm deep as the grip; the cover's window, 87 x 36.5 with R3.1 corners, cut down to the face's own 1.0 mm floor, its front edges chamfered 0.8 (bottom rim) and 0.4 (sides), a 1.6 x 1.0 rail down the tray at the middle of the four cells (the cover's guide), dovetail lips 1.0 on its two side walls the window's whole height but for a 14 mm loading gap a side between the stops; in each side wall a detent channel 0.75 deep with two teeth (a 1.0 land, 35 degree ramps); the window's rims are the cover's stops; four 7.5 mm cells through the floor with a 0.8 mm rim; the back flat outside the window (the glue land, nothing cut into it); "kino D4" engraved 0.4 mm in the front, alone in the upper field at the bar's type size (6.65 mm tall), starting on the bar's own alignment line (forty-second to forty-fourth cuts: the signature was on the back, mirrored, which the glue hides; the symbol and "odd jobs" came off the face, the brand stays on the bar); A02 engraved 2.2 mm in the bottom edge wall, inside the reveal | dark blue PLA | back down (`previews/A02-KINO_CARRIER_FACE_PRINT.png`, the back in `_FACE_BACK.png`, the edge in `_FACE_EDGE.png`), 0.20 mm, no support |
 | B01, `print/B01-KINO_CARRIER_LENS_COVER.stl` | the sliding cover, 86.4 x 16.5 x 3 with R3 corners, its back edge chamfered 0.4, its two long edges bevelled 45 degrees 0.9, a 1.8 x 1.2 groove in its back at its centre for the rail, its edges chamfered 0.3 at the bed, a spring arm 1.3 wide at each end cut free by a 1.2 slit 14 up from the bottom edge, one bump 1.0 proud and 1.4 tall on each arm's flank 4.0 up, R0.9 below and R1.5 above, its foot the bed chamfer; "odd jobs" engraved 0.4 in its top; a 20 x 2.5 lip with a 0.8 mm root on its top edge, centred on the bar, 1.5 proud of the face; no mark | black PETG | back down (`previews/B01-KINO_CARRIER_LENS_COVER_PRINT.png`), 0.20 mm layers (every height in it is a whole layer), a 4 mm brim for the arms |
 | B02, `print/B02-KINO_CARRIER_SHUTTER_BUTTON.stl` | the plunger: 14 mm cap with a 0.5 mm 45 degree edge and an 11 mm spherical dish 0.4 deep in its top inside a 1.0 flat rim (the finger finds the centre), 2.1 mm proud of the deck at the rim, running on six 0.2 mm ribs in the closed bore; the 17.6 mm flange chamfered at the bed, 0.5 a side in the chamber, 1.5 under the step all round, its front 0.3 short of the face; 6.0 tall; no mark. The shutter's one printed part: it goes in first and hangs in the bore; the switch slides under it into the crush ribs; the face only covers the mouth | dark blue PLA | flange down (`previews/B02-KINO_CARRIER_SHUTTER_BUTTON_PRINT.png`), 0.08 mm layers |
-| C02, foam | 2 mm PORON or silicone foam with adhesive, 2 mm wide: two strips of 101 mm and two of 60 mm in A03's groove; the clamp that holds the stack | foam | cut |
+| C02, foam | 3 mm PORON or silicone foam with adhesive, 2 mm wide: two strips of 101 mm and two of 60 mm in A03's groove; the clamp that holds the stack | foam | cut |
 
 Where it comes from, and what each thing is for:
 
@@ -886,7 +892,7 @@ making-of page (`docs/MAKING_OF.md`).
 
 `node generate-carrier-body.mjs` writes `.candidate/` and runs 230 gates,
 throwing on the first failure (`KINO_SOFT_GATES=1` collects them): the depth
-chain re-added over the lens band, the lens front on the pocket floor, the
+chain re-added over the lens band, the lens front 1.0 short of the pocket floor, the
 module PCB with the plate to land on, the battery bay tall enough for the cell
 and clear of the spacers and the outline, each part one solid (the pins four,
 the button two), the face on the shell and the electronics dummy clear of
@@ -1012,7 +1018,7 @@ that is not supplied is a scored fault.
   standoffs (male into the P4's brass inserts; the P4 ships with them,
   add none) and the carrier's own four plastic M2 screws; one 6 x 6 x 4.3 (the soldered build: its 160 gf, 1.6 N version)
   tactile switch on an 80 mm lead ending in a JST XH 2-way housing for
-  J103; 2 mm PORON or silicone foam with adhesive (C02), 2 mm wide, two strips of
+  J103; 3 mm PORON or silicone foam with adhesive (C02), 2 mm wide, two strips of
   101 mm and two of 60 mm for the frame's gasket groove, and the same
   again as spares; the cell for CN4 with its lead to J1001.
 - Tools: a soldering iron with an M2 insert tip; one driver for the
@@ -1046,7 +1052,7 @@ printed materials, no fastener, one glued joint.
 | A03 | rear frame | the ring round the display with the gasket groove, strap slots, the screen pocket with ten crush ribs, two latch lugs with filleted roots, four stop fingers; the rear face plain | black PETG | 1 | rear face down, 6 mm brim, supports off | none | two latches into A01's side walls; carries the P4 on two hooks | latch pockets and windows in A01; the P4's board ends bare at the hooks (PROVISIONAL) | 5 |
 | B01 | lens cover | the sliding bar: closed over the cells, dropped into the tray; guided and keyed by the rail in its groove; a PETG spring arm with a bump at each end for the detents | black PETG | 1 | back down | none | captive in A02's lips, on A02's rail | groove 0.1 a side on the rail, 0.3 a side to the walls, 0.2 play under the lips | 3 |
 | B02 | shutter plunger | the blue cap at the deck's front, 0.1 off six ribs in the closed bore | dark blue PLA | 1 | flange down | none | in first, up into the bore, captive under A01's step all round by its flange; A02 only covers the mouth | bore 14.6, step 1.5 over the flange, the flange 0.3 short of the face (T05, T10) | 1 |
-| C02 | foam strips | the clamp on the stack: 2 mm PORON, 2 wide, 101 + 101 + 60 + 60 | foam | 4 | | | adhesive to A03 | 40 % squeeze | 5 |
+| C02 | foam strips | the clamp on the stack: 3 mm PORON, 2 wide, 101 + 101 + 60 + 60 | foam | 4 | | | adhesive to A03 | 40 % squeeze | 5 |
 | T01 to T12 | coupons | shrink bar, pocket gauge, ledge corner, strap wall end, deck, the soft and the firm cover, the ledge ring with the wall ribs (PETG); face corner, track, face's shutter corner (PLA) | as the parent | 1 each | as the parent | none | | each row of the coupon table | 0 |
 
 Not in the body: the four standoffs (the
@@ -1075,7 +1081,7 @@ Inspection points, in the order they happen:
 | the switch and B02 in A01 | the switch down in its pocket, legs in the channels, leads hanging free into the cavity; the plunger up in the bore, the cap 2.1 proud, clicks within 0.6 of travel, runs 200 times without tick, returns on the switch | before the stack goes in; the face on before the deck turns down |
 | A02 on A01 | flush all round, the 0.3 reveal even; an hour cured, hangs face-down from the cord for an hour, takes a 10 N pull | the glue holds |
 | the stack in | the carrier flat on the ledge all round, its heads clear of everything; the shutter lead on J103; the USB plug passes | no rock |
-| A03 on | the foam in its groove, butted; both latches clicked, the bridges flush; the V joint closed all round; the window centred on the active area by eye; the glass does not touch the frame (a 0.1 feeler at the window's edge) | |
+| A03 on | the foam in its groove, butted; both latches clicked, the bridges flush; the V joint closed all round; the window centred on the active area by eye; the glass does not touch the frame (a 0.5 feeler at the window's edge) | |
 | finished | cover closed: the firmware sees four dark; dropped: four live; the button fires; the seams: the reveal round the face and the V at the frame joint even all round | |
 
 ## Assembly, counted

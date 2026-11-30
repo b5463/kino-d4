@@ -94,7 +94,7 @@ export function cameraPocket(lx, ly, pocket) {
   for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
     cuts.push(cylZ(lx + sx * h, ly + sy * h, Z.plateInner - 0.01, P.camPocketCornerRelief, Z.camPocketDepth + 0.01, 24));
   }
-  cuts.push(cylZ(lx, ly, Z.lensFront - 0.01, P.lensBoreD / 2, P.platePocketAhead + 1, 64));
+  cuts.push(cylZ(lx, ly, Z.pocketFloor - 0.01, P.lensBoreD / 2, P.platePocketAhead + 1, 64));
   // Exactly 45 degrees (the 0.01 overshoot in the radius, not the height).
   cuts.push(coneZ(lx, ly, Z.plateFront - P.lensBoreChamfer, P.lensBoreD / 2, P.lensBoreD / 2 + P.lensBoreChamfer + 0.01, P.lensBoreChamfer + 0.01, 64));
   return { cuts, ribs: [] };

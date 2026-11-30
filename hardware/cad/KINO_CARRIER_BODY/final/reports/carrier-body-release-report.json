@@ -1,10 +1,10 @@
 {
   "package": "KINO_CARRIER_BODY",
-  "generated": "2026-11-30T03:36:24.415Z",
+  "generated": "2026-11-30T21:10:38.422Z",
   "body": {
     "width": 131.4,
     "height": 83.8,
-    "depth": 41.1,
+    "depth": 42.7,
     "lensRowY": 28.45,
     "cameraXs": [
       17.195,
@@ -20,21 +20,23 @@
     "xiaoBack": 12.9,
     "senseTop": 20.5,
     "lensFront": 27.9,
+    "modulePcbFront": 24.5,
+    "pocketFloor": 28.9,
     "camPocketDepth": 3.4,
-    "plateInner": 24.5,
-    "plateFront": 28.9,
+    "plateInner": 25.5,
+    "plateFront": 29.9,
     "glassFront": -4.6,
-    "glass": -5,
-    "frameRear": -7,
+    "glass": -5.6,
+    "frameRear": -7.6,
     "pupil": 26.8,
     "bayFloor": 3.5,
     "bayCeiling": 9.8,
-    "depth": 35.9
+    "depth": 37.5
   },
   "face": {
-    "back": 28.9,
-    "front": 34.1,
-    "trackTop": 33.1,
+    "back": 29.9,
+    "front": 35.1,
+    "trackTop": 34.1,
     "outline": [
       -6.2,
       -6.2,
@@ -67,7 +69,7 @@
     "at": "top deck, X- end",
     "xReal": 12.9,
     "x": 105.5,
-    "zc": 22.6,
+    "zc": 23.6,
     "stem": 4.4,
     "podInnerY": 67.4,
     "capD": 9,
@@ -124,21 +126,21 @@
   },
   "files": {
     "A01-KINO_CARRIER_SHELL.stl": {
-      "triangles": 10460,
-      "volumeCm3": 119.24,
+      "triangles": 10886,
+      "volumeCm3": 123.56,
       "size": [
         131.4,
         83.8,
-        33.9
+        35.5
       ]
     },
     "A03-KINO_CARRIER_REAR_FRAME.stl": {
-      "triangles": 1696,
-      "volumeCm3": 11.92,
+      "triangles": 1698,
+      "volumeCm3": 12.22,
       "size": [
         131.4,
         83.8,
-        18
+        18.6
       ]
     },
     "A02-KINO_CARRIER_FACE.stl": {
@@ -169,12 +171,12 @@
       ]
     },
     "T03-KINO_COUPON_LEDGE_CORNER.stl": {
-      "triangles": 2338,
-      "volumeCm3": 12.96,
+      "triangles": 2406,
+      "volumeCm3": 13.47,
       "size": [
         26,
         54.5,
-        19.6
+        20.6
       ]
     },
     "T02-KINO_COUPON_POCKET_GAUGE.stl": {
@@ -187,8 +189,8 @@
       ]
     },
     "T12-KINO_COUPON_LEDGE_RING.stl": {
-      "triangles": 2588,
-      "volumeCm3": 22.22,
+      "triangles": 2556,
+      "volumeCm3": 22.18,
       "size": [
         131.4,
         83.8,
@@ -196,8 +198,8 @@
       ]
     },
     "T05-KINO_COUPON_DECK.stl": {
-      "triangles": 2618,
-      "volumeCm3": 4.75,
+      "triangles": 2686,
+      "volumeCm3": 4.81,
       "size": [
         31.9,
         11.9,
@@ -205,7 +207,7 @@
       ]
     },
     "T04-KINO_COUPON_STRAP_SHELL.stl": {
-      "triangles": 1120,
+      "triangles": 1166,
       "volumeCm3": 4.54,
       "size": [
         51.5,
@@ -277,12 +279,12 @@
       ]
     },
     "P2-COUPON_PLATE_T03_T04.stl": {
-      "triangles": 3458,
-      "volumeCm3": 17.5,
+      "triangles": 3572,
+      "volumeCm3": 18.01,
       "size": [
         87.5,
         54.5,
-        19.6
+        20.6
       ]
     },
     "P3-COUPON_PLATE_B01_T08_T09.stl": {
@@ -295,7 +297,7 @@
       ]
     },
     "KINO_CARRIER_STACK_DUMMY.stl": {
-      "triangles": 2106,
+      "triangles": 1338,
       "volumeCm3": 81.52,
       "size": [
         118.4,
@@ -304,26 +306,26 @@
       ]
     },
     "KINO_CARRIER_ASSEMBLED_PREVIEW.stl": {
-      "triangles": 22880,
-      "volumeCm3": 258.31,
+      "triangles": 22516,
+      "volumeCm3": 262.92,
       "size": [
         131.4,
         83.8,
-        42.6
+        44.2
       ]
     },
     "KINO_CARRIER_OPEN_PREVIEW.stl": {
-      "triangles": 22892,
-      "volumeCm3": 258.31,
+      "triangles": 22528,
+      "volumeCm3": 262.92,
       "size": [
         131.4,
         83.8,
-        42.6
+        44.2
       ]
     }
   },
   "gates": {
-    "total": 220,
+    "total": 221,
     "failed": 0
   },
   "checks": [
@@ -335,7 +337,7 @@
     {
       "name": "depth chain adds up to the body depth",
       "pass": true,
-      "details": "rear frame 2 + glass clearance 0.4 + P4 module, glass to PCB back 4.6 + P4 inserts 3.3 + spacers 8 + carrier PCB 1.6 + XIAO socket 0 + XIAO header insulator (PROVISIONAL) 0 + XIAO back face to lens front 15 + plate ahead of the lens 1 + face, over the front 5.2 = 41.1 mm; body 41.1; nothing stands proud of the face"
+      "details": "rear frame 2 + glass clearance 1 + P4 module, glass to PCB back 4.6 + P4 inserts 3.3 + spacers 8 + carrier PCB 1.6 + XIAO socket 0 + XIAO header insulator (PROVISIONAL) 0 + XIAO back face to lens front 15 + lens front to the pocket floor (slack) 1 + plate ahead of the lens 1 + face, over the front 5.2 = 42.7 mm; body 42.7; nothing stands proud of the face"
     },
     {
       "name": "the horizon sits above the track's lips and the grip leaves plate",
@@ -343,14 +345,19 @@
       "details": "groove 1 deep over lips 3.2 above the face's own 1 floor (the cover 3, 0.2 of play)"
     },
     {
-      "name": "the lens front is the pocket floor",
+      "name": "the lens front stops short of the pocket floor: the ledge is the one Z datum",
       "pass": true,
-      "details": "XIAO back at Z=12.9 + 15 = lens front Z=27.9; pocket 3.4000000000000004 deep from the plate's inner face at Z=24.5"
+      "details": "XIAO back at Z=12.9 + 15 = lens front Z=27.9, 1 behind the pocket floor at Z=28.9: a socket, the header insulator (PROVISIONAL) or Seeed's 15 running long by less than that cannot hold the carrier off the ledge; pocket 3.4000000000000004 deep from the plate's inner face at Z=25.5"
+    },
+    {
+      "name": "the chain has slack at both ends",
+      "pass": true,
+      "details": "the glass 1 off the frame's inner face (0.4 of it the never-touch rule, 0.6 slack) and the lens front 1 behind the pocket floor: the carrier on the ledge is the one Z datum, and a chain off by 0.5 either way still lands it there (the owner, 2026-11-30)"
     },
     {
       "name": "the module's PCB has the plate to land on",
       "pass": true,
-      "details": "4 mm from the Sense board's top to the plate's inner face, for a 3.5 mm module PCB and its fold"
+      "details": "5 mm from the Sense board's top to the plate's inner face, for a 3.5 mm module PCB and its fold"
     },
     {
       "name": "the face covers the shell's front, inset from the outline",
@@ -460,7 +467,7 @@
     {
       "name": "field cone at X 17.195 clears the open cover",
       "pass": true,
-      "details": "cover stowed 19.5 mm down; its top edge at Y 17.2 against the cone's bottom at Y 22.89"
+      "details": "cover stowed 19.5 mm down; its top edge at Y 17.2 against the cone's bottom at Y 22.02"
     },
     {
       "name": "closed cover blankets the cell at X 17.195",
@@ -495,7 +502,7 @@
     {
       "name": "field cone at X 39.195 clears the open cover",
       "pass": true,
-      "details": "cover stowed 19.5 mm down; its top edge at Y 17.2 against the cone's bottom at Y 22.89"
+      "details": "cover stowed 19.5 mm down; its top edge at Y 17.2 against the cone's bottom at Y 22.02"
     },
     {
       "name": "closed cover blankets the cell at X 39.195",
@@ -530,7 +537,7 @@
     {
       "name": "field cone at X 61.195 clears the open cover",
       "pass": true,
-      "details": "cover stowed 19.5 mm down; its top edge at Y 17.2 against the cone's bottom at Y 22.89"
+      "details": "cover stowed 19.5 mm down; its top edge at Y 17.2 against the cone's bottom at Y 22.02"
     },
     {
       "name": "closed cover blankets the cell at X 61.195",
@@ -565,7 +572,7 @@
     {
       "name": "field cone at X 83.195 clears the open cover",
       "pass": true,
-      "details": "cover stowed 19.5 mm down; its top edge at Y 17.2 against the cone's bottom at Y 22.89"
+      "details": "cover stowed 19.5 mm down; its top edge at Y 17.2 against the cone's bottom at Y 22.02"
     },
     {
       "name": "closed cover blankets the cell at X 83.195",
@@ -605,7 +612,7 @@
     {
       "name": "the stack goes in one way",
       "pass": true,
-      "details": "turned round, 844.93 mm^3 of electronics inside the shell's material; the right way, 0.0000"
+      "details": "turned round, 597.21 mm^3 of electronics inside the shell's material; the right way, 0.0000"
     },
     {
       "name": "the screen sits in the frame's pocket on its crush ribs",
@@ -615,7 +622,7 @@
     {
       "name": "the pocket holds the screen by its edge, in the body and out",
       "pass": true,
-      "details": "the wall's top at Z -2: 2.6 up the module's edge with the stack home, 1.8 with the module on the uncompressed foam; 2 short of the board's back; it must hold 20 N (PROVISIONAL), the stack drawn out of the camera pockets: TEST on A03 with the real module"
+      "details": "the wall's top at Z -2: 2.6 up the module's edge with the stack home, 1.4 with the module on the uncompressed foam; 2 short of the board's back; it must hold 20 N (PROVISIONAL), the stack drawn out of the camera pockets: TEST on A03 with the real module"
     },
     {
       "name": "the pocket's wall stands in the gaps round the module, clear of the walls",
@@ -625,7 +632,7 @@
     {
       "name": "the left latch's bridge bends along its layers, within PETG's",
       "pass": true,
-      "details": "a 1.2 x 8 bridge 28 long in the wall's outer skin, held at both ends, bending 0.7 in X for the lug: 1.29 % at its ends, along the print's layers (it lies along the wall)"
+      "details": "a 1.2 x 8.6 bridge 28 long in the wall's outer skin, held at both ends, bending 0.7 in X for the lug: 1.29 % at its ends, along the print's layers (it lies along the wall)"
     },
     {
       "name": "the left latch's tooth stands in the slot",
@@ -645,7 +652,7 @@
     {
       "name": "the right latch's bridge bends along its layers, within PETG's",
       "pass": true,
-      "details": "a 1.2 x 8 bridge 28 long in the wall's outer skin, held at both ends, bending 0.7 in X for the lug: 1.29 % at its ends, along the print's layers (it lies along the wall)"
+      "details": "a 1.2 x 8.6 bridge 28 long in the wall's outer skin, held at both ends, bending 0.7 in X for the lug: 1.29 % at its ends, along the print's layers (it lies along the wall)"
     },
     {
       "name": "the right latch's tooth stands in the slot",
@@ -670,7 +677,7 @@
     {
       "name": "the frame goes on with a press, not a force",
       "pass": true,
-      "details": "each bridge takes 14.11 N to spring 0.7 out; with the foam's 16 N the frame presses home by hand and nothing is forced"
+      "details": "each bridge takes 15.16 N to spring 0.7 out; with the foam's 16 N the frame presses home by hand and nothing is forced"
     },
     {
       "name": "the stops leave the stack a hair, never a preload",
@@ -685,12 +692,12 @@
     {
       "name": "the stops stand a drop without buckling",
       "pass": true,
-      "details": "four 1.8 x 8 fingers, 16 long, as free-standing columns (the worst case): 299.79 N against 127.53 N, the 130 g stack at 100 g"
+      "details": "four 1.8 x 8 fingers, 16.6 long, as free-standing columns (the worst case): 278.51 N against 127.53 N, the 130 g stack at 100 g"
     },
     {
       "name": "the latches hold the stack in a drop",
       "pass": true,
-      "details": "the stack lands on the fingers, the fingers on the frame, the frame on two teeth: each bridge, 1.2 x 8 and 28 long, takes 63.77 N at its middle in its deep direction, 17.44 MPa along its layers"
+      "details": "the stack lands on the fingers, the fingers on the frame, the frame on two teeth: each bridge, 1.2 x 8.6 and 28 long, takes 63.77 N at its middle in its deep direction, 15.09 MPa along its layers"
     },
     {
       "name": "the face lies flat on the plate over a glue land",
@@ -735,7 +742,7 @@
     {
       "name": "the carrier slides in free from the rear up to the wall ribs",
       "pass": true,
-      "details": "0.5 mm a side for 14.9 mm, then the ribs; the ledge at Z=12.9 is the stop; the shutter pod ends at Z=13.999999999999998"
+      "details": "0.5 mm a side for 15.5 mm, then the ribs; the ledge at Z=12.9 is the stop; the shutter pod ends at Z=14.999999999999998"
     },
     {
       "name": "the carrier lands on eight wall ribs in the last millimetres, located",
@@ -795,7 +802,7 @@
     {
       "name": "mid-travel, the cover's play on the rail touches nothing",
       "pass": true,
-      "details": "0.09 either way in X: -0.0000 and 0.0000 mm^3; the bumps 0.4 off the channels' backs"
+      "details": "0.09 either way in X: 0.0000 and 0.0000 mm^3; the bumps 0.4 off the channels' backs"
     },
     {
       "name": "the rail stands on the floor the window's full height",
@@ -960,7 +967,7 @@
     {
       "name": "shutter chamber open from its rear end out through the plate",
       "pass": true,
-      "details": "13 wide, 6.2 tall from the floor at Y 69.4 to the step at 75.6, from Z 16.1 to the front"
+      "details": "13 wide, 6.2 tall from the floor at Y 69.4 to the step at 75.6, from Z 17.1 to the front"
     },
     {
       "name": "the step holds the flange all round",
@@ -1005,7 +1012,7 @@
     {
       "name": "the rear legs stop the switch under the cap",
       "pass": true,
-      "details": "the channels end at Z 19.95; the switch's centre at 22.55, the axis at 22.6"
+      "details": "the channels end at Z 20.95; the switch's centre at 23.55, the axis at 23.6"
     },
     {
       "name": "the cap runs on six ribs in the bore",
@@ -1040,7 +1047,7 @@
     {
       "name": "the plunger runs its whole press clear of the face",
       "pass": true,
-      "details": "the round flange's front at Z 28.6, 0.3 short of the face's back (it ran 1.4 into it); nothing of the plunger in the face from rest to 0.85 down"
+      "details": "the round flange's front at Z 29.6, 0.3 short of the face's back (it ran 1.4 into it); nothing of the plunger in the face from rest to 0.85 down"
     },
     {
       "name": "a fingertip clicks the switch before it bottoms round the cap",
@@ -1055,7 +1062,7 @@
     {
       "name": "shutter pod stays above the carrier and its connectors",
       "pass": true,
-      "details": "pod bottom Z=14, carrier front Z=12.9; the pod's inner face at Y 67.4, the highest front part's top at 55.9"
+      "details": "pod bottom Z=15, carrier front Z=12.9; the pod's inner face at Y 67.4, the highest front part's top at 55.9"
     },
     {
       "name": "the chamber stays inside the pod and the cavity",
@@ -1170,7 +1177,7 @@
     {
       "name": "the frame's inner face stands off the glass",
       "pass": true,
-      "details": "0.4 mm from the glass front at Z -4.6 to the frame's inner face at Z -5; nothing of the frame inside the module's outline past that"
+      "details": "1 mm from the glass front at Z -4.6 to the frame's inner face at Z -5.6; nothing of the frame inside the module's outline past that"
     },
     {
       "name": "the gasket groove sits on the glass margin past the window's chamfer",
@@ -1185,7 +1192,7 @@
     {
       "name": "the gasket's squeeze covers the stack's tolerance",
       "pass": true,
-      "details": "2 mm foam in 1.2 mm: 40 % squeezed; 25 to 55 % over +-0.3 mm of stack"
+      "details": "3 mm foam in 1.8 mm: 40 % squeezed; 23 to 57 % over +-0.5 mm of stack"
     },
     {
       "name": "the foam clamps the stack onto the ledge",
@@ -1200,12 +1207,12 @@
     {
       "name": "A01-KINO_CARRIER_SHELL.stl overhangs only where a support's scar would hide",
       "pass": true,
-      "details": "2.2 mm^2 facing down past 45 degrees outside the named places (allowed 5), 230.28 inside them: the cavity, the USB opening (a 13.4 mm bridge inside the wall), the strap tunnels, the bore's flat ceiling, the leg channels' crush ribs and the chamber's closed rear end (an 18.6 mm bridge inside the pod, under the face); the ledge, the counterbores and the rear insert holes face up; the largest stray at (18.1, 0.13, 14.18)"
+      "details": "2.2 mm^2 facing down past 45 degrees outside the named places (allowed 5), 229.95 inside them: the cavity, the USB opening (a 13.4 mm bridge inside the wall), the strap tunnels, the bore's flat ceiling, the leg channels' crush ribs and the chamber's closed rear end (an 18.6 mm bridge inside the pod, under the face); the ledge, the counterbores and the rear insert holes face up; the largest stray at (18.1, 0.13, 14.18)"
     },
     {
       "name": "A01-KINO_CARRIER_SHELL.stl fits the bed",
       "pass": true,
-      "details": "131.4 x 83.8 x 33.9"
+      "details": "131.4 x 83.8 x 35.5"
     },
     {
       "name": "A03-KINO_CARRIER_REAR_FRAME.stl overhangs only where a support's scar would hide",
@@ -1215,12 +1222,12 @@
     {
       "name": "A03-KINO_CARRIER_REAR_FRAME.stl fits the bed",
       "pass": true,
-      "details": "131.4 x 83.8 x 18"
+      "details": "131.4 x 83.8 x 18.6"
     },
     {
       "name": "A02-KINO_CARRIER_FACE.stl overhangs only where a support's scar would hide",
       "pass": true,
-      "details": "2.4 mm^2 facing down past 45 degrees outside the named places (allowed 5), 1.98 inside them: the six insert holes' countersinks at the bed, the A02 letters' top edges in the bottom edge wall (0.3 mm bridges); the lips' undersides are steeper than 45; the largest stray at (100.21, 7.95, 2.71)"
+      "details": "4.75 mm^2 facing down past 45 degrees outside the named places (allowed 5), 1.98 inside them: the six insert holes' countersinks at the bed, the A02 letters' top edges in the bottom edge wall (0.3 mm bridges); the lips' undersides are steeper than 45; the largest stray at (100.61, 8.23, 2.31)"
     },
     {
       "name": "A02-KINO_CARRIER_FACE.stl fits the bed",
@@ -1250,22 +1257,22 @@
     {
       "name": "T02-KINO_COUPON_POCKET_GAUGE.stl carries \"8.7\" in material",
       "pass": true,
-      "details": "2.5 mm letters at (6.2039, 15.85) in the face at Z 24.5, 0.4 deep; 100 % of the engraving in material"
+      "details": "2.5 mm letters at (6.2039, 15.85) in the face at Z 25.5, 0.4 deep; 100 % of the engraving in material"
     },
     {
       "name": "T02-KINO_COUPON_POCKET_GAUGE.stl carries \"9.0\" in material",
       "pass": true,
-      "details": "2.5 mm letters at (23.1334, 16) in the face at Z 24.5, 0.4 deep; 100 % of the engraving in material"
+      "details": "2.5 mm letters at (23.1334, 16) in the face at Z 25.5, 0.4 deep; 100 % of the engraving in material"
     },
     {
       "name": "T02-KINO_COUPON_POCKET_GAUGE.stl carries \"9.3\" in material",
       "pass": true,
-      "details": "2.5 mm letters at (40.1878, 16.15) in the face at Z 24.5, 0.4 deep; 100 % of the engraving in material"
+      "details": "2.5 mm letters at (40.1878, 16.15) in the face at Z 25.5, 0.4 deep; 100 % of the engraving in material"
     },
     {
       "name": "T02-KINO_COUPON_POCKET_GAUGE.stl carries \"T02\" in material",
       "pass": true,
-      "details": "3 mm letters at (51, 8.5) in the face at Z 24.5, 0.4 deep; 100 % of the engraving in material"
+      "details": "3 mm letters at (51, 8.5) in the face at Z 25.5, 0.4 deep; 100 % of the engraving in material"
     },
     {
       "name": "T12-KINO_COUPON_LEDGE_RING.stl carries \"T12\" in material",
@@ -1275,7 +1282,7 @@
     {
       "name": "T07-KINO_COUPON_TRACK.stl carries \"T07\" in material",
       "pass": true,
-      "details": "3 mm letters at (20.7, -4.4) in the face at Z 34.1, 0.4 deep; 100 % of the engraving in material"
+      "details": "3 mm letters at (20.7, -4.4) in the face at Z 35.1, 0.4 deep; 100 % of the engraving in material"
     },
     {
       "name": "T03-KINO_COUPON_LEDGE_CORNER.stl carries \"T03\" in material",
@@ -1285,22 +1292,22 @@
     {
       "name": "T04-KINO_COUPON_STRAP_SHELL.stl carries \"T04\" in material",
       "pass": true,
-      "details": "3 mm letters at (14, -5.75) in the face at Z -5, 0.4 deep; 100 % of the engraving in material"
+      "details": "3 mm letters at (14, -5.75) in the face at Z -5.6, 0.4 deep; 100 % of the engraving in material"
     },
     {
       "name": "T05-KINO_COUPON_DECK.stl carries \"T05\" in material",
       "pass": true,
-      "details": "3 mm letters at (15.174300000000006, 72.05) in the face at Z 8, 0.4 deep; 100 % of the engraving in material"
+      "details": "3 mm letters at (15.174300000000006, 72.05) in the face at Z 9, 0.4 deep; 100 % of the engraving in material"
     },
     {
       "name": "T10-KINO_COUPON_FACE_SHUTTER.stl carries \"T10\" in material",
       "pass": true,
-      "details": "3 mm letters at (14.583600000000006, 64) in the face at Z 34.1, 0.4 deep; 100 % of the engraving in material"
+      "details": "3 mm letters at (14.583600000000006, 64) in the face at Z 35.1, 0.4 deep; 100 % of the engraving in material"
     },
     {
       "name": "T06-KINO_COUPON_FACE_CORNER.stl carries \"T06\" in material",
       "pass": true,
-      "details": "3 mm letters at (5, -4.4) in the face at Z 34.1, 0.4 deep; 100 % of the engraving in material"
+      "details": "3 mm letters at (5, -4.4) in the face at Z 35.1, 0.4 deep; 100 % of the engraving in material"
     },
     {
       "name": "T01-KINO_COUPON_SHRINK_BAR.stl carries \"T01\" in material",
@@ -1315,17 +1322,17 @@
     {
       "name": "T08-KINO_COUPON_COVER_SOFT.stl carries \"T08\" in material",
       "pass": true,
-      "details": "3 mm letters at (68.4, 24.2) in the face at Z 32.9, 0.4 deep; 100 % of the engraving in material"
+      "details": "3 mm letters at (68.4, 24.2) in the face at Z 33.9, 0.4 deep; 100 % of the engraving in material"
     },
     {
       "name": "T09, B01 with 1.45 arms, runs as B01 and clicks inside PETG's limit",
       "pass": true,
-      "details": "about 5.58 N to open and 4.11 to close (B01 4.02 and 2.96), 1.45 % strain under a lip; its contact with the face closed, mid-travel and stowed the same as B01's to 2.2e-13 mm^3"
+      "details": "about 5.58 N to open and 4.11 to close (B01 4.02 and 2.96), 1.45 % strain under a lip; its contact with the face closed, mid-travel and stowed the same as B01's to 1.6e-13 mm^3"
     },
     {
       "name": "T09-KINO_COUPON_COVER_FIRM.stl carries \"T09\" in material",
       "pass": true,
-      "details": "3 mm letters at (68.4, 24.2) in the face at Z 32.9, 0.4 deep; 100 % of the engraving in material"
+      "details": "3 mm letters at (68.4, 24.2) in the face at Z 33.9, 0.4 deep; 100 % of the engraving in material"
     },
     {
       "name": "every coupon is labelled",
@@ -1375,7 +1382,7 @@
     {
       "name": "T03-KINO_COUPON_LEDGE_CORNER.stl is one piece on the bed",
       "pass": true,
-      "details": "26 x 54.5 x 19.6 mm, 1 piece(s)"
+      "details": "26 x 54.5 x 20.6 mm, 1 piece(s)"
     },
     {
       "name": "T02-KINO_COUPON_POCKET_GAUGE.stl is one piece on the bed",

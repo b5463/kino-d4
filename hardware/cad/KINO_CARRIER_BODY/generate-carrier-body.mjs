@@ -58,9 +58,9 @@ function buildDummy() {
     const cy = P.socketCentreY, ly = XY.lensY;
     if (P.socketH > 0) for (const sx of [-7.62, 7.62]) parts.push(box(x + sx - 1.27, cy - 8.89, Z.carrierFront, x + sx + 1.27, cy + 8.89, Z.socketTop));
     parts.push(box(x - P.xiaoBoardW / 2, cy - P.xiaoBoardH / 2, Z.socketTop, x + P.xiaoBoardW / 2, cy + P.xiaoBoardH / 2, Z.senseTop));
-    parts.push(box(x - P.camModulePcb[0] / 2, ly - P.camModulePcb[1] / 2, Z.plateInner - 1.0, x + P.camModulePcb[0] / 2, ly + P.camModulePcb[1] / 2, Z.plateInner));
-    parts.push(box(x - P.camBody / 2, ly - P.camBody / 2, Z.plateInner, x + P.camBody / 2, ly + P.camBody / 2, Z.plateInner + Z.camPocketDepth - 0.02));   // the head fills its pocket to the floor (the lens front is the floor); it was drawn 2.0 tall until the ribs moved below the funnel
-    parts.push(cylZ(x, ly, Z.plateInner + 2.0, P.camBarrelD / 2, Z.lensFront - Z.plateInner - 2.0, 48));
+    parts.push(box(x - P.camModulePcb[0] / 2, ly - P.camModulePcb[1] / 2, Z.modulePcbFront - 1.0, x + P.camModulePcb[0] / 2, ly + P.camModulePcb[1] / 2, Z.modulePcbFront));
+    parts.push(box(x - P.camBody / 2, ly - P.camBody / 2, Z.modulePcbFront, x + P.camBody / 2, ly + P.camBody / 2, Z.lensFront));   // the head to its lens front, which stops lensFloorGap short of the pocket floor (forty-seventh cut); it was drawn 2.0 tall until the ribs moved below the funnel
+    parts.push(cylZ(x, ly, Z.modulePcbFront + 2.0, P.camBarrelD / 2, Z.lensFront - Z.modulePcbFront - 2.0, 48));
   }
   return fuse(parts);
 }
@@ -149,7 +149,7 @@ const onePart = (name, m) => check(`${name} is one part`, m.decompose().length =
     ["rear frame", P.rearFrameT], ["glass clearance", P.glassClear], ["P4 module, glass to PCB back", P.p4T],
     ["P4 inserts", P.p4InsertH], ["spacers", P.spacer], ["carrier PCB", P.carrierT],
     ["XIAO socket", P.socketH], ["XIAO header insulator (PROVISIONAL)", P.xiaoHeaderInsulator],
-    ["XIAO back face to lens front", P.camStackH], ["plate ahead of the lens", P.platePocketAhead],
+    ["XIAO back face to lens front", P.camStackH], ["lens front to the pocket floor (slack)", P.lensFloorGap], ["plate ahead of the lens", P.platePocketAhead],
     ["face, over the front", P.faceBase],
   ];
   const sum = terms.reduce((t, [, v]) => t + v, 0);
@@ -160,8 +160,10 @@ const onePart = (name, m) => check(`${name} is one part`, m.decompose().length =
     terms.map(([n, v]) => `${n} ${v}`).join(" + ") + ` = ${r2(sum)} mm; body ${r2(depth)}; nothing stands proud of the face`);
   check("the horizon sits above the track's lips and the grip leaves plate", FACE.horizonD >= 0.8 && P.panelDepth >= P.sliderT + 0.2 && P.faceFloor >= 1.0,
     `groove ${r2(FACE.horizonD)} deep over lips ${P.panelDepth} above the face's own ${P.faceFloor} floor (the cover ${P.sliderT}, ${r2(P.panelDepth - P.sliderT)} of play)`);
-  check("the lens front is the pocket floor", Math.abs((Z.plateInner + Z.camPocketDepth) - Z.lensFront) < 1e-9,
-    `XIAO back at Z=${r2(Z.xiaoBack)} + ${P.camStackH} = lens front Z=${r2(Z.lensFront)}; pocket ${Z.camPocketDepth} deep from the plate's inner face at Z=${r2(Z.plateInner)}`);
+  check("the lens front stops short of the pocket floor: the ledge is the one Z datum", P.lensFloorGap >= 0.5 && Math.abs((Z.plateInner + Z.camPocketDepth) - Z.pocketFloor) < 1e-9 && Math.abs(Z.pocketFloor - Z.lensFront - P.lensFloorGap) < 1e-9,
+    `XIAO back at Z=${r2(Z.xiaoBack)} + ${P.camStackH} = lens front Z=${r2(Z.lensFront)}, ${P.lensFloorGap} behind the pocket floor at Z=${r2(Z.pocketFloor)}: a socket, the header insulator (PROVISIONAL) or Seeed's ${P.camStackH} running long by less than that cannot hold the carrier off the ledge; pocket ${Z.camPocketDepth} deep from the plate's inner face at Z=${r2(Z.plateInner)}`);
+  check("the chain has slack at both ends", P.glassClear - 0.4 >= 0.5 && P.lensFloorGap >= 0.5 && P.stackTol >= 0.5,
+    `the glass ${P.glassClear} off the frame's inner face (0.4 of it the never-touch rule, ${r2(P.glassClear - 0.4)} slack) and the lens front ${P.lensFloorGap} behind the pocket floor: the carrier on the ledge is the one Z datum, and a chain off by ${P.stackTol} either way still lands it there (the owner, 2026-11-30)`);
   check("the module's PCB has the plate to land on", Z.plateInner - Z.senseTop >= P.camModulePcbT + 0.3,
     `${r2(Z.plateInner - Z.senseTop)} mm from the Sense board's top to the plate's inner face, for a ${P.camModulePcbT} mm module PCB and its fold`);
   check("the face covers the shell's front, inset from the outline", FACE.outline.every((v, i) => Math.abs(Math.abs(v - XY.outer[i]) - P.faceInset) < 1e-9) && FACE.back === Z.plateFront,
@@ -782,8 +784,8 @@ const GASK = (() => {
     `a ${gW} mm strip from ${gIn} to ${r2(gIn + gW)} mm outside the window; ${r2(gy0 - gW - py0)} mm inside the module's long edge, ${r2(gx0 - gW - px0)} inside its short edge; the chamfer reaches ${P.frameWindowChamfer}`);
   openProbe("the gasket groove is open in the frame's inner face", box(gx0 - gW + 0.1, gy0 + 0.1, Z.glass - gD + 0.05, gx0 - 0.1, gy1 - 0.1, Z.glass - 0.05), `${gD} mm deep, ${gW} wide, ${r2(P.rearFrameT - gD)} of frame under it`, frame);
   const space = P.glassClear + gD, squeeze = (t) => 1 - (space + t) / gT;
-  check("the gasket's squeeze covers the stack's tolerance", P.rearFrameT - gD >= 1.2 && squeeze(0) >= 0.3 && squeeze(0.3) >= 0.15 && squeeze(-0.3) <= 0.55,
-    `${gT} mm foam in ${r2(space)} mm: ${Math.round(squeeze(0) * 100)} % squeezed; ${Math.round(squeeze(0.3) * 100)} to ${Math.round(squeeze(-0.3) * 100)} % over +-0.3 mm of stack`);
+  check("the gasket's squeeze covers the stack's tolerance", P.rearFrameT - gD >= 1.2 && squeeze(0) >= 0.3 && squeeze(P.stackTol) >= 0.15 && squeeze(-P.stackTol) <= 0.6,
+    `${gT} mm foam in ${r2(space)} mm: ${Math.round(squeeze(0) * 100)} % squeezed; ${Math.round(squeeze(P.stackTol) * 100)} to ${Math.round(squeeze(-P.stackTol) * 100)} % over +-${P.stackTol} mm of stack`);
   const ringArea = 2 * (gx1 - gx0 + gW) * gW + 2 * (gy1 - gy0 - gW) * gW;
   const clampN = P.gasketKPa * ringArea / 1000, weightN = P.stackMassG * 9.81 / 1000;
   check("the foam clamps the stack onto the ledge", clampN >= 5 * weightN,

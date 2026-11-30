@@ -149,6 +149,7 @@ export const P = Object.freeze({
   lensBoreD: 7.5,            // 7.1 around a 7.0 barrel on the first layer, less the elephant foot, did not pass; the bore is hidden behind the face
   lensBoreChamfer: 0.4,      // at the plate's front, the bed side
   platePocketAhead: 1.0,     // plate left in front of the pocket to carry the bore and its 0.4 chamfer; five whole 0.2 layers (thin: 1.6 was a choice, not a need)
+  lensFloorGap: 1.0,         // the pocket floor ahead of the lens front, nominal (forty-seventh cut, the owner, 2026-11-30: half a millimetre to a millimetre of space in the chain in case of a mismeasurement). The carrier on the ledge is the one Z datum; the lens front stops this short of the floor, so a socket, the header insulator (PROVISIONAL) or Seeed's 15.0 running long cannot hold the carrier off the ledge. Five whole 0.2 layers
   camFovDeg: 78.0,           // design figure; the real field is MEASURE_REQUIRED
   fovMarginDeg: 2.0,
   camPupilBackFromLens: 1.1, // entrance pupil behind the lens's front face
@@ -203,7 +204,7 @@ export const P = Object.freeze({
   // pins, squeezes it, so the 114 x 67 module (26 mm past its standoffs in
   // X) is clamped between foam and standoffs, and a rigid PETG frame never
   // touches glass.
-  glassClear: 0.4,           // frame's inner face behind the glass front, gated against the module
+  glassClear: 1.0,           // frame's inner face behind the glass front, gated against the module: 0.4 is the never-touch rule, 0.6 is slack (forty-seventh cut; 0.4 before). Three whole 0.2 layers more, so the joint keeps its layer phase
   // ---- The quickswap (thirty-fifth cut): one P4 between bodies --------------
   // The whole stack comes out as one core: the rear frame, the P4 and its
   // cell, and the carrier with its nodes, held to the P4 by its own four
@@ -214,7 +215,7 @@ export const P = Object.freeze({
   // The screen pocket: a wall round the module's outline on the frame's
   // inner face, the module's edge pressed in past small crush ribs, like the
   // camera heads in theirs. The ribs only ever crush; nothing bends.
-  qsPocketTop: -2.0,         // the wall's top, Z: 2.6 over the glass's front with the stack home, 1.8 with the module sitting on the uncompressed foam
+  qsPocketTop: -2.0,         // the wall's top, Z: 2.6 over the glass's front with the stack home, 1.4 with the module sitting on the uncompressed foam
   qsPocketT: 1.2,            // the wall's thickness, in the 2.5 gaps round the module
   qsPocketClr: 0.15,         // the wall's face off the module's outline, per side
   qsPocketRib: [0.8, 0.3],   // a rib's base and how far it stands from the wall: 0.15 into the module's edge, nominal
@@ -247,7 +248,8 @@ export const P = Object.freeze({
   qsStopGap: 0.3,            // the finger's tip behind the carrier's back face, nominal
   qsStopTol: 0.2,            // the stack's tolerance on it (shell to ledge, the carrier, the frame): the gap stays 0.1 to 0.5
   qsShockG: 100,             // the drop the latches are sized for, in g, the stack on the fingers
-  gasket: [1.8, 2.0, 2.0, 0.8],  // inset from the window's edge (past the 1.0 chamfer), strip width, foam thickness, groove depth: 2 mm PORON, 2 mm wide (a stock tape width), squeezed to 1.2 (40 %), 25 to 55 % over +-0.3 of stack; the strip's outer edge 0.5 inside the module's edge
+  gasket: [1.8, 2.0, 3.0, 0.8],  // inset from the window's edge (past the 1.0 chamfer), strip width, foam thickness, groove depth: 3 mm PORON (2 mm until the forty-seventh cut: the thicker strip takes the 0.6 of slack), 2 mm wide (a stock tape width), squeezed to 1.8 (40 %), 23 to 57 % over +-stackTol of stack; the strip's outer edge 0.5 inside the module's edge
+  stackTol: 0.5,             // the electronics chain off nominal either way that the foam's squeeze must cover (forty-seventh cut; 0.3 before)
   frameWindowChamfer: 1.0,   // 45 degrees, widening toward the rear, so the thumb slides onto the glass's edge targets; 1.0 of frame left at the window's edge
 
   // ---- The face: the form lives here, printed back-face down ---------------
@@ -500,7 +502,9 @@ export const Z = (() => {
   const senseTop = xiaoBack + P.xiaoBoardT;
   const lensFront = xiaoBack + P.camStackH;
   const camPocketDepth = P.plate - P.platePocketAhead;
-  const plateInner = lensFront - camPocketDepth;   // the module's PCB face lands here
+  const modulePcbFront = lensFront - camPocketDepth;   // the module's PCB front face, nominal
+  const pocketFloor = lensFront + P.lensFloorGap;      // the lens front stops lensFloorGap short of it: the ledge is the one Z datum
+  const plateInner = pocketFloor - camPocketDepth;      // the module's PCB face is lensFloorGap behind it, nominal
   const plateFront = plateInner + P.plate;
   const glassFront = -P.p4T;
   const glass = glassFront - P.glassClear;   // the shell's rear face and the frame's inner face
@@ -509,7 +513,7 @@ export const Z = (() => {
   const bayFloor = P.p4CanH;
   const bayCeiling = carrierBack - P.carrierBackPartsH;
   return Object.freeze({
-    carrierBack, carrierFront, socketTop, xiaoBack, senseTop, lensFront,
+    carrierBack, carrierFront, socketTop, xiaoBack, senseTop, lensFront, modulePcbFront, pocketFloor,
     camPocketDepth, plateInner, plateFront, glassFront, glass, frameRear, pupil,
     bayFloor, bayCeiling, depth: plateFront - frameRear,
   });
