@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Design in progress; forty-seventh cut generated and gated in both builds (2026-11-30: 1.6 mm of slack in the depth chain, the carrier on the ledge the one Z datum; forty-sixth: the carrier located on eight wall ribs and the camera heads floating in clearance pockets, after the printed shell did not take the four heads; T12 is the ledge ring; the signature moved from the face's glued back to its front, set at the bar's size on the bar's alignment, then cut down to "kino D4" alone; 2026-11-29: the lugs' roots filleted after the second A03's lugs snapped off with their supports; the rear frame's bed face plain after the first A03 lifted; 2026-11-28: the face glued to the plate, the printed keys withdrawn after they failed on the bed; the whole stack out with the rear frame on two bridge latches; the shutter on the top deck at X-; the card hatch gone; the soldered build print-ready in `final/`; the cover's arm set at 1.3 from the sixth T07, "T08 is the one we go with"). Next on the bed: the sixth T07 with P3 (B01, T08, T09, brimmed), the new T05 with B02 and T10, T06 glued on T03, A03 a third time for the lugs (its pocket holds the P4) |
+| Status | Design in progress; forty-eighth cut generated and gated in both builds (2026-11-30: the head comb B03 holds the four camera heads square and at pitch before the core goes in; forty-seventh: 1.6 mm of slack in the depth chain, the carrier on the ledge the one Z datum; forty-sixth: the carrier located on eight wall ribs and the camera heads floating in clearance pockets, after the printed shell did not take the four heads; T12 is the ledge ring; the signature moved from the face's glued back to its front, set at the bar's size on the bar's alignment, then cut down to "kino D4" alone; 2026-11-29: the lugs' roots filleted after the second A03's lugs snapped off with their supports; the rear frame's bed face plain after the first A03 lifted; 2026-11-28: the face glued to the plate, the printed keys withdrawn after they failed on the bed; the whole stack out with the rear frame on two bridge latches; the shutter on the top deck at X-; the card hatch gone; the soldered build print-ready in `final/`; the cover's arm set at 1.3 from the sixth T07, "T08 is the one we go with"). Next on the bed: the sixth T07 with P3 (B01, T08, T09, brimmed), the new T05 with B02 and T10, T06 glued on T03, A03 a third time for the lugs (its pocket holds the P4) |
 | Date | 2026-11-20 |
 | Hardware revision | D4-V1 |
 | Design version before | 0.1.9 |
@@ -1031,6 +1031,28 @@ owner's printer. Two parts:
   new term. The view cone is still inside the 7.5 bore (2.7 wide at the
   bore's front). The T12 ring is unchanged: the ledge and the ribs did
   not move.
+- **The head comb** (forty-eighth cut, 2026-11-30; the owner: "the main
+  issue is the fitting the cameras into the body given the cable is
+  short and a hand or tool cant reach in there easily while they are on
+  the carrier", then a photo of one module: the head hangs on its flex
+  with nothing on the board to locate it, folded onto the board over
+  the USB-C end, as the body is drawn). The funnels were the only
+  answer to four loose heads 26 mm inside the cavity, and a tilted head
+  can stall on a funnel's corner. B03 is a 1.4 mm PETG plate, 82 x 16,
+  that lies on the four module PCBs with a window round each head at
+  the gauge's fit (8.1 on 7.9, T02's number), chamfered 0.6 on the back
+  so a head 0.4 off is drawn to pitch; the four heads are set square
+  and at pitch in the hand before the carrier goes in, and the shell's
+  funnels take the set as one. It lies in a 1.4 relief cut into the
+  plate's inner face over the lens band (`combRelief`, 0.75 clear a
+  side, 3.0 of plate left) with the forty-seventh's 1.0 of air over it:
+  the depth chain and the view cones are untouched (moving the plate
+  out 1.4 instead put the cones through the face's 7.5 cells), body
+  53.7. The A01 mark moves up 3 mm, clear of the relief. Seven gates: the window fit, the comb on the module
+  PCBs and nothing else, its air under the plate, the heads through it
+  into their pockets, clear of the shell, the funnel against the set's
+  float (`combSetFloat`, PROVISIONAL), the entry chamfers. Six printed
+  parts. T12 is unchanged.
 
 Depth, re-added by a gate every build: 2.0 frame + 0.4 off the glass + 4.6 module (DERIVED from the bench's 17.5 glass to carrier front) + 3.3 inserts
 + 8.0 spacers + 1.6 carrier + 8.5 socket + 2.5 XIAO header insulator

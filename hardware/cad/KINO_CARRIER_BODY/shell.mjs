@@ -17,6 +17,7 @@ import fs from "node:fs";
 import { Manifold, CrossSection, cube, box, cylZ, coneZ, cylY, fuse, rbox, status, textSolid } from "./lib.mjs";
 import { P, Z, XY, IDS } from "./params.mjs";
 import { shutterPod, SHUTTER, PLACE } from "./shutter.mjs";
+import { COMB } from "./comb.mjs";
 
 const SYMBOL = JSON.parse(fs.readFileSync(new URL("../../pcb/kino-d4-carrier-a0/brand/odd-jobs-symbol.json", import.meta.url), "utf8"));
 const MODEL = JSON.parse(fs.readFileSync(new URL("../KINO_FIELD_BODY/brand/kino-d4-mark.json", import.meta.url), "utf8"));
@@ -71,7 +72,8 @@ export const SHELL = (() => {
     lensXY: P.cameraXs.map((x) => [x, XY.lensY]), headPocket: P.camBody + 2 * (P.camHeadScatter + P.camCarrierLocate) });
 })();
 
-// One camera pocket in a plate whose inner face is at Z.plateInner: the
+// One camera pocket in a plate whose inner face, in the lens band, is at
+// Z.lensFaceZ (the plate's inner face relieved combRelief for the head comb): the
 // square clearance pocket with its corner reliefs, a 45 degree funnel at
 // its mouth, the bore and its chamfer. Nothing in it touches the head
 // (forty-sixth cut: the carrier is located on the cavity's wall ribs, the
@@ -79,20 +81,20 @@ export const SHELL = (() => {
 // pockets from this one function.
 export function cameraPocket(lx, ly, pocket) {
   const h = pocket / 2, cuts = [];
-  cuts.push(cube(lx - h, ly - h, Z.plateInner - 0.01, pocket, pocket, Z.camPocketDepth + 0.01));
+  cuts.push(cube(lx - h, ly - h, Z.lensFaceZ - 0.01, pocket, pocket, Z.camPocketDepth - P.combRelief + 0.01));
   // The funnel: pocket + 2 x leadIn at the inner face, the pocket itself
   // leadIn deeper. Up in print (the plate is on the bed): no overhang.
   {
     const f = P.camPocketLeadIn;
     cuts.push(Manifold.hull([
-      cube(lx - h - f, ly - h - f, Z.plateInner - 0.01, pocket + 2 * f, pocket + 2 * f, 0.01),
-      cube(lx - h, ly - h, Z.plateInner + f, pocket, pocket, 0.01),
+      cube(lx - h - f, ly - h - f, Z.lensFaceZ - 0.01, pocket + 2 * f, pocket + 2 * f, 0.01),
+      cube(lx - h, ly - h, Z.lensFaceZ + f, pocket, pocket, 0.01),
     ]));
   }
   // Round reliefs in the four corners: a printed inside corner has its own
   // radius and the square head would land on it before the ribs.
   for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-    cuts.push(cylZ(lx + sx * h, ly + sy * h, Z.plateInner - 0.01, P.camPocketCornerRelief, Z.camPocketDepth + 0.01, 24));
+    cuts.push(cylZ(lx + sx * h, ly + sy * h, Z.lensFaceZ - 0.01, P.camPocketCornerRelief, Z.camPocketDepth - P.combRelief + 0.01, 24));
   }
   cuts.push(cylZ(lx, ly, Z.pocketFloor - 0.01, P.lensBoreD / 2, P.platePocketAhead + 1, 64));
   // Exactly 45 degrees (the 0.01 overshoot in the radius, not the height).
@@ -209,6 +211,10 @@ export function buildShell() {
 
   const cuts = [...pod.cuts];
   const ribs = [];
+  // The head comb's relief: the plate's inner face cut back combRelief over
+  // the comb's footprint, combReliefClr a side (forty-eighth cut). Up in
+  // print. The pockets and their funnels start on the relieved face.
+  cuts.push(rbox(COMB.x0 - P.combReliefClr, COMB.y0 - P.combReliefClr, Z.plateInner - 0.01, COMB.x1 + P.combReliefClr, COMB.y1 + P.combReliefClr, Z.lensFaceZ, P.combCornerR + P.combReliefClr));
   for (const [lx, ly] of S.lensXY) {
     const pk = cameraPocket(lx, ly, S.headPocket);
     cuts.push(...pk.cuts); ribs.push(...pk.ribs);

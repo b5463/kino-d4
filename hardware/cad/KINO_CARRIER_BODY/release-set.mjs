@@ -15,6 +15,7 @@ export const RELEASE_SET = [
   { file: "A03-KINO_CARRIER_REAR_FRAME.stl", dir: "print", parts: 1 },
   { file: "B01-KINO_CARRIER_LENS_COVER.stl", dir: "print", parts: 1 },
   { file: "B02-KINO_CARRIER_SHUTTER_BUTTON.stl", dir: "print", parts: 1 },
+  { file: "B03-KINO_CARRIER_HEAD_COMB.stl", dir: "print", parts: 1 },
   // Coupons: pieces of the real parts cut out with boxes. Print these first.
   { file: "T01-KINO_COUPON_SHRINK_BAR.stl", dir: "coupons", parts: 1 },
   { file: "T02-KINO_COUPON_POCKET_GAUGE.stl", dir: "coupons", parts: 1 },
@@ -48,6 +49,7 @@ export const RELEASE_PROCESS = {
   "A03-KINO_CARRIER_REAR_FRAME.stl": "FDM, black PETG, 0.10 mm, rear face DOWN since the quickswap (the screen pocket, the two latch lugs and the four stop fingers grow up from the inner face), supports OFF (the second A03's lugs snapped at the root when the supports the slicer had put under their windows were pried off; since the forty-first cut the roots are filleted), a 6 mm brim (a thin ring on the bed); the lugs' window tops are 9.4 mm bridges and print as bridges; the rear face plain since the fortieth cut but for the ID (the thumb grooves and the symbol lifted the first print off the bed)",
   "B01-KINO_CARRIER_LENS_COVER.stl": "FDM, black PETG, 0.20 mm (its heights are whole layers), back down, no support, a 4 mm outer brim for the arms; minimum layer time 10 s for the lip",
   "B02-KINO_CARRIER_SHUTTER_BUTTON.stl": "FDM, dark blue PLA, 0.08 mm, flange down, no support; the plunger alone",
+  "B03-KINO_CARRIER_HEAD_COMB.stl": "FDM, black PETG, 0.20 mm, front face down, no support, no brim: the head comb, a 1.4 mm plate with four 8.1 windows chamfered 0.6 on the back; it goes onto the four heads before the core goes in",
   "T01-KINO_COUPON_SHRINK_BAR.stl": "FDM, black PETG, 0.20 mm: a 100 x 10 x 3 bar; measure it, set the slicer's shrink compensation, never scale the shell",
   "T02-KINO_COUPON_POCKET_GAUGE.stl": "FDM, black PETG, 0.20 mm, plate down: three clearance camera pockets of 8.7, 9.0 and 9.3 mm with their funnels, reliefs and bores, each labelled; one head on its XIAO must float in the 9.0 without touching",
   "T12-KINO_COUPON_LEDGE_RING.stl": "FDM, black PETG, 0.20 mm, front end down like the shell, no support: a 9 mm ring of the shell's four walls round the ledge (6 mm behind it, 3 ahead) with the eight crush ribs and their ramps; the real carrier with its four heads slides in from the rear and lands on the ribs and the ledge in plain view; print it before the shell",

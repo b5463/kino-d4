@@ -149,10 +149,27 @@ export const P = Object.freeze({
   lensBoreD: 7.5,            // 7.1 around a 7.0 barrel on the first layer, less the elephant foot, did not pass; the bore is hidden behind the face
   lensBoreChamfer: 0.4,      // at the plate's front, the bed side
   platePocketAhead: 1.0,     // plate left in front of the pocket to carry the bore and its 0.4 chamfer; five whole 0.2 layers (thin: 1.6 was a choice, not a need)
-  lensFloorGap: 1.0,         // the pocket floor ahead of the lens front, nominal (forty-seventh cut, the owner, 2026-11-30: half a millimetre to a millimetre of space in the chain in case of a mismeasurement). The carrier on the ledge is the one Z datum; the lens front stops this short of the floor, so a socket, the header insulator (PROVISIONAL) or Seeed's 15.0 running long cannot hold the carrier off the ledge. Five whole 0.2 layers
+  lensFloorGap: 1.0,         // the pocket floor ahead of the lens front, nominal: 1.0 of air (forty-seventh cut, the owner, 2026-11-30: half a millimetre to a millimetre of space in the chain in case of a mismeasurement). The carrier on the ledge is the one Z datum; the lens front stops this short of the floor, so a socket, the header insulator (PROVISIONAL) or Seeed's 15.0 running long cannot hold the carrier off the ledge. The head comb lies in a relief in the plate's inner face (combRelief), under this air, so it costs the chain nothing (moving the plate out 1.4 for it put the view cones through the face's cells). Five whole 0.2 layers
   camFovDeg: 78.0,           // design figure; the real field is MEASURE_REQUIRED
   fovMarginDeg: 2.0,
   camPupilBackFromLens: 1.1, // entrance pupil behind the lens's front face
+  // ---- The head comb B03 (forty-eighth cut, 2026-11-30) --------------------
+  // Each head hangs on its flex above the module PCB and nothing on the
+  // board locates it (the owner's photo); on the first printed shell the
+  // four would not find their pockets, 26 mm inside the cavity. The comb
+  // is a flat PETG plate that lies on the four module PCBs with a window
+  // round each head at the gauge's fit (T02: 8.1 on the 7.9 head), so the
+  // four heads are square and at pitch before the carrier goes in, set in
+  // the hand in the open. It rides in lensFloorGap, ahead of the lens and
+  // under the plate's inner face; the shell's funnels take the set as one.
+  combT: 1.4,                // seven whole 0.2 layers; it lies in its relief in the plate's inner face with lensFloorGap of air over it
+  combRelief: 1.4,           // the plate's inner face cut back this much over the comb's footprint, combReliefClr a side: 3.0 of plate stays in the lens band; the pockets, funnels and the ID sit on the relieved face
+  combReliefClr: 0.75,       // round the comb in its relief, a side
+  combWindow: 8.1,           // camBody + 0.2, the fit T02 proved on one head
+  combChamfer: 0.6,          // at each window's mouth on the comb's back (up in print): a head camHeadScatter off its place still finds its window
+  combMargin: 4.0,           // plate round the outer windows
+  combCornerR: 2.0,
+  combSetFloat: 0.5,         // PROVISIONAL: the comb's four heads, one set on four flexes, off their place on the carrier; the funnel must catch it on top of the carrier's own location
 
   // ---- The shell -----------------------------------------------------------
   wall: 6.0,                 // carries an M2 insert hole in each rear end: 1.7 of wall outside the hole (1.2 under a groove), 1.3 inside. 4.5 left 0.75 a side, and a boss on the inner face would stand in the carrier's path from the rear (gated: the carrier's sweep). The body grew 1.5 a side for the inserts (2026-11-21)
@@ -191,7 +208,7 @@ export const P = Object.freeze({
   idCapEdge: 2.2,            // A02 in the face's bottom edge wall: 2.6 mm of vertical edge between its two chamfers
   idDepth: 0.4,              // engraved into an up-facing surface in print: two layers at 0.20, four at 0.10
   idDepthWall: 0.3,          // engraved into a vertical wall in print
-  idShellAt: [44.3, 35.5],   // A01 on the plate's inner face (up in print) between cells 2 and 3, above the lens row
+  idShellAt: [44.3, 38.5],   // A01 on the plate's inner face (up in print) between cells 2 and 3, above the lens row and the head comb's relief (forty-eighth cut: 35.5 ran into the relief)
   idFrameAt: [-0.1, 12.0],   // A03 on the rear face (on the bed in print), under the thumb pad on the X- border (the right hand's, screen toward you), between the strap slots and the pad
   idFaceX: 52.0,             // A02 centred here in the face's bottom edge wall (vertical in print), hidden in the 0.3 reveal
   gasketKPa: 25,             // PROVISIONAL: PORON or silicone foam at 35 % squeeze; PE takes a set in a year and the clamp with it
@@ -485,11 +502,11 @@ export const P = Object.freeze({
 // pixel codes spoiled the first layer and could not be read). A = enclosure,
 // B = moving and interaction parts, C = consumables (not printed), T = test
 // coupons, P = coupon plates. The same ID is in the file name, the register
-// in the README and on the bin. B01 and B02 carry no mark: each is the
+// in the README and on the bin. B01 to B03 carry no mark: each is the
 // only part of its shape and colour, and neither has a hidden face that is
 // not the bed.
 export const IDS = Object.freeze({
-  shell: "A01", face: "A02", frame: "A03", cover: "B01", plunger: "B02",
+  shell: "A01", face: "A02", frame: "A03", cover: "B01", plunger: "B02", comb: "B03",
   inserts: "C01", foam: "C02", screws: "C03", shrinkBar: "T01",
 });
 
@@ -505,6 +522,7 @@ export const Z = (() => {
   const modulePcbFront = lensFront - camPocketDepth;   // the module's PCB front face, nominal
   const pocketFloor = lensFront + P.lensFloorGap;      // the lens front stops lensFloorGap short of it: the ledge is the one Z datum
   const plateInner = pocketFloor - camPocketDepth;      // the module's PCB face is lensFloorGap behind it, nominal
+  const lensFaceZ = plateInner + P.combRelief;          // the plate's inner face in the lens band, relieved for the head comb (forty-eighth cut); the pockets and funnels start here
   const plateFront = plateInner + P.plate;
   const glassFront = -P.p4T;
   const glass = glassFront - P.glassClear;   // the shell's rear face and the frame's inner face
@@ -514,7 +532,7 @@ export const Z = (() => {
   const bayCeiling = carrierBack - P.carrierBackPartsH;
   return Object.freeze({
     carrierBack, carrierFront, socketTop, xiaoBack, senseTop, lensFront, modulePcbFront, pocketFloor,
-    camPocketDepth, plateInner, plateFront, glassFront, glass, frameRear, pupil,
+    camPocketDepth, plateInner, lensFaceZ, plateFront, glassFront, glass, frameRear, pupil,
     bayFloor, bayCeiling, depth: plateFront - frameRear,
   });
 })();

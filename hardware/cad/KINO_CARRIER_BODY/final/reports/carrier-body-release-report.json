@@ -1,6 +1,6 @@
 {
   "package": "KINO_CARRIER_BODY",
-  "generated": "2026-11-30T21:10:38.422Z",
+  "generated": "2026-11-30T21:50:20.788Z",
   "body": {
     "width": 131.4,
     "height": 83.8,
@@ -24,6 +24,7 @@
     "pocketFloor": 28.9,
     "camPocketDepth": 3.4,
     "plateInner": 25.5,
+    "lensFaceZ": 26.9,
     "plateFront": 29.9,
     "glassFront": -4.6,
     "glass": -5.6,
@@ -124,10 +125,24 @@
       28.2
     ]
   },
+  "comb": {
+    "outline": [
+      9.15,
+      20.4,
+      91.24,
+      36.5
+    ],
+    "z": [
+      24.5,
+      25.9
+    ],
+    "window": 8.1,
+    "chamfer": 0.6
+  },
   "files": {
     "A01-KINO_CARRIER_SHELL.stl": {
-      "triangles": 10886,
-      "volumeCm3": 123.56,
+      "triangles": 11094,
+      "volumeCm3": 121.97,
       "size": [
         131.4,
         83.8,
@@ -170,9 +185,18 @@
         6
       ]
     },
+    "B03-KINO_CARRIER_HEAD_COMB.stl": {
+      "triangles": 1494,
+      "volumeCm3": 1.44,
+      "size": [
+        82.1,
+        16.1,
+        1.4
+      ]
+    },
     "T03-KINO_COUPON_LEDGE_CORNER.stl": {
-      "triangles": 2406,
-      "volumeCm3": 13.47,
+      "triangles": 2518,
+      "volumeCm3": 13.29,
       "size": [
         26,
         54.5,
@@ -181,11 +205,11 @@
     },
     "T02-KINO_COUPON_POCKET_GAUGE.stl": {
       "triangles": 4640,
-      "volumeCm3": 4.2,
+      "volumeCm3": 2.87,
       "size": [
         60,
         20,
-        4.4
+        3
       ]
     },
     "T12-KINO_COUPON_LEDGE_RING.stl": {
@@ -207,7 +231,7 @@
       ]
     },
     "T04-KINO_COUPON_STRAP_SHELL.stl": {
-      "triangles": 1166,
+      "triangles": 1168,
       "volumeCm3": 4.54,
       "size": [
         51.5,
@@ -271,16 +295,16 @@
     },
     "P1-COUPON_PLATE_T01_T02.stl": {
       "triangles": 5032,
-      "volumeCm3": 7.2,
+      "volumeCm3": 5.87,
       "size": [
         170,
         20,
-        4.4
+        3
       ]
     },
     "P2-COUPON_PLATE_T03_T04.stl": {
-      "triangles": 3572,
-      "volumeCm3": 18.01,
+      "triangles": 3686,
+      "volumeCm3": 17.83,
       "size": [
         87.5,
         54.5,
@@ -306,8 +330,8 @@
       ]
     },
     "KINO_CARRIER_ASSEMBLED_PREVIEW.stl": {
-      "triangles": 22516,
-      "volumeCm3": 262.92,
+      "triangles": 24250,
+      "volumeCm3": 262.78,
       "size": [
         131.4,
         83.8,
@@ -315,8 +339,8 @@
       ]
     },
     "KINO_CARRIER_OPEN_PREVIEW.stl": {
-      "triangles": 22528,
-      "volumeCm3": 262.92,
+      "triangles": 24262,
+      "volumeCm3": 262.78,
       "size": [
         131.4,
         83.8,
@@ -325,7 +349,7 @@
     }
   },
   "gates": {
-    "total": 221,
+    "total": 231,
     "failed": 0
   },
   "checks": [
@@ -410,6 +434,11 @@
       "details": "1 component(s)"
     },
     {
+      "name": "head comb is one part",
+      "pass": true,
+      "details": "1 component(s)"
+    },
+    {
       "name": "shutter button file is one part",
       "pass": true,
       "details": "1: the plunger alone; the switch sits in the pod, nothing else is needed"
@@ -440,9 +469,44 @@
       "details": "0.147 mm^3 of rib inside the nominal carrier: eight triangular ribs 1.4 wide, 0.6 proud into the 0.5 gap, 0.1 into the edge a side; the heads touch nothing"
     },
     {
+      "name": "B03's windows hold the heads at the gauge's fit",
+      "pass": true,
+      "details": "8.1 windows on the 7.9 head: 0.1 a side, the 8.1 pocket T02 proved on one head (2026-11-21)"
+    },
+    {
+      "name": "B03 lies on the four module PCBs and touches nothing else on the stack",
+      "pass": true,
+      "details": "82.1 x 16.1 x 1.4 on the 15.5 x 17.9 module PCBs at Z 24.5, 0.9 inside their edges; -0.0000 mm^3 of electronics in it"
+    },
+    {
+      "name": "B03 lies in its relief with air over it",
+      "pass": true,
+      "details": "the plate's inner face cut back 1.4 over the comb (3 of plate left in the lens band); 1 mm of air between the comb's front at Z 25.9 and the relieved face at Z 26.9: the comb never holds the carrier off the ledge, and the chain did not move for it"
+    },
+    {
+      "name": "the heads stand through B03 into their pockets",
+      "pass": true,
+      "details": "the head 2 proud of the comb, 1 into its pocket's mouth; 0.8 of straight window under the 0.6 chamfer"
+    },
+    {
+      "name": "B03 clears the shell and its walls",
+      "pass": true,
+      "details": "0.0000 mm^3 shared; the comb 9.65 and 27.66 from the end walls, 20.9 and 34.8 from the long walls"
+    },
+    {
+      "name": "the funnels catch B03's set of heads as one",
+      "pass": true,
+      "details": "a 1.2 funnel against 0.15 of carrier location and 0.5 of the set's float on its flexes (PROVISIONAL)"
+    },
+    {
+      "name": "B03's windows have their entry chamfers",
+      "pass": true,
+      "details": "0.6 at 45 degrees on the back: a head 0.4 off its place (camHeadScatter) meets the chamfer and is drawn to pitch; the flex gives"
+    },
+    {
       "name": "camera pocket at X 17.195 open",
       "pass": true,
-      "details": "9.00 mm clearance pocket (the 7.9 head + 2 x 0.55: 0.4 of head scatter and 0.15 of carrier location a side), 3.4000000000000004 mm deep, 0.5 mm corner reliefs, nothing in it"
+      "details": "9.00 mm clearance pocket (the 7.9 head + 2 x 0.55: 0.4 of head scatter and 0.15 of carrier location a side), 2 mm deep from the relieved inner face at Z 26.9, 0.5 mm corner reliefs, nothing in it"
     },
     {
       "name": "camera pocket at X 17.195 has its funnel",
@@ -477,7 +541,7 @@
     {
       "name": "camera pocket at X 39.195 open",
       "pass": true,
-      "details": "9.00 mm clearance pocket (the 7.9 head + 2 x 0.55: 0.4 of head scatter and 0.15 of carrier location a side), 3.4000000000000004 mm deep, 0.5 mm corner reliefs, nothing in it"
+      "details": "9.00 mm clearance pocket (the 7.9 head + 2 x 0.55: 0.4 of head scatter and 0.15 of carrier location a side), 2 mm deep from the relieved inner face at Z 26.9, 0.5 mm corner reliefs, nothing in it"
     },
     {
       "name": "camera pocket at X 39.195 has its funnel",
@@ -512,7 +576,7 @@
     {
       "name": "camera pocket at X 61.195 open",
       "pass": true,
-      "details": "9.00 mm clearance pocket (the 7.9 head + 2 x 0.55: 0.4 of head scatter and 0.15 of carrier location a side), 3.4000000000000004 mm deep, 0.5 mm corner reliefs, nothing in it"
+      "details": "9.00 mm clearance pocket (the 7.9 head + 2 x 0.55: 0.4 of head scatter and 0.15 of carrier location a side), 2 mm deep from the relieved inner face at Z 26.9, 0.5 mm corner reliefs, nothing in it"
     },
     {
       "name": "camera pocket at X 61.195 has its funnel",
@@ -547,7 +611,7 @@
     {
       "name": "camera pocket at X 83.195 open",
       "pass": true,
-      "details": "9.00 mm clearance pocket (the 7.9 head + 2 x 0.55: 0.4 of head scatter and 0.15 of carrier location a side), 3.4000000000000004 mm deep, 0.5 mm corner reliefs, nothing in it"
+      "details": "9.00 mm clearance pocket (the 7.9 head + 2 x 0.55: 0.4 of head scatter and 0.15 of carrier location a side), 2 mm deep from the relieved inner face at Z 26.9, 0.5 mm corner reliefs, nothing in it"
     },
     {
       "name": "camera pocket at X 83.195 has its funnel",
@@ -612,7 +676,7 @@
     {
       "name": "the stack goes in one way",
       "pass": true,
-      "details": "turned round, 597.21 mm^3 of electronics inside the shell's material; the right way, 0.0000"
+      "details": "turned round, 593.75 mm^3 of electronics inside the shell's material; the right way, 0.0000"
     },
     {
       "name": "the screen sits in the frame's pocket on its crush ribs",
@@ -1255,24 +1319,34 @@
       "details": "12 x 12 x 6"
     },
     {
+      "name": "B03-KINO_CARRIER_HEAD_COMB.stl overhangs only where a support's scar would hide",
+      "pass": true,
+      "details": "0 mm^2 facing down past 45 degrees outside the named places (allowed 1), 0 inside them: nothing: the front face lies on the bed, the window chamfers face up"
+    },
+    {
+      "name": "B03-KINO_CARRIER_HEAD_COMB.stl fits the bed",
+      "pass": true,
+      "details": "82.1 x 16.1 x 1.4"
+    },
+    {
       "name": "T02-KINO_COUPON_POCKET_GAUGE.stl carries \"8.7\" in material",
       "pass": true,
-      "details": "2.5 mm letters at (6.2039, 15.85) in the face at Z 25.5, 0.4 deep; 100 % of the engraving in material"
+      "details": "2.5 mm letters at (6.2039, 15.85) in the face at Z 26.9, 0.4 deep; 100 % of the engraving in material"
     },
     {
       "name": "T02-KINO_COUPON_POCKET_GAUGE.stl carries \"9.0\" in material",
       "pass": true,
-      "details": "2.5 mm letters at (23.1334, 16) in the face at Z 25.5, 0.4 deep; 100 % of the engraving in material"
+      "details": "2.5 mm letters at (23.1334, 16) in the face at Z 26.9, 0.4 deep; 100 % of the engraving in material"
     },
     {
       "name": "T02-KINO_COUPON_POCKET_GAUGE.stl carries \"9.3\" in material",
       "pass": true,
-      "details": "2.5 mm letters at (40.1878, 16.15) in the face at Z 25.5, 0.4 deep; 100 % of the engraving in material"
+      "details": "2.5 mm letters at (40.1878, 16.15) in the face at Z 26.9, 0.4 deep; 100 % of the engraving in material"
     },
     {
       "name": "T02-KINO_COUPON_POCKET_GAUGE.stl carries \"T02\" in material",
       "pass": true,
-      "details": "3 mm letters at (51, 8.5) in the face at Z 25.5, 0.4 deep; 100 % of the engraving in material"
+      "details": "3 mm letters at (51, 8.5) in the face at Z 26.9, 0.4 deep; 100 % of the engraving in material"
     },
     {
       "name": "T12-KINO_COUPON_LEDGE_RING.stl carries \"T12\" in material",
@@ -1387,7 +1461,7 @@
     {
       "name": "T02-KINO_COUPON_POCKET_GAUGE.stl is one piece on the bed",
       "pass": true,
-      "details": "60 x 20 x 4.4 mm, 1 piece(s)"
+      "details": "60 x 20 x 3 mm, 1 piece(s)"
     },
     {
       "name": "T12-KINO_COUPON_LEDGE_RING.stl is one piece on the bed",

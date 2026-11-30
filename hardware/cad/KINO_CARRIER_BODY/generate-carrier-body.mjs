@@ -6,9 +6,9 @@
 // carrier, and each camera module hangs off its XIAO on a short soft ribbon.
 // The shell holds the stack by the carrier's edge on a ledge in front and by
 // foam behind the glass, with the rear frame on six M2 screws into inserts; no screw
-// anywhere, nothing at the carrier's holes. Each camera head sits in a
-// pocket with pinch ribs so the picture does not shake on its ribbon. The
-// face shell carries the form.
+// anywhere, nothing at the carrier's holes. The head comb B03 holds the
+// four camera heads square and at pitch on their module PCBs, and each
+// floats in a clearance pocket in the plate. The face shell carries the form.
 //
 // ODD JOBS in two materials, one per part: black PETG for the shell, the
 // frame and the cover; dark blue PLA for the face and the button. See
@@ -20,6 +20,7 @@
 //   A03-KINO_CARRIER_REAR_FRAME.stl      black PETG; the frame around the display, its latches and the P4 hooks; rear face down
 //   B01-KINO_CARRIER_LENS_COVER.stl      black PETG; the sliding cover, keyed; back down
 //   B02-KINO_CARRIER_SHUTTER_BUTTON.stl  dark blue PLA; the plunger, the one moving part of the shutter
+//   B03-KINO_CARRIER_HEAD_COMB.stl       black PETG; the head comb on the four module PCBs; front face down
 // plus twelve M2 heat-set inserts (C01), four foam strips (C02), twelve M2 screws (C03),
 // and KINO_CARRIER_STACK_DUMMY.stl, the electronics as blocks, for the
 // previews and the interference gates.
@@ -33,6 +34,7 @@ import { cube, box, cylZ, coneZ, cylY, fuse, vol, rbox, toBed, r2, overhangOutsi
 import { P, Z, XY, IDS, BUILD } from "./params.mjs";
 import { SHELL, buildShell, buildFrame, cameraPocket, frameRibs, latchTooth, cavityRibStations } from "./shell.mjs";
 import { FACE, buildFace, bumpFootChamfer } from "./face.mjs";
+import { COMB, buildComb } from "./comb.mjs";
 import { SHUTTER, PLACE, shutterPod, buildShutterButton, capPreview, plungerAtRest } from "./shutter.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -71,6 +73,7 @@ const frame = buildFrame();
 const dummy = buildDummy();
 const { face, cover, lipProud, markBox } = buildFace();
 const button = buildShutterButton();
+const comb = buildComb();
 const coverOpen = cover.translate([0, -FACE.travel, 0]);
 const coverMid = cover.translate([0, -FACE.travel / 2, 0]);
 
@@ -182,7 +185,7 @@ const onePart = (name, m) => check(`${name} is one part`, m.decompose().length =
   check("battery bay clears the four spacers", spacerGap >= 1.0, `${r2(bx1 - bx0)} x ${r2(by1 - by0)} mm in plan, ${r2(spacerGap)} mm from the nearest 3.5 mm spacer; a 55 x 73 pouch does not fit this plan`);
   check("battery bay is inside the carrier outline", bx0 >= 0 && by0 >= 0 && bx1 <= P.carrierW && by1 <= P.carrierH, "the cell never meets a wall");
 }
-for (const [n, m] of [["shell", shell], ["rear frame", frame], ["face", face], ["cover", cover]]) onePart(n, m);
+for (const [n, m] of [["shell", shell], ["rear frame", frame], ["face", face], ["cover", cover], ["head comb", comb]]) onePart(n, m);
 check("shutter button file is one part", button.decompose().length === 1, `${button.decompose().length}: the plunger alone; the switch sits in the pod, nothing else is needed`);
 check("shell and frame do not overlap", vol(shell, frame) < 1e-6, `${vol(shell, frame).toFixed(4)} mm^3 shared`);
 check("face sits on the shell without overlap", vol(shell, face) < 1e-6, `${vol(shell, face).toFixed(4)} mm^3 shared`);
@@ -193,14 +196,32 @@ check("stack dummy clears the frame (the pocket's ribs aside)", vol(frameBare, d
   const crush = vol(shell, dummy);
   check("the wall ribs bite the carrier's edge and nothing else touches the stack", crush > 0.03 && crush < 5, `${crush.toFixed(3)} mm^3 of rib inside the nominal carrier: eight triangular ribs ${P.cavRibBase} wide, ${P.cavRibProud} proud into the ${P.carrierClear} gap, ${r2(P.cavRibProud - P.carrierClear)} into the edge a side; the heads touch nothing`);
 }
+{
+  // The head comb B03: on the module PCBs, round the heads, under the plate.
+  check("B03's windows hold the heads at the gauge's fit", Math.abs(P.combWindow - P.camBody - 0.2) < 1e-9,
+    `${P.combWindow} windows on the ${P.camBody} head: 0.1 a side, the 8.1 pocket T02 proved on one head (2026-11-21)`);
+  const touch = vol(comb, dummy);
+  check("B03 lies on the four module PCBs and touches nothing else on the stack", touch < 1e-3 && COMB.h / 2 <= P.camModulePcb[1] / 2 - 0.3 && COMB.z0 === Z.modulePcbFront,
+    `${r2(COMB.w)} x ${r2(COMB.h)} x ${P.combT} on the ${P.camModulePcb[0]} x ${P.camModulePcb[1]} module PCBs at Z ${r2(COMB.z0)}, ${r2(P.camModulePcb[1] / 2 - COMB.h / 2)} inside their edges; ${touch.toFixed(4)} mm^3 of electronics in it`);
+  check("B03 lies in its relief with air over it", P.combRelief >= P.combT - 1e-9 && Z.lensFaceZ - COMB.z1 >= 1.0 - 1e-9 && P.plate - P.combRelief >= 3.0 - 1e-9,
+    `the plate's inner face cut back ${P.combRelief} over the comb (${r2(P.plate - P.combRelief)} of plate left in the lens band); ${r2(Z.lensFaceZ - COMB.z1)} mm of air between the comb's front at Z ${r2(COMB.z1)} and the relieved face at Z ${r2(Z.lensFaceZ)}: the comb never holds the carrier off the ledge, and the chain did not move for it`);
+  check("the heads stand through B03 into their pockets", Z.lensFront - COMB.z1 >= 1.5 && Z.lensFront - Z.lensFaceZ >= 0.8,
+    `the head ${r2(Z.lensFront - COMB.z1)} proud of the comb, ${r2(Z.lensFront - Z.lensFaceZ)} into its pocket's mouth; ${r2(P.combT - P.combChamfer)} of straight window under the ${P.combChamfer} chamfer`);
+  check("B03 clears the shell and its walls", vol(shell, comb) < 1e-6 && COMB.x0 >= cx0 + 1.0 && COMB.x1 <= cx1 - 1.0 && COMB.y0 >= cy0 + 1.0 && COMB.y1 <= cy1 - 1.0,
+    `${vol(shell, comb).toFixed(4)} mm^3 shared; the comb ${r2(COMB.x0 - cx0)} and ${r2(cx1 - COMB.x1)} from the end walls, ${r2(COMB.y0 - cy0)} and ${r2(cy1 - COMB.y1)} from the long walls`);
+  check("the funnels catch B03's set of heads as one", P.camPocketLeadIn >= P.camCarrierLocate + P.combSetFloat + 0.3 - 1e-9,
+    `a ${P.camPocketLeadIn} funnel against ${P.camCarrierLocate} of carrier location and ${P.combSetFloat} of the set's float on its flexes (PROVISIONAL)`);
+  check("B03's windows have their entry chamfers", P.combChamfer >= P.camHeadScatter + 0.1 - 1e-9 && COMB.windows.every(([x, y]) => vol(comb, cube(x - P.combWindow / 2 - P.combChamfer + 0.1, y - P.combWindow / 2 - P.combChamfer + 0.1, COMB.z0 + 0.02, P.combWindow + 2 * P.combChamfer - 0.2, P.combWindow + 2 * P.combChamfer - 0.2, 0.05)) < 1e-6),
+    `${P.combChamfer} at 45 degrees on the back: a head ${P.camHeadScatter} off its place (camHeadScatter) meets the chamfer and is drawn to pitch; the flex gives`);
+}
 for (const [lx, ly] of S.lensXY) {
   const pocket = S.headPocket;
   const clear = pocket - 0.3;
   openProbe(`camera pocket at X ${lx} open`,
-    cube(lx - pocket / 2 + 0.15, ly - pocket / 2 + 0.15, Z.plateInner + 0.1, clear, clear, Z.camPocketDepth - 0.2),
-    `${pocket.toFixed(2)} mm clearance pocket (the ${P.camBody} head + 2 x ${r2(P.camHeadScatter + P.camCarrierLocate)}: ${P.camHeadScatter} of head scatter and ${P.camCarrierLocate} of carrier location a side), ${Z.camPocketDepth} mm deep, ${P.camPocketCornerRelief} mm corner reliefs, nothing in it`);
+    cube(lx - pocket / 2 + 0.15, ly - pocket / 2 + 0.15, Z.lensFaceZ + 0.1, clear, clear, Z.camPocketDepth - P.combRelief - 0.2),
+    `${pocket.toFixed(2)} mm clearance pocket (the ${P.camBody} head + 2 x ${r2(P.camHeadScatter + P.camCarrierLocate)}: ${P.camHeadScatter} of head scatter and ${P.camCarrierLocate} of carrier location a side), ${r2(Z.camPocketDepth - P.combRelief)} mm deep from the relieved inner face at Z ${r2(Z.lensFaceZ)}, ${P.camPocketCornerRelief} mm corner reliefs, nothing in it`);
   check(`camera pocket at X ${lx} has its funnel`,
-    vol(shell, cube(lx - pocket / 2 - P.camPocketLeadIn + 0.1, ly - pocket / 2 - P.camPocketLeadIn + 0.1, Z.plateInner + 0.02, pocket + 2 * P.camPocketLeadIn - 0.2, pocket + 2 * P.camPocketLeadIn - 0.2, 0.05)) < 1e-6
+    vol(shell, cube(lx - pocket / 2 - P.camPocketLeadIn + 0.1, ly - pocket / 2 - P.camPocketLeadIn + 0.1, Z.lensFaceZ + 0.02, pocket + 2 * P.camPocketLeadIn - 0.2, pocket + 2 * P.camPocketLeadIn - 0.2, 0.05)) < 1e-6
     && P.camPocketLeadIn >= P.camHeadScatter + P.camCarrierLocate + 0.3 - 1e-9,
     `a ${P.camPocketLeadIn} funnel to ${r2(pocket + 2 * P.camPocketLeadIn)} at the inner face: a head ${r2(P.camPocketLeadIn)} off still finds its pocket, against ${r2(P.camHeadScatter + P.camCarrierLocate)} of scatter and location`);
   openProbe(`lens bore at X ${lx} open through the plate`, cylZ(lx, ly, Z.plateInner + 0.1, P.lensBoreD / 2 - 0.1, P.plate - 0.2, 48), `${P.lensBoreD} mm bore to the plate's front face`);
@@ -833,6 +854,7 @@ const printSpec = {
   "A02-KINO_CARRIER_FACE.stl": [face, [0, 0, 0], faceZones, 5, "the six insert holes' countersinks at the bed, the A02 letters' top edges in the bottom edge wall (0.3 mm bridges); the lips' undersides are steeper than 45"],
   "B01-KINO_CARRIER_LENS_COVER.stl": [cover, [0, 0, 0], [[(FACE.panel[0] + FACE.panel[2]) / 2 + FACE.railOff - P.sliderGroove[0] / 2 - 0.5, -1e3, FACE.floorZ - 1, (FACE.panel[0] + FACE.panel[2]) / 2 + FACE.railOff + P.sliderGroove[0] / 2 + 0.5, 1e3, FACE.floorZ + P.sliderGroove[1] + 0.3]], 2, "the groove's ceiling in the back (a 1.8 mm bridge at the bed)"],
   "B02-KINO_CARRIER_SHUTTER_BUTTON.stl": [button, [0, 0, 0], [], 1, "nothing: the flange lies on the bed"],
+  "B03-KINO_CARRIER_HEAD_COMB.stl": [comb, [180, 0, 0], [], 1, "nothing: the front face lies on the bed, the window chamfers face up"],
 };
 const placed = (part, rot, zones) => {
   const b = part.rotate(rot).boundingBox(), t = [-b.min[0], -b.min[1], -b.min[2]];
@@ -869,15 +891,15 @@ const gauge = (() => {
   // T02, the pocket gauge: three real pockets of different widths in one
   // 4.4 mm plate, each labelled with its width in the pocket face (up in
   // print); the one that holds one head sets camBody + 2 x camHeadScatter.
-  const pitch = 17, y = 10, plate = box(0, 0, Z.plateInner, 60, 20, Z.plateFront);
+  const pitch = 17, y = 10, plate = box(0, 0, Z.lensFaceZ, 60, 20, Z.plateFront);   // the plate as it is in the lens band: relieved for the head comb
   const cuts = [], ribs = [];
   P.camGaugePockets.forEach((w, i) => {
     const pk = cameraPocket(9 + i * pitch, y, w);
     cuts.push(...pk.cuts); ribs.push(...pk.ribs);
   });
   let m = plate.subtract(fuse(cuts)).add(fuse(ribs));
-  P.camGaugePockets.forEach((w, i) => { m = engrave("T02-KINO_COUPON_POCKET_GAUGE.stl", m, w.toFixed(1), 9 + i * pitch - textWidth(w.toFixed(1), 2.5) / 2, y + w / 2 + 1.5, Z.plateInner, -1, 2.5); });
-  return engrave("T02-KINO_COUPON_POCKET_GAUGE.stl", m, "T02", 51.0, 8.5, Z.plateInner, -1, 3.0);
+  P.camGaugePockets.forEach((w, i) => { m = engrave("T02-KINO_COUPON_POCKET_GAUGE.stl", m, w.toFixed(1), 9 + i * pitch - textWidth(w.toFixed(1), 2.5) / 2, y + w / 2 + 1.5, Z.lensFaceZ, -1, 2.5); });
+  return engrave("T02-KINO_COUPON_POCKET_GAUGE.stl", m, "T02", 51.0, 8.5, Z.lensFaceZ, -1, 3.0);
 })();
 const plateGauge = (() => {
   // T12, the ledge ring: the real shell cut 6 mm behind the ledge and 3 mm
@@ -996,7 +1018,7 @@ for (const [name, m] of Object.entries(prints)) files[name] = writeStl(outDir, n
 for (const [name, m] of Object.entries(coupons)) files[name] = writeStl(outDir, name, m);
 for (const [name, m] of Object.entries(plates)) files[name] = writeStl(outDir, name, m);
 files["KINO_CARRIER_STACK_DUMMY.stl"] = writeStl(outDir, "KINO_CARRIER_STACK_DUMMY.stl", dummy);
-for (const [name, m] of [["shell", shell], ["frame", frame], ["face", face], ["cover", cover], ["cover-open", coverOpen]]) {
+for (const [name, m] of [["shell", shell], ["frame", frame], ["face", face], ["cover", cover], ["cover-open", coverOpen], ["comb", comb]]) {
   writeStl(outDir, `preview-${name}.stl`, m);
 }
 writeStl(outDir, "preview-shutter.stl", PLACE.toReal(capPreview()));
@@ -1004,8 +1026,8 @@ writeStl(outDir, "preview-shutter.stl", PLACE.toReal(capPreview()));
   const [px0, py0, px1, py1] = XY.p4;
   writeStl(outDir, "preview-glass.stl", box(px0 + 0.5, py0 + 0.5, Z.glassFront - 0.2, px1 - 0.5, py1 - 0.5, Z.glassFront + 2));
 }
-files["KINO_CARRIER_ASSEMBLED_PREVIEW.stl"] = writeStl(outDir, "KINO_CARRIER_ASSEMBLED_PREVIEW.stl", fuse([shell, frame, dummy, face, cover]));
-files["KINO_CARRIER_OPEN_PREVIEW.stl"] = writeStl(outDir, "KINO_CARRIER_OPEN_PREVIEW.stl", fuse([shell, frame, dummy, face, coverOpen]));
+files["KINO_CARRIER_ASSEMBLED_PREVIEW.stl"] = writeStl(outDir, "KINO_CARRIER_ASSEMBLED_PREVIEW.stl", fuse([shell, frame, dummy, comb, face, cover]));
+files["KINO_CARRIER_OPEN_PREVIEW.stl"] = writeStl(outDir, "KINO_CARRIER_OPEN_PREVIEW.stl", fuse([shell, frame, dummy, comb, face, coverOpen]));
 const report = {
   package: "KINO_CARRIER_BODY", generated: new Date().toISOString(),
   body: { width: r2(XY.bodyW), height: r2(XY.bodyH), depth: r2(FACE.front - Z.frameRear), lensRowY: r2(XY.lensY), cameraXs: P.cameraXs },
@@ -1014,6 +1036,7 @@ const report = {
   shutter: { at: "top deck, X- end", xReal: r2(PLACE.pt([P.shutterX, 0, 0])[0]), x: P.shutterX, zc: r2(SHUTTER.Zc), stem: r2(SHUTTER.stem), podInnerY: r2(SHUTTER.podInnerY), capD: P.shutterPressCapD, flangeD: P.shutterActuatorFlangeD, chamberW: r2(2 * SHUTTER.rF), chamberH: r2(SHUTTER.chamberH), free: P.shutterSwitchFree, legCrush: P.shutterLegCrush },
   print: { shrinkPct: P.shrinkPct, ledgeW: P.ledgeW, inserts: 0, screws: { face: "none: glued to the plate", frame: "none: two latches" }, gaugePockets: P.camGaugePockets },
   slide: { bumpClosedY: r2(FACE.bumpClosedY), bumpOpenY: r2(FACE.bumpOpenY), teeth: FACE.teeth.map((t) => ({ name: t.name, land: t.land.map(r2) })), arm: [P.sliderArmT, P.sliderArmSlit, P.sliderArmRoot], bumpOut: P.sliderBumpOut, restPress: P.sliderRestPress, lipGap: FACE.lipGap.map(r2) },
+  comb: { outline: [COMB.x0, COMB.y0, COMB.x1, COMB.y1].map(r2), z: [r2(COMB.z0), r2(COMB.z1)], window: P.combWindow, chamfer: P.combChamfer },
   files, gates: { total: checks.length, failed: checks.filter((c) => !c.pass).length }, checks,
 };
 fs.writeFileSync(path.join(outDir, "carrier-body-release-report.json"), JSON.stringify(report, null, 2));
