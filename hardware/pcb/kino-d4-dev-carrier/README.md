@@ -155,7 +155,7 @@ JLCPCB, 2 layers, 1.6 mm, 1 oz, any finish. Economic assembly, bottom side only 
 
 1. No XIAOs, no P4: 5 V in on J1000. PWR on, CAM and FLT off. CAM_PWR_EN low: all camera 5 V pads 0 V.
 2. P4 stacked on J100, firmware up: `CAM_PWR_EN` high, CAM on, each CAMn_5V pad at 5 V.
-3. One XIAO at a time in each socket: the node answers on its UART (issue #148's single-node proof).
+3. One XIAO at a time in each socket: the node answers on its UART (issue #148's single-node proof). Fit the LINK header and its shunt first: the module's 5 V goes through those two pins, and an empty LINK footprint is a module with no power while PWR and CAM glow and FLT stays dark. Seen 2026-12-01 on the first stacked bench, all four nodes silent, every P4 poll timing out at 0 bytes; a wire through the two holes was the bench fix and all four answered. A module in these sockets stands USB-C toward its LINK header with the camera head folded back over the board, 180 degrees from the loose-wire bench, so the picture came out upside down: node firmware 0.4.64 turns the readout in the sensor (`BOARD_CAM_ROTATE_180`).
 4. Four nodes: all visible at once; SYNC on every TP*02 pad.
 5. Short a camera 5 V pad to GND through 1 ohm: the switch holds about 1.1 A, so the pad reads about 1 V, FLT comes on and TP107 goes low after about 8 ms, the SOT-23 warms and thermal-cycles; the other three nodes still answer. Remove the short: the channel recovers on its own.
 6. Node current: pull JP200's shunt and put an ammeter across its two pins: node 1 idle, streaming, and with the flash command. Refit the shunt. (Soldered alternative: lift R206, meter TP205 to TP204.)
