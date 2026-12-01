@@ -20,6 +20,7 @@
 #include "storage.h"
 #include "upload_queue.h"
 #include "upload_store.h"
+#include "freertos/idf_additions.h" /* xTaskCreatePinnedToCoreWithCaps */
 #include "taskmon.h"
 #include "thumb.h"
 
@@ -546,7 +547,7 @@ static int s_index_tries;
  * first opens on a card, and 26 KB of PSRAM parked for a function that runs
  * once is 26 KB the framebuffers and the JPEG decoder could have had.
  * capture_taken_ms() above does the same thing for the same reason. Neither
- * buffer can go on the gallery task's 4 KB stack.
+ * buffer can go on the gallery task's 8 KB stack.
  *
  * A file larger than gidx_max_bytes(MAX_SCAN) is refused outright rather than
  * parsed as its own prefix - it is either an index from a firmware with a
@@ -1043,7 +1044,7 @@ static void read_meta(gallery_item_t *it) {
              it->id, (int)sizeof s_tile_meta);
   }
 
-  /* Refused before cJSON recurses into it: this task has a 4 KB stack and the
+  /* Refused before cJSON recurses into it: this task has an 8 KB stack and the
    * document came off a card anyone can write. */
   if (!pure_json_depth_ok(s_tile_meta, PURE_JSON_MAX_DEPTH)) {
     ESP_LOGW(TAG, "META.JSON for %s nests too deep; tile left unlabelled", it->id);
@@ -1680,7 +1681,9 @@ esp_err_t gallery_init(void) {
   /* 5 KB, not 4: the 4 KB stack measured 1,324 B minimum free idle and
    * 1,248 B while the upload queue drained a hundred parked captures under
    * the gallery (0.4.43 bench, 2026-09-05). One kilobyte of internal RAM
-   * buys the margin back; the budget (#162) holds at 87 KB free. */
+   * buys the margin back; the budget (#162) holds at 87 KB free.
+   * 8 KB in PSRAM since 0.4.66: 5 KB measured 1,716 B free on 0.4.65 after
+   * a capture and the overview mix (#259). The size is TASK_STACK_GALLERY. */
   /* Verify the index against the card once at boot, before anyone opens the
    * gallery. A capture that was committed but never noted - the shutter path
    * panicked between META.JSON and the note twice on 2026-09-05 - sat on the
@@ -1688,10 +1691,13 @@ esp_err_t gallery_init(void) {
    * count until the gallery screen happened to open. One index read and one
    * readdir count at boot make the count truthful from the first screen. */
   s_verify = true;
-  if (xTaskCreatePinnedToCore(gallery_task, "gallery", 5120, NULL, 4, &s_task, 1) != pdPASS) {
+  /* PSRAM stack (taskmon.h): the gallery reads and writes the card and
+   * decodes into PSRAM tiles, and never calls into flash. */
+  if (xTaskCreatePinnedToCoreWithCaps(gallery_task, "gallery", TASK_STACK_GALLERY, NULL, 4,
+                                      &s_task, 1, MALLOC_CAP_SPIRAM) != pdPASS) {
     return ESP_ERR_NO_MEM;
   }
-  taskmon_register("gallery", s_task);
+  taskmon_register_sized("gallery", s_task, TASK_STACK_GALLERY);
   ESP_LOGI(TAG, "ready — %dx%d tiles, %d per page, order index %s", GALLERY_TILE_W,
            GALLERY_TILE_H, GALLERY_PAGE, INDEX_PATH);
   return ESP_OK;

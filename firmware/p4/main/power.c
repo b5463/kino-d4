@@ -347,7 +347,7 @@ esp_err_t power_init(void) {
   /* 4096, up from 3072 - the smallest stack in the system, running config_int()
    * (a cJSON walk) three times a pass plus klog's vsnprintf. The canary abort is
    * an instant reboot; 1 KB of headroom is cheaper than that. */
-  if (xTaskCreate(power_task, "power", 4096, NULL, 2, &h) != pdPASS) {
+  if (xTaskCreate(power_task, "power", TASK_STACK_POWER, NULL, 2, &h) != pdPASS) {
     ESP_LOGE(TAG, "power task would not start: no heap; nothing will dim or sleep");
     klog("P4", "power task failed to start");
     /* s_ready was set above; clear it so a later retry actually retries
@@ -355,6 +355,6 @@ esp_err_t power_init(void) {
     s_ready = false;
     return ESP_ERR_NO_MEM;
   }
-  taskmon_register("power", h);
+  taskmon_register_sized("power", h, TASK_STACK_POWER);
   return ESP_OK;
 }

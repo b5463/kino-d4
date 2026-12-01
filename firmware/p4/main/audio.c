@@ -11,6 +11,7 @@
 #include "esp_codec_dev_defaults.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
+#include "freertos/idf_additions.h" /* xTaskCreateWithCaps */
 #include "taskmon.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
@@ -252,14 +253,18 @@ esp_err_t audio_init(void) {
   /* Checked. Without the task nothing ever drains the queue, so every sound
    * is posted, accepted and silently dropped - "no sound" that looks
    * identical to a disconnected speaker. */
-  if (xTaskCreate(audio_task, "audio", 4096, NULL, 3, &h) != pdPASS) {
+  /* PSRAM stack: this task reads the card and drives I2S, and never calls
+   * into flash, which is the one thing a task with an external stack must
+   * not do (the cache is off while flash is written). See taskmon.h. */
+  if (xTaskCreateWithCaps(audio_task, "audio", TASK_STACK_AUDIO, NULL, 3, &h,
+                          MALLOC_CAP_SPIRAM) != pdPASS) {
     ESP_LOGE(TAG, "no room for the audio task - the camera will be silent");
     /* s_ready was set above; leaving it true would make audio_ready() answer
      * for a task that does not exist. */
     s_ready = false;
     return ESP_ERR_NO_MEM;
   }
-  taskmon_register("audio", h);
+  taskmon_register_sized("audio", h, TASK_STACK_AUDIO);
 
   ESP_LOGI(TAG, "AUDIO_READY es8311 at 0x%02x, %d Hz, vol %d (%.1f dB), amp GPIO%d, mic DIN%d",
            BOARD_ES8311_ADDR_7BIT, SAMPLE_RATE, AUDIO_VOLUME, -50.0 + AUDIO_VOLUME / 2.0,

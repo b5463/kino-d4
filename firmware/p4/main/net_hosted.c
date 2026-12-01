@@ -1101,12 +1101,12 @@ esp_err_t net_hosted_start(void) {
   net_link_set_driver(&s_driver, now_ms());
 
   TaskHandle_t h = NULL;
-  if (xTaskCreate(supervisor_task, "c6link", 5120, NULL, 3, &h) != pdPASS) {
+  if (xTaskCreate(supervisor_task, "c6link", TASK_STACK_C6LINK, NULL, 3, &h) != pdPASS) {
     net_link_set_driver(NULL, now_ms());
     ESP_LOGE(TAG, "supervisor task create failed");
     return ESP_ERR_NO_MEM;
   }
-  taskmon_register("c6link", h);
+  taskmon_register_sized("c6link", h, TASK_STACK_C6LINK);
   return ESP_OK;
 }
 
