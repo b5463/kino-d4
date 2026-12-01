@@ -400,6 +400,21 @@ static void add_sensor_object(cJSON *parent, const char *key) {
   if (s.has_quality) cJSON_AddNumberToObject(o, "quality", s.quality);
 }
 
+/** The loops' registers, for the body to copy across the four (#263). Left
+ * out when the bus did not answer, so the body locks nothing on a guess. */
+static void add_loop_object(cJSON *parent) {
+  camsensor_loop_t l;
+  if (camsensor_read_loop(&l) != ESP_OK) return;
+  cJSON *o = cJSON_AddObjectToObject(parent, "loop");
+  if (o == NULL) return;
+  cJSON_AddNumberToObject(o, "exposure", (double)l.exposure);
+  cJSON_AddNumberToObject(o, "gain", (double)l.gain);
+  cJSON_AddNumberToObject(o, "awbR", (double)l.awb_r);
+  cJSON_AddNumberToObject(o, "awbG", (double)l.awb_g);
+  cJSON_AddNumberToObject(o, "awbB", (double)l.awb_b);
+  cJSON_AddBoolToObject(o, "locked", l.locked);
+}
+
 static void handle_status(uint32_t seq) {
   cJSON *json = cJSON_CreateObject();
   cJSON_AddStringToObject(json, "state", s_state);
@@ -424,6 +439,7 @@ static void handle_status(uint32_t seq) {
    * when nothing has, which is how the P4 sees that a node reset underneath
    * its change-only cache and re-sends. */
   add_sensor_object(json, "sensor");
+  add_loop_object(json);
   send_json(NL_CMD_STATUS, seq, json);
 }
 
@@ -468,6 +484,26 @@ static void handle_sensor(uint32_t seq, cJSON *req) {
     send_nack(NL_CMD_SENSOR, seq, "HARDWARE_ERROR", "Sensor did not answer");
     return;
   }
+  /* `loop`: an object freezes both loops on its registers, null lets them
+   * go, absent leaves them. The body sends one node's loops to all four
+   * before the trigger (#263). */
+  v = cJSON_GetObjectItem(req, "loop");
+  if (cJSON_IsObject(v)) {
+    camsensor_loop_t l;
+    memset(&l, 0, sizeof l);
+    const cJSON *f;
+    f = cJSON_GetObjectItem(v, "exposure"); l.exposure = cJSON_IsNumber(f) ? (uint32_t)f->valuedouble : 0;
+    f = cJSON_GetObjectItem(v, "gain"); l.gain = cJSON_IsNumber(f) ? (uint32_t)f->valuedouble : 0;
+    f = cJSON_GetObjectItem(v, "awbR"); l.awb_r = cJSON_IsNumber(f) ? (uint32_t)f->valuedouble : 0x400;
+    f = cJSON_GetObjectItem(v, "awbG"); l.awb_g = cJSON_IsNumber(f) ? (uint32_t)f->valuedouble : 0x400;
+    f = cJSON_GetObjectItem(v, "awbB"); l.awb_b = cJSON_IsNumber(f) ? (uint32_t)f->valuedouble : 0x400;
+    if (l.exposure == 0 || l.gain == 0 || camsensor_lock_loop(&l) != ESP_OK) {
+      send_nack(NL_CMD_SENSOR, seq, "INVALID_ARGUMENT", "loop needs exposure and gain the sensor took");
+      return;
+    }
+  } else if (cJSON_IsNull(v)) {
+    (void)camsensor_unlock_loop();
+  }
 
   cJSON *json = cJSON_CreateObject();
   cJSON_AddBoolToObject(json, "ok", true);
@@ -475,6 +511,7 @@ static void handle_sensor(uint32_t seq, cJSON *req) {
    * echo of the request. The P4 writes this into META.JSON, so a photograph
    * says what the sensor was told rather than what someone asked for. */
   add_sensor_object(json, "applied");
+  add_loop_object(json);
   send_json(NL_CMD_SENSOR, seq, json);
 }
 
@@ -617,7 +654,10 @@ static void handle_capture(uint32_t seq, cJSON *req) {
      * running, none without it), and at most one extra frame period.
      */
     const int64_t encoding_us = camsensor_encoding_changed_us();
-    const int64_t settled_us = encoding_us + ENCODE_SETTLE_US;
+    /* A loop lock or release lands on the next frame the same way (#263). */
+    const int64_t loop_us = camsensor_loop_changed_us();
+    const int64_t changed_us = loop_us > encoding_us ? loop_us : encoding_us;
+    const int64_t settled_us = changed_us + ENCODE_SETTLE_US;
     const int64_t must_start_after = settled_us > cmd_us ? settled_us : cmd_us;
     /*
      * Bounded by the CLOCK, not only by a retry count.

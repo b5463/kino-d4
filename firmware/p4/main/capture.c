@@ -1285,6 +1285,76 @@ static void apply_sensor_settings(uint32_t ask, capture_report_t *r) {
   }
 }
 
+/*
+ * One exposure, one white balance, four lenses (#263).
+ *
+ * Each node runs its own AEC/AGC and AWB, and four lenses of one scene
+ * settled 15 luma points apart (40 a minute after a boot) and balanced
+ * apart with it, which a wiggle plays back as flicker between lenses. So
+ * before the trigger the body reads the loops of the camera the operator
+ * framed with (the thumbnail camera: the viewfinder's, else the lowest
+ * online) and writes them into every camera it is about to ask, the
+ * metering one included so it holds still too; after the frames are in,
+ * every locked camera is let go. A node that cannot be read or will not
+ * take the lock shoots on its own loops and says so in the log; the
+ * photograph is never withheld for it.
+ *
+ * Wiggle only: a quad shot gives each slot its own look, and a look's
+ * exposure bias is a loop setting. `wiggle.lockLoops` turns it on; OFF by
+ * default, measured: with the registers identical the four frames of one
+ * flat scene spread 5 to 8 luma points and 7 to 9 in balance (five
+ * captures, 2026-12-01), while the auto loops converge to within 1 point
+ * on the same scene. The modules differ in sensitivity and colour and the
+ * loops hide it. The lock earns its default once a per-lens trim (#263)
+ * scales what it writes to each module.
+ */
+static bool lock_loops(uint32_t ask, int meter, capture_report_t *r) {
+  if (meter < 0 || meter >= CAPTURE_CAMS || (ask & (1u << meter)) == 0) return false;
+  camlink_loop_t loop;
+  bool locked = false;
+  const esp_err_t rd = camlink_read_loop_ch(meter, &loop, &locked, SENSOR_APPLY_TIMEOUT_MS);
+  if (rd != ESP_OK) {
+    klog("P4", "loops not locked: cam%d did not report its loops (%s)", meter + 1,
+         esp_err_to_name(rd));
+    return false;
+  }
+  camlink_sensor_t want;
+  memset(&want, 0, sizeof want);
+  want.has_loop = true;
+  want.loop_lock = true;
+  want.loop = loop;
+  uint32_t done = 0;
+  for (int i = 0; i < CAPTURE_CAMS; i++) {
+    if ((ask & (1u << i)) == 0) continue;
+    const esp_err_t err = camlink_set_sensor_ch(i, &want, NULL, SENSOR_APPLY_TIMEOUT_MS);
+    if (err == ESP_OK) {
+      done |= 1u << i;
+    } else {
+      klog(cam_tag(i), "loop lock refused (%s); shooting on its own loops", esp_err_to_name(err));
+    }
+  }
+  r->loop_from = meter;
+  r->loop_locked = done;
+  r->loop = loop;
+  klog("P4", "loops from cam%d on %d cam(s): exposure %lu gain %lu awb %lu/%lu/%lu", meter + 1,
+       __builtin_popcount(done), (unsigned long)loop.exposure, (unsigned long)loop.gain,
+       (unsigned long)loop.awb_r, (unsigned long)loop.awb_g, (unsigned long)loop.awb_b);
+  return done != 0;
+}
+
+static void unlock_loops(uint32_t mask) {
+  camlink_sensor_t want;
+  memset(&want, 0, sizeof want);
+  want.has_loop = true;
+  want.loop_lock = false;
+  for (int i = 0; i < CAPTURE_CAMS; i++) {
+    if ((mask & (1u << i)) == 0) continue;
+    if (camlink_set_sensor_ch(i, &want, NULL, SENSOR_APPLY_TIMEOUT_MS) != ESP_OK) {
+      klog(cam_tag(i), "loops not released; the next lock or a reboot will");
+    }
+  }
+}
+
 esp_err_t capture_fire(const char *source, capture_report_t *out) {
   /* An update owns the links and the flash until its session closes (#242):
    * a node mid-update cannot take a picture, and the P4's own update is
@@ -1569,6 +1639,14 @@ esp_err_t capture_fire(const char *source, capture_report_t *out) {
    */
   apply_sensor_settings(ask, &r);
 
+  /* The loops, after the knobs and before the flash: the lock writes land
+   * on the next frame, and the node waits that frame out before it exposes
+   * (ENCODE_SETTLE_US on its side), so the trigger pays at most one frame. */
+  r.loop_from = -1;
+  if (strcmp(r.mode, "quad") != 0 && config_bool("wiggle.lockLoops", false)) {
+    lock_loops(ask, s_thumb_cam, &r);
+  }
+
   flash = flash_wanted(r.mode);
   xEventGroupClearBits(s_exposed, ALL_CAMS_MASK);
   xEventGroupClearBits(s_done, ALL_CAMS_MASK);
@@ -1763,6 +1841,10 @@ esp_err_t capture_fire(const char *source, capture_report_t *out) {
       klog("P4", "no thumbnail for %s: %s", store.id, esp_err_to_name(th));
     }
   }
+
+  /* The loops go back to the nodes' own control once every frame is on the
+   * card: four short round trips, outside the window the trigger timed. */
+  if (r.loop_locked != 0) unlock_loops(r.loop_locked);
 
   r.ok = true;
   r.status = r.stored == r.online ? "complete" : "partial";
