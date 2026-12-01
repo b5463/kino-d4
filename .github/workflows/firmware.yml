@@ -57,6 +57,18 @@ on:
         '.github/workflows/firmware.yml',
       ]
 
+# The component manager's new-version check fetches the newest manifest of
+# every pinned component on each configure. esp_hosted 3.1.0 (registry,
+# 2026-11-05) gates optional USB transports on Kconfig symbols that 3.0.6
+# does not define, and the check evaluated those rules against this project:
+# "Missing kconfig option", a retry pass that re-solved with managed
+# components as local ones, and two clean builds that differed by the ELF
+# hash (reproducible job, 2026-12-01). The lock pins every version; the
+# check is advice this workflow never reads. Off, the first pass builds
+# from the lock and the binary is the same twice.
+env:
+  IDF_COMPONENT_CHECK_NEW_VERSION: 0
+
 jobs:
   host-tests:
     runs-on: ubuntu-latest

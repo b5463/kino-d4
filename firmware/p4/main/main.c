@@ -144,10 +144,14 @@ static bool settle_link_baud(uint32_t want) {
       break;
     }
   }
-  if (!demote) return true;
+  if (!demote) {
+    camlink_set_wanted_baud(want);
+    return true;
+  }
 
   klog("P4", "a camera would not hold %lu baud; all four back to %d", (unsigned long)want,
        NL_DEFAULT_BAUD);
+  camlink_set_wanted_baud(NL_DEFAULT_BAUD);
   for (int cam = 0; cam < CAMLINK_CAMS; cam++) {
     if (!capture_probe_begin(cam)) continue;
     camlink_resync_baud_ch(cam, NL_DEFAULT_BAUD);
@@ -195,7 +199,9 @@ static void cam_probe_task(void *arg) {
    * rather than in front of the splash.
    */
   bool baud_settled = false;
-  const uint32_t link_baud = link_baud_from_config();
+  /* How many sweeps a channel has been silent, so an empty socket is
+   * searched at every rate now and then rather than on every pass. */
+  uint32_t silent_sweeps[CAMLINK_CAMS] = {0};
   for (;;) {
     /*
      * Maintenance, one bounded transaction at a time, and never in the
@@ -220,8 +226,10 @@ static void cam_probe_task(void *arg) {
      * shutter press lands in the gap and maintenance stands aside; a deferred
      * sweep simply comes back.
      */
-    /* The rate, before anything asks a node a question at the wrong one. */
-    if (!baud_settled) baud_settled = settle_link_baud(link_baud);
+    /* The rate, before anything asks a node a question at the wrong one.
+     * Read from the settings here, not at the task's start: the settings
+     * may not have been loaded when this task began. */
+    if (!baud_settled) baud_settled = settle_link_baud(link_baud_from_config());
 
     int online_count = 0;
     bool deferred = false;
@@ -236,7 +244,21 @@ static void cam_probe_task(void *arg) {
        * stopped answering costs one 3000 ms transaction before it is marked
        * offline, and that is the longest a capture can ever wait here. */
       const uint32_t probe_ms = was_online[cam] ? 3000u : OFFLINE_PROBE_MS;
-      const bool online = camlink_hello_ch_timeout(cam, probe_ms) == ESP_OK;
+      bool online = camlink_hello_ch_timeout(cam, probe_ms) == ESP_OK;
+      /*
+       * A node that stops answering may have rebooted, and a rebooted node is
+       * at the default rate while this channel may be at 3 Mbaud: search the
+       * rates for it before calling it offline, and lift it when found. An
+       * empty socket pays that search every fifth sweep, not every one, so
+       * a one-camera body is not probing four rates on three sockets all
+       * day. A node that answers at the wrong rate is lifted on the spot.
+       */
+      if (!online && (was_online[cam] || (silent_sweeps[cam]++ % 5) == 0)) {
+        online = camlink_recover_ch(cam) == ESP_OK;
+      } else if (online && camlink_baud_ch(cam) != camlink_wanted_baud() && baud_settled) {
+        (void)camlink_set_baud_ch(cam, camlink_wanted_baud());
+      }
+      if (online) silent_sweeps[cam] = 0;
       capture_probe_end(cam);
       if (online) {
         online_count++;

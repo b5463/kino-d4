@@ -6,6 +6,85 @@ KINO has no published release yet. Changes intended for the first release collec
 
 ### Changed
 
+- **Firmware 0.4.64: the camera nodes flip their image for the dev carrier (#250).**
+  In the D1 sockets each XIAO stands USB-C toward its LINK header with the
+  camera head folded back over the board, so every photograph and the
+  viewfinder came out upside down on the first stacked bench
+  (2026-12-01). The node now sets the OV3660's vertical flip once at init
+  and writes its mirror off (`BOARD_CAM_VFLIP` in `board_xiao_s3.h`); the
+  sensor turns the readout before the JPEG, so nothing on the P4, on the
+  card or in Studio changes. Measured: flip plus mirror was upright with
+  every word backwards, flip alone reads right. Node image only; the P4
+  image is unchanged.
+  Same image, the short frames (#256): a photograph whose frame started
+  within the same frame period as the resolution or quality write came
+  back a third the size under a correct header, half the picture blank,
+  on a coin toss per camera (the frames armed 40 ms after the command
+  were broken, those armed 250 ms after were whole). The node's
+  freshness gate now requires one full frame period, 130 ms, between the
+  last encoding change and the frame's own start. At most one extra
+  frame per capture that changed size, nothing otherwise.
+  P4 image, the lens order (#255): on the D1 carrier the sockets run CAM 1
+  at the shooter's right to CAM 4 at the left, and the P4 drew its four
+  marks and played the wiggle with CAM 1 at the left. `board_d4v1.h` now
+  separates copper from position: `BOARD_CAM_AT_POSITION` names the
+  socket at each lens position, left to right as the shooter holds the
+  body, and `cam_link.c` binds the four channels through it once at
+  init. The marks, the wiggle, C1..C4 on the card and cam1..cam4 on the
+  wire are positions; the socket a lens sits in is in the boot log.
+  P4 image, node updates: FW_BEGIN to a node went out while the viewfinder
+  was pumping, and a node holding a finder frame answers BUSY; on the
+  bench two of four refused the first knock, then all four refused five
+  tries each. The update path now holds the viewfinder for the whole node
+  session and gives it back when the session closes.
+  P4 image, the camera bank's power cycle: 400 ms off left all four nodes
+  hung on the D1 carrier, behind their switches' capacitance the XIAO's
+  3.3 V never reached the ESP32-S3's reset floor, and only pulling the
+  carrier's supply brought them back. The cycle now holds the bank off
+  for 1500 ms.
+  P4 image, the links after a node reboots: every camera request began
+  with `uart_flush_input()`, and a flush that runs while a node's boot
+  banner is landing leaves that port's receive ring returning nothing for
+  ever. That is what a node that "never came back" after its update was,
+  and why the recovery pulse took other nodes with it, and why a P4
+  restart brought every node back without any node rebooting. The ring is
+  now read out instead of flushed. Also: the P4's own update erases its
+  slot as the chunks arrive instead of all at BEGIN (the KDP task held
+  for seconds, once for good), and the restart after a verified update
+  runs on its own task with a forced reset 3 s behind it (one verified
+  update was followed by no restart at all).
+  P4 image, the links after a camera bank power cycle: the pulse does cut
+  the nodes' power (they report a power-on boot after it), and every one
+  of the P4's four UART receivers was deaf afterwards until the P4
+  restarted, which reinstalls the drivers; a node's dead TX line is a
+  continuous break on the P4's RX for the 1500 ms. The four link drivers
+  now come down before the bank goes off and go back up after it is on,
+  and a channel that has gone ten requests without an answer gets its
+  driver put back on its own, at most once a minute.
+  P4 image, the link rate after a node reboots (the cause of every dead
+  link on the first stacked bench): at boot the body lifts every node to
+  3 Mbaud; a node that reboots, after its own update or the recovery
+  pulse, comes up at 921600 while its channel stays at 3 Mbaud, and
+  nothing ever asks for it there. A P4 restart ran the ladder again,
+  which is why a restart revived every node without any node rebooting.
+  The probe sweep now searches the rates for a node that stops answering
+  and lifts it when found (an empty socket pays that every fifth sweep),
+  the update watch asks the same way, and a bank power cycle sets every
+  channel back to the default the nodes will come up at. CAMERA_LINK_STATS
+  and the camera rows report the channel's real rate; they reported the
+  default as a constant, which hid this for a day.
+  P4 image, the picture: the defaults move to the sensor's whole frame,
+  2048x1536, at JPEG quality 95, from 1600x1200 at 85. Measured on the
+  merged image: 130 to 160 KB a frame, four frames in 1.3 to 1.5 s,
+  detail the smaller frame does not carry, and the same memory afterwards
+  as the smaller frame. On an image built from main, with half the
+  headroom, the whole frame starved the links (#257); the product image
+  is built on the UI branch. A unit that has been configured keeps its
+  settings.
+  P4 image, a log line: a capture whose upload job did not fit the RAM
+  window logged "not queued (ESP_ERR_NO_MEM); reconciliation will retry
+  at boot", which read as a leak and was neither; the record is on the
+  card and the next pass takes it, and the line says so.
 - **Firmware 0.4.63: the start opens on the ODD JOBS mark, the screen is seen over KDP, review is faster and the glass offers only what the body has (#244, #245, #246, #247).**
   The boot field, its splash and the menu cascade are gone. The start fades
   up the 128 px ODD JOBS mark over four slot outlines; a cell fills when its

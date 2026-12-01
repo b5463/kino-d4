@@ -37,6 +37,11 @@
  */
 #define LINK_RX_BUF (4 * (NL_CHUNK_MAX + 64))
 
+/* Defined below camlink_init's comment block; used by every request. */
+struct channel_s;
+static void drain_rx(struct channel_s *ch);
+static void channel_heal_if_deaf(struct channel_s *ch);
+
 /*
  * One rate probe, when looking for a node whose rate we do not know (#221).
  *
@@ -142,6 +147,12 @@ struct channel_s {
    * repeats are counted instead of printed. */
   uint32_t timeout_run;
   int64_t timeout_logged_us;
+  /* The UART driver's life on this channel. It is torn down for a camera
+   * bank power cycle and put back after it, and put back on its own after
+   * a long run of silence (see channel_install). */
+  bool installed;
+  int64_t installed_us;   /* when the driver was last installed */
+  uint32_t reinstalls;    /* how many times since boot, for the stats */
 };
 
 /* How long a channel stays quiet about a fault it has already reported. */
@@ -260,6 +271,13 @@ static esp_err_t request_raw(int cam, uint8_t cmd, uint8_t flags, const uint8_t 
   if (!valid_cam(cam)) return ESP_ERR_INVALID_ARG;
   channel_t *ch = &s_ch[cam];
   xSemaphoreTake(ch->lock, portMAX_DELAY);
+  channel_heal_if_deaf(ch);
+  if (!ch->installed) {
+    /* No driver: the bank is off, or the port would not come back. The
+     * next request tries again; this one is not charged to the node. */
+    xSemaphoreGive(ch->lock);
+    return ESP_ERR_INVALID_STATE;
+  }
 
   memset(&ch->pending, 0, sizeof ch->pending);
   ch->pending.ch = ch;
@@ -287,7 +305,7 @@ static esp_err_t request_raw(int cam, uint8_t cmd, uint8_t flags, const uint8_t 
   const uint32_t disc_before = ch->decoder.stats.discarded_bytes;
 
   int64_t start = esp_timer_get_time();
-  uart_flush_input(ch->uart);
+  drain_rx(ch);
   kdp_decoder_reset(&ch->decoder);
   /* The return was discarded. A short or failed write means the node never saw
    * the request, and the only evidence was a peer timeout 250-12000 ms later,
@@ -421,6 +439,152 @@ static esp_err_t request_raw(int cam, uint8_t cmd, uint8_t flags, const uint8_t 
   return result;
 }
 
+/*
+ * Empty the port's receive ring by reading it, never by uart_flush_input().
+ *
+ * Every request began with uart_flush_input(). The driver's flush walks the
+ * ring buffer while its ISR may be filling it, and when bytes land during
+ * the walk the ring's accounting is left wrong: from then on
+ * uart_read_bytes() returns nothing on that port, for ever, with no error.
+ * The bytes that land at exactly that moment are a node's boot spew: the
+ * ROM bootloader prints its banner on the node's D6 at 115200 at every
+ * reset, which arrives here as a burst of framing errors and junk at the
+ * instant the P4 is polling the node that just rebooted. First stacked
+ * bench, 2026-12-01: a node that rebooted after its update never answered
+ * again (zero bytes, not even its banner), the recovery pulse rebooted the
+ * other three and took one or three of them down the same way, and a P4
+ * restart, which reinstalls the drivers, brought every node back without
+ * any node rebooting. Which channel died was timing, not the socket.
+ *
+ * Reading the ring out with a zero wait is the ISR's own path and cannot
+ * corrupt it. The junk is counted as discarded, as it was.
+ */
+static void drain_rx(channel_t *ch) {
+  uint8_t junk[128];
+  for (int rounds = 0; rounds < 512; rounds++) {
+    size_t avail = 0;
+    if (uart_get_buffered_data_len(ch->uart, &avail) != ESP_OK || avail == 0) break;
+    const int got = uart_read_bytes(ch->uart, junk, avail < sizeof junk ? avail : sizeof junk, 0);
+    if (got <= 0) break;
+    ch->decoder.stats.discarded_bytes += (uint32_t)got;
+  }
+}
+
+/*
+ * Install this channel's UART driver, or put it back.
+ *
+ * The driver is installed once at boot and, since the first stacked bench
+ * (2026-12-01), again whenever the camera bank has been power-cycled and
+ * whenever a channel has gone a long time without an answer. A node's
+ * power cycle holds its TX line, this port's RX, at 0 V for the 1500 ms
+ * the bank is off: a continuous break at 921600, the receive FIFO
+ * overflowing for a second and a half, and when the node came back and
+ * answered, the port read nothing, for ever. Every node answered the
+ * moment the P4 restarted, which reinstalls the drivers; no node had
+ * rebooted for it. Reinstalling the driver resets the peripheral the way
+ * a boot does, and costs the channel's 33 KB ring for the duration of the
+ * call. Caller holds ch->lock, or is camlink_init.
+ *
+ * The RX interrupt at 32 of the 128 FIFO bytes, not the driver's 120 (#158):
+ * every note in this file about "1.39 ms of FIFO slack" assumed the ISR
+ * is asked for the first byte. It is not: UART_FULL_THRESH_DEFAULT is 120
+ * (esp_driver_uart/src/uart.c), so on a continuous 8 KB chunk the ISR has
+ * 8 bytes - 87 us at 921600 - before the FIFO overflows. Measured with a
+ * 1 ms timer probe on this core (isr_watch.c), interrupt gaps of 1.5-2.9 ms
+ * happen constantly: a cache writeback for the compositor, a gallery tile
+ * decode, a worker's card write, on either core, and none of them can be
+ * pinned away because the stall is the shared cache's, not one core's
+ * interrupt mask. 32 gives the ISR 96 bytes, ~1.04 ms, and took the
+ * four-camera capture burst from ~1 lost chunk tail per capture to 0.15-
+ * 0.65. What remains is the >1.4 ms stalls, which capture.c now keeps out
+ * of the transfer window entirely. Costs ~2,900 interrupts/s per channel
+ * under a full transfer instead of ~770. No event queue, and no IRAM
+ * interrupt flag: both were tried on 2026-08-29 and both are worse (see
+ * sdkconfig.defaults for the bisect that settled the IRAM one).
+ */
+static esp_err_t channel_install(channel_t *ch) {
+  const uart_config_t config = {
+      .baud_rate = (int)ch->baud,
+      .data_bits = UART_DATA_8_BITS,
+      .parity = UART_PARITY_DISABLE,
+      .stop_bits = UART_STOP_BITS_1,
+      .flow_ctrl = UART_HW_FLOWCTRL_DISABLE,
+      .source_clk = UART_SCLK_DEFAULT,
+  };
+  if (ch->installed) {
+    uart_driver_delete(ch->uart);
+    ch->installed = false;
+  }
+  esp_err_t err = uart_driver_install(ch->uart, LINK_RX_BUF, 0, 0, NULL, 0);
+  if (err == ESP_OK) err = uart_param_config(ch->uart, &config);
+  if (err == ESP_OK) err = uart_set_rx_full_threshold(ch->uart, 32);
+  if (err == ESP_OK)
+    err = uart_set_pin(ch->uart, ch->tx_pin, ch->rx_pin, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE);
+  if (err != ESP_OK) {
+    if (uart_is_driver_installed(ch->uart)) uart_driver_delete(ch->uart);
+    return err;
+  }
+  ch->installed = true;
+  ch->installed_us = esp_timer_get_time();
+  kdp_decoder_reset(&ch->decoder);
+  return ESP_OK;
+}
+
+static void channel_uninstall(channel_t *ch) {
+  if (!ch->installed) return;
+  uart_driver_delete(ch->uart);
+  ch->installed = false;
+}
+
+/* A channel that has not answered this many requests in a row, with the
+ * driver this old, gets its driver put back before the next request. Ten
+ * HELLOs at the probe's cadence is a few seconds of silence; a node that is
+ * really absent costs one reinstall a minute, nothing more. */
+#define SELF_HEAL_TIMEOUTS 10
+#define SELF_HEAL_MIN_AGE_US (60 * 1000000)
+
+/* Caller holds ch->lock. */
+static void channel_heal_if_deaf(channel_t *ch) {
+  const int64_t now = esp_timer_get_time();
+  if (ch->installed && ch->timeout_run < SELF_HEAL_TIMEOUTS) return;
+  if (ch->installed && now - ch->installed_us < SELF_HEAL_MIN_AGE_US) return;
+  const esp_err_t err = channel_install(ch);
+  ch->reinstalls++;
+  klog(ch->tag, "uart%d driver put back after %lu silent requests: %s", (int)ch->uart,
+       (unsigned long)ch->timeout_run, err == ESP_OK ? "ok" : esp_err_to_name(err));
+}
+
+void camlink_bank_off(void) {
+  for (int i = 0; i < CAMLINK_CAMS; i++) {
+    channel_t *ch = &s_ch[i];
+    if (ch->lock == NULL) continue;
+    /* Bounded: a transfer in flight on a dead node is what the cycle is
+     * for, and it holds the lock for its whole timeout. */
+    if (xSemaphoreTake(ch->lock, pdMS_TO_TICKS(4000)) != pdTRUE) continue;
+    channel_uninstall(ch);
+    /* Every node comes back from a power cycle at the default rate; the
+     * channel listens there when the driver returns, and the sweep lifts
+     * the node to the wanted rate once it answers (camlink_recover_ch). */
+    ch->baud = NL_DEFAULT_BAUD;
+    xSemaphoreGive(ch->lock);
+  }
+}
+
+void camlink_bank_on(void) {
+  /* The nodes' ROM bootloaders print their banners on these lines at 115200
+   * for the first ~300 ms after power; let that pass before listening. */
+  vTaskDelay(pdMS_TO_TICKS(400));
+  for (int i = 0; i < CAMLINK_CAMS; i++) {
+    channel_t *ch = &s_ch[i];
+    if (ch->lock == NULL) continue;
+    if (xSemaphoreTake(ch->lock, pdMS_TO_TICKS(4000)) != pdTRUE) continue;
+    const esp_err_t err = channel_install(ch);
+    ch->timeout_run = 0;
+    if (err != ESP_OK) klog(ch->tag, "uart%d did not come back after the bank cycle: %s", (int)ch->uart, esp_err_to_name(err));
+    xSemaphoreGive(ch->lock);
+  }
+}
+
 esp_err_t camlink_init(void) {
   static const struct {
     uart_port_t uart;
@@ -434,22 +598,23 @@ esp_err_t camlink_init(void) {
       {BOARD_CAM4_UART_NUM, BOARD_CAM4_TX, BOARD_CAM4_RX, "C4"},
   };
 
-  const uart_config_t config = {
-      .baud_rate = NL_DEFAULT_BAUD,
-      .data_bits = UART_DATA_8_BITS,
-      .parity = UART_PARITY_DISABLE,
-      .stop_bits = UART_STOP_BITS_1,
-      .flow_ctrl = UART_HW_FLOWCTRL_DISABLE,
-      .source_clk = UART_SCLK_DEFAULT,
-  };
+  /* Channel i is lens position i+1, left to right as the shooter holds the
+   * body; the socket that sits there is the board's business (#255). The
+   * tag stays the position, because that is the name the owner reads in
+   * the UI and on the card; the boot line below says which socket it is. */
+  static const int AT_POSITION[CAMLINK_CAMS] = BOARD_CAM_AT_POSITION;
 
   for (int i = 0; i < CAMLINK_CAMS; i++) {
     channel_t *ch = &s_ch[i];
-    ch->uart = WIRING[i].uart;
+    const int socket = AT_POSITION[i] - 1;
+    ch->uart = WIRING[socket].uart;
     ch->baud = NL_DEFAULT_BAUD;
-    ch->tx_pin = WIRING[i].tx;
-    ch->rx_pin = WIRING[i].rx;
+    ch->tx_pin = WIRING[socket].tx;
+    ch->rx_pin = WIRING[socket].rx;
     ch->tag = WIRING[i].tag;
+    if (socket != i) {
+      klog(ch->tag, "lens %d is carrier socket CAM %d on UART%d", i + 1, socket + 1, (int)ch->uart);
+    }
     ch->info.chip_revision = -1;
     ch->info.heap_kb = -1;
     ch->info.psram_kb = -1;
@@ -462,11 +627,7 @@ esp_err_t camlink_init(void) {
     /* A port that will not install is a channel that stays absent, not a
      * boot failure: three unwired nodes must never stop the one that is
      * wired from working. */
-    /* No event queue, and no IRAM interrupt flag. Both were tried on
-     * 2026-08-29 and both are worse - see sdkconfig.defaults for the bisect
-     * that settled the IRAM one. */
-    esp_err_t err = uart_driver_install(ch->uart, LINK_RX_BUF, 0, 0, NULL, 0);
-    if (err == ESP_OK) err = uart_param_config(ch->uart, &config);
+    esp_err_t err = channel_install(ch);
     /*
      * The RX interrupt at 32 of the 128 FIFO bytes, not the driver's 120 (#158).
      *
@@ -484,10 +645,6 @@ esp_err_t camlink_init(void) {
      * of the transfer window entirely. Costs ~2,900 interrupts/s per channel
      * under a full transfer instead of ~770.
      */
-    if (err == ESP_OK) err = uart_set_rx_full_threshold(ch->uart, 32);
-    if (err == ESP_OK)
-      err = uart_set_pin(ch->uart, ch->tx_pin, ch->rx_pin, UART_PIN_NO_CHANGE,
-                         UART_PIN_NO_CHANGE);
     if (err != ESP_OK) {
       klog(ch->tag, "uart%d unavailable: %s", (int)ch->uart, esp_err_to_name(err));
       continue;
@@ -954,7 +1111,7 @@ static esp_err_t baud_set_locked(channel_t *ch, uint32_t baud) {
   uart_wait_tx_done(ch->uart, pdMS_TO_TICKS(100));
   const esp_err_t err = uart_set_baudrate(ch->uart, baud);
   if (err == ESP_OK) {
-    uart_flush_input(ch->uart);
+    drain_rx(ch);
     ch->baud = baud;
   }
   xSemaphoreGive(ch->lock);
@@ -976,6 +1133,33 @@ static bool baud_probe(channel_t *ch, int cam, uint32_t baud) {
   if (baud_set_locked(ch, baud) != ESP_OK) return false;
   return camlink_hello_ch_timeout(cam, BAUD_PROBE_TIMEOUT_MS) == ESP_OK;
 }
+
+/*
+ * The rate the body settled on at boot (main.c settle_link_baud): what a
+ * node is lifted to whenever it is found at another rate. NL_DEFAULT_BAUD
+ * until the sweep has settled it.
+ */
+static uint32_t s_wanted_baud = NL_DEFAULT_BAUD;
+
+void camlink_set_wanted_baud(uint32_t baud) { s_wanted_baud = baud; }
+uint32_t camlink_wanted_baud(void) { return s_wanted_baud; }
+
+/*
+ * Find a node wherever it is and bring it to the wanted rate.
+ *
+ * This is the whole of the first stacked bench's "node never came back"
+ * (2026-12-01). At boot the body finds every node at 921600 and lifts it
+ * to 3 Mbaud, and the link runs there. A node that reboots - after its own
+ * update, or when the recovery pulse cuts the bank - comes up at 921600
+ * again, while this end keeps its channel at 3 Mbaud and hears nothing;
+ * every HELLO, probe and update knock went out at the wrong rate for ever,
+ * and CAMERA_LINK_STATS reported the default rate as a constant, so the
+ * mismatch was invisible. A P4 restart ran the ladder again, found the
+ * nodes at 921600 and lifted them, which is why a restart always revived
+ * every node without any node rebooting. Bounded: up to four probes of
+ * BAUD_PROBE_TIMEOUT_MS and one SET_BAUD exchange.
+ */
+esp_err_t camlink_recover_ch(int cam) { return camlink_resync_baud_ch(cam, s_wanted_baud); }
 
 esp_err_t camlink_resync_baud_ch(int cam, uint32_t baud) {
   if (!valid_cam(cam)) return ESP_ERR_INVALID_ARG;

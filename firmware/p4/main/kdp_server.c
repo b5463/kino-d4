@@ -2348,7 +2348,7 @@ static cJSON *build_camera_info(int index) {
       if (info.psram_kb >= 0) cJSON_AddNumberToObject(node, "psramKB", info.psram_kb);
       if (info.sensor_pid[0] != '\0') cJSON_AddStringToObject(node, "sensorPid", info.sensor_pid);
       cJSON_AddBoolToObject(node, "autofocus", info.autofocus);
-      cJSON_AddNumberToObject(node, "baud", NL_DEFAULT_BAUD);
+      cJSON_AddNumberToObject(node, "baud", (double)camlink_baud_ch(index));
     }
   }
   /*
@@ -2427,7 +2427,10 @@ static void handle_link_stats(uint32_t seq, cJSON *req) {
 
   cJSON *json = cJSON_CreateObject();
   cJSON_AddStringToObject(json, "cam", cam_id_str(index));
-  cJSON_AddNumberToObject(json, "baud", NL_DEFAULT_BAUD);
+  /* The channel's own rate, not the default as a constant: the constant
+   * hid a body at 3 Mbaud talking to a rebooted node at 921600 for a whole
+   * bench day. */
+  cJSON_AddNumberToObject(json, "baud", (double)camlink_baud_ch(index));
   cJSON_AddBoolToObject(json, "connected", info.online);
   cJSON_AddNumberToObject(json, "rxFrames", stats.rx_frames);
   cJSON_AddNumberToObject(json, "txFrames", stats.tx_frames);

@@ -17,6 +17,45 @@ Rules:
 - Do not rewrite history. A failed assumption keeps its row, marked `FAILED`,
   with the replacement in a new row.
 
+## Status — updated 2026-12-01, firmware 0.4.64: the first stacked bench on the D1 carrier
+
+The four nodes on the D1 dev carrier (#250), the carrier on the P4's JP1, the
+first time the whole stack has run as one unit (KD4-D121BC, nodes at the
+socketed height). Every row below was measured on it.
+
+- Power: the carrier's rail from its own USB-C; the P4 from its own USB-C, the
+  two kept apart by U1001 as designed. A node's 5 V passes through its LINK
+  header: four empty LINK footprints were four dead nodes with PWR and CAM lit.
+- Links: all four nodes answer, lifted to 3 Mbaud by the boot ladder, a
+  four-camera 1600x1200 capture complete in 1.52 s. The dead-link mechanism
+  that cost the day: a node that reboots (its own update, or the camera bank
+  pulse) comes up at 921600 while its channel stayed at 3 Mbaud, and
+  CAMERA_LINK_STATS reported the default rate as a constant. Fixed in 0.4.64
+  by a resync wherever a node goes silent; the stats report the real rate.
+  Verified: three nodes rebooted in turn through link updates, each back and
+  lifted within the first sample, no bank pulse fired.
+- Camera bank pulse: GPIO31 low does cut the nodes' power (every node reports
+  a power-on boot after it). 1500 ms off now; 400 ms left nodes hung.
+- Nodes on the carrier: the OV3660 image is upside down and NOT mirrored
+  (vflip alone); CAM 1 sits at the shooter's right (the P4 maps positions to
+  sockets). Short frames after a reboot (a third the size, the right half
+  blank) were the frame armed inside the frame period of the resolution and
+  quality writes; with the 130 ms settle gate, 36 of 36 frames whole across
+  three node reboots.
+- P4 memory: an image from main booted with 59 KB internal free, 45 KB minimum
+  and a 15 KB largest DMA block, and at 7 KB (with 2048x1536 configured) the
+  links starved and uploads were refused ESP_ERR_NO_MEM; the ui/next-245
+  head built the same way boots with 73, 69 and 31 (#257). 0.4.64 is built on
+  the UI branch for that reason.
+- P4 update over the link: FW_BEGIN erasing the 3 MB slot at once held the
+  KDP task past the host's timeout and twice the unit answered nothing until a
+  reset over the serial lines; the erase is per chunk now, and the restart
+  after a verified update is forced 3 s behind the orderly one (one verified
+  update was followed by no restart).
+- Still PROVISIONAL: `camHeadScatter`, `combSetFloat` (the body); the 3 Mbaud
+  link's margin through the carrier's 2.2k series resistors is measured only
+  by a day of clean captures, not by an eye diagram.
+
 ## Status — updated 2026-09-02, firmware 0.4.28
 
 One D4 shutter produces a truthful, durable four-frame set: 20 of 20 grouped
