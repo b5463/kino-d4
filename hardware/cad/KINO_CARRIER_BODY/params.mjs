@@ -445,6 +445,24 @@ export const P = Object.freeze({
   coverLip: [20.0, 2.5],     // width x thickness: a thumb needs 16; at 30 the open slot under the eyes read as a mouth. 1.5 thick snapped under the shove a stuck cover needed (2026-11-22): at 0.08 layers the lip's layers are its weak axis
   coverLipLeft: 33.4,        // the lip centred on the bar (86.8 - 20) / 2: the thumb pushes on the cover's axis, so it cannot yaw it (at 45 the push was 11.6 off-axis and the 2.0 cover went sideways and stuck); the wordmark ends at 33
   coverLipRoot: 0.8,         // 45 degree root on the lip's three free sides: the lip takes a face-down drop and the thumb's shove (0.4 was part of the snap)
+  // The cover's breakaway ears (fifty-first cut, 2026-12-01). The owner's
+  // B01 lifted an arm on two prints with the 4 mm brim and a bed spray: the
+  // arm's tip is the bar's bottom corner, a 1.3 mm strip of first layer
+  // ending in the R3 round, and PETG pulls a corner up as it cools faster
+  // than a brim can hold it. Two ears, one at each bottom corner, printed
+  // with the part and cut off after: a disc joined to the part's FIRST
+  // LAYER by a neck on the corner's diagonal. The neck meets the part inside
+  // the bed chamfer's shadow (the first layer's outline is bedChamfer inside
+  // the nominal one), so what a flush cut at the corner leaves lies under
+  // the chamfer's slope: inside the outline, in the plane of the back,
+  // touching neither the rim nor the floor (gated). The face does not
+  // change; a printed face takes this cover.
+  coverEarD: 9.0,            // the disc: 64 mm^2 of first layer a corner, held by the bed and the brim round it
+  coverEarT: 0.4,            // the disc: two whole layers, so the brim and the bed hold it flat
+  coverEarNeckT: 0.2,        // the neck: ONE layer (the owner, 2026-12-01: "make it more easily breakaway"). 0.24 mm^2 of PETG at the waist holds a curling corner (a few newtons on paper) and twists off by hand
+  coverEarNeckW: 2.0,        // the neck across the corner's diagonal, at its ends
+  coverEarNeckWaist: 1.2,    // the neck's width ON the nominal corner line: the snap happens there, and three lines of the nozzle is the least that prints as a strip
+  coverEarNeckL: 1.0,        // the neck past the nominal corner before the disc: a fingernail's room
   coverLipAboveFace: 1.5,    // visible as a slide from across the room, as the XA's and the Minox's sills are; 0.5 was invisible, and a glove or a dry thumb could not lift the cover closed on 1.0    // the lip stands this far proud of the face, closed and stowed, so the thumb pad can push it down and lift it back; its height off the cover is derived
   // The brand on the bar: "odd jobs" engraved in the cover's top, as the
   // concept's nameplate, reading as shadow.

@@ -303,5 +303,29 @@ export function buildFace({ armT = P.sliderArmT } = {}) {
     return fuse([half(rLo, false), half(rUp, true)]).intersect(armBand);
   });
   const cover = status("cover", fuse([plateC, lip, ...bumps]).subtract(fuse(edgeCuts)).simplify(1e-3));
-  return { face, cover, lipProud, markBox: { x: markX, y: markY, w: mw, h: mh } };
+  // ---- The breakaway ears (fifty-first cut) ----------------------------------
+  // Print only: `coverPrint` carries them, `cover` (the part in its track, the
+  // gates) does not. One at each bottom corner, where the arm's tip is. A
+  // disc of coverEarD, coverEarT thick, and a neck coverEarNeckW wide on the
+  // corner's diagonal from 0.3 inside the FIRST LAYER's outline (radius
+  // cornerR - bedChamfer round the corner's centre) to coverEarNeckL past
+  // the nominal corner. See params.mjs at coverEarD for why the cut's
+  // remnant is harmless.
+  const ears = [];
+  {
+    const er = P.coverEarD / 2, et = P.coverEarT, nt = P.coverEarNeckT, nw = P.coverEarNeckW, ww = P.coverEarNeckWaist, nl = P.coverEarNeckL;
+    for (const [edge, dir] of [[sx0, 1], [sx1, -1]]) {
+      const cx = edge + dir * cr, cy = sy0 + cr;            // the corner's centre
+      const ux = -dir * Math.SQRT1_2, uy = -Math.SQRT1_2;   // outward on the diagonal
+      const r0 = cr - bc - 0.3, r1 = cr + nl;                // 0.3 into the first layer; the disc's root
+      // One layer, waisted to coverEarNeckWaist on the nominal corner line
+      // (radius cr from the corner's centre): the snap happens there.
+      const at = (r, w) => cylZ(cx + ux * r, cy + uy * r, sBack, w / 2, nt, 24);
+      const neck = fuse([Manifold.hull([at(r0, nw), at(cr, ww)]), Manifold.hull([at(cr, ww), at(r1, nw)])]);
+      const disc = cylZ(cx + ux * (r1 + er - 0.2), cy + uy * (r1 + er - 0.2), sBack, er, et, 64);
+      ears.push(fuse([neck, disc]));
+    }
+  }
+  const coverPrint = status("cover with ears", fuse([cover, ...ears]).simplify(1e-3));
+  return { face, cover, coverPrint, ears, coverBox: [sx0, sy0, sx1, sy1], lipProud, markBox: { x: markX, y: markY, w: mw, h: mh } };
 }

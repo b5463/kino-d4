@@ -72,7 +72,7 @@ function buildDummy() {
 const { bare, shell } = buildShell();
 const frame = buildFrame();
 const dummy = buildDummy();
-const { face, cover, lipProud, markBox } = buildFace();
+const { face, cover, coverPrint, ears, coverBox, lipProud, markBox } = buildFace();
 const button = buildShutterButton();
 const comb = buildComb();
 const jigBar = buildJigBar();
@@ -190,6 +190,23 @@ const onePart = (name, m) => check(`${name} is one part`, m.decompose().length =
   check("battery bay is inside the carrier outline", bx0 >= 0 && by0 >= 0 && bx1 <= P.carrierW && by1 <= P.carrierH, "the cell never meets a wall");
 }
 for (const [n, m] of [["shell", shell], ["rear frame", frame], ["face", face], ["cover", cover], ["head comb", comb], ["jig bar", jigBar], ["jig plate", jigPlate], ["jig lock", jigLock]]) onePart(n, m);
+
+// ---- The cover's breakaway ears (fifty-first cut): two layers at the bottom
+// corners, joined inside the bed chamfer's shadow, nothing of them where the
+// cover meets its track once they are cut off.
+{
+  const [cx0, cy0, cx1, cy1] = coverBox;
+  const earsAll = fuse(ears);
+  const nominal = rbox(cx0, cy0, FACE.floorZ - 1, cx1, cy1, FACE.floorZ + 10, P.sliderCornerR);   // the part's own plan outline, R3 corners: what the ear leaves must lie inside it
+  const inside = earsAll.intersect(nominal).subtract(cover);           // what the ears add inside the outline: the cut's remnant at most
+  const top = inside.volume() > 1e-6 ? inside.boundingBox().max[2] - FACE.floorZ : 0;
+  check("B01's ears snap at the corner line and join only inside the bed chamfer's shadow",
+    Math.abs(P.coverEarT - 2 * 0.2) < 1e-9 && Math.abs(P.coverEarNeckT - 0.2) < 1e-9 && P.coverEarNeckWaist >= 1.2 && earsAll.boundingBox().max[2] - FACE.floorZ <= P.coverEarT + 1e-6 && top <= P.coverEarNeckT + 1e-6 && vol(earsAll, cover) > 0.05 && vol(earsAll.subtract(nominal), cover) < 1e-6,
+    `discs ${P.coverEarT} thick, necks ${P.coverEarNeckT} (one layer) waisted to ${P.coverEarNeckWaist} on the corner line; inside the outline they rise ${r2(top)} under a ${P.bedChamfer} chamfer, ${inside.volume().toFixed(2)} mm^3 of remnant at most across both corners, in the plane of the back; outside it they touch the cover nowhere; ${r2(vol(earsAll, cover))} mm^3 shared with the first layer`);
+  const outsideTop = Math.max(...ears.map((e) => e.subtract(nominal).boundingBox().max[1])) - cy0;
+  check("B01's ears stand below the bumps' band", outsideTop < P.sliderBumpY - P.sliderBumpR - 0.3,
+    `outside the outline the ears reach Y ${r2(outsideTop)} above the bottom edge; the bumps' feet start at ${r2(P.sliderBumpY - P.sliderBumpR)} on the flanks, so a flush cutter at the corner meets no bump`);
+}
 
 // ---- The face jig (forty-ninth cut): the pins in the cells and the bores,
 // the cones on the sinks' own line, the bar between the lips, the plate in
@@ -902,7 +919,7 @@ const printSpec = {
   "A01-KINO_CARRIER_SHELL.stl": [shell, [180, 0, 0], shellZones, 5, "the cavity, the USB opening (a 13.4 mm bridge inside the wall), the strap tunnels, the bore's flat ceiling, the leg channels' crush ribs and the chamber's closed rear end (an 18.6 mm bridge inside the pod, under the face); the ledge, the counterbores and the rear insert holes face up"],
   "A03-KINO_CARRIER_REAR_FRAME.stl": [frame, [0, 0, 0], frameZones, 2, "rear face down since the quickswap, so the lugs, the pocket and the fingers grow up from it: the lugs' window tops (9.4 mm bridges: supports OFF, they bridge; the slicer's supports under them took the second A03's lugs with them); the rear face plain since the fortieth cut but for the 3 mm ID (a small bridge in the bed face)"],
   "A02-KINO_CARRIER_FACE.stl": [face, [0, 0, 0], faceZones, 5, "the six insert holes' countersinks at the bed, the A02 letters' top edges in the bottom edge wall (0.3 mm bridges); the lips' undersides are steeper than 45"],
-  "B01-KINO_CARRIER_LENS_COVER.stl": [cover, [0, 0, 0], [[(FACE.panel[0] + FACE.panel[2]) / 2 + FACE.railOff - P.sliderGroove[0] / 2 - 0.5, -1e3, FACE.floorZ - 1, (FACE.panel[0] + FACE.panel[2]) / 2 + FACE.railOff + P.sliderGroove[0] / 2 + 0.5, 1e3, FACE.floorZ + P.sliderGroove[1] + 0.3]], 2, "the groove's ceiling in the back (a 1.8 mm bridge at the bed)"],
+  "B01-KINO_CARRIER_LENS_COVER.stl": [coverPrint, [0, 0, 0], [[(FACE.panel[0] + FACE.panel[2]) / 2 + FACE.railOff - P.sliderGroove[0] / 2 - 0.5, -1e3, FACE.floorZ - 1, (FACE.panel[0] + FACE.panel[2]) / 2 + FACE.railOff + P.sliderGroove[0] / 2 + 0.5, 1e3, FACE.floorZ + P.sliderGroove[1] + 0.3]], 2, "the groove's ceiling in the back (a 1.8 mm bridge at the bed)"],
   "B02-KINO_CARRIER_SHUTTER_BUTTON.stl": [button, [0, 0, 0], [], 1, "nothing: the flange lies on the bed"],
   "B03-KINO_CARRIER_HEAD_COMB.stl": [comb, [180, 0, 0], [], 1, "nothing: the front face lies on the bed, the window chamfers face up"],
   "J01-KINO_JIG_FACE_PINS.stl": [jigBar, [180, 0, 0], JIG.cones.map(([x, y]) => [x - JIG.coneR0 - 0.5, y - JIG.coneR0 - 0.5, JIG.tipZ - 0.3, x + JIG.coneR0 + 0.5, y + JIG.coneR0 + 0.5, JIG.barZ0 + 0.3]), 2, "the four cones' undersides (45 degrees exactly) and the heads' flat shoulders (1.1 mm rings round the necks, the lock bar's bearing), and the rail groove's walls; the bar's back lies on the bed, pins up"],

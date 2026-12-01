@@ -1,6 +1,6 @@
 {
   "package": "KINO_CARRIER_BODY",
-  "generated": "2026-12-01T13:35:50.669Z",
+  "generated": "2026-12-01T18:04:29.315Z",
   "body": {
     "width": 131.4,
     "height": 83.8,
@@ -214,11 +214,11 @@
       ]
     },
     "B01-KINO_CARRIER_LENS_COVER.stl": {
-      "triangles": 3482,
-      "volumeCm3": 4.22,
+      "triangles": 4344,
+      "volumeCm3": 4.28,
       "size": [
-        88.4,
-        16.5,
+        101.14,
+        23.87,
         5.7
       ]
     },
@@ -422,7 +422,7 @@
     }
   },
   "gates": {
-    "total": 256,
+    "total": 258,
     "failed": 0
   },
   "checks": [
@@ -525,6 +525,16 @@
       "name": "jig lock is one part",
       "pass": true,
       "details": "1 component(s)"
+    },
+    {
+      "name": "B01's ears snap at the corner line and join only inside the bed chamfer's shadow",
+      "pass": true,
+      "details": "discs 0.4 thick, necks 0.2 (one layer) waisted to 1.2 on the corner line; inside the outline they rise 0.2 under a 0.4 chamfer, 0.83 mm^3 of remnant at most across both corners, in the plane of the back; outside it they touch the cover nowhere; 0.27 mm^3 shared with the first layer"
+    },
+    {
+      "name": "B01's ears stand below the bumps' band",
+      "pass": true,
+      "details": "outside the outline the ears reach Y 1.63 above the bottom edge; the bumps' feet start at 2.5 on the flanks, so a flush cutter at the corner meets no bump"
     },
     {
       "name": "J01's pins are the lens barrel in the cells and the bores",
@@ -1469,12 +1479,12 @@
     {
       "name": "B01-KINO_CARRIER_LENS_COVER.stl overhangs only where a support's scar would hide",
       "pass": true,
-      "details": "0 mm^2 facing down past 45 degrees outside the named places (allowed 2), 44.06 inside them: the groove's ceiling in the back (a 1.8 mm bridge at the bed)"
+      "details": "0 mm^2 facing down past 45 degrees outside the named places (allowed 2), 37.04 inside them: the groove's ceiling in the back (a 1.8 mm bridge at the bed)"
     },
     {
       "name": "B01-KINO_CARRIER_LENS_COVER.stl fits the bed",
       "pass": true,
-      "details": "88.4 x 16.5 x 5.7"
+      "details": "101.14 x 23.87 x 5.7"
     },
     {
       "name": "B02-KINO_CARRIER_SHUTTER_BUTTON.stl overhangs only where a support's scar would hide",
