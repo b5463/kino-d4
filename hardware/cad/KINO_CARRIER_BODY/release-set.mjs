@@ -2,7 +2,8 @@
 // pieces. validate-stl.mjs and promote.mjs both read it.
 //
 // Part IDs: A = enclosure, B = moving and interaction parts, C = the
-// consumables that are not printed (inserts, foam, screws), T = test coupons, P = the
+// consumables that are not printed (inserts, foam, screws), J = the jigs
+// (tools for the build, not parts of the body), T = test coupons, P = the
 // coupon plates. The same ID is engraved in the part (A01 to A03 and the
 // coupons; the B parts have no face for it), in its file name, in the
 // register in the README and on the bin.
@@ -16,6 +17,10 @@ export const RELEASE_SET = [
   { file: "B01-KINO_CARRIER_LENS_COVER.stl", dir: "print", parts: 1 },
   { file: "B02-KINO_CARRIER_SHUTTER_BUTTON.stl", dir: "print", parts: 1 },
   { file: "B03-KINO_CARRIER_HEAD_COMB.stl", dir: "print", parts: 1 },
+  // The face jig: a tool, not a part of the body. J = jigs.
+  { file: "J01-KINO_JIG_FACE_PINS.stl", dir: "print", parts: 1 },
+  { file: "J02-KINO_JIG_FACE_HANDLE.stl", dir: "print", parts: 1 },
+  { file: "J03-KINO_JIG_FACE_LOCK.stl", dir: "print", parts: 1 },
   // Coupons: pieces of the real parts cut out with boxes. Print these first.
   { file: "T01-KINO_COUPON_SHRINK_BAR.stl", dir: "coupons", parts: 1 },
   { file: "T02-KINO_COUPON_POCKET_GAUGE.stl", dir: "coupons", parts: 1 },
@@ -50,6 +55,9 @@ export const RELEASE_PROCESS = {
   "B01-KINO_CARRIER_LENS_COVER.stl": "FDM, black PETG, 0.20 mm (its heights are whole layers), back down, no support, a 4 mm outer brim for the arms; minimum layer time 10 s for the lip",
   "B02-KINO_CARRIER_SHUTTER_BUTTON.stl": "FDM, dark blue PLA, 0.08 mm, flange down, no support; the plunger alone",
   "B03-KINO_CARRIER_HEAD_COMB.stl": "FDM, black PETG, 0.20 mm, front face down, no support, no brim: the head comb, a 1.4 mm plate with four 8.1 windows chamfered 0.6 on the back; it goes onto the four heads before the core goes in",
+  "J01-KINO_JIG_FACE_PINS.stl": "FDM, black PETG, 0.20 mm, pins up (the bar's back on the bed), no support, no brim: the face jig's pin bar, four 7.0 pins under 45 degree cones that seat in the face's cells, each running through the face, the plate's bore and the empty camera pocket into the cavity, where it necks to 4.8 and ends in a 7.0 head for the lock bar; the rail groove across the underside; on before the core, never with it in; glued back to back into J02's pocket, medium CA",
+  "J03-KINO_JIG_FACE_LOCK.stl": "FDM, black PETG, 0.20 mm, ramps up (the front face on the bed), no support, no brim: the face jig's lock bar, 83 x 17 x 3 in the comb's relief behind the plate, a keyhole at each pin: dropped over the four heads and slid 3.5 mm it rides the necks and its ramps draw it forward: the clamp",
+  "J02-KINO_JIG_FACE_HANDLE.stl": "FDM, dark blue PLA, 0.20 mm, mark up, no support: the face jig's handle plate, the ODD JOBS wordmark raised 0.8 on its top, 40 wide, two 10 mm tabs past the face's edges, a 0.4 pocket in its bed face for J01's back",
   "T01-KINO_COUPON_SHRINK_BAR.stl": "FDM, black PETG, 0.20 mm: a 100 x 10 x 3 bar; measure it, set the slicer's shrink compensation, never scale the shell",
   "T02-KINO_COUPON_POCKET_GAUGE.stl": "FDM, black PETG, 0.20 mm, plate down: three clearance camera pockets of 8.7, 9.0 and 9.3 mm with their funnels, reliefs and bores, each labelled; one head on its XIAO must float in the 9.0 without touching",
   "T12-KINO_COUPON_LEDGE_RING.stl": "FDM, black PETG, 0.20 mm, front end down like the shell, no support: a 9 mm ring of the shell's four walls round the ledge (6 mm behind it, 3 ahead) with the eight crush ribs and their ramps; the real carrier with its four heads slides in from the rear and lands on the ribs and the ledge in plain view; print it before the shell",

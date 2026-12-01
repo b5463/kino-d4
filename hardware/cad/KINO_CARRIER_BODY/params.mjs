@@ -165,6 +165,35 @@ export const P = Object.freeze({
   combT: 1.4,                // seven whole 0.2 layers; it lies in its relief in the plate's inner face with lensFloorGap of air over it
   combRelief: 1.4,           // the plate's inner face cut back this much over the comb's footprint, combReliefClr a side: 3.0 of plate stays in the lens band; the pockets, funnels and the ID sit on the relieved face
   combReliefClr: 0.75,       // round the comb in its relief, a side
+  // The face jig J01 + J02 (forty-ninth cut, 2026-12-01): four pins
+  // through the face's cells into the plate's bores hold the face over the
+  // plate while the glue sets; a plate across the face carries them and the
+  // brand; two tabs past the face's edges lift it off. See jig.mjs.
+  jigFloat: 0.2,             // the bar over the track floor and the plate over the horizon's floor: the four cones in the four sinks are the Z stop, nothing else touches
+  jigBarT: 3.6,              // the bar: floor + 0.2 + 3.6 = the lips' top + 0.6 = the plate's pocket floor (0.2 of float and the 0.4 pocket)
+  jigBarH: 14.0,             // in Y, centred on the lens row; the closed cover is 16.5
+  jigBarR: 2.0,
+  jigLipClr: 0.4,            // a side, past the lips' reach: the bar drops into the track between them
+  jigPinD: 7.0,              // the pin: the lens barrel's own size in the 7.5 cell and the 7.5 bore, 0.25 a side; the cones register, the lock bar clamps
+  jigNeckD: 4.8,             // the neck the lock bar's slot rides on
+  jigNeckAhead: 0.2,         // the neck starts this far in front of the plate's inner face, inside the pocket, so the slot never meets the pin's full width
+  jigHeadLen: 1.6,           // the head behind the neck: its flat shoulder bears on the lock bar's ramps (a 45 degree chamfer there met the ramp on a line and clamped nothing; the 1.1 ring is a small overhang with the pins up)
+  jigTipChamfer: 0.5,
+  jigLockT: 3.0,             // J03, the lock bar, in the comb's relief behind the plate
+  jigLockClr: 0.3,           // a side to the relief's walls, and the head's shoulder behind the bar's rear face at rest
+  jigKeyholeD: 7.7,          // the head (7.0) drops through
+  jigSlotW: 5.0,             // on the 4.8 neck, 0.1 a side
+  jigSlide: 3.5,             // the bar slides this far toward -Y to lock (gated inside the bar's height: the keyhole's top edge 1.0 under the bar's top at 3.5; 4.0 ran over)
+  jigLockRamp: 0.5,          // the ramp beside each slot on the rear face, over the slide: takes up the 0.3 clearance and draws the bar 0.2 forward: the clamp
+  jigPlateT: 3.0,
+  jigPlateH: 16.0,           // inside the horizon's band (sliderH + 2 x horizonPad = 19.5) past its chamfers
+  jigPlateR: 3.0,
+  jigTab: 10.0,              // past the face's outline each side: the fingers
+  jigPocketD: 0.4,           // in the plate's bed face, J01's back in it: the glue joint registers itself
+  jigPocketClr: 0.1,
+  jigMarkW: 40.0,            // the ODD JOBS wordmark raised on the plate's top, this wide (9.05 tall at the mark's own proportion); the symbol's outline is a hairline at this size, the wordmark is the brand's filled shape
+  jigMarkProud: 0.8,         // four layers
+  jigIdCap: 2.5,             // J01 in the pin face, J03 in the rear face
   combWindow: 8.1,           // camBody + 0.2, the fit T02 proved on one head
   combChamfer: 0.6,          // at each window's mouth on the comb's back (up in print): a head camHeadScatter off its place still finds its window
   combMargin: 4.0,           // plate round the outer windows
@@ -507,6 +536,7 @@ export const P = Object.freeze({
 // not the bed.
 export const IDS = Object.freeze({
   shell: "A01", face: "A02", frame: "A03", cover: "B01", plunger: "B02", comb: "B03",
+  jigBar: "J01", jigPlate: "J02", jigLock: "J03",
   inserts: "C01", foam: "C02", screws: "C03", shrinkBar: "T01",
 });
 

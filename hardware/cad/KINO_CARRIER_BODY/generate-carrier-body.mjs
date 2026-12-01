@@ -35,6 +35,7 @@ import { P, Z, XY, IDS, BUILD } from "./params.mjs";
 import { SHELL, buildShell, buildFrame, cameraPocket, frameRibs, latchTooth, cavityRibStations } from "./shell.mjs";
 import { FACE, buildFace, bumpFootChamfer } from "./face.mjs";
 import { COMB, buildComb } from "./comb.mjs";
+import { JIG, buildJigBar, buildJigPlate, buildJigLock, jigIdAt, lockIdAt, wordmarkSection } from "./jig.mjs";
 import { SHUTTER, PLACE, shutterPod, buildShutterButton, capPreview, plungerAtRest } from "./shutter.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -74,6 +75,9 @@ const dummy = buildDummy();
 const { face, cover, lipProud, markBox } = buildFace();
 const button = buildShutterButton();
 const comb = buildComb();
+const jigBar = buildJigBar();
+const jigPlate = buildJigPlate();
+const jigLock = buildJigLock();
 const coverOpen = cover.translate([0, -FACE.travel, 0]);
 const coverMid = cover.translate([0, -FACE.travel / 2, 0]);
 
@@ -185,7 +189,47 @@ const onePart = (name, m) => check(`${name} is one part`, m.decompose().length =
   check("battery bay clears the four spacers", spacerGap >= 1.0, `${r2(bx1 - bx0)} x ${r2(by1 - by0)} mm in plan, ${r2(spacerGap)} mm from the nearest 3.5 mm spacer; a 55 x 73 pouch does not fit this plan`);
   check("battery bay is inside the carrier outline", bx0 >= 0 && by0 >= 0 && bx1 <= P.carrierW && by1 <= P.carrierH, "the cell never meets a wall");
 }
-for (const [n, m] of [["shell", shell], ["rear frame", frame], ["face", face], ["cover", cover], ["head comb", comb]]) onePart(n, m);
+for (const [n, m] of [["shell", shell], ["rear frame", frame], ["face", face], ["cover", cover], ["head comb", comb], ["jig bar", jigBar], ["jig plate", jigPlate], ["jig lock", jigLock]]) onePart(n, m);
+
+// ---- The face jig (forty-ninth cut): the pins in the cells and the bores,
+// the cones on the sinks' own line, the bar between the lips, the plate in
+// the horizon's band, nothing of it in the way of a lens.
+{
+  const J = JIG;
+  check("J01's pins are the lens barrel in the cells and the bores", Math.abs(P.jigPinD - P.camBarrelD) < 1e-9 && P.jigPinD <= P.lensBoreD - 0.4 && P.jigPinD + 0.6 <= P.camBody + 2 * P.camHeadScatter,
+    `${P.jigPinD} in the ${P.lensBoreD} cells and bores, ${r2((P.lensBoreD - P.jigPinD) / 2)} a side, through the ${r2(P.camBody + 2 * P.camHeadScatter)} pockets`);
+  check("J01's cones run on the cells' sinks' own line", Math.abs((J.coneR0 - (J.barZ0 - FACE.floorZ)) - (FACE.boreR + P.cellSink)) < 1e-9 && Math.abs((J.coneR0 - (J.barZ0 - (FACE.floorZ - P.cellSink))) - FACE.boreR) < 1e-9,
+    `45 degrees from r ${r2(J.coneR0)} at the bar's underside: r ${r2(FACE.boreR + P.cellSink)} at the floor (the sink's mouth), r ${r2(FACE.boreR)} at the sink's bottom ${P.cellSink} under it`);
+  check("J01's pins run through the bore and the empty pocket into the cavity, and the jig goes on before the core", J.neckZ1 < Z.pocketFloor && J.neckZ1 > Z.lensFaceZ && J.tipZ < Z.lensFront - 3.0 && J.tipZ > Z.modulePcbFront - 6.0,
+    `the pin's full width ends at Z ${r2(J.neckZ1)}, inside the pocket (floor ${r2(Z.pocketFloor)}, the relieved inner face ${r2(Z.lensFaceZ)}); the tip at ${r2(J.tipZ)}, ${r2(Z.lensFront - J.tipZ)} BEHIND a lens front: never with the core in`);
+  check("J03 lies in the comb's relief behind the plate and locks on the necks", J.lockX0 > COMB.x0 - P.combReliefClr && J.lockX1 < COMB.x1 + P.combReliefClr && J.lockY0 > COMB.y0 - P.combReliefClr && J.lockY1 < COMB.y1 + P.combReliefClr && P.jigKeyholeD >= P.jigPinD + 0.6 && P.jigSlotW >= P.jigNeckD + 0.2 && P.jigPinD / 2 - P.jigSlotW / 2 >= 0.8 && J.lensY + P.jigSlide + P.jigKeyholeD / 2 + 1.0 <= J.lockY1 && J.lensY - P.jigSlotW / 2 - 1.0 >= J.lockY0 && P.jigLockRamp > P.jigLockClr + 0.1 && P.jigLockRamp <= P.jigLockClr + 0.3 && J.neckZ1 - J.neckZ0 >= P.jigLockT + P.jigLockClr + P.jigNeckAhead - 1e-9,
+    `the bar ${r2(J.lockX1 - J.lockX0)} x ${r2(J.lockY1 - J.lockY0)} x ${P.jigLockT} in the ${r2(COMB.x1 - COMB.x0 + 2 * P.combReliefClr)} x ${r2(COMB.y1 - COMB.y0 + 2 * P.combReliefClr)} relief; keyholes ${P.jigKeyholeD} over ${P.jigPinD} heads, slots ${P.jigSlotW} on ${P.jigNeckD} necks, the shoulder's ring ${r2(P.jigPinD / 2 - P.jigSlotW / 2)}; the slide ${P.jigSlide} inside the bar; the ramp ${P.jigLockRamp} over a ${P.jigLockClr} rest clearance: ${r2(P.jigLockRamp - P.jigLockClr)} of draw`);
+  check("J01 drops into the track between the lips and clears the rail", J.barX0 - FACE.panel[0] >= P.sliderClr + P.sliderBevel[0] + 0.3 && FACE.panel[2] - J.barX1 >= P.sliderClr + P.sliderBevel[1] + 0.3 && P.sliderGroove[1] >= P.sliderRail[1] - P.jigFloat + 0.2 && J.barZ1 <= J.pocketZ + 1e-9,
+    `the bar ${r2(J.barX1 - J.barX0)} wide in a ${r2(FACE.panel[2] - FACE.panel[0])} window, ${r2(J.barX0 - FACE.panel[0])} off each wall; the groove ${P.sliderGroove[1]} deep over a ${P.sliderRail[1]} rail with ${P.jigFloat} of float; the bar's back at Z ${r2(J.barZ1)} in J02's pocket at ${r2(J.pocketZ)}`);
+  check("J02 lies in the horizon's band and touches nothing but J01", J.plateY0 >= FACE.horizon[0] + P.horizonChamfer[1] + 0.2 && J.plateY1 <= FACE.horizon[1] - P.horizonChamfer[0] - 0.2 && J.plateZ0 - FACE.trackTop >= P.jigFloat - 1e-9 && J.plateX0 < FACE.outline[0] - 5 && J.plateX1 > FACE.outline[2] + 5,
+    `Y ${r2(J.plateY0)} to ${r2(J.plateY1)} in the band ${r2(FACE.horizon[0])} to ${r2(FACE.horizon[1])} past its chamfers; ${r2(J.plateZ0 - FACE.trackTop)} over the horizon's floor; the tabs ${P.jigTab} past the face's edges`);
+  {
+    const { h } = wordmarkSection(P.jigMarkW, 0, 0);
+    const stroke = 1.3 * P.jigMarkW / 30;   // the cover's own estimate: about 1.3 mm at 30 wide
+    check("J02's wordmark is the brand's own shape at a size that prints", stroke >= P.markMinStroke && P.jigMarkProud >= 0.8 - 1e-9 && h + 2 * P.jigPlateR / 2 <= P.jigPlateH && P.jigMarkW < P.cameraXs[3] - P.cameraXs[0],
+      `${P.jigMarkW} wide, ${r2(h)} tall, strokes about ${r2(stroke)} (at least ${P.markMinStroke}), ${P.jigMarkProud} proud on a ${P.jigPlateH} plate`);
+  }
+  for (const [name, part, at, zFace, id] of [["J01", jigBar, jigIdAt(), J.barZ0, IDS.jigBar], ["J03", jigLock, lockIdAt(), J.lockZ0, IDS.jigLock]]) {
+    const [ix, iy, iw] = at;
+    const probe = textSolid(id, ix, iy, zFace + 0.02, P.jigIdCap, P.idDepth - 0.02, false);
+    const share = 1 - vol(part, probe) / probe.volume();
+    check(`${name} carries its ID in the face that is up in print`, share > 0.98 && ix > P.cameraXs[0] + J.coneR0 + 0.5 && ix + iw < P.cameraXs[1] - J.coneR0 - 0.5,
+      `${P.jigIdCap} mm letters at (${r2(ix)}, ${r2(iy)}), ${iw.toFixed(1)} wide between the first two pins; ${r2(100 * share)} % of the engraving cut`);
+  }
+  const pinsInFace = fuse(JIG.cones.map(([x, y]) => cylZ(x, y, FACE.back + 0.05, JIG.pinR - 0.05, FACE.floorZ - FACE.back - 0.1)));
+  check("J01's pins pass the face's cells", vol(face, pinsInFace) < 0.5, `${r2(vol(face, pinsInFace))} mm^3 of the face in the pins' way through the floor`);
+  check("J01's pins pass the plate's bores and pockets", vol(shell, jigBar) < 0.5, `${r2(vol(shell, jigBar))} mm^3 of the shell in the pins' way`);
+  check("J03 touches the shell nowhere; it lies in air behind the plate", vol(shell, jigLock) < 0.01, `${r2(vol(shell, jigLock))} mm^3 shared with the shell`);
+  check("J03 locked rides the necks and draws on the heads", vol(jigLock, jigBar) > 0.5 && vol(jigLock, jigBar) < 12.0 && vol(jigLock, face) < 0.01,
+    `${r2(vol(jigLock, jigBar))} mm^3 of draw where the four ramps meet the four shoulders (the interference that clamps), nothing in the face`);
+  check("J01 and J02 meet only at the pocket", vol(jigBar, jigPlate) < 0.01 && vol(jigBar, face) < 0.5 && vol(jigPlate, face) < 0.01,
+    `${r2(vol(jigBar, jigPlate))} shared by the two; the bar in the face ${r2(vol(jigBar, face))} (the cones on the sinks' line), the plate in the face ${r2(vol(jigPlate, face))}`);
+}
 check("shutter button file is one part", button.decompose().length === 1, `${button.decompose().length}: the plunger alone; the switch sits in the pod, nothing else is needed`);
 check("shell and frame do not overlap", vol(shell, frame) < 1e-6, `${vol(shell, frame).toFixed(4)} mm^3 shared`);
 check("face sits on the shell without overlap", vol(shell, face) < 1e-6, `${vol(shell, face).toFixed(4)} mm^3 shared`);
@@ -855,6 +899,9 @@ const printSpec = {
   "B01-KINO_CARRIER_LENS_COVER.stl": [cover, [0, 0, 0], [[(FACE.panel[0] + FACE.panel[2]) / 2 + FACE.railOff - P.sliderGroove[0] / 2 - 0.5, -1e3, FACE.floorZ - 1, (FACE.panel[0] + FACE.panel[2]) / 2 + FACE.railOff + P.sliderGroove[0] / 2 + 0.5, 1e3, FACE.floorZ + P.sliderGroove[1] + 0.3]], 2, "the groove's ceiling in the back (a 1.8 mm bridge at the bed)"],
   "B02-KINO_CARRIER_SHUTTER_BUTTON.stl": [button, [0, 0, 0], [], 1, "nothing: the flange lies on the bed"],
   "B03-KINO_CARRIER_HEAD_COMB.stl": [comb, [180, 0, 0], [], 1, "nothing: the front face lies on the bed, the window chamfers face up"],
+  "J01-KINO_JIG_FACE_PINS.stl": [jigBar, [180, 0, 0], JIG.cones.map(([x, y]) => [x - JIG.coneR0 - 0.5, y - JIG.coneR0 - 0.5, JIG.tipZ - 0.3, x + JIG.coneR0 + 0.5, y + JIG.coneR0 + 0.5, JIG.barZ0 + 0.3]), 2, "the four cones' undersides (45 degrees exactly) and the heads' flat shoulders (1.1 mm rings round the necks, the lock bar's bearing), and the rail groove's walls; the bar's back lies on the bed, pins up"],
+  "J02-KINO_JIG_FACE_HANDLE.stl": [jigPlate, [0, 0, 0], [[JIG.barX0 - 1, JIG.barY0 - 1, JIG.plateZ0 - 0.3, JIG.barX1 + 1, JIG.barY1 + 1, JIG.pocketZ + 0.3]], 1, "the pocket's ceiling in the bed face (0.4 up, a recess on the bed); the wordmark stands up from the top"],
+  "J03-KINO_JIG_FACE_LOCK.stl": [jigLock, [180, 0, 0], JIG.cones.map(([x, y]) => [x - JIG.pinR - 1.5, y - P.jigSlotW, JIG.lockZ0 - P.jigLockRamp - 0.3, x + JIG.pinR + 1.5, y + P.jigSlide + P.jigKeyholeD / 2 + 0.5, JIG.lockZ0 + 0.3]), 1, "the ramps' slopes beside the slots (a few degrees, up in print); the front face lies on the bed"],
 };
 const placed = (part, rot, zones) => {
   const b = part.rotate(rot).boundingBox(), t = [-b.min[0], -b.min[1], -b.min[2]];
@@ -1037,6 +1084,7 @@ const report = {
   print: { shrinkPct: P.shrinkPct, ledgeW: P.ledgeW, inserts: 0, screws: { face: "none: glued to the plate", frame: "none: two latches" }, gaugePockets: P.camGaugePockets },
   slide: { bumpClosedY: r2(FACE.bumpClosedY), bumpOpenY: r2(FACE.bumpOpenY), teeth: FACE.teeth.map((t) => ({ name: t.name, land: t.land.map(r2) })), arm: [P.sliderArmT, P.sliderArmSlit, P.sliderArmRoot], bumpOut: P.sliderBumpOut, restPress: P.sliderRestPress, lipGap: FACE.lipGap.map(r2) },
   comb: { outline: [COMB.x0, COMB.y0, COMB.x1, COMB.y1].map(r2), z: [r2(COMB.z0), r2(COMB.z1)], window: P.combWindow, chamfer: P.combChamfer },
+  jig: { bar: [JIG.barX0, JIG.barY0, JIG.barX1, JIG.barY1].map(r2), barZ: [r2(JIG.barZ0), r2(JIG.barZ1)], plate: [JIG.plateX0, JIG.plateY0, JIG.plateX1, JIG.plateY1].map(r2), plateZ: [r2(JIG.plateZ0), r2(JIG.plateZ1)], pin: P.jigPinD, neck: [P.jigNeckD, r2(JIG.neckZ0), r2(JIG.neckZ1)], cone: [r2(2 * JIG.coneR0), r2(JIG.coneH)], tipZ: r2(JIG.tipZ), lock: [JIG.lockX0, JIG.lockY0, JIG.lockX1, JIG.lockY1].map(r2), lockZ: [r2(JIG.lockZ0), r2(JIG.lockZ1)], slide: P.jigSlide, ramp: P.jigLockRamp, markW: P.jigMarkW },
   files, gates: { total: checks.length, failed: checks.filter((c) => !c.pass).length }, checks,
 };
 fs.writeFileSync(path.join(outDir, "carrier-body-release-report.json"), JSON.stringify(report, null, 2));

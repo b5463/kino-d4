@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Design in progress; forty-eighth cut generated and gated in both builds (2026-11-30: the head comb B03 holds the four camera heads square and at pitch before the core goes in; forty-seventh: 1.6 mm of slack in the depth chain, the carrier on the ledge the one Z datum; forty-sixth: the carrier located on eight wall ribs and the camera heads floating in clearance pockets, after the printed shell did not take the four heads; T12 is the ledge ring; the signature moved from the face's glued back to its front, set at the bar's size on the bar's alignment, then cut down to "kino D4" alone; 2026-11-29: the lugs' roots filleted after the second A03's lugs snapped off with their supports; the rear frame's bed face plain after the first A03 lifted; 2026-11-28: the face glued to the plate, the printed keys withdrawn after they failed on the bed; the whole stack out with the rear frame on two bridge latches; the shutter on the top deck at X-; the card hatch gone; the soldered build print-ready in `final/`; the cover's arm set at 1.3 from the sixth T07, "T08 is the one we go with"). Next on the bed: the sixth T07 with P3 (B01, T08, T09, brimmed), the new T05 with B02 and T10, T06 glued on T03, A03 a third time for the lugs (its pocket holds the P4) |
+| Status | Design in progress; forty-ninth cut generated and gated in both builds (2026-12-01: the face jig J01 + J02, four pins through the face's cells into the plate's bores, registers the face on the plate for the glue; forty-eighth: the head comb B03 holds the four camera heads square and at pitch before the core goes in; forty-seventh: 1.6 mm of slack in the depth chain, the carrier on the ledge the one Z datum; forty-sixth: the carrier located on eight wall ribs and the camera heads floating in clearance pockets, after the printed shell did not take the four heads; T12 is the ledge ring; the signature moved from the face's glued back to its front, set at the bar's size on the bar's alignment, then cut down to "kino D4" alone; 2026-11-29: the lugs' roots filleted after the second A03's lugs snapped off with their supports; the rear frame's bed face plain after the first A03 lifted; 2026-11-28: the face glued to the plate, the printed keys withdrawn after they failed on the bed; the whole stack out with the rear frame on two bridge latches; the shutter on the top deck at X-; the card hatch gone; the soldered build print-ready in `final/`; the cover's arm set at 1.3 from the sixth T07, "T08 is the one we go with"). Next on the bed: the sixth T07 with P3 (B01, T08, T09, brimmed), the new T05 with B02 and T10, T06 glued on T03, A03 a third time for the lugs (its pocket holds the P4) |
 | Date | 2026-11-20 |
 | Hardware revision | D4-V1 |
 | Design version before | 0.1.9 |
@@ -1031,6 +1031,35 @@ owner's printer. Two parts:
   new term. The view cone is still inside the 7.5 bore (2.7 wide at the
   bore's front). The T12 ring is unchanged: the ledge and the ribs did
   not move.
+- **The face jig** (forty-ninth cut, 2026-12-01; the owner: "a branded
+  nice looking tool that will at the same time go into all four camera
+  holes that will align the face and the body for the glue, something
+  reusable and nice looking"). A02 is glued flat on A01's plate and
+  nothing but the glue line registers it. J01 is a 3.6 mm PETG bar in
+  the cover's track with four 7.0 pins down through the face's cells,
+  the plate's bores and the empty camera pockets into the cavity, each
+  under a 45 degree cone on the cell's sink's own line, each necked to
+  4.8 behind the plate with a 7.0 head. J03 is a 83 x 17 x 3 PETG lock
+  bar in the comb's relief behind the plate with a keyhole at each pin:
+  dropped over the four heads and slid 3.5 mm it rides the necks, and a
+  ramp beside each slot draws it 0.2 forward, so the heads pull the bar
+  against the plate's inner face while the cones press the face onto
+  the plate: the face is clamped flat at all four lens positions while
+  the glue cures (the owner: "it needs to go way further in, it needs to
+  lock the two together so it's a perfect glue job"). The heads end 5
+  mm behind a lens front: the jig goes on before the core, never with
+  it in (gated). J02 is a
+  151 x 16 x 3 PLA plate across the face in the horizon's band with the
+  ODD JOBS wordmark raised 0.8 on its top, 40 wide, and two 10 mm tabs past the
+  face's edges; a 0.4 pocket in its bed face takes J01's back, glued
+  once. Two parts because one would have put its visible face on the
+  bed: J01 prints pins up, J02 mark up, J03 ramps up. Twelve gates: the
+  pins in the cells, bores and pockets, the cones on the sinks' line,
+  the heads behind a lens and the jig before the core, J03 in the relief
+  and on the necks, J01 between the lips and over the rail, J02 in the
+  band, the wordmark's stroke, the two IDs in material, the pins through
+  the face and the shell, J03 clear of the shell, J03's draw on the
+  heads, J01 and J02 meeting only at the pocket. J = jigs in the part register.
 - **The head comb** (forty-eighth cut, 2026-11-30; the owner: "the main
   issue is the fitting the cameras into the body given the cable is
   short and a hand or tool cant reach in there easily while they are on
