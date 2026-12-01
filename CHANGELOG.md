@@ -22,7 +22,10 @@ KINO has no published release yet. Changes intended for the first release collec
   taken back. Each task registers with
   its size and the stats reply carries it as `stackBytes` next to
   `minFreeBytes`, so a reader can tell 2 KB free of 4 from 2 KB free of
-  16 without the source. P4 image only.
+  16 without the source. Same image: a node status poll that could not
+  take its channel's lock within 200 ms wrote the cached node info
+  anyway (only the give was guarded, #210); it now leaves the previous
+  sample standing, as its own comment promised. P4 image only.
 - **Firmware 0.4.65: a node with no sensor is not `ready` (#157).**
   A camera node whose sensor probe failed (a console reset mid-SCCB
   transaction did it on the bench: `Camera probe failed 0x106`) answered

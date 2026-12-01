@@ -823,14 +823,20 @@ esp_err_t camlink_ping_ch(int cam, uint32_t *rtt_ms) {
      * "cached" already means upstream - it does not block the prober behind
      * another task's capture READ. */
     const bool locked = xSemaphoreTake(ch->lock, pdMS_TO_TICKS(200)) == pdTRUE;
-    copy_str(ch->info.state, sizeof ch->info.state, cJSON_GetObjectItem(json, "state"));
-    const cJSON *heap = cJSON_GetObjectItem(json, "heapKB");
-    if (cJSON_IsNumber(heap)) ch->info.heap_kb = (int32_t)heap->valuedouble;
-    const cJSON *psram = cJSON_GetObjectItem(json, "psramKB");
-    if (cJSON_IsNumber(psram)) ch->info.psram_kb = (int32_t)psram->valuedouble;
-    const cJSON *temp = cJSON_GetObjectItem(json, "tempC");
-    ch->info.temp_c = cJSON_IsNumber(temp) ? (int32_t)temp->valuedouble : CAMLINK_TEMP_UNKNOWN;
-    if (locked) xSemaphoreGive(ch->lock);
+    /* Only under the lock. The writes ran whether or not the take succeeded
+     * (only the give was guarded), which is the opposite of what the note
+     * above promises (#210); a poll that lost the race wrote into a struct
+     * another task was reading. */
+    if (locked) {
+      copy_str(ch->info.state, sizeof ch->info.state, cJSON_GetObjectItem(json, "state"));
+      const cJSON *heap = cJSON_GetObjectItem(json, "heapKB");
+      if (cJSON_IsNumber(heap)) ch->info.heap_kb = (int32_t)heap->valuedouble;
+      const cJSON *psram = cJSON_GetObjectItem(json, "psramKB");
+      if (cJSON_IsNumber(psram)) ch->info.psram_kb = (int32_t)psram->valuedouble;
+      const cJSON *temp = cJSON_GetObjectItem(json, "tempC");
+      ch->info.temp_c = cJSON_IsNumber(temp) ? (int32_t)temp->valuedouble : CAMLINK_TEMP_UNKNOWN;
+      xSemaphoreGive(ch->lock);
+    }
     cJSON_Delete(json);
   }
   return ESP_OK;
