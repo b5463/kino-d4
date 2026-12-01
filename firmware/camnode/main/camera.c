@@ -299,6 +299,73 @@ static int64_t s_encode_changed_us;
 
 int64_t camsensor_encoding_changed_us(void) { return s_encode_changed_us; }
 
+/* ---- The loops (#263) ----------------------------------------------------
+ * Four lenses of one scene exposed 15 luma points apart settled and 40 after
+ * a boot, and balanced apart with it (bench 2026-12-01), which a wiggle
+ * plays as flicker. The body reads one node's loops and writes them into
+ * all four for the frame, then lets them go. Raw registers both ways. */
+static bool s_loop_locked;
+static int64_t s_loop_changed_us;
+
+static int rd(sensor_t *s, int reg) { return s->get_reg != NULL ? s->get_reg(s, reg, 0xff) : -1; }
+static bool wr(sensor_t *s, int reg, int v) {
+  return s->set_reg != NULL && s->set_reg(s, reg, 0xff, v & 0xff) == 0;
+}
+
+esp_err_t camsensor_read_loop(camsensor_loop_t *out) {
+  sensor_t *s = esp_camera_sensor_get();
+  if (s == NULL || out == NULL) return ESP_ERR_INVALID_STATE;
+  const int e0 = rd(s, 0x3500), e1 = rd(s, 0x3501), e2 = rd(s, 0x3502);
+  const int g0 = rd(s, 0x350a), g1 = rd(s, 0x350b);
+  const int r0 = rd(s, 0x3400), r1 = rd(s, 0x3401), gg0 = rd(s, 0x3402), gg1 = rd(s, 0x3403);
+  const int b0 = rd(s, 0x3404), b1 = rd(s, 0x3405);
+  if ((e0 | e1 | e2 | g0 | g1 | r0 | r1 | gg0 | gg1 | b0 | b1) < 0) return ESP_FAIL;
+  out->exposure = ((uint32_t)(e0 & 0x0f) << 16) | ((uint32_t)e1 << 8) | (uint32_t)e2;
+  out->gain = ((uint32_t)(g0 & 0x03) << 8) | (uint32_t)g1;
+  out->awb_r = ((uint32_t)(r0 & 0x0f) << 8) | (uint32_t)r1;
+  out->awb_g = ((uint32_t)(gg0 & 0x0f) << 8) | (uint32_t)gg1;
+  out->awb_b = ((uint32_t)(b0 & 0x0f) << 8) | (uint32_t)b1;
+  out->locked = s_loop_locked;
+  return ESP_OK;
+}
+
+esp_err_t camsensor_lock_loop(const camsensor_loop_t *in) {
+  sensor_t *s = esp_camera_sensor_get();
+  if (s == NULL || in == NULL) return ESP_ERR_INVALID_STATE;
+  bool ok = true;
+  /* 0x3503: bit 0 AEC manual, bit 1 AGC manual. Manual first, so the loop
+   * cannot overwrite the values as they land. 0x3406 bit 0: AWB manual. */
+  ok &= wr(s, 0x3503, 0x03);
+  ok &= wr(s, 0x3500, (in->exposure >> 16) & 0x0f);
+  ok &= wr(s, 0x3501, (in->exposure >> 8) & 0xff);
+  ok &= wr(s, 0x3502, in->exposure & 0xff);
+  ok &= wr(s, 0x350a, (in->gain >> 8) & 0x03);
+  ok &= wr(s, 0x350b, in->gain & 0xff);
+  ok &= wr(s, 0x3406, 0x01);
+  ok &= wr(s, 0x3400, (in->awb_r >> 8) & 0x0f);
+  ok &= wr(s, 0x3401, in->awb_r & 0xff);
+  ok &= wr(s, 0x3402, (in->awb_g >> 8) & 0x0f);
+  ok &= wr(s, 0x3403, in->awb_g & 0xff);
+  ok &= wr(s, 0x3404, (in->awb_b >> 8) & 0x0f);
+  ok &= wr(s, 0x3405, in->awb_b & 0xff);
+  s_loop_locked = true;
+  s_loop_changed_us = esp_timer_get_time();
+  if (!ok) ESP_LOGW(TAG, "loop lock: a register write did not answer");
+  return ok ? ESP_OK : ESP_FAIL;
+}
+
+esp_err_t camsensor_unlock_loop(void) {
+  sensor_t *s = esp_camera_sensor_get();
+  if (s == NULL) return ESP_ERR_INVALID_STATE;
+  bool ok = wr(s, 0x3503, 0x00);
+  ok &= wr(s, 0x3406, 0x00);
+  s_loop_locked = false;
+  s_loop_changed_us = esp_timer_get_time();
+  return ok ? ESP_OK : ESP_FAIL;
+}
+
+int64_t camsensor_loop_changed_us(void) { return s_loop_changed_us; }
+
 esp_err_t camsensor_set_quality(int quality) {
   sensor_t *sensor = esp_camera_sensor_get();
   if (sensor == NULL) return ESP_ERR_INVALID_STATE;

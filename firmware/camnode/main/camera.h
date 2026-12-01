@@ -76,6 +76,34 @@ typedef struct {
  */
 esp_err_t camsensor_apply(const camsensor_settings_t *in, camsensor_settings_t *applied);
 
+/**
+ * The sensor's two loops as registers: what the AEC/AGC and the AWB have
+ * settled on, and the values a lock writes back (#263).
+ *
+ * OV3660: exposure is the 20-bit value in 0x3500..0x3502 (1/16 line steps,
+ * carried raw), gain the 10-bit value in 0x350A..0x350B (x16), the AWB gains
+ * the 12-bit values in 0x3400..0x3405 (R, G, B, 0x400 = 1.0). None of them
+ * are converted: the body copies one node's registers into the other
+ * three, so the units only have to agree between four of the same part.
+ */
+typedef struct {
+  uint32_t exposure;
+  uint32_t gain;
+  uint32_t awb_r, awb_g, awb_b;
+  bool locked;       /* the loops are frozen on written values */
+} camsensor_loop_t;
+
+/** Read the loops' current registers. ESP_FAIL when a read did not answer. */
+esp_err_t camsensor_read_loop(camsensor_loop_t *out);
+/** Freeze both loops on these values: AEC and AGC manual, AWB manual gains.
+ * Takes effect on the next frame; camsensor_loop_changed_us() moves. */
+esp_err_t camsensor_lock_loop(const camsensor_loop_t *in);
+/** Both loops back to automatic. */
+esp_err_t camsensor_unlock_loop(void);
+/** esp_timer time of the last lock or unlock, 0 when never: a capture waits
+ * one frame period past it, the way it does for an encoding change. */
+int64_t camsensor_loop_changed_us(void);
+
 /** The last-applied set, for NL_CMD_STATUS. All flags false until something
  * has actually been written since boot. */
 void camsensor_applied(camsensor_settings_t *out);

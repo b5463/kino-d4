@@ -17,6 +17,31 @@ Rules:
 - Do not rewrite history. A failed assumption keeps its row, marked `FAILED`,
   with the replacement in a new row.
 
+## Status — updated 2026-12-01 (evening), firmware 0.4.65 to 0.4.68: the same stack, the body's memory and the picture
+
+Later the same day on the same unit, each flashed over the link and measured:
+
+- 0.4.65: a node that answers with no sensor reports `error` (#157).
+- 0.4.66: audio and gallery stacks in PSRAM, kdp_server 14 KB, ui 10 KB, c6link
+  6 KB (#259). Raising all four in internal SRAM had cut the largest internal
+  DMA block from 23 KB to 7 KB, the range where the links starve; the shipped
+  image reads 76 KB free, 69 KB min, 23 to 31 KB largest DMA, every task 2 KB
+  or more of stack headroom. The #244 gate (210 Hz GET_CONFIG for 60 s, a
+  capture, the overview mix) did not move the low-water mark.
+- 0.4.67: the nodes' picture, contrast and saturation one step up, lens
+  shading and gamma on. A/B against untouched nodes in the same capture: the
+  same neutral balance once the loops had settled, about 10 % more luma
+  spread. The first frames after any node boot are green and off in exposure
+  for about a minute: the loops converging, on every node alike.
+- 0.4.68: the loops can be locked across the four from the metering lens.
+  The registers land every capture (exposure 12544, gain 212, AWB
+  1199/1024/1834 under the bench lamp); the four frames then spread 5 to 8
+  luma points and 7 to 9 in green-minus-red, against within 1 and 2 to 4
+  with the loops on their own. The modules differ in sensitivity and colour;
+  the lock is off by default until a per-lens trim scales it (#263).
+- The unit shoots 2048x1536 at q95 since this day; a four-camera capture
+  completes in 1.5 to 1.9 s, 165 to 195 KB a frame.
+
 ## Status — updated 2026-12-01, firmware 0.4.64: the first stacked bench on the D1 carrier
 
 The four nodes on the D1 dev carrier (#250), the carrier on the P4's JP1, the

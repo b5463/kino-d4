@@ -978,6 +978,31 @@ static void copy_applied(const cJSON *applied, const char *key, bool *has, int *
   *value = (int)v->valuedouble;
 }
 
+esp_err_t camlink_read_loop_ch(int cam, camlink_loop_t *out, bool *locked, uint32_t timeout_ms) {
+  if (!valid_cam(cam) || out == NULL) return ESP_ERR_INVALID_ARG;
+  uint8_t resp[512];
+  size_t len = 0;
+  const esp_err_t err = request(cam, NL_CMD_STATUS, NULL, resp, sizeof resp - 1, &len, timeout_ms);
+  if (err != ESP_OK) return err;
+  resp[len] = '\0';
+  cJSON *json = cJSON_Parse((const char *)resp);
+  if (json == NULL) return ESP_ERR_INVALID_RESPONSE;
+  const cJSON *l = cJSON_GetObjectItem(json, "loop");
+  if (!cJSON_IsObject(l)) {
+    cJSON_Delete(json);
+    return ESP_ERR_NOT_SUPPORTED;
+  }
+  const cJSON *f;
+  f = cJSON_GetObjectItem(l, "exposure"); out->exposure = cJSON_IsNumber(f) ? (uint32_t)f->valuedouble : 0;
+  f = cJSON_GetObjectItem(l, "gain"); out->gain = cJSON_IsNumber(f) ? (uint32_t)f->valuedouble : 0;
+  f = cJSON_GetObjectItem(l, "awbR"); out->awb_r = cJSON_IsNumber(f) ? (uint32_t)f->valuedouble : 0;
+  f = cJSON_GetObjectItem(l, "awbG"); out->awb_g = cJSON_IsNumber(f) ? (uint32_t)f->valuedouble : 0;
+  f = cJSON_GetObjectItem(l, "awbB"); out->awb_b = cJSON_IsNumber(f) ? (uint32_t)f->valuedouble : 0;
+  if (locked != NULL) *locked = cJSON_IsTrue(cJSON_GetObjectItem(l, "locked"));
+  cJSON_Delete(json);
+  return out->exposure != 0 && out->gain != 0 ? ESP_OK : ESP_ERR_INVALID_RESPONSE;
+}
+
 esp_err_t camlink_set_sensor_ch(int cam, const camlink_sensor_t *want,
                                 camlink_sensor_t *applied, uint32_t timeout_ms) {
   if (!valid_cam(cam) || want == NULL) return ESP_ERR_INVALID_ARG;
@@ -1003,12 +1028,14 @@ esp_err_t camlink_set_sensor_ch(int cam, const camlink_sensor_t *want,
    * 160 bytes, and guarded only by a comment saying so; a sixth field or a
    * wider value is all it takes.
    */
-  char req_json[160];
+  char req_json[240];
   /* The longest request that can be built, counted out:
    *   {"aeLevel":-2,"gainCeiling":128,"denoise":8,"sharpness":-3,"quality":63}
-   * is 73 bytes with both braces. 160 is over twice that, and it must stay
-   * inside the node's 256-byte decode payload cap (node_server.c,
-   * LINK_DECODE_PAYLOAD_MAX) or the node resyncs past the request. */
+   * is 73 bytes with both braces, and the loop lock (#263) adds at most
+   *   ,"loop":{"exposure":1048575,"gain":1023,"awbR":4095,"awbG":4095,"awbB":4095}
+   * which is 75: 148 all told. 240 leaves room and stays inside the node's
+   * 256-byte decode payload cap (node_server.c, LINK_DECODE_PAYLOAD_MAX) or
+   * the node resyncs past the request. */
   _Static_assert(sizeof req_json <= 256,
                  "an NL_CMD_SENSOR request must fit node_server's 256-byte payload cap");
   int n = snprintf(req_json, sizeof req_json, "{");
@@ -1025,6 +1052,21 @@ esp_err_t camlink_set_sensor_ch(int cam, const camlink_sensor_t *want,
     built = append_field(req_json, sizeof req_json, &n, &sep, "sharpness", want->sharpness);
   if (built && want->has_quality)
     built = append_field(req_json, sizeof req_json, &n, &sep, "quality", want->quality);
+  if (built && want->has_loop) {
+    const int w = want->loop_lock
+        ? snprintf(req_json + n, sizeof req_json - (size_t)n,
+                   "%s\"loop\":{\"exposure\":%lu,\"gain\":%lu,\"awbR\":%lu,\"awbG\":%lu,\"awbB\":%lu}",
+                   sep, (unsigned long)want->loop.exposure, (unsigned long)want->loop.gain,
+                   (unsigned long)want->loop.awb_r, (unsigned long)want->loop.awb_g,
+                   (unsigned long)want->loop.awb_b)
+        : snprintf(req_json + n, sizeof req_json - (size_t)n, "%s\"loop\":null", sep);
+    if (w < 0 || (size_t)n + (size_t)w >= sizeof req_json) {
+      built = false;
+    } else {
+      n += w;
+      sep = ",";
+    }
+  }
   /* +2: the closing brace and its NUL. Refuse rather than send half a JSON
    * object, which the node answers INVALID_ARGUMENT with no reason a log
    * could name. */

@@ -221,6 +221,12 @@ typedef struct {
   uint32_t internal_free_kb;   /* MALLOC_CAP_INTERNAL free at the shutter */
   uint32_t largest_dma_kb;     /* largest INTERNAL|DMA block at the shutter */
   uint32_t worker_stack_min;   /* smallest high-water mark of the workers that ran, bytes */
+
+  /* The loops (#263): which camera metered the frame (-1: none, each on its
+   * own), which cameras took its loops, and the loops themselves. */
+  int loop_from;
+  uint32_t loop_locked;
+  camlink_loop_t loop;
 } capture_report_t;
 
 /** Progress, so a UI can say something true while three seconds pass. */

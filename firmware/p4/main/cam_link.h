@@ -180,6 +180,18 @@ typedef struct {
  * 5..63 scale where LOWER is better - not the 60..95 percentage Studio uses.
  * See node_link.h.
  */
+/**
+ * One node's exposure and white-balance loops as raw OV3660 registers
+ * (#263): exposure 20-bit from 0x3500..02, gain 10-bit from 0x350A..0B,
+ * AWB R/G/B 12-bit from 0x3400..05. Never converted on the body: they go
+ * from one node into three others of the same part.
+ */
+typedef struct {
+  uint32_t exposure;
+  uint32_t gain;
+  uint32_t awb_r, awb_g, awb_b;
+} camlink_loop_t;
+
 typedef struct {
   bool has_ae_level;
   int ae_level;      /* -2..2 */
@@ -191,7 +203,19 @@ typedef struct {
   int sharpness;     /* -3..3 */
   bool has_quality;
   int quality;       /* 5..63, lower is better */
+  /* The loops: has_loop && loop_lock freezes the node on `loop`; has_loop
+   * && !loop_lock lets both loops go ("loop": null on the wire). Not part
+   * of the change-only cache in capture.c: sent every capture that locks. */
+  bool has_loop;
+  bool loop_lock;
+  camlink_loop_t loop;
 } camlink_sensor_t;
+
+/**
+ * Read a node's loops as they stand (NL_CMD_STATUS "loop"). ESP_ERR_NOT_SUPPORTED
+ * from a node that does not report them (before 0.4.68).
+ */
+esp_err_t camlink_read_loop_ch(int cam, camlink_loop_t *out, bool *locked, uint32_t timeout_ms);
 
 /** CAM1..CAM4. Index 0 is CAM1 throughout. */
 #define CAMLINK_CAMS 4

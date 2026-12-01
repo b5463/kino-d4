@@ -6,6 +6,21 @@ KINO has no published release yet. Changes intended for the first release collec
 
 ### Changed
 
+- **Firmware 0.4.68: the loops can be locked across the four lenses, and are not yet (#263).**
+  Each node reports its exposure and white-balance loops as registers in
+  STATUS (`loop`: exposure, gain, AWB R/G/B, locked), and NL_CMD_SENSOR
+  takes a `loop` object to freeze both loops on given registers or null
+  to let them go; a capture waits a frame past a lock as it does past an
+  encoding change. The body, with `wiggle.lockLoops` on, reads the
+  metering lens's loops before the trigger, writes them into every lens
+  it asks, logs "loops from camN", and releases them after the frames.
+  Measured on the D1 stack: the registers land on all four every
+  capture, and the four frames of one flat scene then spread 5 to 8 luma
+  points and 7 to 9 in green-minus-red, against within 1 and 2 to 4 with
+  the loops on their own. Identical registers are not identical pictures:
+  the modules differ in sensitivity and colour, and the auto loops hide
+  it. So the lock is off by default until a per-lens trim scales it; the
+  mechanism and the measurement are in.
 - **Firmware 0.4.67: the camera nodes' picture (#127).**
   The OV3660 came up with the driver's flat middle for contrast and
   saturation. The node now sets both one step up at init and switches the
