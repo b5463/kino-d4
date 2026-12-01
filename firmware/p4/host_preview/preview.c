@@ -231,6 +231,12 @@ void taskmon_register(const char *name, void *handle) {
   (void)name;
   (void)handle;
 }
+/* The sized variant ui.c uses since 0.4.66 (#259): same reason, same nothing. */
+void taskmon_register_sized(const char *name, void *handle, uint32_t stack_bytes) {
+  (void)name;
+  (void)handle;
+  (void)stack_bytes;
+}
 
 esp_err_t audio_init(void) { return ESP_OK; }
 /* Driven from main(): the SOUND screen now consults this, and it had returned a

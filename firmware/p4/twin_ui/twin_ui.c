@@ -344,6 +344,14 @@ void taskmon_register(const char *name, void *handle) {
   (void)name;
   (void)handle;
 }
+/* The sized variant ui.c uses since 0.4.66 (#259). A call ui.c makes that this
+ * file does not define becomes a WASI import the Twin cannot satisfy, and the
+ * module never instantiates. */
+void taskmon_register_sized(const char *name, void *handle, uint32_t stack_bytes) {
+  (void)name;
+  (void)handle;
+  (void)stack_bytes;
+}
 
 /* ---- a real queue for the physical keys --------------------------------- */
 
