@@ -40,6 +40,7 @@
 /* Defined below camlink_init's comment block; used by every request. */
 struct channel_s;
 static void drain_rx(struct channel_s *ch);
+static void channel_heal_if_deaf(struct channel_s *ch);
 
 /*
  * One rate probe, when looking for a node whose rate we do not know (#221).
@@ -146,6 +147,12 @@ struct channel_s {
    * repeats are counted instead of printed. */
   uint32_t timeout_run;
   int64_t timeout_logged_us;
+  /* The UART driver's life on this channel. It is torn down for a camera
+   * bank power cycle and put back after it, and put back on its own after
+   * a long run of silence (see channel_install). */
+  bool installed;
+  int64_t installed_us;   /* when the driver was last installed */
+  uint32_t reinstalls;    /* how many times since boot, for the stats */
 };
 
 /* How long a channel stays quiet about a fault it has already reported. */
@@ -250,6 +257,13 @@ static esp_err_t request_raw(int cam, uint8_t cmd, uint8_t flags, const uint8_t 
   if (!valid_cam(cam)) return ESP_ERR_INVALID_ARG;
   channel_t *ch = &s_ch[cam];
   xSemaphoreTake(ch->lock, portMAX_DELAY);
+  channel_heal_if_deaf(ch);
+  if (!ch->installed) {
+    /* No driver: the bank is off, or the port would not come back. The
+     * next request tries again; this one is not charged to the node. */
+    xSemaphoreGive(ch->lock);
+    return ESP_ERR_INVALID_STATE;
+  }
 
   memset(&ch->pending, 0, sizeof ch->pending);
   ch->pending.ch = ch;
@@ -442,6 +456,117 @@ static void drain_rx(channel_t *ch) {
   }
 }
 
+/*
+ * Install this channel's UART driver, or put it back.
+ *
+ * The driver is installed once at boot and, since the first stacked bench
+ * (2026-12-01), again whenever the camera bank has been power-cycled and
+ * whenever a channel has gone a long time without an answer. A node's
+ * power cycle holds its TX line, this port's RX, at 0 V for the 1500 ms
+ * the bank is off: a continuous break at 921600, the receive FIFO
+ * overflowing for a second and a half, and when the node came back and
+ * answered, the port read nothing, for ever. Every node answered the
+ * moment the P4 restarted, which reinstalls the drivers; no node had
+ * rebooted for it. Reinstalling the driver resets the peripheral the way
+ * a boot does, and costs the channel's 33 KB ring for the duration of the
+ * call. Caller holds ch->lock, or is camlink_init.
+ *
+ * The RX interrupt at 32 of the 128 FIFO bytes, not the driver's 120 (#158):
+ * every note in this file about "1.39 ms of FIFO slack" assumed the ISR
+ * is asked for the first byte. It is not: UART_FULL_THRESH_DEFAULT is 120
+ * (esp_driver_uart/src/uart.c), so on a continuous 8 KB chunk the ISR has
+ * 8 bytes - 87 us at 921600 - before the FIFO overflows. Measured with a
+ * 1 ms timer probe on this core (isr_watch.c), interrupt gaps of 1.5-2.9 ms
+ * happen constantly: a cache writeback for the compositor, a gallery tile
+ * decode, a worker's card write, on either core, and none of them can be
+ * pinned away because the stall is the shared cache's, not one core's
+ * interrupt mask. 32 gives the ISR 96 bytes, ~1.04 ms, and took the
+ * four-camera capture burst from ~1 lost chunk tail per capture to 0.15-
+ * 0.65. What remains is the >1.4 ms stalls, which capture.c now keeps out
+ * of the transfer window entirely. Costs ~2,900 interrupts/s per channel
+ * under a full transfer instead of ~770. No event queue, and no IRAM
+ * interrupt flag: both were tried on 2026-08-29 and both are worse (see
+ * sdkconfig.defaults for the bisect that settled the IRAM one).
+ */
+static esp_err_t channel_install(channel_t *ch) {
+  const uart_config_t config = {
+      .baud_rate = (int)ch->baud,
+      .data_bits = UART_DATA_8_BITS,
+      .parity = UART_PARITY_DISABLE,
+      .stop_bits = UART_STOP_BITS_1,
+      .flow_ctrl = UART_HW_FLOWCTRL_DISABLE,
+      .source_clk = UART_SCLK_DEFAULT,
+  };
+  if (ch->installed) {
+    uart_driver_delete(ch->uart);
+    ch->installed = false;
+  }
+  esp_err_t err = uart_driver_install(ch->uart, LINK_RX_BUF, 0, 0, NULL, 0);
+  if (err == ESP_OK) err = uart_param_config(ch->uart, &config);
+  if (err == ESP_OK) err = uart_set_rx_full_threshold(ch->uart, 32);
+  if (err == ESP_OK)
+    err = uart_set_pin(ch->uart, ch->tx_pin, ch->rx_pin, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE);
+  if (err != ESP_OK) {
+    if (uart_is_driver_installed(ch->uart)) uart_driver_delete(ch->uart);
+    return err;
+  }
+  ch->installed = true;
+  ch->installed_us = esp_timer_get_time();
+  kdp_decoder_reset(&ch->decoder);
+  return ESP_OK;
+}
+
+static void channel_uninstall(channel_t *ch) {
+  if (!ch->installed) return;
+  uart_driver_delete(ch->uart);
+  ch->installed = false;
+}
+
+/* A channel that has not answered this many requests in a row, with the
+ * driver this old, gets its driver put back before the next request. Ten
+ * HELLOs at the probe's cadence is a few seconds of silence; a node that is
+ * really absent costs one reinstall a minute, nothing more. */
+#define SELF_HEAL_TIMEOUTS 10
+#define SELF_HEAL_MIN_AGE_US (60 * 1000000)
+
+/* Caller holds ch->lock. */
+static void channel_heal_if_deaf(channel_t *ch) {
+  const int64_t now = esp_timer_get_time();
+  if (ch->installed && ch->timeout_run < SELF_HEAL_TIMEOUTS) return;
+  if (ch->installed && now - ch->installed_us < SELF_HEAL_MIN_AGE_US) return;
+  const esp_err_t err = channel_install(ch);
+  ch->reinstalls++;
+  klog(ch->tag, "uart%d driver put back after %lu silent requests: %s", (int)ch->uart,
+       (unsigned long)ch->timeout_run, err == ESP_OK ? "ok" : esp_err_to_name(err));
+}
+
+void camlink_bank_off(void) {
+  for (int i = 0; i < CAMLINK_CAMS; i++) {
+    channel_t *ch = &s_ch[i];
+    if (ch->lock == NULL) continue;
+    /* Bounded: a transfer in flight on a dead node is what the cycle is
+     * for, and it holds the lock for its whole timeout. */
+    if (xSemaphoreTake(ch->lock, pdMS_TO_TICKS(4000)) != pdTRUE) continue;
+    channel_uninstall(ch);
+    xSemaphoreGive(ch->lock);
+  }
+}
+
+void camlink_bank_on(void) {
+  /* The nodes' ROM bootloaders print their banners on these lines at 115200
+   * for the first ~300 ms after power; let that pass before listening. */
+  vTaskDelay(pdMS_TO_TICKS(400));
+  for (int i = 0; i < CAMLINK_CAMS; i++) {
+    channel_t *ch = &s_ch[i];
+    if (ch->lock == NULL) continue;
+    if (xSemaphoreTake(ch->lock, pdMS_TO_TICKS(4000)) != pdTRUE) continue;
+    const esp_err_t err = channel_install(ch);
+    ch->timeout_run = 0;
+    if (err != ESP_OK) klog(ch->tag, "uart%d did not come back after the bank cycle: %s", (int)ch->uart, esp_err_to_name(err));
+    xSemaphoreGive(ch->lock);
+  }
+}
+
 esp_err_t camlink_init(void) {
   static const struct {
     uart_port_t uart;
@@ -453,15 +578,6 @@ esp_err_t camlink_init(void) {
       {BOARD_CAM2_UART_NUM, BOARD_CAM2_TX, BOARD_CAM2_RX, "C2"},
       {BOARD_CAM3_UART_NUM, BOARD_CAM3_TX, BOARD_CAM3_RX, "C3"},
       {BOARD_CAM4_UART_NUM, BOARD_CAM4_TX, BOARD_CAM4_RX, "C4"},
-  };
-
-  const uart_config_t config = {
-      .baud_rate = NL_DEFAULT_BAUD,
-      .data_bits = UART_DATA_8_BITS,
-      .parity = UART_PARITY_DISABLE,
-      .stop_bits = UART_STOP_BITS_1,
-      .flow_ctrl = UART_HW_FLOWCTRL_DISABLE,
-      .source_clk = UART_SCLK_DEFAULT,
   };
 
   /* Channel i is lens position i+1, left to right as the shooter holds the
@@ -493,11 +609,7 @@ esp_err_t camlink_init(void) {
     /* A port that will not install is a channel that stays absent, not a
      * boot failure: three unwired nodes must never stop the one that is
      * wired from working. */
-    /* No event queue, and no IRAM interrupt flag. Both were tried on
-     * 2026-08-29 and both are worse - see sdkconfig.defaults for the bisect
-     * that settled the IRAM one. */
-    esp_err_t err = uart_driver_install(ch->uart, LINK_RX_BUF, 0, 0, NULL, 0);
-    if (err == ESP_OK) err = uart_param_config(ch->uart, &config);
+    esp_err_t err = channel_install(ch);
     /*
      * The RX interrupt at 32 of the 128 FIFO bytes, not the driver's 120 (#158).
      *
@@ -515,10 +627,6 @@ esp_err_t camlink_init(void) {
      * of the transfer window entirely. Costs ~2,900 interrupts/s per channel
      * under a full transfer instead of ~770.
      */
-    if (err == ESP_OK) err = uart_set_rx_full_threshold(ch->uart, 32);
-    if (err == ESP_OK)
-      err = uart_set_pin(ch->uart, ch->tx_pin, ch->rx_pin, UART_PIN_NO_CHANGE,
-                         UART_PIN_NO_CHANGE);
     if (err != ESP_OK) {
       klog(ch->tag, "uart%d unavailable: %s", (int)ch->uart, esp_err_to_name(err));
       continue;

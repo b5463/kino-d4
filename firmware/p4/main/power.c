@@ -1,5 +1,7 @@
 #include "power.h"
 
+#include "cam_link.h"
+
 #include "board_d4v1.h"
 #include "config_store.h"
 #include "display.h"
@@ -163,9 +165,14 @@ static void cam_bank(bool on) {
 
 void power_cam_bank_cycle(void) {
   klog("P4", "cam bank power cycle, %d ms off", CAM_BANK_OFF_MS);
+  /* The link drivers down first: a node's dead TX line is a continuous
+   * break on the P4's RX for the whole off time, and a port that lived
+   * through one read nothing afterwards (cam_link.c, channel_install). */
+  camlink_bank_off();
   cam_bank(false);
   vTaskDelay(pdMS_TO_TICKS(CAM_BANK_OFF_MS));
   cam_bank(true);
+  camlink_bank_on();
   power_activity();
 }
 

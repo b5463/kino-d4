@@ -259,6 +259,15 @@ esp_err_t camlink_hello_ch(int cam);
  */
 esp_err_t camlink_set_baud_ch(int cam, uint32_t baud);
 
+/**
+ * Around a camera bank power cycle (power.c): the four UART drivers come
+ * down before the bank goes off and go back up after it is on, because a
+ * node's dead TX line is a continuous break that leaves the port deaf.
+ * Each takes every channel's lock in turn, bounded.
+ */
+void camlink_bank_off(void);
+void camlink_bank_on(void);
+
 /** What the channel is running at now. 0 for an invalid cam. */
 uint32_t camlink_baud_ch(int cam);
 

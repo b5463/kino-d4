@@ -53,6 +53,14 @@ KINO has no published release yet. Changes intended for the first release collec
   for seconds, once for good), and the restart after a verified update
   runs on its own task with a forced reset 3 s behind it (one verified
   update was followed by no restart at all).
+  P4 image, the links after a camera bank power cycle: the pulse does cut
+  the nodes' power (they report a power-on boot after it), and every one
+  of the P4's four UART receivers was deaf afterwards until the P4
+  restarted, which reinstalls the drivers; a node's dead TX line is a
+  continuous break on the P4's RX for the 1500 ms. The four link drivers
+  now come down before the bank goes off and go back up after it is on,
+  and a channel that has gone ten requests without an answer gets its
+  driver put back on its own, at most once a minute.
   P4 image, the picture: the default JPEG quality moves to 95 from 85 at
   1600x1200. The whole frame, 2048x1536, was measured on the same bench
   (160 to 195 KB a frame in 3.4 s, detail the smaller frame does not
