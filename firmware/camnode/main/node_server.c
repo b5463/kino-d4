@@ -31,6 +31,10 @@
 static const char *TAG = "node_server";
 
 #define LINK_RX_BUF 4096
+/* A photograph must start this long after the last encoding change: one
+ * frame period at the slowest photograph size, with margin. See the
+ * freshness gate in handle_capture(). */
+#define ENCODE_SETTLE_US 130000
 #define LINK_TX_BUF 0 /* blocking writes */
 
 /*
@@ -589,8 +593,32 @@ static void handle_capture(uint32_t seq, cJSON *req) {
   bool frame_fresh = true;
   uint32_t freshness_retries = 0;
   if (!preview) {
+    /*
+     * One full frame period after the encoding change, not merely after it.
+     *
+     * "Armed after the write" was the gate, and it let through the frame
+     * whose DMA armed in the same frame period as the resolution and quality
+     * writes: the sensor latches a mode at a frame boundary, and the frame
+     * that starts at the first boundary after the writes is produced under
+     * settings that are only partly in. Bench KD4-D121BC, 2026-12-01,
+     * CAP_001647 with the finder at 320x240 between 1600x1200 captures: the
+     * two frames armed 40 ms after the command came back a third the size,
+     * the scan ended early under a correct header, half the picture blank
+     * and the colours shifted; the two armed 250 ms after were whole.
+     * Whether a capture lands on the near or the far side of the boundary
+     * is the sensor's frame phase, so it was a coin toss per camera (3 of
+     * 8, 2 of 4, 1 of 4, then 0 of 20 while nothing changed size).
+     *
+     * ENCODE_SETTLE_US is one period at the slowest photograph size this
+     * node is asked for, with margin: 112 ms measured at 1600x1200, so a
+     * frame that starts 130 ms or more after the change had a whole frame
+     * boundary pass between the writes and its own start. Paid only when
+     * the capture changed size or quality (every capture with the finder
+     * running, none without it), and at most one extra frame period.
+     */
     const int64_t encoding_us = camsensor_encoding_changed_us();
-    const int64_t must_start_after = encoding_us > cmd_us ? encoding_us : cmd_us;
+    const int64_t settled_us = encoding_us + ENCODE_SETTLE_US;
+    const int64_t must_start_after = settled_us > cmd_us ? settled_us : cmd_us;
     /*
      * Bounded by the CLOCK, not only by a retry count.
      *

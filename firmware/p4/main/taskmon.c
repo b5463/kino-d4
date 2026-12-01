@@ -13,6 +13,7 @@ typedef struct {
   TaskHandle_t handle;
   /** Final reading kept after the task deleted itself; see taskmon_task_done. */
   uint32_t final_free_bytes;
+  uint32_t stack_bytes;
   bool exited;
 } slot_t;
 
@@ -59,6 +60,10 @@ static int find_slot(const char *name) {
 }
 
 void taskmon_register(const char *name, TaskHandle_t handle) {
+  taskmon_register_sized(name, handle, 0);
+}
+
+void taskmon_register_sized(const char *name, TaskHandle_t handle, uint32_t stack_bytes) {
   if (name == NULL) return;
   lock();
   const int existing = find_slot(name);
@@ -70,6 +75,7 @@ void taskmon_register(const char *name, TaskHandle_t handle) {
      * store a handle to a freed TCB and every later snapshot would read freed
      * memory, drifting as the heap is reused. An exited slot is final. */
     if (!s_slots[existing].exited) s_slots[existing].handle = handle;
+    if (stack_bytes != 0) s_slots[existing].stack_bytes = stack_bytes;
     unlock();
     return;
   }
@@ -96,6 +102,7 @@ void taskmon_register(const char *name, TaskHandle_t handle) {
   s->name[sizeof s->name - 1] = '\0';
   s->handle = handle;
   s->final_free_bytes = 0;
+  s->stack_bytes = stack_bytes;
   s->exited = false;
   s_count++;
   unlock();
@@ -153,6 +160,7 @@ int taskmon_snapshot(taskmon_row_t *rows, int cap) {
     const slot_t *s = &s_slots[i];
     rows[n].name = s->name;
     rows[n].exited = s->exited;
+    rows[n].stack_bytes = s->stack_bytes;
     if (s->exited) {
       /* Frozen before the task deleted itself. Querying the handle now would
        * be the use-after-free this flag exists to prevent. */

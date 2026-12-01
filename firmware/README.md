@@ -55,6 +55,12 @@ docker run --rm -v "$PWD:/project" -w /project/firmware/uvc-preview espressif/id
 ```
 
 On Linux add `--user "$(id -u):$(id -g)"` or `build/` ends up root-owned.
+Add `-e IDF_COMPONENT_CHECK_NEW_VERSION=0` for the P4: the component
+manager's new-version check reads the newest esp_hosted manifest, whose
+rules need Kconfig symbols the pinned 3.0.6 lacks, and the configure step
+then runs twice and rewrites `dependencies.lock` with local paths. CI sets
+the variable; `main/Kconfig.projbuild` carries a build that forgot it. Never
+commit a lock with `type: local` entries.
 Studio can drive the same build through `npm run firmware:daemon`
 (docs/FIRMWARE_BUILDER.md).
 

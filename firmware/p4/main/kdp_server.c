@@ -42,6 +42,7 @@
 #include "kdp_net.h"
 #include "kdp_recipes.h"
 #include "kdp_sounds.h"
+#include "kdp_ui.h"
 #include "kdp/crc32.h"
 #include "kdp/decoder.h"
 #include "kdp/packet.h"
@@ -792,6 +793,10 @@ static void handle_capabilities(uint32_t seq) {
    * nothing to move. Studio reads this to grey its slider out instead of
    * offering a control that does nothing. */
   cJSON_AddBoolToObject(caps, "brightnessControl", false);
+  /* The Screen group (#246, kdp_ui.c): dispatched in every build, so the flag
+   * is a constant like the dispatch. A body whose panel did not come up still
+   * answers, with INVALID_STATE, rather than claiming the group is gone. */
+  cJSON_AddBoolToObject(caps, "screenControl", true);
 
   /*
    * Networking and Roll. Four flags rather than two, for the same reason
@@ -1487,7 +1492,10 @@ static int media_scan(char (*names)[64], int cap, int *on_card) {
    * failure the sort was added to fix. gallery.c solved the same problem the
    * same way.
    */
-  uint64_t *when = calloc((size_t)cap, sizeof *when);
+  /* PSRAM first (#244): 4 KB at MEDIA_MAX_LIST, CPU-only, one task. A NULL
+   * here is already handled below - the sort falls back to names. */
+  uint64_t *when = heap_caps_calloc((size_t)cap, sizeof *when, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  if (when == NULL) when = calloc((size_t)cap, sizeof *when);
   int count = 0;
   int total = 0;
   struct dirent *e;
@@ -1698,6 +1706,17 @@ static bool media_id_ok(const char *id) { return id != NULL && pure_is_capture_d
  * the frame's own header and CRC have to fit alongside it. */
 #define MEDIA_READ_MAX 8192
 
+/* The reply buffer for MEDIA_READ and MEDIA_THUMB, in PSRAM (#244). Up to
+ * MEDIA_READ_MAX, so a plain malloc put it in internal SRAM for every MEDIA_READ
+ * a client sends. It is filled by fread and copied into the frame by send_raw;
+ * the P4's SDMMC DMA reaches PSRAM when the buffer is cache-line aligned, so
+ * whole-sector reads stay on the direct path. Internal only if PSRAM is
+ * exhausted. Free with free(). */
+static uint8_t *media_buf_alloc(size_t n) {
+  uint8_t *buf = heap_caps_aligned_alloc(64, n, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  return buf != NULL ? buf : malloc(n);
+}
+
 /* Upper bound for a read offset. fseek() takes a long, which is 32-bit here,
  * and FAT32 caps a file at 4 GB anyway; 2^31-1 is exactly representable as a
  * double, so clamping to it cannot round past LONG_MAX on the way back. */
@@ -1742,7 +1761,7 @@ static void handle_media_read(uint32_t seq, const cJSON *req) {
     send_nack(KDP_CMD_MEDIA_READ, seq, "BAD_REQUEST", "Offset is past the end of the file");
     return;
   }
-  uint8_t *buf = malloc((size_t)length);
+  uint8_t *buf = media_buf_alloc((size_t)length);
   if (buf == NULL) {
     fclose(f);
     send_nack(KDP_CMD_MEDIA_READ, seq, "BUSY", "Out of memory");
@@ -1785,7 +1804,7 @@ static void handle_media_thumb(uint32_t seq, const cJSON *req) {
     send_nack(KDP_CMD_MEDIA_THUMB, seq, "BAD_REQUEST", "Offset is past the end of the file");
     return;
   }
-  uint8_t *buf = malloc((size_t)length);
+  uint8_t *buf = media_buf_alloc((size_t)length);
   if (buf == NULL) {
     fclose(f);
     send_nack(KDP_CMD_MEDIA_THUMB, seq, "BUSY", "Out of memory");
@@ -2272,6 +2291,12 @@ static void handle_storage_self_test(uint32_t seq) {
 
 static const char *kdp_camera_state(const camlink_info_t *info) {
   if (!info->online) return "offline";
+  /* A node that answers with no sensor cannot take a photograph, whatever
+   * state word it sends: a node up to 0.4.2x said "ready" after a probe
+   * failure (#157, `Camera probe failed 0x106` after a console reset), and
+   * this reply passed it on, so Studio counted a lens that could not shoot.
+   * Newer nodes say "error" themselves; the body does not depend on it. */
+  if (!info->sensor_detected) return "error";
   if (strcmp(info->state, NL_STATE_ERROR) == 0) return "error";
   if (strcmp(info->state, NL_STATE_EXPOSING) == 0) return "capturing";
   if (strcmp(info->state, NL_STATE_JPEG_READY) == 0 ||
@@ -2329,7 +2354,7 @@ static cJSON *build_camera_info(int index) {
       if (info.psram_kb >= 0) cJSON_AddNumberToObject(node, "psramKB", info.psram_kb);
       if (info.sensor_pid[0] != '\0') cJSON_AddStringToObject(node, "sensorPid", info.sensor_pid);
       cJSON_AddBoolToObject(node, "autofocus", info.autofocus);
-      cJSON_AddNumberToObject(node, "baud", NL_DEFAULT_BAUD);
+      cJSON_AddNumberToObject(node, "baud", (double)camlink_baud_ch(index));
     }
   }
   /*
@@ -2408,7 +2433,10 @@ static void handle_link_stats(uint32_t seq, cJSON *req) {
 
   cJSON *json = cJSON_CreateObject();
   cJSON_AddStringToObject(json, "cam", cam_id_str(index));
-  cJSON_AddNumberToObject(json, "baud", NL_DEFAULT_BAUD);
+  /* The channel's own rate, not the default as a constant: the constant
+   * hid a body at 3 Mbaud talking to a rebooted node at 921600 for a whole
+   * bench day. */
+  cJSON_AddNumberToObject(json, "baud", (double)camlink_baud_ch(index));
   cJSON_AddBoolToObject(json, "connected", info.online);
   cJSON_AddNumberToObject(json, "rxFrames", stats.rx_frames);
   cJSON_AddNumberToObject(json, "txFrames", stats.tx_frames);
@@ -2638,6 +2666,11 @@ static void handle_runtime_stats(uint32_t seq) {
   for (int i = 0; i < rows_n; i++) {
     cJSON *t = cJSON_CreateObject();
     cJSON_AddStringToObject(t, "name", rows[i].name);
+    /* The size beside the watermark (#259): a reader can tell 2 KB free of
+     * 4 KB from 2 KB free of 16 KB without opening the source. */
+    if (rows[i].stack_bytes != 0) {
+      cJSON_AddNumberToObject(t, "stackBytes", rows[i].stack_bytes);
+    }
     if (rows[i].measured) {
       cJSON_AddNumberToObject(t, "minFreeBytes", rows[i].min_free_bytes);
     } else {
@@ -3794,6 +3827,13 @@ static void on_frame(const kdp_frame_t *frame, void *ctx) {
       send_module(frame->type, frame->seq,
                   kdp_sounds_handle(frame->type, req, frame->payload, frame->payload_len));
       break;
+    /* The body's own screen (#246): kdp_ui.c asks the UI task and answers. */
+    case KDP_CMD_GET_SCREEN:
+    case KDP_CMD_SCREEN_PLATE:
+    case KDP_CMD_UI_TAP:
+    case KDP_CMD_UI_KEY:
+      send_module(frame->type, frame->seq, kdp_ui_handle(frame->type, req));
+      break;
     case KDP_CMD_SET_MODE: handle_set_mode(frame->seq, req); break;
     case KDP_CMD_GET_CONFIG: handle_get_config(frame->seq); break;
     case KDP_CMD_SET_CONFIG: handle_set_config(frame->seq, req); break;
@@ -3942,7 +3982,7 @@ esp_err_t kdp_server_start(const kdp_identity_t *identity) {
    * a host asking about the network must never outrank the shutter. */
   s_net_jobs = xQueueCreate(NET_JOB_QUEUE_LEN, sizeof(net_job_t));
   TaskHandle_t net = NULL;
-  if (s_net_jobs == NULL || xTaskCreate(net_task, "kdp_net", 8192, NULL, 4, &net) != pdPASS) {
+  if (s_net_jobs == NULL || xTaskCreate(net_task, "kdp_net", TASK_STACK_KDP_NET, NULL, 4, &net) != pdPASS) {
     /* Not fatal: every other command still works, and the three that need
      * this answer INTERNAL_ERROR rather than blocking the transport. */
     ESP_LOGE(TAG, "network worker not started; NETWORK_STATUS/ROLL_CREATE/ROLL_JOIN refused");
@@ -3951,7 +3991,7 @@ esp_err_t kdp_server_start(const kdp_identity_t *identity) {
       s_net_jobs = NULL;
     }
   } else {
-    taskmon_register("kdp_net", net);
+    taskmon_register_sized("kdp_net", net, TASK_STACK_KDP_NET);
   }
 
   kdp_decoder_init(&s_decoder, s_decode_buf, KDP_MAX_FRAME);
@@ -3963,7 +4003,7 @@ esp_err_t kdp_server_start(const kdp_identity_t *identity) {
    * already taken this task to ~1.1 KB free, which is not a place to be one
    * snprintf from the guard page. Do not trim it back without re-measuring
    * GET_LOGS. */
-  BaseType_t ok = xTaskCreate(server_task, "kdp_server", 12288, NULL, 9, &srv);
-  taskmon_register("kdp_server", srv);
+  BaseType_t ok = xTaskCreate(server_task, "kdp_server", TASK_STACK_KDP_SERVER, NULL, 9, &srv);
+  taskmon_register_sized("kdp_server", srv, TASK_STACK_KDP_SERVER);
   return ok == pdPASS ? ESP_OK : ESP_ERR_NO_MEM;
 }

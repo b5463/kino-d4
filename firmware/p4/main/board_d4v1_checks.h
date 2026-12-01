@@ -137,6 +137,15 @@ _Static_assert(BOARD_BTN_SHUTTER_JP1 != BOARD_CAM_PWR_EN_JP1,
                "BTN_SHUTTER and CAM_PWR_EN share a JP1 pin");
 _Static_assert(BOARD_VS_CAM_JP1(BOARD_SPARE_JP1) == 0, "the spare pin is claimed");
 
+// The position map is a permutation of the four sockets.
+#define BOARD_POS_CHECK(a, b, c, d)                                                    \
+  ((a) >= 1 && (a) <= 4 && (b) >= 1 && (b) <= 4 && (c) >= 1 && (c) <= 4 && (d) >= 1 && \
+   (d) <= 4 && (a) != (b) && (a) != (c) && (a) != (d) && (b) != (c) && (b) != (d) &&    \
+   (c) != (d))
+_Static_assert(BOARD_POS_CHECK(BOARD_CAM_POS1_SOCKET, BOARD_CAM_POS2_SOCKET, BOARD_CAM_POS3_SOCKET,
+                               BOARD_CAM_POS4_SOCKET),
+               "the lens positions must name each socket 1..4 once");
+
 // Four ports, UART1..UART4, each once. UART0 is the console.
 _Static_assert(BOARD_CAM1_UART_NUM == 1 && BOARD_CAM2_UART_NUM == 2 &&
                    BOARD_CAM3_UART_NUM == 3 && BOARD_CAM4_UART_NUM == 4,

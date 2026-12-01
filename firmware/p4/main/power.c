@@ -1,5 +1,7 @@
 #include "power.h"
 
+#include "cam_link.h"
+
 #include "board_d4v1.h"
 #include "config_store.h"
 #include "display.h"
@@ -151,11 +153,26 @@ static void cam_bank(bool on) {
   klog("P4", "cam bank %s", on ? "on" : "off");
 }
 
+/* How long the bank stays off in a cycle. 400 ms left all four nodes hung
+ * on the D1 carrier (2026-12-01): each node sits behind its switch's 22 uF
+ * and its own regulator's capacitance, and the XIAO's 3.3 V does not fall
+ * far enough in 400 ms for the ESP32-S3 to reset, so the chip came back
+ * from a brown-out half-reset with the camera and the PSRAM dead and the
+ * UART silent, on all four at once, until the carrier's supply was pulled.
+ * 1500 ms is long enough for the rail to reach the brown-out floor and stay
+ * there; a cycle is a recovery, so its cost is nothing in the normal run. */
+#define CAM_BANK_OFF_MS 1500
+
 void power_cam_bank_cycle(void) {
-  klog("P4", "cam bank power cycle");
+  klog("P4", "cam bank power cycle, %d ms off", CAM_BANK_OFF_MS);
+  /* The link drivers down first: a node's dead TX line is a continuous
+   * break on the P4's RX for the whole off time, and a port that lived
+   * through one read nothing afterwards (cam_link.c, channel_install). */
+  camlink_bank_off();
   cam_bank(false);
-  vTaskDelay(pdMS_TO_TICKS(400));
+  vTaskDelay(pdMS_TO_TICKS(CAM_BANK_OFF_MS));
   cam_bank(true);
+  camlink_bank_on();
   power_activity();
 }
 
@@ -330,7 +347,7 @@ esp_err_t power_init(void) {
   /* 4096, up from 3072 - the smallest stack in the system, running config_int()
    * (a cJSON walk) three times a pass plus klog's vsnprintf. The canary abort is
    * an instant reboot; 1 KB of headroom is cheaper than that. */
-  if (xTaskCreate(power_task, "power", 4096, NULL, 2, &h) != pdPASS) {
+  if (xTaskCreate(power_task, "power", TASK_STACK_POWER, NULL, 2, &h) != pdPASS) {
     ESP_LOGE(TAG, "power task would not start: no heap; nothing will dim or sleep");
     klog("P4", "power task failed to start");
     /* s_ready was set above; clear it so a later retry actually retries
@@ -338,6 +355,6 @@ esp_err_t power_init(void) {
     s_ready = false;
     return ESP_ERR_NO_MEM;
   }
-  taskmon_register("power", h);
+  taskmon_register_sized("power", h, TASK_STACK_POWER);
   return ESP_OK;
 }
