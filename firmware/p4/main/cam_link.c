@@ -37,6 +37,10 @@
  */
 #define LINK_RX_BUF (4 * (NL_CHUNK_MAX + 64))
 
+/* Defined below camlink_init's comment block; used by every request. */
+struct channel_s;
+static void drain_rx(struct channel_s *ch);
+
 /*
  * One rate probe, when looking for a node whose rate we do not know (#221).
  *
@@ -273,7 +277,7 @@ static esp_err_t request_raw(int cam, uint8_t cmd, uint8_t flags, const uint8_t 
   const uint32_t disc_before = ch->decoder.stats.discarded_bytes;
 
   int64_t start = esp_timer_get_time();
-  uart_flush_input(ch->uart);
+  drain_rx(ch);
   kdp_decoder_reset(&ch->decoder);
   /* The return was discarded. A short or failed write means the node never saw
    * the request, and the only evidence was a peer timeout 250-12000 ms later,
@@ -405,6 +409,37 @@ static esp_err_t request_raw(int cam, uint8_t cmd, uint8_t flags, const uint8_t 
 
   xSemaphoreGive(ch->lock);
   return result;
+}
+
+/*
+ * Empty the port's receive ring by reading it, never by uart_flush_input().
+ *
+ * Every request began with uart_flush_input(). The driver's flush walks the
+ * ring buffer while its ISR may be filling it, and when bytes land during
+ * the walk the ring's accounting is left wrong: from then on
+ * uart_read_bytes() returns nothing on that port, for ever, with no error.
+ * The bytes that land at exactly that moment are a node's boot spew: the
+ * ROM bootloader prints its banner on the node's D6 at 115200 at every
+ * reset, which arrives here as a burst of framing errors and junk at the
+ * instant the P4 is polling the node that just rebooted. First stacked
+ * bench, 2026-12-01: a node that rebooted after its update never answered
+ * again (zero bytes, not even its banner), the recovery pulse rebooted the
+ * other three and took one or three of them down the same way, and a P4
+ * restart, which reinstalls the drivers, brought every node back without
+ * any node rebooting. Which channel died was timing, not the socket.
+ *
+ * Reading the ring out with a zero wait is the ISR's own path and cannot
+ * corrupt it. The junk is counted as discarded, as it was.
+ */
+static void drain_rx(channel_t *ch) {
+  uint8_t junk[128];
+  for (int rounds = 0; rounds < 512; rounds++) {
+    size_t avail = 0;
+    if (uart_get_buffered_data_len(ch->uart, &avail) != ESP_OK || avail == 0) break;
+    const int got = uart_read_bytes(ch->uart, junk, avail < sizeof junk ? avail : sizeof junk, 0);
+    if (got <= 0) break;
+    ch->decoder.stats.discarded_bytes += (uint32_t)got;
+  }
 }
 
 esp_err_t camlink_init(void) {
@@ -950,7 +985,7 @@ static esp_err_t baud_set_locked(channel_t *ch, uint32_t baud) {
   uart_wait_tx_done(ch->uart, pdMS_TO_TICKS(100));
   const esp_err_t err = uart_set_baudrate(ch->uart, baud);
   if (err == ESP_OK) {
-    uart_flush_input(ch->uart);
+    drain_rx(ch);
     ch->baud = baud;
   }
   xSemaphoreGive(ch->lock);

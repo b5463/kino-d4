@@ -6,10 +6,12 @@
 #include "capture.h"
 #include "esp_ota_ops.h"
 #include "esp_partition.h"
+#include "esp_private/system_internal.h"
 #include "esp_system.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
+#include "freertos/task.h"
 #include "klog.h"
 #include "maint.h"
 #include "mbedtls/sha256.h"
@@ -185,9 +187,12 @@ esp_err_t fw_update_begin(fw_target_t t, uint32_t size, const char *sha256_hex,
       refuse(why, "BAD_SIZE", "Image is larger than the OTA slot");
       return ESP_ERR_INVALID_SIZE;
     }
-    /* Erases the slot: seconds on 3 MB, which is why the contract gives BEGIN
-     * an 8 s timeout. */
-    err = esp_ota_begin(next, size, &s.handle);
+    /* The slot is erased as the chunks arrive (OTA_WITH_SEQUENTIAL_WRITES),
+     * not here: erasing 3 MB up front held the KDP task for seconds, past
+     * the host's 8 s BEGIN timeout once, and on 2026-12-01 the P4 never
+     * answered again until a reset over the serial lines. Each chunk now
+     * pays its own 64 KB erase inside its own write. */
+    err = esp_ota_begin(next, OTA_WITH_SEQUENTIAL_WRITES, &s.handle);
     if (err != ESP_OK) {
       xSemaphoreGive(s.lock);
       klog(TAG_P4, "esp_ota_begin: %s", esp_err_to_name(err));
@@ -315,9 +320,42 @@ esp_err_t fw_update_chunk(uint32_t session_id, uint32_t offset, const uint8_t *d
   return ESP_OK;
 }
 
+/*
+ * The restart after a verified P4 update, in two stages.
+ *
+ * The orderly esp_restart() runs every registered shutdown handler, the
+ * radio's among them, and on 2026-12-01 one verified update was followed by
+ * no restart at all: the unit sat at the old image with its uptime running
+ * (859 s at the next look) and the host reading the old version back as if
+ * nothing had happened. A restart that never comes is worse than a rough
+ * one, so a second timer forces the reset if the first is still alive 3 s
+ * later. The orderly restart runs on its own task rather than in the timer
+ * task, so a handler that hangs cannot also hang the timer that backs it.
+ */
+static void restart_task(void *arg) {
+  (void)arg;
+  klog(TAG_P4, "restarting into the new image");
+  esp_restart();
+  vTaskDelete(NULL);
+}
+
+static void restart_force_cb(void *arg) {
+  (void)arg;
+  klog(TAG_P4, "the orderly restart did not come; forcing the reset");
+  esp_restart_noos();
+}
+
 static void restart_cb(void *arg) {
   (void)arg;
-  esp_restart();
+  static esp_timer_handle_t force;
+  if (force == NULL) {
+    const esp_timer_create_args_t args = {.callback = restart_force_cb, .name = "fw-force"};
+    esp_timer_create(&args, &force);
+  }
+  if (force != NULL) esp_timer_start_once(force, 3000000);
+  if (xTaskCreate(restart_task, "fw-restart", 4096, NULL, configMAX_PRIORITIES - 2, NULL) != pdPASS) {
+    esp_restart();
+  }
 }
 
 esp_err_t fw_update_end(bool *verified, fw_refusal_t *why) {

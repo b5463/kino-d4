@@ -42,6 +42,17 @@ KINO has no published release yet. Changes intended for the first release collec
   3.3 V never reached the ESP32-S3's reset floor, and only pulling the
   carrier's supply brought them back. The cycle now holds the bank off
   for 1500 ms.
+  P4 image, the links after a node reboots: every camera request began
+  with `uart_flush_input()`, and a flush that runs while a node's boot
+  banner is landing leaves that port's receive ring returning nothing for
+  ever. That is what a node that "never came back" after its update was,
+  and why the recovery pulse took other nodes with it, and why a P4
+  restart brought every node back without any node rebooting. The ring is
+  now read out instead of flushed. Also: the P4's own update erases its
+  slot as the chunks arrive instead of all at BEGIN (the KDP task held
+  for seconds, once for good), and the restart after a verified update
+  runs on its own task with a forced reset 3 s behind it (one verified
+  update was followed by no restart at all).
   P4 image, the picture: the default JPEG quality moves to 95 from 85 at
   1600x1200. The whole frame, 2048x1536, was measured on the same bench
   (160 to 195 KB a frame in 3.4 s, detail the smaller frame does not
