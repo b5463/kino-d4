@@ -6,6 +6,16 @@ KINO has no published release yet. Changes intended for the first release collec
 
 ### Changed
 
+- **Firmware 0.4.67: the camera nodes' picture (#127).**
+  The OV3660 came up with the driver's flat middle for contrast and
+  saturation. The node now sets both one step up at init and switches the
+  sensor's lens shading and gamma on explicitly. Measured on the D1 stack
+  with one node changed beside untouched ones in the same captures: the
+  same neutral balance once the loops had settled, about 10 % more luma
+  spread, no cast. The white-balance gain call was tried and dropped: in
+  this driver it re-applies a white-balance mode from a stale field and
+  the node came out green. Node image only; the P4 image carries the
+  number.
 - **Firmware 0.4.66: four task stacks raised, and the size reported beside the watermark (#259).**
   On 0.4.65 after a boot, a four-camera capture, a 60 s config poll and
   the Studio overview mix, `GET_RUNTIME_STATS` showed the audio task with
