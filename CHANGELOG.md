@@ -42,11 +42,12 @@ KINO has no published release yet. Changes intended for the first release collec
   3.3 V never reached the ESP32-S3's reset floor, and only pulling the
   carrier's supply brought them back. The cycle now holds the bank off
   for 1500 ms.
-  P4 image, the picture: the defaults move to the sensor's whole frame,
-  2048x1536, at JPEG quality 95, from 1600x1200 at 85. Measured on the
-  same bench: 160 to 195 KB a frame, no larger than before, four frames
-  in 3.4 s, and detail the smaller frame did not carry. A unit that has
-  been configured keeps its settings; this is what a fresh unit shoots.
+  P4 image, the picture: the default JPEG quality moves to 95 from 85 at
+  1600x1200. The whole frame, 2048x1536, was measured on the same bench
+  (160 to 195 KB a frame in 3.4 s, detail the smaller frame does not
+  carry) and costs 8 KB of the largest internal DMA block at boot, which
+  on this image starved the camera links; it stays a setting. A unit
+  that has been configured keeps its settings.
 - **Firmware 0.4.62: update safety: Studio can update the camera, the shutter waits for it, and an image with rollback off does not build (#242).**
   Studio's updater opens with ENTER_MAINTENANCE (0x50), which the P4 never
   dispatched, so every Studio update stopped before a byte moved.

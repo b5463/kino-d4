@@ -115,13 +115,15 @@ static cJSON *default_config(void) {
   cJSON_AddStringToObject(c, "mode", "wiggle");
 
   cJSON *w = cJSON_AddObjectToObject(c, "wiggle");
-  /* The sensor's whole frame at the top JPEG setting. Measured on the first
-   * stacked bench (2026-12-01, four OV3660 on the D1 carrier): 2048x1536 at
-   * 95 gives 160-195 KB frames, no larger than 1600x1200 at 85 gave, the
-   * four-camera capture in 3.4 s, and the monitor's text legible where it
-   * was not. Nothing in the chain is sized for less: the thumbnail decoder
-   * and the transfer budget were already cut for this frame. */
-  cJSON_AddStringToObject(w, "resolution", "2048x1536");
+  /* 1600x1200 at the top JPEG setting. The whole frame, 2048x1536, was
+   * tried as the default on the first stacked bench (2026-12-01): it gives
+   * 160-195 KB frames in 3.4 s with detail the smaller frame does not
+   * carry, and it costs 8 KB of the largest internal DMA block at boot (15
+   * KB down to 7) on an image that already has half the headroom 0.4.63
+   * had; with 7 KB the camera links starved and two nodes stopped
+   * answering. The frame size stays a setting a unit with the headroom can
+   * choose; the quality costs nothing and moves to 95. */
+  cJSON_AddStringToObject(w, "resolution", "1600x1200");
   cJSON_AddBoolToObject(w, "flash", false);
   /* 10 fps, continuous: measured off a reference wigglegram reel (firmware
    * HARDWARE_VALIDATION.md, 0.4.23) - a frame every 100 ms, one-way 1-2-3-4
