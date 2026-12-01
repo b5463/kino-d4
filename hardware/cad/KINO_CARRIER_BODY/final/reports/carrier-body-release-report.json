@@ -1,11 +1,11 @@
 {
   "package": "KINO_CARRIER_BODY",
-  "generated": "2026-12-01T18:04:48.647Z",
+  "generated": "2026-12-01T19:09:47.084Z",
   "body": {
     "width": 131.4,
     "height": 83.8,
     "depth": 42.7,
-    "lensRowY": 28.45,
+    "lensRowY": 42.35,
     "cameraXs": [
       17.195,
       39.195,
@@ -46,21 +46,21 @@
     ],
     "panel": [
       6.7,
-      0.7,
+      14.6,
       93.7,
-      36.7
+      50.6
     ],
     "horizon": [
-      18.7,
-      38.2
+      32.6,
+      52.1
     ],
     "coverClosed": [
-      20.2,
-      36.7
+      34.1,
+      50.6
     ],
     "coverOpen": [
-      0.7,
-      17.2
+      14.6,
+      31.1
     ],
     "travel": 19.5,
     "horizonD": 1,
@@ -95,21 +95,21 @@
     ]
   },
   "slide": {
-    "bumpClosedY": 24.2,
-    "bumpOpenY": 4.7,
+    "bumpClosedY": 38.1,
+    "bumpOpenY": 18.6,
     "teeth": [
       {
         "name": "upper",
         "land": [
-          22.34,
-          23.34
+          36.24,
+          37.24
         ]
       },
       {
         "name": "lower",
         "land": [
-          5.67,
-          6.67
+          19.57,
+          20.57
         ]
       }
     ],
@@ -121,16 +121,16 @@
     "bumpOut": 1,
     "restPress": 0.35,
     "lipGap": [
-      13.6,
-      28.2
+      27.5,
+      42.1
     ]
   },
   "comb": {
     "outline": [
       9.15,
-      20.4,
+      34.3,
       91.24,
-      36.5
+      50.4
     ],
     "z": [
       24.5,
@@ -142,9 +142,9 @@
   "jig": {
     "bar": [
       8.3,
-      21.45,
+      35.35,
       92.1,
-      35.45
+      49.35
     ],
     "barZ": [
       31.1,
@@ -152,9 +152,9 @@
     ],
     "plate": [
       -16.2,
-      20.45,
+      34.35,
       134.6,
-      36.45
+      50.35
     ],
     "plateZ": [
       34.3,
@@ -173,9 +173,9 @@
     "tipZ": 22,
     "lock": [
       8.7,
-      19.95,
+      33.85,
       91.7,
-      36.95
+      50.85
     ],
     "lockZ": [
       23.9,
@@ -187,8 +187,8 @@
   },
   "files": {
     "A01-KINO_CARRIER_SHELL.stl": {
-      "triangles": 11094,
-      "volumeCm3": 121.77,
+      "triangles": 10676,
+      "volumeCm3": 121.78,
       "size": [
         131.4,
         83.8,
@@ -205,7 +205,7 @@
       ]
     },
     "A02-KINO_CARRIER_FACE.stl": {
-      "triangles": 4958,
+      "triangles": 4954,
       "volumeCm3": 41.4,
       "size": [
         130.8,
@@ -214,7 +214,7 @@
       ]
     },
     "B01-KINO_CARRIER_LENS_COVER.stl": {
-      "triangles": 4346,
+      "triangles": 4344,
       "volumeCm3": 4.28,
       "size": [
         101.14,
@@ -268,8 +268,8 @@
       ]
     },
     "T03-KINO_COUPON_LEDGE_CORNER.stl": {
-      "triangles": 2518,
-      "volumeCm3": 13.29,
+      "triangles": 2326,
+      "volumeCm3": 13.46,
       "size": [
         26,
         54.5,
@@ -304,8 +304,8 @@
       ]
     },
     "T04-KINO_COUPON_STRAP_SHELL.stl": {
-      "triangles": 1168,
-      "volumeCm3": 4.54,
+      "triangles": 1204,
+      "volumeCm3": 4.46,
       "size": [
         51.5,
         14,
@@ -313,8 +313,8 @@
       ]
     },
     "T06-KINO_COUPON_FACE_CORNER.stl": {
-      "triangles": 1242,
-      "volumeCm3": 4.2,
+      "triangles": 1180,
+      "volumeCm3": 4.35,
       "size": [
         20.7,
         54.2,
@@ -322,8 +322,8 @@
       ]
     },
     "T10-KINO_COUPON_FACE_SHUTTER.stl": {
-      "triangles": 500,
-      "volumeCm3": 2.09,
+      "triangles": 872,
+      "volumeCm3": 2.08,
       "size": [
         31.6,
         13.6,
@@ -331,11 +331,11 @@
       ]
     },
     "T07-KINO_COUPON_TRACK.stl": {
-      "triangles": 3088,
-      "volumeCm3": 10.63,
+      "triangles": 3084,
+      "volumeCm3": 18.08,
       "size": [
         103,
-        45.9,
+        59.8,
         5.2
       ]
     },
@@ -376,8 +376,8 @@
       ]
     },
     "P2-COUPON_PLATE_T03_T04.stl": {
-      "triangles": 3686,
-      "volumeCm3": 17.83,
+      "triangles": 3530,
+      "volumeCm3": 17.93,
       "size": [
         87.5,
         54.5,
@@ -403,8 +403,8 @@
       ]
     },
     "KINO_CARRIER_ASSEMBLED_PREVIEW.stl": {
-      "triangles": 24250,
-      "volumeCm3": 262.63,
+      "triangles": 23828,
+      "volumeCm3": 262.65,
       "size": [
         131.4,
         83.8,
@@ -412,8 +412,8 @@
       ]
     },
     "KINO_CARRIER_OPEN_PREVIEW.stl": {
-      "triangles": 24262,
-      "volumeCm3": 262.63,
+      "triangles": 23840,
+      "volumeCm3": 262.65,
       "size": [
         131.4,
         83.8,
@@ -422,7 +422,7 @@
     }
   },
   "gates": {
-    "total": 258,
+    "total": 259,
     "failed": 0
   },
   "checks": [
@@ -564,7 +564,7 @@
     {
       "name": "J02 lies in the horizon's band and touches nothing but J01",
       "pass": true,
-      "details": "Y 20.45 to 36.45 in the band 18.7 to 38.2 past its chamfers; 0.2 over the horizon's floor; the tabs 10 past the face's edges"
+      "details": "Y 34.35 to 50.35 in the band 32.6 to 52.1 past its chamfers; 0.2 over the horizon's floor; the tabs 10 past the face's edges"
     },
     {
       "name": "J02's wordmark is the brand's own shape at a size that prints",
@@ -574,12 +574,12 @@
     {
       "name": "J01 carries its ID in the face that is up in print",
       "pass": true,
-      "details": "2.5 mm letters at (25.19, 27.2), 6.0 wide between the first two pins; 100 % of the engraving cut"
+      "details": "2.5 mm letters at (25.19, 41.1), 6.0 wide between the first two pins; 100 % of the engraving cut"
     },
     {
       "name": "J03 carries its ID in the face that is up in print",
       "pass": true,
-      "details": "2.5 mm letters at (25.21, 29.95), 6.0 wide between the first two pins; 100 % of the engraving cut"
+      "details": "2.5 mm letters at (25.21, 43.85), 6.0 wide between the first two pins; 100 % of the engraving cut"
     },
     {
       "name": "J01's pins pass the face's cells",
@@ -614,7 +614,7 @@
     {
       "name": "shell and frame do not overlap",
       "pass": true,
-      "details": "-0.0000 mm^3 shared"
+      "details": "0.0000 mm^3 shared"
     },
     {
       "name": "face sits on the shell without overlap",
@@ -644,7 +644,7 @@
     {
       "name": "B03 lies on the four module PCBs and touches nothing else on the stack",
       "pass": true,
-      "details": "82.1 x 16.1 x 1.4 on the 15.5 x 17.9 module PCBs at Z 24.5, 0.9 inside their edges; -0.0000 mm^3 of electronics in it"
+      "details": "82.1 x 16.1 x 1.4 on the 15.5 x 17.9 module PCBs at Z 24.5, 0.9 inside their edges; 0.0000 mm^3 of electronics in it"
     },
     {
       "name": "B03 lies in its relief with air over it",
@@ -659,7 +659,7 @@
     {
       "name": "B03 clears the shell and its walls",
       "pass": true,
-      "details": "0.0000 mm^3 shared; the comb 9.65 and 27.66 from the end walls, 20.9 and 34.8 from the long walls"
+      "details": "0.0000 mm^3 shared; the comb 9.65 and 27.66 from the end walls, 34.8 and 20.9 from the long walls"
     },
     {
       "name": "the funnels catch B03's set of heads as one",
@@ -699,7 +699,7 @@
     {
       "name": "field cone at X 17.195 clears the open cover",
       "pass": true,
-      "details": "cover stowed 19.5 mm down; its top edge at Y 17.2 against the cone's bottom at Y 22.02"
+      "details": "cover stowed 19.5 mm down; its top edge at Y 31.1 against the cone's bottom at Y 35.92"
     },
     {
       "name": "closed cover blankets the cell at X 17.195",
@@ -734,7 +734,7 @@
     {
       "name": "field cone at X 39.195 clears the open cover",
       "pass": true,
-      "details": "cover stowed 19.5 mm down; its top edge at Y 17.2 against the cone's bottom at Y 22.02"
+      "details": "cover stowed 19.5 mm down; its top edge at Y 31.1 against the cone's bottom at Y 35.92"
     },
     {
       "name": "closed cover blankets the cell at X 39.195",
@@ -769,7 +769,7 @@
     {
       "name": "field cone at X 61.195 clears the open cover",
       "pass": true,
-      "details": "cover stowed 19.5 mm down; its top edge at Y 17.2 against the cone's bottom at Y 22.02"
+      "details": "cover stowed 19.5 mm down; its top edge at Y 31.1 against the cone's bottom at Y 35.92"
     },
     {
       "name": "closed cover blankets the cell at X 61.195",
@@ -804,7 +804,7 @@
     {
       "name": "field cone at X 83.195 clears the open cover",
       "pass": true,
-      "details": "cover stowed 19.5 mm down; its top edge at Y 17.2 against the cone's bottom at Y 22.02"
+      "details": "cover stowed 19.5 mm down; its top edge at Y 31.1 against the cone's bottom at Y 35.92"
     },
     {
       "name": "closed cover blankets the cell at X 83.195",
@@ -844,7 +844,7 @@
     {
       "name": "the stack goes in one way",
       "pass": true,
-      "details": "turned round, 593.75 mm^3 of electronics inside the shell's material; the right way, 0.0000"
+      "details": "turned round, 599.14 mm^3 of electronics inside the shell's material; the right way, 0.0000"
     },
     {
       "name": "the screen sits in the frame's pocket on its crush ribs",
@@ -954,12 +954,17 @@
     {
       "name": "the model mark sits in the upper field on the bar's alignment, clear of the lip and the edge",
       "pass": true,
-      "details": "\"kino D4\" 49.55 wide, 6.66 tall (the bar's wordmark's size), 0.4 deep in the front at Y 54.07, from X 10.3 (the bar's wordmark's line) to 59.85; 15.07 above the horizon's lip, 15.07 under the top edge's round; 75.72 mm^2 cut at the engraving's floor; the brand is on the bar and nowhere else on the face"
+      "details": "\"kino D4\" 49.55 wide, 6.66 tall (the bar's wordmark's size), 0.4 deep in the front at Y 61.02, from X 10.3 (the bar's wordmark's line) to 59.85; 8.12 above the horizon's lip, 8.12 under the top edge's round; 75.72 mm^2 cut at the engraving's floor; the brand is on the bar and nowhere else on the face"
     },
     {
-      "name": "the latches sit above the horizon channel",
+      "name": "the latches sit clear of the horizon channel",
       "pass": true,
-      "details": "the bridges from Y 38.7; the channel runs to Y 38.2, 1.8 mm into a 6 mm wall"
+      "details": "the bridges Y 4 to 32; the channel runs Y 32.6 to 52.1, 1.8 mm into a 6 mm wall"
+    },
+    {
+      "name": "the latches sit above the bottom corner's round",
+      "pass": true,
+      "details": "the bridges from Y 4; the round ends at 3.5"
     },
     {
       "name": "the horizon channel leaves wall",
@@ -1024,12 +1029,12 @@
     {
       "name": "closed, the cover lies on the top rim",
       "pass": true,
-      "details": "its top edge at Y 36.7, the window's top rim at 36.7: 10.355 mm^3 of rim in it 0.05 higher (the rims stood 0.5 off, and the cover hung anywhere in that)"
+      "details": "its top edge at Y 50.6, the window's top rim at 50.6: 10.355 mm^3 of rim in it 0.05 higher (the rims stood 0.5 off, and the cover hung anywhere in that)"
     },
     {
       "name": "stowed, the cover lies on the bottom rim",
       "pass": true,
-      "details": "its bottom edge at Y 0.7, the window's bottom rim at 0.7"
+      "details": "its bottom edge at Y 14.6, the window's bottom rim at 14.6"
     },
     {
       "name": "at each stop the bumps rest pressed on the teeth's far ramps",
@@ -1044,12 +1049,12 @@
     {
       "name": "mid-travel, the cover's play on the rail touches nothing",
       "pass": true,
-      "details": "0.09 either way in X: 0.0000 and 0.0000 mm^3; the bumps 0.4 off the channels' backs"
+      "details": "0.09 either way in X: 0.0000 and -0.0000 mm^3; the bumps 0.4 off the channels' backs"
     },
     {
       "name": "the rail stands on the floor the window's full height",
       "pass": true,
-      "details": "1.6 x 1 at X 50.2, from Y 0.7 to 36.7, joined to both rims"
+      "details": "1.6 x 1 at X 50.2, from Y 14.6 to 50.6, joined to both rims"
     },
     {
       "name": "the groove is open through the cover's back, end to end",
@@ -1079,32 +1084,32 @@
     {
       "name": "the left wall's upper tooth stands",
       "pass": true,
-      "details": "its land from Y 22.34 to 23.34 at the wall's face, its ramps 35 and 40 degrees, 1.57 and 1.31 long"
+      "details": "its land from Y 36.24 to 37.24 at the wall's face, its ramps 35 and 40 degrees, 1.57 and 1.31 long"
     },
     {
       "name": "the left wall's lower tooth stands",
       "pass": true,
-      "details": "its land from Y 5.67 to 6.67 at the wall's face, its ramps 35 and 35 degrees, 1.57 and 1.57 long"
+      "details": "its land from Y 19.57 to 20.57 at the wall's face, its ramps 35 and 35 degrees, 1.57 and 1.57 long"
     },
     {
       "name": "the left wall's channel is open between the teeth",
       "pass": true,
-      "details": "1.1 deep from Y 8.24 to 20.77"
+      "details": "1.1 deep from Y 22.14 to 34.67"
     },
     {
       "name": "the right wall's upper tooth stands",
       "pass": true,
-      "details": "its land from Y 22.34 to 23.34 at the wall's face, its ramps 35 and 40 degrees, 1.57 and 1.31 long"
+      "details": "its land from Y 36.24 to 37.24 at the wall's face, its ramps 35 and 40 degrees, 1.57 and 1.31 long"
     },
     {
       "name": "the right wall's lower tooth stands",
       "pass": true,
-      "details": "its land from Y 5.67 to 6.67 at the wall's face, its ramps 35 and 35 degrees, 1.57 and 1.57 long"
+      "details": "its land from Y 19.57 to 20.57 at the wall's face, its ramps 35 and 35 degrees, 1.57 and 1.57 long"
     },
     {
       "name": "the right wall's channel is open between the teeth",
       "pass": true,
-      "details": "1.1 deep from Y 8.24 to 20.77"
+      "details": "1.1 deep from Y 22.14 to 34.67"
     },
     {
       "name": "the arms click and hold inside PETG's limit, the closed stop the firmer",
@@ -1164,12 +1169,12 @@
     {
       "name": "the lips hold the cover at both stops",
       "pass": true,
-      "details": "the longest held run a side 6.75 mm closed and 11 stowed: pried at its free end the cover rises at most 0.49 and 0.3 mm, well inside the 1.0 of bevel under each lip (stowed it was 3.9 of 10.5 mm a side, and shaken the cover flew off); the lips over 52 % of the straight flank closed, 95 % stowed; the gap Y 13.6 to 28.2"
+      "details": "the longest held run a side 6.75 mm closed and 11 stowed: pried at its free end the cover rises at most 0.49 and 0.3 mm, well inside the 1.0 of bevel under each lip (stowed it was 3.9 of 10.5 mm a side, and shaken the cover flew off); the lips over 52 % of the straight flank closed, 95 % stowed; the gap Y 27.5 to 42.1"
     },
     {
       "name": "the cover presses in from the front at the loading position",
       "pass": true,
-      "details": "its bottom edge at Y 11.4 (stowed 0.7, closed 20.2): its top 10.5 and its bumps over the gap; the arms fold 0.6 under the rest of the lips, 0.63 % strain at worst (2 up); no lip over the rigid top; the bumps drop into the channel at Y 15.4, clear of the teeth"
+      "details": "its bottom edge at Y 25.3 (stowed 14.6, closed 34.1): its top 10.5 and its bumps over the gap; the arms fold 0.6 under the rest of the lips, 0.63 % strain at worst (2 up); no lip over the rigid top; the bumps drop into the channel at Y 29.3, clear of the teeth"
     },
     {
       "name": "the thumb lip is on the cover's axis",
@@ -1179,7 +1184,7 @@
     {
       "name": "cover travel is positive and the cover stows on the rim",
       "pass": true,
-      "details": "19.5 mm down from Y 20.2; stowed bottom edge at Y 0.7, panel from Y 0.7"
+      "details": "19.5 mm down from Y 34.1; stowed bottom edge at Y 14.6, panel from Y 14.6"
     },
     {
       "name": "wordmark fits under the lip",
@@ -1299,7 +1304,7 @@
     {
       "name": "the pod joins the left wall and clears the camera nodes",
       "pass": true,
-      "details": "pod from the wall to X 24.4, Y 67.4 up; the nearest XIAO or camera board 21.5 mm from it in plan"
+      "details": "pod from the wall to X 24.4, Y 67.4 up; the nearest XIAO or camera board 16.1 mm from it in plan"
     },
     {
       "name": "shutter pod stays above the carrier and its connectors",
@@ -1314,7 +1319,7 @@
     {
       "name": "the mouth in the plate clears the camera pockets and the face's stations",
       "pass": true,
-      "details": "the nearest camera pocket 36.45 mm from the mouth; the nearest station Infinity"
+      "details": "the nearest camera pocket 22.55 mm from the mouth; the nearest station Infinity"
     },
     {
       "name": "shutter plunger stem is positive",
@@ -1409,7 +1414,7 @@
     {
       "name": "strap slots and tunnels clear the quickswap's stations and the frame's edge",
       "pass": true,
-      "details": "the nearest latch 20.5 mm from a slot, 20.5 from a tunnel; slots from Y -5.1, the round to -5.3"
+      "details": "the nearest latch 20.4 mm from a slot, 20.4 from a tunnel; slots from Y -5.1, the round to -5.3"
     },
     {
       "name": "the shell's bar between the slots carries a cord",
@@ -1469,7 +1474,7 @@
     {
       "name": "A02-KINO_CARRIER_FACE.stl overhangs only where a support's scar would hide",
       "pass": true,
-      "details": "4.75 mm^2 facing down past 45 degrees outside the named places (allowed 5), 1.98 inside them: the six insert holes' countersinks at the bed, the A02 letters' top edges in the bottom edge wall (0.3 mm bridges); the lips' undersides are steeper than 45; the largest stray at (100.61, 8.23, 2.31)"
+      "details": "4.75 mm^2 facing down past 45 degrees outside the named places (allowed 5), 1.98 inside them: the six insert holes' countersinks at the bed, the A02 letters' top edges in the bottom edge wall (0.3 mm bridges); the lips' undersides are steeper than 45; the largest stray at (100.61, 22.13, 2.31)"
     },
     {
       "name": "A02-KINO_CARRIER_FACE.stl fits the bed",
@@ -1584,7 +1589,7 @@
     {
       "name": "T10-KINO_COUPON_FACE_SHUTTER.stl carries \"T10\" in material",
       "pass": true,
-      "details": "3 mm letters at (14.583600000000006, 64) in the face at Z 35.1, 0.4 deep; 100 % of the engraving in material"
+      "details": "3 mm letters at (14.583600000000006, 69) in the face at Z 35.1, 0.4 deep; 100 % of the engraving in material"
     },
     {
       "name": "T06-KINO_COUPON_FACE_CORNER.stl carries \"T06\" in material",
@@ -1604,17 +1609,17 @@
     {
       "name": "T08-KINO_COUPON_COVER_SOFT.stl carries \"T08\" in material",
       "pass": true,
-      "details": "3 mm letters at (68.4, 24.2) in the face at Z 33.9, 0.4 deep; 100 % of the engraving in material"
+      "details": "3 mm letters at (68.4, 38.1) in the face at Z 33.9, 0.4 deep; 100 % of the engraving in material"
     },
     {
       "name": "T09, B01 with 1.45 arms, runs as B01 and clicks inside PETG's limit",
       "pass": true,
-      "details": "about 5.58 N to open and 4.11 to close (B01 4.02 and 2.96), 1.45 % strain under a lip; its contact with the face closed, mid-travel and stowed the same as B01's to 1.6e-13 mm^3"
+      "details": "about 5.58 N to open and 4.11 to close (B01 4.02 and 2.96), 1.45 % strain under a lip; its contact with the face closed, mid-travel and stowed the same as B01's to 2.0e-13 mm^3"
     },
     {
       "name": "T09-KINO_COUPON_COVER_FIRM.stl carries \"T09\" in material",
       "pass": true,
-      "details": "3 mm letters at (68.4, 24.2) in the face at Z 33.9, 0.4 deep; 100 % of the engraving in material"
+      "details": "3 mm letters at (68.4, 38.1) in the face at Z 33.9, 0.4 deep; 100 % of the engraving in material"
     },
     {
       "name": "every coupon is labelled",
@@ -1624,7 +1629,7 @@
     {
       "name": "the track coupon carries all four teeth, both rims and the cover's whole run",
       "pass": true,
-      "details": "the window band from X -1.3 to 101.7, Y -6.2 to 39.7, the rail down it, the teeth in both walls; the real B01 runs and clicks in it as in the face"
+      "details": "the window band from X -1.3 to 101.7, Y -6.2 to 53.6, the rail down it, the teeth in both walls; the real B01 runs and clicks in it as in the face"
     },
     {
       "name": "the ledge coupon carries the ledge and a piece of the glue land",
@@ -1639,7 +1644,7 @@
     {
       "name": "the face coupon carries the left lower tooth",
       "pass": true,
-      "details": "the tooth's land from Y 5.67 to 6.67 inside the coupon; its flat back glues to T03 to try the joint"
+      "details": "the tooth's land from Y 19.57 to 20.57 inside the coupon; its flat back glues to T03 to try the joint"
     },
     {
       "name": "the face's shutter coupon covers the mouth, and the plunger runs clear of it",
@@ -1699,7 +1704,7 @@
     {
       "name": "T07-KINO_COUPON_TRACK.stl is one piece on the bed",
       "pass": true,
-      "details": "103 x 45.9 x 5.2 mm, 1 piece(s)"
+      "details": "103 x 59.8 x 5.2 mm, 1 piece(s)"
     },
     {
       "name": "T01-KINO_COUPON_SHRINK_BAR.stl is one piece on the bed",

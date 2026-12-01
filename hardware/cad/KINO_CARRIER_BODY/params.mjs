@@ -44,10 +44,17 @@ export const P = Object.freeze({
   // board centre so CAM 4 clears the USB window.
   cameraXs: [17.195, 39.195, 61.195, 83.195],
   socketCentreY: 35.40,
-  // The OV3660 head sits 6.95 mm from the board centre toward the pin-7 end,
-  // which on the carrier is the LOWER end (pin 1 and the XIAO's USB-C are at
-  // the top). So the lens row is below the socket row.
-  lensOffsetY: -6.95,
+  // The OV3660 head sits 6.95 mm from the board centre on the USB-C side:
+  // the Sense board's camera connector is at the pin-7 end and the flex
+  // folds the head back over the module, so the lens lands on the other
+  // side of the centre (the same fold that turns the image over, which the
+  // node undoes in BOARD_CAM_VFLIP). On the carrier the XIAOs stand USB-C
+  // up, toward the LINK headers (JP200-JP500 at y 69.5 against the sockets
+  // at 84.7 in the board file), so the lens row is ABOVE the socket row.
+  // Fifty-second cut, 2026-12-01: the owner's A01 and A02 took the heads
+  // only with the modules in upside down; the sign had been read off the
+  // unfolded drawing.
+  lensOffsetY: 6.95,
   // The carrier's window over the P4's two USB-C ports (plugs come through it
   // from the front). Body frame.
   usbWindow: [92.295, 26.205, 99.395, 49.705],
@@ -273,10 +280,10 @@ export const P = Object.freeze({
   // front; it bends in X along the wall, so along its own layers in print.
   // A tooth on its inside drops into a window in a rigid lug on the frame.
   // A nail in the groove pulls the bridge out to let the frame go.
-  qsBridgeY: [38.7, 66.7],   // the bridge's span: above the horizon channel (to 38.2), below the top corner's round (from 67.3)
+  qsBridgeY: [4.0, 32.0],    // the bridge's span: above the bottom corner's round (to 3.5) and below the horizon channel (from 32.6 since the fifty-second cut moved the lens row up; the bridges ran 38.7 to 66.7 above it before)
   qsBridgeT: 1.2,            // the bridge's thickness in X, the outer skin: 14 N to spring it out
   qsBridgeFront: 3.0,        // the groove that frees its front edge, deepened through the skin (a groove centre on the rhythm)
-  qsLugY: [47.7, 57.7],      // the frame's lug, 10 wide, at the bridge's middle
+  qsLugY: [13.0, 23.0],      // the frame's lug, 10 wide, at the bridge's middle
   qsLugT: 1.8,               // the lug's thickness in X (fiftieth cut: 1.4 was three and a half lines; the owner's slicer, 2026-12-01: "way too thin for it to print properly")
   qsLugRail: 1.2,            // the lug's rails beside its window, each, in Y: three lines. They carry the whole latch tension from the tip bar into the lug; the forty-ninth and every cut before left them 0.3, which no slicer prints, so the tip bar was an island and the latch held nothing
   qsToothSide: 0.3,          // the tooth off each rail, in Y: the tooth is the window less this a side
@@ -356,7 +363,10 @@ export const P = Object.freeze({
   bandX: [3.2, 97.2],
   bandChamfer: 1.5,          // with bandRim: the window's inset from bandX (the sixth cut's band is gone; the window kept its place)
   bandRim: 2.0,              // flat rim between the chamfer and the panel
-  bandBottomInset: 5.7,      // panel bottom = outline + chamfer 1.2 + this = the sixth cut's 6.9, so the track, the travel and the detents stay where the bench tuned them (re-based when the chamfer changes: at 4.9 the mid-travel probe touched a bump again)
+  bandBottomInset: 19.6,      // panel bottom = outline + chamfer 1.2 + this = the sixth cut's 6.9, so the track, the travel and the detents stay where the bench tuned them (re-based when the chamfer changes: at 4.9 the mid-travel probe touched a bump again)
+  // Fifty-second cut: 13.9 more, the lens row's own move up, so the window and
+  // its travel (19.5) shift up with the row instead of the slide growing to
+  // 33 (the owner: "don't make the slide that long, shift the mechanism up").
   panelDepth: 3.2,           // the lips' top above the face's floor: the cover 3.0 and 0.2 of play under the lip (16 whole 0.2 layers); 0.4 of play let the 2.0 cover pitch and dig in
   windowChamfer: [0.8, 0.4], // 45 degrees on the window's front edges: the bottom rim 0.8 like the horizon's upper lip, the side rims 0.4 like its lower, so the open stow zone is the second line of a cut tray and the bar sits between two lit edges
   cellSink: 0.8,             // 45 degrees at each cell's mouth in the track floor: a rim, so the four read as eyes and not as a microphone array; prints face-up         // plain cones: the stepped rings read as damage at this size

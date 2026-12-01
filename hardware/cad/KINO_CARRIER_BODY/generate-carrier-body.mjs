@@ -437,7 +437,8 @@ check("the face's stations stay off the mouth and the pod", S.faceScrewXY.every(
   check("the model mark sits in the upper field on the bar's alignment, clear of the lip and the edge", my0 >= FACE.horizon[1] + P.horizonChamfer[0] + 2 && my1 <= FACE.outline[3] - P.faceEdgeR - 2 && mx0 >= FACE.outline[0] + P.faceEdgeR + 5 && mx1 <= FACE.outline[2] - P.faceEdgeR - 5 && Math.abs(mx0 - (FACE.panel[0] + P.markLeft)) < 1e-6 && cut > 20 * 0.1,
     `"kino D4" ${r2(M.modelW)} wide, ${r2(M.h)} tall (the bar's wordmark's size), ${P.frontMarkD} deep in the front at Y ${r2(my0)}, from X ${r2(mx0)} (the bar's wordmark's line) to ${r2(mx1)}; ${r2(my0 - FACE.horizon[1] - P.horizonChamfer[0])} above the horizon's lip, ${r2(FACE.outline[3] - P.faceEdgeR - my1)} under the top edge's round; ${r2(cut / 0.1)} mm^2 cut at the engraving's floor; the brand is on the bar and nowhere else on the face`);
 }
-check("the latches sit above the horizon channel", P.qsBridgeY[0] >= XY.lensY + P.sliderH / 2 + P.horizonPad + 0.4, `the bridges from Y ${r2(P.qsBridgeY[0])}; the channel runs to Y ${r2(XY.lensY + P.sliderH / 2 + P.horizonPad)}, ${P.horizonWallD} mm into a ${P.wall} mm wall`);
+check("the latches sit clear of the horizon channel", P.qsBridgeY[1] <= XY.lensY - P.sliderH / 2 - P.horizonPad - 0.4 || P.qsBridgeY[0] >= XY.lensY + P.sliderH / 2 + P.horizonPad + 0.4, `the bridges Y ${r2(P.qsBridgeY[0])} to ${r2(P.qsBridgeY[1])}; the channel runs Y ${r2(XY.lensY - P.sliderH / 2 - P.horizonPad)} to ${r2(XY.lensY + P.sliderH / 2 + P.horizonPad)}, ${P.horizonWallD} mm into a ${P.wall} mm wall`);
+check("the latches sit above the bottom corner's round", P.qsBridgeY[0] >= XY.outer[1] + P.cornerR, `the bridges from Y ${r2(P.qsBridgeY[0])}; the round ends at ${r2(XY.outer[1] + P.cornerR)}`);
 check("the horizon channel leaves wall", P.wall - P.horizonWallD - P.grooveD >= 2.0, `${r2(P.wall - P.horizonWallD - P.grooveD)} mm of wall under the channel where a layer groove crosses it`);
 check("the horizon channel is the pry point for the face and the frame", P.horizonWallD - P.faceInset >= 1.0 && P.horizonWallD - P.bedChamfer >= 1.0,
   `${r2(P.horizonWallD - P.faceInset)} mm of the face's back edge exposed at the channel's front end, ${r2(P.horizonWallD - P.bedChamfer)} of the frame's inner face past its chamfer at the rear end; a nail lifts either part there`);
@@ -997,7 +998,7 @@ const coupons = (() => {
   t03 = engrave("T03-KINO_COUPON_LEDGE_CORNER.stl", t03, "T03", 8.0, oy0 + 0.75, Z.carrierBack - 2, -1, 3.0);
   t04 = engrave("T04-KINO_COUPON_STRAP_SHELL.stl", t04, "T04", 14.0, oy0 + 0.75, Z.glass, -1, 3.0);
   t05 = engrave("T05-KINO_COUPON_DECK.stl", t05, "T05", PLACE.mirror - (SHUTTER.podX0 + 1.0) - textWidth("T05", 3.0), cy1 + 0.75, t05Z0, -1, 3.0);   // mirrored like the pod, the letters reading right
-  t10 = engrave("T10-KINO_COUPON_FACE_SHUTTER.stl", t10, "T10", PLACE.mirror - (SHUTTER.podX0 + 1.5) - textWidth("T10", 3.0), SHUTTER.podInnerY - 3.4, FACE.front, 1, 3.0);   // in the front, below the pod (the face prints back down: the front is up)
+  t10 = engrave("T10-KINO_COUPON_FACE_SHUTTER.stl", t10, "T10", PLACE.mirror - (SHUTTER.podX0 + 1.5) - textWidth("T10", 3.0), SHUTTER.podInnerY + 1.6, FACE.front, 1, 3.0);   // in the front, over the pod's inner face line (the face prints back down: the front is up); below it the letters met the coupon's cut edge once the lens row moved up (fifty-second cut)
   t06 = engrave("T06-KINO_COUPON_FACE_CORNER.stl", t06, "T06", 5.0, FACE.outline[1] + P.faceEdgeR + 0.6, FACE.front, 1, 3.0);   // in the front, below the window's rim (the face prints back down: the front is up)
   const bar = engrave("T01-KINO_COUPON_SHRINK_BAR.stl", box(0, 0, 0, 100, 10, 3), "T01", 3.0, 3.5, 3, 1, 3.0);
   return {

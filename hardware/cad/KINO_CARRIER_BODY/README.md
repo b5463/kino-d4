@@ -84,8 +84,11 @@ owner's PETG shrinks 0.2 %, measured on T01 and set in the slicer, and a
 carrier's path from the rear), 131.4 x 83.8 mm, R10 corners (the
 carrier's near-square corner sits inside the wall, and R10 leaves 5.05 mm on
 the diagonal, gated). The
-lens row is 28.45 mm above the carrier's bottom edge (the heads sit 6.95 mm
-below the socket centres, toward the pin-7 end), at X 17.2, 39.2, 61.2, 83.2
+lens row is 42.35 mm above the carrier's bottom edge (the heads sit 6.95 mm
+ABOVE the socket centres: the flex folds each head back over its module to
+the USB-C side, and the modules stand USB-C up toward the LINK headers;
+fifty-second cut, after the printed shell and face took the heads only with
+the modules in upside down), at X 17.2, 39.2, 61.2, 83.2
 from the carrier's left edge. The block is 9 mm left of centre; the right side
 carries the USB window and the shutter.
 
