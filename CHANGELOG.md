@@ -6,6 +6,17 @@ KINO has no published release yet. Changes intended for the first release collec
 
 ### Changed
 
+- **Firmware 0.4.65: a node with no sensor is not `ready` (#157).**
+  A camera node whose sensor probe failed (a console reset mid-SCCB
+  transaction did it on the bench: `Camera probe failed 0x106`) answered
+  HELLO with `sensorDetected: false`, and GET_CAMERA_INFO and
+  CAMERA_STATUS still said `state: ready`, so Studio counted a lens that
+  could not shoot. The body now reports `error` for an answering node
+  without a sensor, whatever state word the node sends; nodes since
+  0.4.2x say `error` themselves, the body no longer depends on it. The
+  SHOOT bar was already honest (it counts panes with pixels), and a
+  capture already names the missed camera (the node refuses CAPTURE
+  with HARDWARE_ERROR). P4 image only.
 - **Firmware 0.4.64: the camera nodes flip their image for the dev carrier (#250).**
   In the D1 sockets each XIAO stands USB-C toward its LINK header with the
   camera head folded back over the board, so every photograph and the

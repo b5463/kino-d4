@@ -2291,6 +2291,12 @@ static void handle_storage_self_test(uint32_t seq) {
 
 static const char *kdp_camera_state(const camlink_info_t *info) {
   if (!info->online) return "offline";
+  /* A node that answers with no sensor cannot take a photograph, whatever
+   * state word it sends: a node up to 0.4.2x said "ready" after a probe
+   * failure (#157, `Camera probe failed 0x106` after a console reset), and
+   * this reply passed it on, so Studio counted a lens that could not shoot.
+   * Newer nodes say "error" themselves; the body does not depend on it. */
+  if (!info->sensor_detected) return "error";
   if (strcmp(info->state, NL_STATE_ERROR) == 0) return "error";
   if (strcmp(info->state, NL_STATE_EXPOSING) == 0) return "capturing";
   if (strcmp(info->state, NL_STATE_JPEG_READY) == 0 ||
