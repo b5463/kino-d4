@@ -689,4 +689,5 @@ export const PROFILE_FOR_VERSION: Record<string, FirmwareProfileId> = {
   // body reports screenControl true; this profile reports it false and its
   // whitelist lags the body on these four as well. d4-sim-full answers them.
   '0.4.63': 'd4-settings-0-4-9',
+  '0.4.64': 'd4-settings-0-4-9',
 };
