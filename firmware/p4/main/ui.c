@@ -8247,7 +8247,7 @@ static void draw_about(void) {
 
   for (int i = 0; i < 4; i++) {
     /* By pointer, not by value: the struct is about 128 bytes and this loop
-     * runs four times in a draw path with 8 KB of stack. */
+     * runs four times in a draw path with 10 KB of stack. */
     const camlink_info_t *info = &s_cams[i];
 
     char label[8];
@@ -12276,11 +12276,11 @@ esp_err_t ui_start(void) {
   /* Checked, like capture.c does. A UI task that was never created leaves a
    * board that boots, logs UI_READY and then stays dark for ever - which
    * reads as a display or touch fault rather than as an out-of-memory. */
-  if (xTaskCreatePinnedToCore(ui_task, "ui", 8192, NULL, UI_PRIO, &ui_h, 1) != pdPASS) {
+  if (xTaskCreatePinnedToCore(ui_task, "ui", TASK_STACK_UI, NULL, UI_PRIO, &ui_h, 1) != pdPASS) {
     ESP_LOGE(TAG, "no room for the ui task");
     return ESP_ERR_NO_MEM;
   }
-  taskmon_register("ui", ui_h);
+  taskmon_register_sized("ui", ui_h, TASK_STACK_UI);
 
   return ESP_OK;
 }

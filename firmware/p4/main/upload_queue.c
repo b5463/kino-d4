@@ -998,12 +998,12 @@ esp_err_t upload_queue_start(void) {
    * trusting this number.
    */
   TaskHandle_t h = NULL;
-  if (xTaskCreate(worker_task, "upqueue", 8192, NULL, 2, &h) != pdPASS) {
+  if (xTaskCreate(worker_task, "upqueue", TASK_STACK_UPQUEUE, NULL, 2, &h) != pdPASS) {
     ESP_LOGE(TAG, "worker task create failed");
     return ESP_ERR_NO_MEM;
   }
   s_task = h;
-  taskmon_register("upqueue", h);
+  taskmon_register_sized("upqueue", h, TASK_STACK_UPQUEUE);
   return ESP_OK;
 }
 

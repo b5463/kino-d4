@@ -507,11 +507,11 @@ void app_main(void) {
    * not created still leaves a NULL handle here, and taskmon_register() would
    * then list a task that does not exist - so the stack report that exists to
    * find this kind of fault would be the thing hiding it. */
-  if (xTaskCreate(cam_probe_task, "cam_probe", 8192, NULL, 5, &probe) != pdPASS) {
+  if (xTaskCreate(cam_probe_task, "cam_probe", TASK_STACK_CAM_PROBE, NULL, 5, &probe) != pdPASS) {
     ESP_LOGE(TAG, "camera probe unavailable: %s - online state will not refresh",
              esp_err_to_name(ESP_ERR_NO_MEM));
   } else {
-    taskmon_register("cam_probe", probe);
+    taskmon_register_sized("cam_probe", probe, TASK_STACK_CAM_PROBE);
   }
 
   /* The panel comes up last, deliberately, and its failure is never fatal.

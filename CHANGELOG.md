@@ -6,6 +6,26 @@ KINO has no published release yet. Changes intended for the first release collec
 
 ### Changed
 
+- **Firmware 0.4.66: four task stacks raised, and the size reported beside the watermark (#259).**
+  On 0.4.65 after a boot, a four-camera capture, a 60 s config poll and
+  the Studio overview mix, `GET_RUNTIME_STATS` showed the audio task with
+  1,472 B of stack never used out of 4,096, the gallery 1,716 of 5,120,
+  the KDP server 2,152 of 12,288 and the UI 2,408 of 8,192. Under 2 KB is
+  one deep call from a stack-overflow panic. Audio and gallery, which
+  never call into flash, now take 8 KB stacks from PSRAM the way the
+  card watcher already does; the KDP server and the UI write NVS and the
+  OTA slot, so theirs stay internal at 14 and 10 KB; the radio
+  supervisor, 1,936 B free of 5 KB, gets 6. `TASK_STACK_*` in
+  `taskmon.h` is one table every creation site reads. A first try with
+  all four raised in internal SRAM (13 KB more) cut the largest internal
+  DMA block from 23 KB to 7 KB, where the links starve (#257), and was
+  taken back. Each task registers with
+  its size and the stats reply carries it as `stackBytes` next to
+  `minFreeBytes`, so a reader can tell 2 KB free of 4 from 2 KB free of
+  16 without the source. Same image: a node status poll that could not
+  take its channel's lock within 200 ms wrote the cached node info
+  anyway (only the give was guarded, #210); it now leaves the previous
+  sample standing, as its own comment promised. P4 image only.
 - **Firmware 0.4.65: a node with no sensor is not `ready` (#157).**
   A camera node whose sensor probe failed (a console reset mid-SCCB
   transaction did it on the bench: `Camera probe failed 0x106`) answered

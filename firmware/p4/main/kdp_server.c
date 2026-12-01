@@ -2666,6 +2666,11 @@ static void handle_runtime_stats(uint32_t seq) {
   for (int i = 0; i < rows_n; i++) {
     cJSON *t = cJSON_CreateObject();
     cJSON_AddStringToObject(t, "name", rows[i].name);
+    /* The size beside the watermark (#259): a reader can tell 2 KB free of
+     * 4 KB from 2 KB free of 16 KB without opening the source. */
+    if (rows[i].stack_bytes != 0) {
+      cJSON_AddNumberToObject(t, "stackBytes", rows[i].stack_bytes);
+    }
     if (rows[i].measured) {
       cJSON_AddNumberToObject(t, "minFreeBytes", rows[i].min_free_bytes);
     } else {
@@ -3977,7 +3982,7 @@ esp_err_t kdp_server_start(const kdp_identity_t *identity) {
    * a host asking about the network must never outrank the shutter. */
   s_net_jobs = xQueueCreate(NET_JOB_QUEUE_LEN, sizeof(net_job_t));
   TaskHandle_t net = NULL;
-  if (s_net_jobs == NULL || xTaskCreate(net_task, "kdp_net", 8192, NULL, 4, &net) != pdPASS) {
+  if (s_net_jobs == NULL || xTaskCreate(net_task, "kdp_net", TASK_STACK_KDP_NET, NULL, 4, &net) != pdPASS) {
     /* Not fatal: every other command still works, and the three that need
      * this answer INTERNAL_ERROR rather than blocking the transport. */
     ESP_LOGE(TAG, "network worker not started; NETWORK_STATUS/ROLL_CREATE/ROLL_JOIN refused");
@@ -3986,7 +3991,7 @@ esp_err_t kdp_server_start(const kdp_identity_t *identity) {
       s_net_jobs = NULL;
     }
   } else {
-    taskmon_register("kdp_net", net);
+    taskmon_register_sized("kdp_net", net, TASK_STACK_KDP_NET);
   }
 
   kdp_decoder_init(&s_decoder, s_decode_buf, KDP_MAX_FRAME);
@@ -3998,7 +4003,7 @@ esp_err_t kdp_server_start(const kdp_identity_t *identity) {
    * already taken this task to ~1.1 KB free, which is not a place to be one
    * snprintf from the guard page. Do not trim it back without re-measuring
    * GET_LOGS. */
-  BaseType_t ok = xTaskCreate(server_task, "kdp_server", 12288, NULL, 9, &srv);
-  taskmon_register("kdp_server", srv);
+  BaseType_t ok = xTaskCreate(server_task, "kdp_server", TASK_STACK_KDP_SERVER, NULL, 9, &srv);
+  taskmon_register_sized("kdp_server", srv, TASK_STACK_KDP_SERVER);
   return ok == pdPASS ? ESP_OK : ESP_ERR_NO_MEM;
 }
