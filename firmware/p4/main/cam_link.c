@@ -544,7 +544,16 @@ static void channel_uninstall(channel_t *ch) {
 #define SELF_HEAL_MIN_AGE_US (60 * 1000000)
 
 /* Caller holds ch->lock. */
+/* The bank is dark on purpose (power.c's idle cut or the recovery cycle):
+ * the drivers are down because the rail is, and a request is refused at once
+ * rather than timed out. Set by camlink_bank_off(), cleared by camlink_bank_on(). */
+static bool s_bank_dark;
+
 static void channel_heal_if_deaf(channel_t *ch) {
+  /* A driver taken down for a dark bank is not deaf. The heal put one back
+   * "after 0 silent requests" the moment the sweep knocked, and the knock then
+   * waited its whole timeout on a node with no power (0.4.69 bench). */
+  if (s_bank_dark) return;
   const int64_t now = esp_timer_get_time();
   if (ch->installed && ch->timeout_run < SELF_HEAL_TIMEOUTS) return;
   if (ch->installed && now - ch->installed_us < SELF_HEAL_MIN_AGE_US) return;
@@ -555,6 +564,7 @@ static void channel_heal_if_deaf(channel_t *ch) {
 }
 
 void camlink_bank_off(void) {
+  s_bank_dark = true;
   for (int i = 0; i < CAMLINK_CAMS; i++) {
     channel_t *ch = &s_ch[i];
     if (ch->lock == NULL) continue;
@@ -571,6 +581,7 @@ void camlink_bank_off(void) {
 }
 
 void camlink_bank_on(void) {
+  s_bank_dark = false;
   /* The nodes' ROM bootloaders print their banners on these lines at 115200
    * for the first ~300 ms after power; let that pass before listening. */
   vTaskDelay(pdMS_TO_TICKS(400));

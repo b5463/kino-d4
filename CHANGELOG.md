@@ -6,6 +6,25 @@ KINO has no published release yet. Changes intended for the first release collec
 
 ### Changed
 
+- **Firmware 0.4.69: the idle camera cut goes through the link layer, and a node update wakes the bank (#250).**
+  After `body.camIdleTimeoutS` (300 s) of no touch and no shutter the body
+  cuts the camera rail, by design. The cut drove the pin and told the
+  link layer nothing: the four UART drivers stayed up, every probe on the
+  dark bank timed out (a hundred TIMEOUT lines a minute filled the log
+  ring), the self-heal put drivers back against nodes with no power, and a
+  port that had lived through a node's dead TX line came back deaf when
+  the rail did, so a lens could stay "dead" for minutes after a wake. The
+  cut now takes the drivers down first and brings them back after the
+  rail, as the recovery cycle always did, and logs the cut with its idle
+  time. A node update sent on a dark bank was refused CAM_UNREACHABLE,
+  which read as a dead node every time the body had sat for five minutes
+  and never when it had just restarted; FW_BEGIN now wakes the bank the
+  way a capture does and waits up to 8 s for the node. The self-heal no
+  longer puts a driver back on a bank that is dark on purpose, and a
+  capture or an update from the dark bank asks the lenses itself as they
+  boot (about 1 s after the rail on the D1 stack; 8 s at most) instead of
+  a flat 0.9 s settle, or a wait on a sweep that yields to the capture.
+  P4 image only.
 - **Firmware 0.4.68: the loops can be locked across the four lenses, and are not yet (#263).**
   Each node reports its exposure and white-balance loops as registers in
   STATUS (`loop`: exposure, gain, AWB R/G/B, locked), and NL_CMD_SENSOR
