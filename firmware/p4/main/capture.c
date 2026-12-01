@@ -819,6 +819,17 @@ void capture_meta_json(const capture_report_t *r, void *cjson_object) {
  * clock. 0 means it has never seen the transition. */
 static int64_t s_bank_up_us;
 
+/* One lens, at the rate its channel listens on after a dark bank (the
+ * default), lifted to the wanted rate when it answers: what the sweep's
+ * ladder does, done here because the sweep's probes yield to a capture in
+ * progress (cam_sched) and would wait for this very capture to end. */
+static bool wake_lens(int i, uint32_t probe_ms) {
+  if (camlink_hello_ch_timeout(i, probe_ms) != ESP_OK) return false;
+  const uint32_t want = camlink_wanted_baud();
+  if (camlink_baud_ch(i) != want) (void)camlink_set_baud_ch(i, want);
+  return true;
+}
+
 /** Make sure the cameras have power and have finished booting. */
 static bool cams_powered(void) {
   power_activity();
@@ -839,6 +850,32 @@ static bool cams_powered(void) {
     if (p.cam_bank_on) s_bank_up_us = esp_timer_get_time();
   }
   if (!p.cam_bank_on) return false;
+
+  /* The rail is up; the nodes boot (about a second on the D1 stack) and
+   * come up at 921600. Ask each silent channel itself, every 150 ms, until
+   * all four answer, or 2 s after the first did, or 8 s have gone: a flat
+   * 0.9 s settle asked before they were up, and waiting on the sweep
+   * waited on a sweep that was waiting on this capture (0.4.69 bench). */
+  {
+    const int64_t t0 = esp_timer_get_time();
+    int64_t first_us = 0;
+    uint8_t up = camlink_online_mask() & 0xFu;
+    while (up != 0xFu) {
+      for (int i = 0; i < CAPTURE_CAMS; i++) {
+        if ((up & (1u << i)) == 0 && wake_lens(i, 300)) up |= 1u << i;
+      }
+      const int64_t now = esp_timer_get_time();
+      if (up != 0 && first_us == 0) first_us = now;
+      if (up == 0xFu || now - t0 >= 8000000LL || (first_us != 0 && now - first_us >= 2000000LL)) break;
+      vTaskDelay(pdMS_TO_TICKS(150));
+    }
+    if (up == 0) {
+      klog("P4", "no lens answered within 8 s of the rail");
+      return false;
+    }
+    klog("P4", "%d lens(es) back %lu ms after the rail", __builtin_popcount(up),
+         (unsigned long)ms_since(t0));
+  }
 
   /* Only what is left of the settle.
    *

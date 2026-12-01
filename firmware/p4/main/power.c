@@ -301,8 +301,31 @@ static void power_task(void *arg) {
      * then pays what is left of the nodes' boot settle before the first frame
      * (capture.c:529-559). So the cost of an idle cut is a slower first press,
      * not a failed capture. */
-    if (cam_s > 0) cam_bank(idle < (uint32_t)cam_s);
-    else cam_bank(true);
+    /*
+     * Through the link layer, the way the recovery cycle goes, not the pin
+     * alone. The idle cut drove the pin and told nobody: the four UART
+     * drivers stayed up through the off time, every probe became a 300 ms
+     * timeout (the ring was all TIMEOUT lines, a hundred a minute), the
+     * self-heal put drivers back against nodes with no power, and a port
+     * that lived through a node's dead TX line came back deaf when the
+     * rail did - a lens that "never came back" for minutes after a wake
+     * (2026-12-01, the first stacked bench). camlink_bank_off() takes the
+     * drivers down first, so a request on a dark bank is refused at once
+     * instead of timing out; camlink_bank_on() waits the rail's settle and
+     * puts them back, and the sweep's ladder finds the nodes at 921600.
+     */
+    const bool want_bank = cam_s <= 0 || idle < (uint32_t)cam_s;
+    if (want_bank != s_cam_bank) {
+      if (want_bank) {
+        cam_bank(true);
+        camlink_bank_on();
+      } else {
+        klog("P4", "cam bank off after %lus idle (body.camIdleTimeoutS %d)", (unsigned long)idle,
+             cam_s);
+        camlink_bank_off();
+        cam_bank(false);
+      }
+    }
 
     vTaskDelay(pdMS_TO_TICKS(500));
   }

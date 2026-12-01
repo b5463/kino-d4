@@ -143,6 +143,41 @@ static void drop_session(void) {
   vf_give_back();
 }
 
+/*
+ * The camera bank may be dark: power.c cuts the rail after
+ * body.camIdleTimeoutS of idle, and a capture wakes it through
+ * cams_powered() while an update did not - FW_BEGIN to a node on a dark
+ * bank came back CAM_UNREACHABLE every time the body had sat for five
+ * minutes, and worked every time it had just restarted (2026-12-01, a
+ * whole afternoon of it). Wake the bank the same way and wait for the
+ * sweep's ladder to bring the node back, bounded.
+ */
+static bool node_awake(int cam, uint32_t wait_ms) {
+  power_state_t p;
+  power_get(&p);
+  if (!p.cam_bank_on) {
+    klog(TAG_P4, "waking the camera bank for the update");
+    power_activity();
+  }
+  const int64_t t0 = esp_timer_get_time();
+  for (;;) {
+    camlink_info_t info;
+    camlink_get_info_ch(cam, &info);
+    power_get(&p);
+    if (info.online && p.cam_bank_on) return true;
+    /* Ask the channel itself: the sweep searches a silent socket only every
+     * fifth pass, which left a node booted at 1 s unfound for 11 (0.4.69
+     * bench). It listens at the default rate after a dark bank; lift it. */
+    if (p.cam_bank_on && camlink_hello_ch_timeout(cam, 300) == ESP_OK) {
+      const uint32_t want = camlink_wanted_baud();
+      if (camlink_baud_ch(cam) != want) (void)camlink_set_baud_ch(cam, want);
+      return true;
+    }
+    if ((esp_timer_get_time() - t0) / 1000 >= (int64_t)wait_ms) return false;
+    vTaskDelay(pdMS_TO_TICKS(100));
+  }
+}
+
 esp_err_t fw_update_begin(fw_target_t t, uint32_t size, const char *sha256_hex,
                           const char *version, uint32_t *session_id, uint32_t *chunk_size,
                           fw_refusal_t *why) {
@@ -216,6 +251,13 @@ esp_err_t fw_update_begin(fw_target_t t, uint32_t size, const char *sha256_hex,
      * keeps a preview CAPTURE from landing on a node mid-flash. Given back
      * in drop_session() and after FW_END, which are the only exits.
      */
+    if (!node_awake((int)t - 1, 8000)) {
+      xSemaphoreGive(s.lock);
+      static char dark[72];
+      snprintf(dark, sizeof dark, "%s did not answer in 8 s after the camera bank was woken", NAMES[t]);
+      refuse(why, "CAM_UNREACHABLE", dark);
+      return ESP_ERR_TIMEOUT;
+    }
     s.vf_was_running = viewfinder_hold(1500);
     s.vf_held = true;
     err = camlink_fw_begin_ch((int)t - 1, size, sha256_hex, version != NULL ? version : "",

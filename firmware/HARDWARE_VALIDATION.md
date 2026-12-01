@@ -39,6 +39,21 @@ Later the same day on the same unit, each flashed over the link and measured:
   luma points and 7 to 9 in green-minus-red, against within 1 and 2 to 4
   with the loops on their own. The modules differ in sensitivity and colour;
   the lock is off by default until a per-lens trim scales it (#263).
+- 0.4.69: the idle camera cut (`body.camIdleTimeoutS`, 300 s) had bypassed the
+  link layer. On the dark bank every probe timed out (the ring was all
+  TIMEOUT lines), ports came back deaf after a wake (a lone lens dead for
+  minutes), and a node update was refused CAM_UNREACHABLE: every update
+  right after a P4 restart worked, every one after five idle minutes did
+  not. `GET_POWER_STATUS` showed `cameraBankPowered: false`, `displayStage:
+  asleep`, `idleSeconds: 2031`. The cut now goes through camlink_bank_off/on
+  and FW_BEGIN wakes the bank; a P4 restart power-cycles the bank (GPIO31),
+  which is why a restart had cured it every time. Bench with the timeout at
+  60 s: the cut logged with its idle time and no TIMEOUT line after it; a
+  node update from the dark bank woke it and finished (the node back 3.0 s
+  after the wake); a capture from the dark bank completed in 3.4 s with four
+  frames. The capture and the update ask the booting lenses themselves: the
+  sweep's probes yield to a capture, and its rate search visits a silent
+  socket only every fifth pass (11 s for one lens, measured).
 - The unit shoots 2048x1536 at q95 since this day; a four-camera capture
   completes in 1.5 to 1.9 s, 165 to 195 KB a frame.
 
