@@ -16,6 +16,14 @@ KINO has no published release yet. Changes intended for the first release collec
   card or in Studio changes. Measured: flip plus mirror was upright with
   every word backwards, flip alone reads right. Node image only; the P4
   image is unchanged.
+  Same image, the short frames (#256): a photograph whose frame started
+  within the same frame period as the resolution or quality write came
+  back a third the size under a correct header, half the picture blank,
+  on a coin toss per camera (the frames armed 40 ms after the command
+  were broken, those armed 250 ms after were whole). The node's
+  freshness gate now requires one full frame period, 130 ms, between the
+  last encoding change and the frame's own start. At most one extra
+  frame per capture that changed size, nothing otherwise.
 - **Firmware 0.4.62: update safety: Studio can update the camera, the shutter waits for it, and an image with rollback off does not build (#242).**
   Studio's updater opens with ENTER_MAINTENANCE (0x50), which the P4 never
   dispatched, so every Studio update stopped before a byte moved.
