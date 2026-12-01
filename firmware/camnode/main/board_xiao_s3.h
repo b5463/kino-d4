@@ -58,11 +58,13 @@
 
 // --- Sensor mounting (dev carrier D1, #250) ---
 // In the D1 sockets the module stands USB-C toward its LINK header with the
-// camera head folded back over the board, which is the sensor turned 180
-// degrees from the loose-wire bench the image came out upright on. The
-// OV3660 turns the readout itself (vertical flip plus horizontal mirror,
-// 0x3820/0x3821), before the JPEG, at no cost. 1 on this carrier; 0 for a
-// module hanging the other way.
-#define BOARD_CAM_ROTATE_180 1
+// camera head folded back over the board, and the picture came out upside
+// down. The OV3660 turns its readout itself (0x3820 vertical flip, 0x3821
+// horizontal mirror), before the JPEG, at no cost. Measured on the bench,
+// 2026-12-01: flip alone is upright and reads the right way; flip plus
+// mirror was upright with every word backwards, so the loose-wire bench the
+// image was upright on had the sensor flipped about one axis, not turned.
+// 1 on this carrier; 0 for a module hanging the other way.
+#define BOARD_CAM_VFLIP 1
 
 #endif
