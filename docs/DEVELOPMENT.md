@@ -213,7 +213,7 @@ Seven tools under `scripts/`, each with a root npm script. Most talk KDP over a 
 | `npm run bench:conformance` | `scripts/kino-conformance.mjs` | The 32-case protocol conformance suite against real hardware |
 | `npm run bench:console` | `scripts/kino-console.mjs` | Plain serial console for a camera node's ESP_LOG boot text (nodes do not speak KDP) |
 | `npm run bench:pull` | `scripts/kino-pull.mjs` | Pull one file out of a capture over `MEDIA_READ` so you can look at the pixels |
-| `npm run bench:screen` | `scripts/kino-screen.mjs` | The body's screen as a PNG over `GET_SCREEN`, after an optional `--tap x,y` or `--key shutter`, so a glass change is seen on the panel without a camera pointed at it |
+| `npm run bench:ui` | `scripts/kino-ui-walk.mjs` | See and drive the body's screen over `GET_SCREEN`, `UI_TAP`, `UI_KEY`: one PNG after an optional tap or key, or `--walk` through every main screen (and `--mock` for the reference device) |
 | `npm run bench:sound` | `scripts/kino-sound-bench.mjs` | Custom-sound upload/read/delete — `SOUND_CHUNK` has a binary body `bench` cannot send |
 | `npm run bench:skew` | `scripts/skew-stats.mjs` | Inter-camera **exposure**-skew statistics from hand-entered CSV (M2 measurement) |
 
