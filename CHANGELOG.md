@@ -61,6 +61,18 @@ KINO has no published release yet. Changes intended for the first release collec
   now come down before the bank goes off and go back up after it is on,
   and a channel that has gone ten requests without an answer gets its
   driver put back on its own, at most once a minute.
+  P4 image, the link rate after a node reboots (the cause of every dead
+  link on the first stacked bench): at boot the body lifts every node to
+  3 Mbaud; a node that reboots, after its own update or the recovery
+  pulse, comes up at 921600 while its channel stays at 3 Mbaud, and
+  nothing ever asks for it there. A P4 restart ran the ladder again,
+  which is why a restart revived every node without any node rebooting.
+  The probe sweep now searches the rates for a node that stops answering
+  and lifts it when found (an empty socket pays that every fifth sweep),
+  the update watch asks the same way, and a bank power cycle sets every
+  channel back to the default the nodes will come up at. CAMERA_LINK_STATS
+  and the camera rows report the channel's real rate; they reported the
+  default as a constant, which hid this for a day.
   P4 image, the picture: the default JPEG quality moves to 95 from 85 at
   1600x1200. The whole frame, 2048x1536, was measured on the same bench
   (160 to 195 KB a frame in 3.4 s, detail the smaller frame does not

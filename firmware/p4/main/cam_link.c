@@ -548,6 +548,10 @@ void camlink_bank_off(void) {
      * for, and it holds the lock for its whole timeout. */
     if (xSemaphoreTake(ch->lock, pdMS_TO_TICKS(4000)) != pdTRUE) continue;
     channel_uninstall(ch);
+    /* Every node comes back from a power cycle at the default rate; the
+     * channel listens there when the driver returns, and the sweep lifts
+     * the node to the wanted rate once it answers (camlink_recover_ch). */
+    ch->baud = NL_DEFAULT_BAUD;
     xSemaphoreGive(ch->lock);
   }
 }
@@ -1115,6 +1119,33 @@ static bool baud_probe(channel_t *ch, int cam, uint32_t baud) {
   if (baud_set_locked(ch, baud) != ESP_OK) return false;
   return camlink_hello_ch_timeout(cam, BAUD_PROBE_TIMEOUT_MS) == ESP_OK;
 }
+
+/*
+ * The rate the body settled on at boot (main.c settle_link_baud): what a
+ * node is lifted to whenever it is found at another rate. NL_DEFAULT_BAUD
+ * until the sweep has settled it.
+ */
+static uint32_t s_wanted_baud = NL_DEFAULT_BAUD;
+
+void camlink_set_wanted_baud(uint32_t baud) { s_wanted_baud = baud; }
+uint32_t camlink_wanted_baud(void) { return s_wanted_baud; }
+
+/*
+ * Find a node wherever it is and bring it to the wanted rate.
+ *
+ * This is the whole of the first stacked bench's "node never came back"
+ * (2026-12-01). At boot the body finds every node at 921600 and lifts it
+ * to 3 Mbaud, and the link runs there. A node that reboots - after its own
+ * update, or when the recovery pulse cuts the bank - comes up at 921600
+ * again, while this end keeps its channel at 3 Mbaud and hears nothing;
+ * every HELLO, probe and update knock went out at the wrong rate for ever,
+ * and CAMERA_LINK_STATS reported the default rate as a constant, so the
+ * mismatch was invisible. A P4 restart ran the ladder again, found the
+ * nodes at 921600 and lifted them, which is why a restart always revived
+ * every node without any node rebooting. Bounded: up to four probes of
+ * BAUD_PROBE_TIMEOUT_MS and one SET_BAUD exchange.
+ */
+esp_err_t camlink_recover_ch(int cam) { return camlink_resync_baud_ch(cam, s_wanted_baud); }
 
 esp_err_t camlink_resync_baud_ch(int cam, uint32_t baud) {
   if (!valid_cam(cam)) return ESP_ERR_INVALID_ARG;

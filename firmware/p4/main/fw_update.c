@@ -507,7 +507,11 @@ static void watch_node(fw_target_t t) {
    * straight out. */
   const bool gated = !maint_active();
   if (gated && !capture_probe_begin(cam)) return;
-  const esp_err_t hello = camlink_hello_ch_timeout(cam, 400);
+  /* Wherever it comes up: a rebooted node is at the default rate and this
+   * channel may be at 3 Mbaud; the recovery finds it and lifts it, and a
+   * plain HELLO at the old rate was the "did not come back" of the first
+   * stacked bench. */
+  const esp_err_t hello = camlink_recover_ch(cam);
   if (gated) capture_probe_end(cam);
   if (hello == ESP_OK) {
     camlink_info_t info;
