@@ -95,6 +95,23 @@
 #define BOARD_CAM4_TX_JP1 12
 #define BOARD_CAM4_RX_JP1 14
 
+// --- Lens positions (dev carrier D1, #255) ---
+// Everything above is copper: CAMn is the carrier's socket n, the silk's
+// CAM n, on the UART pair named. Everything the product shows is position:
+// the four marks, the wiggle order, C1..C4 on the card, cam1..cam4 on the
+// wire, counted left to right as the shooter holds the body, screen toward
+// them. BOARD_CAM_POSn_SOCKET is the socket at position n. On D1 the
+// sockets run the other way: CAM 1 at the shooter's right, CAM 4 at the
+// left, by the parallax between the two end frames on the first stacked
+// bench (2026-12-01) and the silk in hand. cam_link.c reads the list once
+// at init; nothing else maps.
+#define BOARD_CAM_POS1_SOCKET 4
+#define BOARD_CAM_POS2_SOCKET 3
+#define BOARD_CAM_POS3_SOCKET 2
+#define BOARD_CAM_POS4_SOCKET 1
+#define BOARD_CAM_AT_POSITION \
+  {BOARD_CAM_POS1_SOCKET, BOARD_CAM_POS2_SOCKET, BOARD_CAM_POS3_SOCKET, BOARD_CAM_POS4_SOCKET}
+
 // --- Control lines ---
 // SYNC_OUT fans out to all four XIAO SYNC_IN pins. Driven by capture.c;
 // the node side does not arm on it yet.

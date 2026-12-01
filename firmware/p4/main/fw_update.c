@@ -16,6 +16,7 @@
 #include "node_link/node_link.h"
 #include "power.h"
 #include "pure.h"
+#include "viewfinder.h"
 
 static const char *TAG_P4 = "FW";
 
@@ -56,6 +57,9 @@ static struct {
   esp_ota_handle_t handle;
   const esp_partition_t *part;
   esp_timer_handle_t restart;
+  /* Node only: the viewfinder is held for the whole session (below). */
+  bool vf_held;
+  bool vf_was_running;
 } s;
 
 static target_t s_t[FW_T_COUNT];
@@ -116,6 +120,14 @@ static bool hex_to_bytes(const char *hex, uint8_t *out, size_t n) {
   return true;
 }
 
+/* Give the cameras back to the viewfinder, once, if a node session took
+ * them. Caller holds the lock. */
+static void vf_give_back(void) {
+  if (!s.vf_held) return;
+  s.vf_held = false;
+  viewfinder_release(s.vf_was_running);
+}
+
 /* Close the session without applying anything. Caller holds the lock. */
 static void drop_session(void) {
   if (!s.open) return;
@@ -126,6 +138,7 @@ static void drop_session(void) {
   }
   mbedtls_sha256_free(&s.sha);
   s.open = false;
+  vf_give_back();
 }
 
 esp_err_t fw_update_begin(fw_target_t t, uint32_t size, const char *sha256_hex,
@@ -185,9 +198,25 @@ esp_err_t fw_update_begin(fw_target_t t, uint32_t size, const char *sha256_hex,
   } else {
     char code[24] = "";
     uint32_t node_chunk = 0;
+    /*
+     * The viewfinder off the nodes first, and for the whole session.
+     *
+     * A node holds one frame between the finder's CAPTURE and its RELEASE,
+     * and answers FW_BEGIN with BUSY while it does. With the finder pumping
+     * at 8 fps that was most of the time: on the first stacked bench
+     * (2026-12-01) two of four nodes refused the first knock and later all
+     * four refused five tries each. viewfinder_hold() stops the pump and
+     * waits for the one in flight, so the node has released its frame by
+     * the time BEGIN reaches it; keeping it held until the session closes
+     * keeps a preview CAPTURE from landing on a node mid-flash. Given back
+     * in drop_session() and after FW_END, which are the only exits.
+     */
+    s.vf_was_running = viewfinder_hold(1500);
+    s.vf_held = true;
     err = camlink_fw_begin_ch((int)t - 1, size, sha256_hex, version != NULL ? version : "",
                               &node_chunk, code, sizeof code);
     if (err != ESP_OK) {
+      vf_give_back();
       xSemaphoreGive(s.lock);
       if (err == ESP_ERR_INVALID_RESPONSE && code[0] != '\0') {
         /* The node's own reason, in its own words: BAD_SIZE, FLASH_WRITE,
@@ -366,6 +395,7 @@ esp_err_t fw_update_end(bool *verified, fw_refusal_t *why) {
   esp_err_t err = camlink_fw_end_ch((int)t - 1, &node_ok, code, sizeof code);
   mbedtls_sha256_free(&s.sha);
   s.open = false;
+  vf_give_back();
   if (err != ESP_OK || !node_ok) {
     set_error(t, code[0] ? code : "The camera node did not confirm the image");
     xSemaphoreGive(s.lock);

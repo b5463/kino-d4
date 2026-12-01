@@ -429,13 +429,23 @@ esp_err_t camlink_init(void) {
       .source_clk = UART_SCLK_DEFAULT,
   };
 
+  /* Channel i is lens position i+1, left to right as the shooter holds the
+   * body; the socket that sits there is the board's business (#255). The
+   * tag stays the position, because that is the name the owner reads in
+   * the UI and on the card; the boot line below says which socket it is. */
+  static const int AT_POSITION[CAMLINK_CAMS] = BOARD_CAM_AT_POSITION;
+
   for (int i = 0; i < CAMLINK_CAMS; i++) {
     channel_t *ch = &s_ch[i];
-    ch->uart = WIRING[i].uart;
+    const int socket = AT_POSITION[i] - 1;
+    ch->uart = WIRING[socket].uart;
     ch->baud = NL_DEFAULT_BAUD;
-    ch->tx_pin = WIRING[i].tx;
-    ch->rx_pin = WIRING[i].rx;
+    ch->tx_pin = WIRING[socket].tx;
+    ch->rx_pin = WIRING[socket].rx;
     ch->tag = WIRING[i].tag;
+    if (socket != i) {
+      klog(ch->tag, "lens %d is carrier socket CAM %d on UART%d", i + 1, socket + 1, (int)ch->uart);
+    }
     ch->info.chip_revision = -1;
     ch->info.heap_kb = -1;
     ch->info.psram_kb = -1;

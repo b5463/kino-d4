@@ -165,6 +165,17 @@ static void test_locked_values(void) {
   CHECK(BOARD_CAM3_TX_JP1 == 17 && BOARD_CAM3_RX_JP1 == 8, "CAM3 JP1 pins");
   CHECK(BOARD_CAM4_TX_JP1 == 12 && BOARD_CAM4_RX_JP1 == 14, "CAM4 JP1 pins");
   CHECK(BOARD_SYNC_OUT_JP1 == 19, "SYNC_OUT JP1 pin");
+  /* Lens positions on the D1 carrier (#255): CAM 1 at the shooter's right.
+   * A permutation, and this permutation. */
+  {
+    static const int at[4] = BOARD_CAM_AT_POSITION;
+    int seen = 0;
+    for (int i = 0; i < 4; i++) seen |= (at[i] >= 1 && at[i] <= 4) ? 1 << (at[i] - 1) : 0x100;
+    CHECK(seen == 0xF, "BOARD_CAM_AT_POSITION is not a permutation of 1..4");
+    CHECK(at[0] == 4 && at[1] == 3 && at[2] == 2 && at[3] == 1,
+          "D1 lens positions run CAM 4..1 left to right, macro says %d %d %d %d", at[0], at[1],
+          at[2], at[3]);
+  }
   CHECK(BOARD_BTN_SHUTTER_JP1 == 21 && BOARD_CAM_PWR_EN_JP1 == 10,
         "shutter and control-line JP1 pins");
 

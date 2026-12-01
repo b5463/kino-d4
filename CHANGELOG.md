@@ -24,6 +24,24 @@ KINO has no published release yet. Changes intended for the first release collec
   freshness gate now requires one full frame period, 130 ms, between the
   last encoding change and the frame's own start. At most one extra
   frame per capture that changed size, nothing otherwise.
+  P4 image, the lens order (#255): on the D1 carrier the sockets run CAM 1
+  at the shooter's right to CAM 4 at the left, and the P4 drew its four
+  marks and played the wiggle with CAM 1 at the left. `board_d4v1.h` now
+  separates copper from position: `BOARD_CAM_AT_POSITION` names the
+  socket at each lens position, left to right as the shooter holds the
+  body, and `cam_link.c` binds the four channels through it once at
+  init. The marks, the wiggle, C1..C4 on the card and cam1..cam4 on the
+  wire are positions; the socket a lens sits in is in the boot log.
+  P4 image, node updates: FW_BEGIN to a node went out while the viewfinder
+  was pumping, and a node holding a finder frame answers BUSY; on the
+  bench two of four refused the first knock, then all four refused five
+  tries each. The update path now holds the viewfinder for the whole node
+  session and gives it back when the session closes.
+  P4 image, the picture: the defaults move to the sensor's whole frame,
+  2048x1536, at JPEG quality 95, from 1600x1200 at 85. Measured on the
+  same bench: 160 to 195 KB a frame, no larger than before, four frames
+  in 3.4 s, and detail the smaller frame did not carry. A unit that has
+  been configured keeps its settings; this is what a fresh unit shoots.
 - **Firmware 0.4.62: update safety: Studio can update the camera, the shutter waits for it, and an image with rollback off does not build (#242).**
   Studio's updater opens with ENTER_MAINTENANCE (0x50), which the P4 never
   dispatched, so every Studio update stopped before a byte moved.
