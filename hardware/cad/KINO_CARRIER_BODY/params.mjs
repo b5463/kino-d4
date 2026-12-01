@@ -503,17 +503,24 @@ export const P = Object.freeze({
   // placed on the top deck at the X- end (shutter.mjs, PLACE): the axis lands at X 12.9
   shutterFlangeToFace: 0.3,  // the flange's front edge to the face's back: the axis Z follows from it. The face is a cover; nothing of the button touches it (the cap sat 0.4 off it, the face its slot's front wall, and the round flange ran 1.4 into it)
   shutterPodLeft: 11.5,      // the pod's left face this far left of the axis (X 94: 1.9 clear of CAM 4's XIAO at 92.1, 2.2 of pod beside the chamber); the pod runs into the right wall
-  shutterPodBehind: SOLDERED ? 2.1 : 2.2,     // pod behind the chamber's rear end: its bottom follows the stack (Z 19.3 socketed, 6.4 above the carrier's front face in both builds)
+  shutterPodBehind: SOLDERED ? 2.1 : 2.2,     // pod behind the chamber's closed rear end; the passage comes through it and the channels run out through its rear face (fifty-third cut): its bottom follows the stack (Z 19.3 socketed, 6.4 above the carrier's front face in both builds)
   shutterSwitchBody: [6.0, 6.0, 4.3],   // X, Z and the whole height, base to actuator top at rest (3.5 body + 0.8 actuator); MEASURE the bench's switch
   shutterSwitchTravel: 0.25, // the actuator's stroke to the click
   shutterSwitchFree: 0.3,    // between the actuator and the flange at rest (the plunger hangs on the step): the first 0.3 of press is free, then the click. A printed chamber 0.2 short still leaves the actuator untouched
   shutterPlungerRide: 0.2,   // the cap's top under the step while the plunger rides in on the floor, before it lifts into the bore: the chamber is the switch's height plus the flange and the free travel, and the plunger must fit it
   shutterLegX: 3.25,         // the legs' X off the axis, each side (6.5 pitch)
   shutterLegZ: 2.25,         // the legs' Z off the axis, each side (4.5 pitch)
-  shutterLegClr: 0.4,        // the channels' rear ends this far behind the rear legs' centre line: the leg is 0.7 along the channel, so the rear legs stop with the switch 0.05 ahead of the axis
-  shutterLegT: 0.3,          // a leg's thickness in X (a 0.3 x 0.7 strip, 3.5 long below the base)
-  shutterLegSlot: [2.0, 5.5],   // a leg channel's width in X (the second figure is unused: the channels run to the front)
-  shutterLegCrush: 0.1,      // the channel narrows at its rear end to the leg's thickness less this: the rear legs are pressed into PETG crush ribs, the switch's only hold fore and aft (a pocket needs lift room, and the flange now leaves 0.3)
+  shutterLegClr: 0.4,        // the channels' front walls this far ahead of the front legs' centre line: the leg is 0.7 along the channel, so the front legs stop with the switch 0.05 ahead of the axis
+  shutterLegT: 0.3,          // a leg's thickness in X (a 0.3 x 0.7 strip, shutterLegLen long below the base)
+  shutterLegLen: 3.5,        // a leg below the base: the floor is 2.0, so 1.5 of leg and all of a lead hang into the cavity
+  shutterLeadJoint: 1.5,     // a lead soldered along a leg under heat shrink, round; swept along the lead channel the whole way in (fifty-third cut)
+  shutterPassageW: 8.2,      // the switch's passage through the chamber's rear wall and the front cavity's ceiling: the 6.0 body and 1.1 a side, so the passage lands the legs inside the 3.6 channels; wide enough for the lead joints too (1.5 round legs 6.5 apart: 4.0 off the axis), which in the soldered build ride level with that ceiling (fifty-third cut)
+  shutterPassageHead: 0.3,   // over the switch's top in the passage, the same hair the flange leaves it
+  shutterFloorLead: 0.6,     // the floor's rear edge chamfered this much, 45 degrees, over the passage's width
+  shutterLegSlot: [3.6, 5.5],   // a leg channel's width in X (the second figure is unused: the channels run out through the pod's rear). 3.6 since the fifty-third cut: a leg with a lead soldered along it is a 1.2 to 1.5 mm joint under heat shrink, and the 2.0 channel took only a bare 0.3 leg, so the wired switch could not lie flat on the floor and never went in square (the owner, 2026-12-01). The switch's base keeps 2.9 of floor between the channels
+  shutterLegFunnel: 0.8,     // each channel's mouth at the pod's rear face flares this much a side over the same length (45 degrees): a bent leg is led in; a straight one lands inside the 3.6 channel from the passage's 1.1 of slop without it. 1.2 left 0.5 of floor between the two mouths, a fin no slicer keeps (and a second piece in the soldered build's T12)
+  shutterRibSide: 1,         // which channel carries the crush ribs at its front end: +1 is the +X channel in the deck frame, the one nearer the wall the pod joins. A leg with a lead on it cannot be gripped by the ribs, so the leads go on the legs of the OTHER channel (one front, one rear: the two poles; the legs 6.5 apart on one edge are the same pole), and the rib channel's legs stay bare
+  shutterLegCrush: 0.1,      // the channel narrows at its front end to the leg's thickness less this: the front leg is pressed into PETG crush ribs as the switch comes in from the rear, the switch's only hold fore and aft (a pocket needs lift room, and the flange now leaves 0.3)
   shutterGuideLen: SOLDERED ? 1.7 : 2.3,   // soldered: 0.6 of guide traded for cap height (guide + proud is 4.4, set by the 4.3 switch); 1.3 guided on a 9.0 cap, the same 0.14 as 1.9 on 14.0      // the slot's depth, deck to the step the flange rests under; the cap's guided length
   shutterGuideRound: 1.0,    // the slot's round end is round for its last mm at the deck; below it the ceiling is flat
   shutterGuideCeil: 0.4,     // the flat ceiling above the round end's top: the print's bridge clears the cap
