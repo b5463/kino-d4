@@ -26,6 +26,7 @@
     "bench:conformance": "tsx scripts/kino-conformance.mjs",
     "bench:console": "tsx scripts/kino-console.mjs",
     "bench:pull": "tsx scripts/kino-pull.mjs",
+    "bench:screen": "tsx scripts/kino-screen.mjs",
     "bench:sound": "tsx scripts/kino-sound-bench.mjs",
     "bench:skew": "node scripts/skew-stats.mjs",
     "project": "node scripts/kino-project.mjs",
