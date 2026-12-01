@@ -142,7 +142,9 @@ const outerAt = (d, z0, z1) => {
 // A latch's tooth on the bridge's inside: a flat front face (the stop) and a
 // 45 degree ramp behind it that the lug's tip pushes the bridge out on.
 export function latchTooth(L) {
-  const face = L.bi, tip = L.toothX, ty0 = L.ly0 + 0.5, ty1 = L.ly1 - 0.5;
+  /* As wide as the window less qsToothSide a side: the rails beside the
+   * window are what hold, and the tooth has to pass between them. */
+  const face = L.bi, tip = L.toothX, ty0 = L.ly0 + P.qsLugRail + P.qsToothSide, ty1 = L.ly1 - P.qsLugRail - P.qsToothSide;
   return Manifold.hull([
     box(Math.min(face, tip), ty0, L.zs - 0.3, Math.max(face, tip), ty1, L.zs),
     box(Math.min(face, face + L.dir * 0.01), ty0, L.toothZ0, Math.max(face, face + L.dir * 0.01), ty1, L.toothZ0 + 0.01),
@@ -384,7 +386,9 @@ export function frameArms() {
       box(Math.min(x0, xi), L.ly0 - fr, Z.glass - 0.5, Math.max(x1, xi), L.ly1 + fr, Z.glass),
       box(x0, L.ly0, Z.glass + fr - 0.01, x1, L.ly1, Z.glass + fr),
     ]);
-    out.push(lug.add(root).subtract(box(x0 - 1, L.ly0 + 0.3, L.winZ0, x1 + 1, L.ly1 - 0.3, L.winZ1)));
+    // the window, between two rails qsLugRail wide: the tooth drops into it
+    // and its flat face holds the tip bar, which hangs on the rails
+    out.push(lug.add(root).subtract(box(x0 - 1, L.ly0 + P.qsLugRail, L.winZ0, x1 + 1, L.ly1 - P.qsLugRail, L.winZ1)));
   }
   // the screen pocket: a wall round the module's outline
   const [px0, py0, px1, py1] = XY.p4, cl = P.qsPocketClr, t = P.qsPocketT;

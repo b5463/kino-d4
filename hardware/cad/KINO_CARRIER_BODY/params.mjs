@@ -277,7 +277,9 @@ export const P = Object.freeze({
   qsBridgeT: 1.2,            // the bridge's thickness in X, the outer skin: 14 N to spring it out
   qsBridgeFront: 3.0,        // the groove that frees its front edge, deepened through the skin (a groove centre on the rhythm)
   qsLugY: [47.7, 57.7],      // the frame's lug, 10 wide, at the bridge's middle
-  qsLugT: 1.4,               // the lug's thickness in X
+  qsLugT: 1.8,               // the lug's thickness in X (fiftieth cut: 1.4 was three and a half lines; the owner's slicer, 2026-12-01: "way too thin for it to print properly")
+  qsLugRail: 1.2,            // the lug's rails beside its window, each, in Y: three lines. They carry the whole latch tension from the tip bar into the lug; the forty-ninth and every cut before left them 0.3, which no slicer prints, so the tip bar was an island and the latch held nothing
+  qsToothSide: 0.3,          // the tooth off each rail, in Y: the tooth is the window less this a side
   qsLugClr: 0.1,             // the lug off the bridge's inner face
   qsLugBack: 0.2,            // the lug off the slot's inner wall: the wall backs it when the tooth pushes it in
   qsLugRoot: 1.0,            // a 45 degree fillet round the lug's root on its inner face and both ends, this tall, into the slot's flared mouth (forty-first cut: the second A03's lugs snapped at the root when the supports the slicer had put under their windows were pried off; the root section 1.4 x 10 is now 2.4 x 12)

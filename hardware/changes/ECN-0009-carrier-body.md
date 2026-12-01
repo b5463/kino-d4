@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Design in progress; forty-ninth cut generated and gated in both builds (2026-12-01: the face jig J01 + J02, four pins through the face's cells into the plate's bores, registers the face on the plate for the glue; forty-eighth: the head comb B03 holds the four camera heads square and at pitch before the core goes in; forty-seventh: 1.6 mm of slack in the depth chain, the carrier on the ledge the one Z datum; forty-sixth: the carrier located on eight wall ribs and the camera heads floating in clearance pockets, after the printed shell did not take the four heads; T12 is the ledge ring; the signature moved from the face's glued back to its front, set at the bar's size on the bar's alignment, then cut down to "kino D4" alone; 2026-11-29: the lugs' roots filleted after the second A03's lugs snapped off with their supports; the rear frame's bed face plain after the first A03 lifted; 2026-11-28: the face glued to the plate, the printed keys withdrawn after they failed on the bed; the whole stack out with the rear frame on two bridge latches; the shutter on the top deck at X-; the card hatch gone; the soldered build print-ready in `final/`; the cover's arm set at 1.3 from the sixth T07, "T08 is the one we go with"). Next on the bed: the sixth T07 with P3 (B01, T08, T09, brimmed), the new T05 with B02 and T10, T06 glued on T03, A03 a third time for the lugs (its pocket holds the P4) |
+| Status | Design in progress; fiftieth cut generated and gated in both builds (2026-12-01: the latch lug's rails 1.2 and the lug 1.8, the tooth 7.0 between them, after the slicer showed 0.3 rails; forty-ninth: the face jig J01 + J02 + J03 registers and clamps the face on the plate for the glue; forty-eighth: the head comb B03 holds the four camera heads square and at pitch before the core goes in; forty-seventh: 1.6 mm of slack in the depth chain, the carrier on the ledge the one Z datum; forty-sixth: the carrier located on eight wall ribs and the camera heads floating in clearance pockets, after the printed shell did not take the four heads; T12 is the ledge ring; the signature moved from the face's glued back to its front, set at the bar's size on the bar's alignment, then cut down to "kino D4" alone; 2026-11-29: the lugs' roots filleted after the second A03's lugs snapped off with their supports; the rear frame's bed face plain after the first A03 lifted; 2026-11-28: the face glued to the plate, the printed keys withdrawn after they failed on the bed; the whole stack out with the rear frame on two bridge latches; the shutter on the top deck at X-; the card hatch gone; the soldered build print-ready in `final/`; the cover's arm set at 1.3 from the sixth T07, "T08 is the one we go with"). Next on the bed: the sixth T07 with P3 (B01, T08, T09, brimmed), the new T05 with B02 and T10, T06 glued on T03, A03 a third time for the lugs (its pocket holds the P4) |
 | Date | 2026-11-20 |
 | Hardware revision | D4-V1 |
 | Design version before | 0.1.9 |
@@ -1031,6 +1031,18 @@ owner's printer. Two parts:
   new term. The view cone is still inside the 7.5 bore (2.7 wide at the
   bore's front). The T12 ring is unchanged: the ledge and the ribs did
   not move.
+- **The lug's rails** (fiftieth cut, 2026-12-01; the owner, from the
+  slicer: "on the P4 part these are way too thin for it to print
+  properly, the snaps that go into the case"). The latch lug's window
+  was cut 0.3 from each edge of the 10 mm lug, so the two rails that
+  carry the whole latch tension from the tip bar into the lug were 0.3
+  wide: no slicer prints them, the tip bar was an island, and the latch
+  held nothing. The rails are 1.2 (three lines), the window 7.6, the
+  tooth on the shell's bridge 7.0 to pass between them, and the lug 1.8
+  thick (from 1.4). The shell's slot follows the lug. A01 and A03 change;
+  the A01 of the forty-eighth cut on the bed has the 9.0 tooth and does
+  not latch this frame. A gate holds the rails' width, the lug's
+  thickness and the tooth between the rails.
 - **The face jig** (forty-ninth cut, 2026-12-01; the owner: "a branded
   nice looking tool that will at the same time go into all four camera
   holes that will align the face and the body for the glue, something

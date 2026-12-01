@@ -328,6 +328,12 @@ const hole = P.insertHoleD / 2;   // the face's insert holes
     const tooth = latchTooth(L);
     check(`the ${L.side} latch's tooth stands in the slot`, vol(shell, tooth) > tooth.volume() * 0.95,
       `${r2(bend)} into the slot from the bridge, its flat face at Z ${L.zs}, a 45 degree ramp behind`);
+    {
+      const win = (L.ly1 - L.ly0) - 2 * P.qsLugRail, toothW = win - 2 * P.qsToothSide;
+      const railA = 2 * P.qsLugRail * P.qsLugT, pullN = 20 * 1.5;
+      check(`the ${L.side} lug's rails print and carry the latch`, P.qsLugRail >= 1.2 - 1e-9 && P.qsLugT >= 1.6 - 1e-9 && toothW >= 5.0 && toothW + 2 * P.qsToothSide <= win + 1e-9 && pullN / railA <= 10,
+        `two rails ${P.qsLugRail} x ${P.qsLugT} beside a ${r2(win)} window, the tooth ${r2(toothW)} wide between them with ${P.qsToothSide} a side; ${r2(pullN / railA)} MPa in the rails at ${pullN} N (the stack's pull with margin), PETG takes 50 along its layers (the rails stand up in print)`);
+    }
     check(`the ${L.side} latch's lug is backed by the slot's inner wall`, P.qsLugBack <= 0.2 + 1e-9,
       `the lug ${P.qsLugBack} off the wall behind it: the ramp pushes the lug in and the wall takes it, so the lug only ever carries tension along its length`);
     {
@@ -885,7 +891,7 @@ const faceZones = [
 // ceilings of what is cut into the rear face on the bed.
 const frameZones = (() => {
   const z = [];
-  for (const L of S.latches) z.push([Math.min(...L.lug) - 1, L.ly0, L.winZ1 - 0.3, Math.max(...L.lug) + 1, L.ly1, L.winZ1 + 0.3]);   // the lugs' window tops (9.4 mm bridges)
+  for (const L of S.latches) z.push([Math.min(...L.lug) - 1, L.ly0, L.winZ1 - 0.3, Math.max(...L.lug) + 1, L.ly1, L.winZ1 + 0.3]);   // the lugs' window tops (7.6 mm bridges)
   const [px0, , px1] = XY.p4;
   if (!P.rearFacePlain) z.push([P.thumbPadX[0] - 1.5, P.thumbPadY[0] - 1, Z.frameRear - 0.5, P.thumbPadX[1] + 1.5, P.thumbPadY[1] + 1, Z.frameRear + P.thumbGroove[1] + 0.3]);
   z.push([P.idFrameAt[0] - 10, P.idFrameAt[1] - 2, Z.frameRear - 0.5, P.idFrameAt[0] + 10, P.idFrameAt[1] + P.idCapSmall + 2, Z.frameRear + P.idDepth + 0.3]);
