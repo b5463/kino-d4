@@ -948,7 +948,14 @@ static void on_capture_done(const capture_report_t *r) {
     if (r->cam[i].ok) slots[n++] = (uint8_t)(i + 1);
   }
   const esp_err_t err = upload_queue_enqueue_slots(r->uuid, r->roll_id, slots, n, thumb);
-  if (err != ESP_OK) {
+  if (err == ESP_ERR_NO_MEM) {
+    /* Not memory: the record is on the card and the RAM window is full of
+     * jobs that are waiting on the server, so the next pass picks it up.
+     * The line said "not queued (ESP_ERR_NO_MEM); reconciliation will retry
+     * at boot" for every capture of a bench day while 73 KB stood free,
+     * and read as a leak. */
+    klog("P4", "upload: %s saved, the window is full; the next pass takes it", r->id);
+  } else if (err != ESP_OK) {
     klog("P4", "upload: %s not queued (%s); reconciliation will retry at boot", r->id,
          esp_err_to_name(err));
   }
