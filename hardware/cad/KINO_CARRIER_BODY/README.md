@@ -624,19 +624,21 @@ J1001), the cap's axis at X 105.5, Z 30.8, set so the flange's front stops
 - the chamber: 18.6 wide and 6.2 tall, closed at the rear, open at the
   front through the plate's top-right corner (the mouth), which the face's
   back covers and nothing else; through its rear wall the switch's
-  passage, 8.2 wide and 4.6 tall from the floor's level, running back
-  through the front cavity's ceiling to the carrier's ledge, 7.4 long
-  (fifty-third cut);
+  passage, 8.8 wide and 4.6 tall from the floor's level, running back
+  through the front cavity's ceiling to the carrier's ledge and 1.6
+  behind it, 9 long (fifty-third cut);
 - the floor: flat, the switch sits on it under the cap, with two 3.6 mm
   leg channels through it from their front walls out through the pod's
   rear face, each flared 0.8 a side where it leaves the pod. The channel
-  nearer the wall narrows over its front 0.8, with a 45 degree lead-in
+  nearer the wall narrows over its front 1.2, with a 45 degree lead-in
   behind, to the leg's thickness less 0.1: that front leg presses into
   PETG crush ribs and stops against the channel's front wall with the
-  switch 0.05 off the axis. The other channel runs full width to its
-  front wall, which stops its front leg: that is the lead channel. The
-  ribs are the switch's hold fore and aft; the flange 0.3 above it holds
-  it down. The channels end in a wall 2.1 behind the plate's inner face
+  switch 0.05 off the axis. The other channel runs full width to a front
+  wall 0.6 further on: that is the lead channel, and a 1.5 joint on its
+  front leg, which stands 0.4 ahead of the leg's own face, never stops
+  the switch short of the ribs (it did, by 0.4, in this cut's first
+  form). The ribs are the switch's hold fore and aft; the flange 0.3
+  above it holds it down. The channels end in a wall 2.1 behind the plate's inner face
   (inside the plate in the soldered build, 3.7 behind its front): nothing
   of the switch passes the plate.
 
@@ -651,19 +653,22 @@ tried first in this cut and were not enough). From the rear the switch is
 taller than the cavity's headroom: on the floor its top is 1.8 above the
 front cavity's ceiling, which sits 2 in from the top wall (the ledge's
 width). So a passage: the chamber's rear wall and that ceiling are cut
-through, the switch's width plus 1.1 a side and its height plus 0.3, from
-the pod's rear face back to the ledge, 7.4 for the 6 deep switch to rise
-in (in the soldered build the pod sits 2.1 off the ledge, so the passage
-runs 5 on behind it, into the top wall over the cavity). Core out, the switch comes forward in the cavity under that ceiling,
-rises into the passage, and slides forward onto the floor over its 0.6
-chamfered rear edge, legs into the channels' funnels, under the hanging
+through, the switch's width plus 1.4 a side and its height plus 0.3, from
+the pod's rear face back to the ledge and 1.6 behind it, 9 for the 6 deep
+switch to rise in blind, 1.5 fore and aft (in the soldered build the pod
+sits 2.1 off the ledge, so the passage runs 6.9 on behind it, into the
+top wall over the cavity). Core out, the switch comes forward in the
+cavity under that ceiling, rises into the passage, up against its
+ceiling (that leaves its base 0.3 above the floor's level), and slides
+forward onto the floor over its 0.6 chamfered rear edge, legs into the channels' funnels, under the hanging
 flange and 0.3 under it, leads trailing in the open, until its front legs
-meet the front walls. The passage is the guide: 1.1 of slop a side
-lands a straight leg inside the 3.6 channel (1.25 off its line at worst,
-against 1.8), the 0.8 flares take a bent one, and the lead joints 4.0
-off the axis pass through it too (in the soldered build they ride level with the front
-cavity's ceiling). In print the passage is a slot up from the
-chamber's rear bridge to the ledge, its end an 8.2 mm bridge in the top
+meet the front walls. The passage is the guide: 1.4 of slop a side
+lands a straight leg inside the 3.6 channel (1.55 off its line at worst,
+against 1.8), the 0.8 flares take a bent one, and lead joints up to 2.3
+across pass through it too (in the soldered build they ride level with
+the front cavity's ceiling; 8.2 passed a 1.7 joint and no more). In
+print the passage is a slot up from the chamber's rear bridge to the
+ledge, its end an 8.8 mm bridge in the top
 wall; the chamber's closed end stays the 18.6 mm bridge it was.
 
 The leads. Solder them to the two legs of the lead channel, one front and
@@ -675,6 +680,13 @@ into the cavity on its way to J103 (a sweep gates a 1.5 mm joint on each
 of the two legs the whole way in, with 2 mm of lead under it). The rib
 channel's two legs stay bare; if the leads already sit with one on that
 side, turn the switch 180 degrees in plan and they land on the other.
+One thing the rear entry costs: a tug on the leads now pulls the switch
+backward, out of the ribs' grip and into the passage (it used to pull
+into the channel's end wall). So the leads stay slack, with a loop
+before J103, and the core goes in without dragging them. If a switch
+ever walks back the cap sinks 4 mm with no click: core out, push it
+home again. A dab of hot glue in the passage behind the seated switch
+is the belt and braces.
 
 The arithmetic is a gate: the floor + the switch's whole height (4.3, base
 to actuator top) + 0.3 of free play = the flange's underside on the step;
@@ -883,9 +895,9 @@ the P4, it comes out with the core.
    bore, then let it drop into the bore: the cap rises through the deck
    and the flange hangs on the step. Then the switch, from the rear, core
    out: actuator up, bring it forward in the cavity under the top wall at
-   the X- end to behind the pod, lift it up into the passage (8.2 wide: it
-   guides), and push it forward: its base rides up the floor's chamfered
-   edge, its four legs drop into the two channels' funnels (the two wired
+   the X- end to behind the pod, lift it up into the passage (8.8 wide: it
+   guides) until it meets the passage's ceiling, and push it forward: its
+   base rides up the floor's chamfered edge, its four legs drop into the two channels' funnels (the two wired
    legs in the channel nearer the lenses, the bare ones nearer the wall),
    the leads hanging down into the cavity; push on flat along the floor
    under the flange until the bare front leg presses into the crush ribs

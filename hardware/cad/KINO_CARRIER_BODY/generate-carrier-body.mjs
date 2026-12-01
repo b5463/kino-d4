@@ -741,8 +741,8 @@ const shellV = PLACE.toVirt(shell), faceV = PLACE.toVirt(face), openProbeG = ope
     check("the chamber is closed at the rear but for the passage", [...rearSides, rearTop].every((b) => vol(shell, b) > b.volume() * 0.98) && T.chamberZ0 >= SHUTTER.podBottomZ + 2.0,
       `${r2(T.chamberZ0 - SHUTTER.podBottomZ)} mm of pod behind the flange's rear edge, beside and above the ${P.shutterPassageW} x ${r2(T.passageTop - T.floorTop)} passage`);
     const wS0 = P.shutterSwitchBody[0], dS0 = P.shutterSwitchBody[1], hS0 = P.shutterSwitchBody[2];
-    check("the passage guides the switch onto the funnels and leaves it room to rise", P.shutterPassageW - wS0 >= 1.0 && (P.shutterPassageW - wS0) / 2 + P.shutterLegT / 2 <= P.shutterLegSlot[0] / 2 - 0.2 && T.passageTop - (T.floorTop + hS0) >= 0.2 && SHUTTER.podBottomZ - T.passageZ0 >= dS0 + 1.0 && oy1 - T.passageTop >= 2.0 && P.shutterFloorLead >= 0.4,
-      `${r2((P.shutterPassageW - wS0) / 2)} of slop a side for the ${wS0} switch: a leg lands ${r2((P.shutterPassageW - wS0) / 2 + P.shutterLegT / 2)} off its line at worst, inside the ${P.shutterLegSlot[0]} channel, and the ${P.shutterLegFunnel} flares take a bent one; ${r2(T.passageTop - (T.floorTop + hS0))} over its top; the passage ${r2(SHUTTER.podBottomZ - T.passageZ0)} long from the pod's rear face (${r2(Z.carrierFront - T.passageZ0)} of it behind the ledge) for the ${dS0} deep switch to rise in; ${r2(oy1 - T.passageTop)} of top wall over the passage; the floor's rear edge chamfered ${P.shutterFloorLead}`);
+    check("the passage guides the switch onto the funnels and leaves it room to rise", P.shutterPassageW - wS0 >= 1.0 && (P.shutterPassageW - wS0) / 2 + P.shutterLegT / 2 <= P.shutterLegSlot[0] / 2 - 0.2 && T.passageTop - (T.floorTop + hS0) >= 0.2 && SHUTTER.podBottomZ - T.passageZ0 >= dS0 + 2.0 && oy1 - T.passageTop >= 2.0 && P.shutterFloorLead >= 0.4,
+      `${r2((P.shutterPassageW - wS0) / 2)} of slop a side for the ${wS0} switch: a leg lands ${r2((P.shutterPassageW - wS0) / 2 + P.shutterLegT / 2)} off its line at worst, inside the ${P.shutterLegSlot[0]} channel, and the ${P.shutterLegFunnel} flares take a bent one; ${r2(T.passageTop - (T.floorTop + hS0))} over its top; the passage ${r2(SHUTTER.podBottomZ - T.passageZ0)} long from the pod's rear face (${r2(Z.carrierFront - T.passageZ0)} of it behind the ledge) for the ${dS0} deep switch to rise in blind, ${r2((SHUTTER.podBottomZ - T.passageZ0 - dS0) / 2)} fore and aft; ${r2(oy1 - T.passageTop)} of top wall over the passage; the floor's rear edge chamfered ${P.shutterFloorLead}`);
     const door = box(X - rF + 0.2, T.floorTop + 0.2, Z.plateFront + 0.05, X + rF - 0.2, T.guideBottom - 0.2, Z.plateFront + 0.8);
     check("the face covers the mouth", vol(face, door) > door.volume() * 0.98,
       `the face's back over the ${r2(2 * rF)} x ${r2(T.chamberH)} mouth: a cover for the switch's leads, touching nothing; face off, the button and the switch come out the front`);
@@ -750,7 +750,8 @@ const shellV = PLACE.toVirt(shell), faceV = PLACE.toVirt(face), openProbeG = ope
   // The leg channels, their crush ribs, and where the front legs stop.
   for (const s of [-1, 1]) {
     const cx = X + s * P.shutterLegX, gap = P.shutterLegT - P.shutterLegCrush, w = P.shutterLegSlot[0] / 2;
-    const ribZ0 = T.legStopZ - 0.8 - (w - gap / 2);   // the rib channel's lead-in starts here; the other channel is plain to its wall
+    const ribZ0 = T.legStopZ - P.shutterRibLen - (w - gap / 2);   // the rib channel's lead-in starts here; the other channel is plain to its wall
+    const zW = s === P.shutterRibSide ? T.legStopZ : T.legStopZ + P.shutterLeadWallAhead;   // this channel's front wall
     openProbe(`leg channel ${s < 0 ? "-X" : "+X"} open through the floor from the pod's rear to its crush ribs`,
       box(cx - w + 0.1, T.podInnerY - 0.2, SHUTTER.podBottomZ - 0.2, cx + w - 0.1, T.floorTop - 0.05, ribZ0 - 0.1),   // within the floor: the chamber's rear wall stands on the floor beside the passage, over the channels' outer halves
       `${P.shutterLegSlot[0]} wide, from the pod's rear face to the crush ribs: the legs ride in it from the rear, the leads hang through it into the cavity`);
@@ -761,25 +762,26 @@ const shellV = PLACE.toVirt(shell), faceV = PLACE.toVirt(face), openProbeG = ope
     check(`leg channel ${s < 0 ? "-X" : "+X"} flares at the pod's rear`, vol(shell, funnel) < 1e-3 && P.shutterLegFunnel >= 0.8,
       `${r2(P.shutterLegSlot[0] + 2 * P.shutterLegFunnel)} wide at the pod's rear face, ${P.shutterLegSlot[0]} from ${P.shutterLegFunnel} in: a leg off its line is led in (${vol(shell, funnel).toFixed(3)} mm^3 of shell in the probe)`);
     if (s === P.shutterRibSide) {
-      const slit = box(cx - gap / 2 + 0.02, T.podInnerY + 0.1, T.legStopZ - 0.75, cx + gap / 2 - 0.02, T.floorTop - 0.15, T.legStopZ - 0.05);
-      const ribL = box(cx - w + 0.1, T.podInnerY + 0.1, T.legStopZ - 0.75, cx - gap / 2 - 0.05, T.floorTop - 0.15, T.legStopZ - 0.05);
-      const ribR = box(cx + gap / 2 + 0.05, T.podInnerY + 0.1, T.legStopZ - 0.75, cx + w - 0.1, T.floorTop - 0.15, T.legStopZ - 0.05);
-      check(`the ${s < 0 ? "-X" : "+X"} channel's crush ribs grip the front leg`, vol(shell, slit) < 1e-3 && [ribL, ribR].every((r) => vol(shell, r) > r.volume() * 0.95) && P.shutterLegCrush > 0 && P.shutterLegCrush <= 0.15,
-        `over its front 0.8 the channel is ${r2(gap)} for a ${P.shutterLegT} leg: ${P.shutterLegCrush} of crush, with a 45 degree lead-in behind`);
+      const slit = box(cx - gap / 2 + 0.02, T.podInnerY + 0.1, T.legStopZ - P.shutterRibLen + 0.05, cx + gap / 2 - 0.02, T.floorTop - 0.15, T.legStopZ - 0.05);
+      const ribL = box(cx - w + 0.1, T.podInnerY + 0.1, T.legStopZ - P.shutterRibLen + 0.05, cx - gap / 2 - 0.05, T.floorTop - 0.15, T.legStopZ - 0.05);
+      const ribR = box(cx + gap / 2 + 0.05, T.podInnerY + 0.1, T.legStopZ - P.shutterRibLen + 0.05, cx + w - 0.1, T.floorTop - 0.15, T.legStopZ - 0.05);
+      check(`the ${s < 0 ? "-X" : "+X"} channel's crush ribs grip the front leg`, vol(shell, slit) < 1e-3 && [ribL, ribR].every((r) => vol(shell, r) > r.volume() * 0.95) && P.shutterLegCrush > 0 && P.shutterLegCrush <= 0.15 && P.shutterRibLen >= 1.0,
+        `over its front ${P.shutterRibLen} the channel is ${r2(gap)} for a ${P.shutterLegT} leg: ${P.shutterLegCrush} of crush, with a 45 degree lead-in behind; the only hold against a tug on the leads`);
     } else {
-      /* The lead channel: full width to its front wall, which stops a wired
-       * front leg without gripping its joint. */
-      const end = box(cx - w + 0.1, T.podInnerY - 0.2, T.legStopZ - 0.8, cx + w - 0.1, T.floorTop + 0.3, T.legStopZ - 0.05);
-      check(`the ${s < 0 ? "-X" : "+X"} channel runs full width to its front wall for the wired leg`, vol(shell, end) < 1e-3,
-        `${P.shutterLegSlot[0]} wide to Z ${r2(T.legStopZ)}: a lead's joint passes, and the front wall is the stop`);
+      /* The lead channel: full width to its front wall, which sits ahead
+       * of the rib channel's so a wired front leg's joint never stops the
+       * switch short of the ribs. */
+      const end = box(cx - w + 0.1, T.podInnerY - 0.2, T.legStopZ - P.shutterRibLen, cx + w - 0.1, T.floorTop + 0.3, zW - 0.05);
+      check(`the ${s < 0 ? "-X" : "+X"} channel runs full width to its front wall, ahead of the rib channel's, for the wired leg`, vol(shell, end) < 1e-3 && P.shutterLeadWallAhead >= (P.shutterLeadJoint - 0.7) / 2 + 0.1,
+        `${P.shutterLegSlot[0]} wide to Z ${r2(zW)}, ${P.shutterLeadWallAhead} ahead of the rib channel's wall: a ${P.shutterLeadJoint} joint on the front leg stands ${r2((P.shutterLeadJoint - 0.7) / 2)} ahead of the leg's face and stops ${r2(P.shutterLeadWallAhead - (P.shutterLeadJoint - 0.7) / 2)} short of this wall; the bare leg sets the switch`);
     }
-    const wall = box(cx - w + 0.1, T.podInnerY + 0.1, T.legStopZ + 0.05, cx + w - 0.1, T.floorTop - 0.1, T.legStopZ + 0.6);
-    check(`leg channel ${s < 0 ? "-X" : "+X"} ends in a wall behind the plate's front`, vol(shell, wall) > wall.volume() * 0.95 && Z.plateFront - T.legStopZ >= 1.5,
-      `the floor solid from Z ${r2(T.legStopZ)} on, the front wall ${r2(Z.plateFront - T.legStopZ)} behind the plate's front face (its inner face at ${r2(Z.plateInner)}; the soldered build's wall is inside the plate): nothing of the switch passes the plate`);
+    const wall = box(cx - w + 0.1, T.podInnerY + 0.1, zW + 0.05, cx + w - 0.1, T.floorTop - 0.1, zW + 0.6);
+    check(`leg channel ${s < 0 ? "-X" : "+X"} ends in a wall behind the plate's front`, vol(shell, wall) > wall.volume() * 0.95 && Z.plateFront - zW >= 1.5,
+      `the floor solid from Z ${r2(zW)} on, the front wall ${r2(Z.plateFront - zW)} behind the plate's front face (its inner face at ${r2(Z.plateInner)}; the soldered build's wall is inside the plate): nothing of the switch passes the plate`);
   }
   {
-    const switchCentreZ = T.legStopZ - 0.35 - P.shutterLegZ;   // the front leg (0.7 along the channel) against the channel's front wall
-    check("the front legs stop the switch under the cap", Math.abs(switchCentreZ - Zc) <= 0.1, `the channels end at Z ${r2(T.legStopZ)}; the switch's centre at ${r2(switchCentreZ)}, the axis at ${r2(Zc)}`);
+    const switchCentreZ = T.legStopZ - 0.35 - P.shutterLegZ;   // the rib channel's front leg (0.7 along the channel) against its wall
+    check("the front legs stop the switch under the cap", Math.abs(switchCentreZ - Zc) <= 0.1, `the rib channel ends at Z ${r2(T.legStopZ)}; the switch's centre at ${r2(switchCentreZ)}, the axis at ${r2(Zc)}`);
   }
   {
     const [rh] = P.shutterGuideRib;
@@ -820,7 +822,7 @@ const shellV = PLACE.toVirt(shell), faceV = PLACE.toVirt(face), openProbeG = ope
     const switchSweep = box(X - wS / 2, T.floorTop + 0.05, riseZ0, X + wS / 2, T.floorTop + hS, Zc + dS / 2);
     const legSweeps = [-1, 1].map((s) => {   // the legs below the base, the lead channel's with a lead's joint on them and 2 mm of lead under, from the rise to where they stop; the rib channel's bare leg only to its lead-in (the ribs' own gate takes it from there)
       const cx = X + s * P.shutterLegX, rib = s === P.shutterRibSide, half = rib ? P.shutterLegT / 2 + 0.05 : P.shutterLeadJoint / 2;
-      const zEnd = rib ? T.legStopZ - 0.8 - (P.shutterLegSlot[0] / 2 - (P.shutterLegT - P.shutterLegCrush) / 2) - 0.1 : T.legStopZ - 0.05;
+      const zEnd = rib ? T.legStopZ - P.shutterRibLen - (P.shutterLegSlot[0] / 2 - (P.shutterLegT - P.shutterLegCrush) / 2) - 0.1 : T.legStopZ - 0.4 + P.shutterLeadJoint / 2;   // the lead side to the joint's front face at the seat, which is ahead of the leg's
       return box(cx - half, T.floorTop - P.shutterLegLen - 2.0, riseZ0, cx + half, T.floorTop - 0.05, zEnd);   // a joint hangs below the base it comes out of; the chamber's rear wall stands on the floor over the channels' outer halves
     });
     check("2. the switch rises into the passage and rides in from the rear, flat under the hanging flange, its legs and leads through the floor", vol(shell, rise) < 1e-3 && vol(shell, switchSweep) < 1e-3 && vol(rest, switchSweep) < 1e-3 && legSweeps.every((b) => vol(shell, b) < 1e-3) && T.flangeBottomRest - (T.floorTop + hS) >= 0.2,

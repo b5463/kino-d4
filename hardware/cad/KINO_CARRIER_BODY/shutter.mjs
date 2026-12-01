@@ -8,7 +8,7 @@
 // deck all round the bore that the flange rests under; the chamber, 18.6
 // wide, closed at the rear, open at the front through the plate's
 // top-right corner (the mouth, which the face covers); through its rear
-// wall the switch's passage, 8.2 wide and the switch's height plus 0.3,
+// wall the switch's passage, 8.8 wide and the switch's height plus 0.3,
 // running back through the front cavity's ceiling to the carrier's ledge;
 // and the floor the switch sits on, with two leg channels through it from
 // their front walls out through the pod's rear face, flared there.
@@ -23,16 +23,16 @@
 // than the cavity's headroom: standing on the floor its top is 1.8 above
 // the front cavity's ceiling (2 in from the top wall, the ledge's width).
 // So a passage: the chamber's rear wall and that ceiling are cut through,
-// the switch's width plus 1.1 a side and its height plus 0.3, from the
+// the switch's width plus 1.4 a side and its height plus 0.3, from the
 // pod's rear face back to the ledge, the switch's depth and room. Core
 // out, the switch comes forward in the cavity under that ceiling, rises
 // into the passage, and slides forward onto the floor over its chamfered
 // rear edge, legs into the channels' funnels, under the hanging flange,
 // 0.3 under it, leads trailing in the open, until its front legs meet
 // the channels' front walls, where the crush ribs take one. The passage
-// is the guide: 1.1 of slop a side lands a straight leg inside the 3.6
-// channel, the 0.8 flares take a bent one, and the lead joints 4.0 off the
-// axis pass through it too. Nothing of
+// is the guide: 1.4 of slop a side lands a straight leg inside the 3.6
+// channel, the 0.8 flares take a bent one, and lead joints up to 2.3
+// across pass through it too. Nothing of
 // the switch passes the plate.
 //
 // Why the plunger first. The bore is closed, so the cap reaches it only
@@ -74,7 +74,7 @@ export const SHUTTER = (() => {
   const lip = rF - P.shutterFlangeBoreClear - rG;         // the flange over the step, each side
   const stem = P.shutterProud + P.shutterGuideLen;        // cap top above the flange's top
   const podBottomZ = chamberZ0 - P.shutterPodBehind;            // the pod's rear face: the passage and the channels' funnels open through it
-  const passageZ0 = Math.min(Z.carrierFront, podBottomZ - (P.shutterSwitchBody[1] + 1.0));   // the passage runs back to the carrier's ledge, or on behind it into the top wall where the pod sits closer than the switch's depth and a millimetre (the soldered build, 2.1 off the ledge): the switch rises into it there
+  const passageZ0 = Math.min(Z.carrierFront, podBottomZ - (P.shutterSwitchBody[1] + P.shutterPassageSlack));   // the passage runs back to the carrier's ledge, and on behind it into the top wall until it is the switch's depth and shutterPassageSlack long (1.6 behind the ledge socketed; 6.9 soldered, where the pod sits 2.1 off the ledge): the switch rises into it blind, so it has room fore and aft
   const passageTop = seatTop + P.shutterSwitchBody[2] + P.shutterPassageHead;   // the switch's height and a hair, under the top wall
   const legBottom = Math.min(podInnerY - 1, floorTop - P.shutterLegLen - 2.5);   // the leg channels cut this deep: the leg and 2.5 of lead under it. Under the pod that is cavity; in the soldered build the channels' front ends lie inside the plate, and the cut notches its inner face there
   return Object.freeze({ podBottomZ, X, Zc, rG, oy1, cy1, guideTop, guideBottom, flangeBottomRest, switchTop, seatTop, floorTop, podInnerY, chamberH, plungerH, podX0, podX1, rF, chamberZ0, legStopZ, seat, lip, stem, plungerRideTop, passageZ0, passageTop, legBottom });
@@ -142,7 +142,11 @@ export function shutterPod() {
   // off its line is led in (fifty-third cut).
   for (const s of [-1, 1]) {
     const cx = X + s * P.shutterLegX, w = P.shutterLegSlot[0] / 2, f = P.shutterLegFunnel;
-    cuts.push(box(cx - w, S.legBottom, S.podBottomZ - 1, cx + w, S.floorTop + 0.01, S.legStopZ));
+    // The lead channel's wall sits shutterLeadWallAhead ahead of the rib
+    // channel's: a joint on its front leg stands 0.4 ahead of the leg's own
+    // face, and must never be what stops the switch. The bare leg sets it.
+    const zWall = s === P.shutterRibSide ? S.legStopZ : S.legStopZ + P.shutterLeadWallAhead;
+    cuts.push(box(cx - w, S.legBottom, S.podBottomZ - 1, cx + w, S.floorTop + 0.01, zWall));
     cuts.push(Manifold.hull([
       box(cx - w, S.podInnerY - 1, S.podBottomZ + f - 0.01, cx + w, S.floorTop + 0.01, S.podBottomZ + f),
       box(cx - w - f, S.podInnerY - 1, S.podBottomZ - 1, cx + w + f, S.floorTop + 0.01, S.podBottomZ + 0.01),   // full width from the pod's rear face out
@@ -164,7 +168,7 @@ export function shutterPod() {
     }
   }
   // The crush ribs: the rib channel (shutterRibSide) narrows, over its
-  // front 0.8, to the leg's thickness less shutterLegCrush; that front leg
+  // front shutterRibLen, to the leg's thickness less shutterLegCrush; that front leg
   // is pressed in as the switch is pushed home from the rear, with a 45
   // degree lead-in behind. The other channel runs full width to its front
   // wall, which stops its front leg: that leg carries a lead and cannot be
@@ -176,8 +180,8 @@ export function shutterPod() {
       const [xa, xb] = xin < xwall ? [xin, xwall] : [xwall, xin];
       const lead = w - half;
       ribs.push(Manifold.hull([
-        box(xa, S.podInnerY - 0.01, S.legStopZ - 0.8, xb, S.floorTop - 0.05, S.legStopZ + 0.01),
-        box(side > 0 ? xb - 0.01 : xa, S.podInnerY - 0.01, S.legStopZ - 0.8 - lead, side > 0 ? xb : xa + 0.01, S.floorTop - 0.05, S.legStopZ - 0.8),
+        box(xa, S.podInnerY - 0.01, S.legStopZ - P.shutterRibLen, xb, S.floorTop - 0.05, S.legStopZ + 0.01),
+        box(side > 0 ? xb - 0.01 : xa, S.podInnerY - 0.01, S.legStopZ - P.shutterRibLen - lead, side > 0 ? xb : xa + 0.01, S.floorTop - 0.05, S.legStopZ - P.shutterRibLen),
       ]));
     }
   }
