@@ -37,6 +37,11 @@ KINO has no published release yet. Changes intended for the first release collec
   bench two of four refused the first knock, then all four refused five
   tries each. The update path now holds the viewfinder for the whole node
   session and gives it back when the session closes.
+  P4 image, the camera bank's power cycle: 400 ms off left all four nodes
+  hung on the D1 carrier, behind their switches' capacitance the XIAO's
+  3.3 V never reached the ESP32-S3's reset floor, and only pulling the
+  carrier's supply brought them back. The cycle now holds the bank off
+  for 1500 ms.
   P4 image, the picture: the defaults move to the sensor's whole frame,
   2048x1536, at JPEG quality 95, from 1600x1200 at 85. Measured on the
   same bench: 160 to 195 KB a frame, no larger than before, four frames

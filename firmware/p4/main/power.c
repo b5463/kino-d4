@@ -151,10 +151,20 @@ static void cam_bank(bool on) {
   klog("P4", "cam bank %s", on ? "on" : "off");
 }
 
+/* How long the bank stays off in a cycle. 400 ms left all four nodes hung
+ * on the D1 carrier (2026-12-01): each node sits behind its switch's 22 uF
+ * and its own regulator's capacitance, and the XIAO's 3.3 V does not fall
+ * far enough in 400 ms for the ESP32-S3 to reset, so the chip came back
+ * from a brown-out half-reset with the camera and the PSRAM dead and the
+ * UART silent, on all four at once, until the carrier's supply was pulled.
+ * 1500 ms is long enough for the rail to reach the brown-out floor and stay
+ * there; a cycle is a recovery, so its cost is nothing in the normal run. */
+#define CAM_BANK_OFF_MS 1500
+
 void power_cam_bank_cycle(void) {
-  klog("P4", "cam bank power cycle");
+  klog("P4", "cam bank power cycle, %d ms off", CAM_BANK_OFF_MS);
   cam_bank(false);
-  vTaskDelay(pdMS_TO_TICKS(400));
+  vTaskDelay(pdMS_TO_TICKS(CAM_BANK_OFF_MS));
   cam_bank(true);
   power_activity();
 }
