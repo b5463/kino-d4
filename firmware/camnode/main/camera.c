@@ -217,6 +217,24 @@ esp_err_t camsensor_init(void) {
            sensor->status.gainceiling, sensor->status.awb, sensor->status.awb_gain,
            sensor->status.wb_mode);
 
+  /*
+   * The mounting flip (BOARD_CAM_VFLIP, board_xiao_s3.h): the vertical axis
+   * only, in the sensor, with the mirror written off explicitly so the
+   * result does not depend on what the driver's reset table left. Set once
+   * here, before any frame is handed out, and never touched again, so there
+   * is no cache and nothing for NL_CMD_SENSOR to report. A refusal is logged
+   * and the image comes out as mounted; it is not an init failure.
+   */
+  if (BOARD_CAM_VFLIP) {
+    const int v = sensor->set_vflip != NULL ? sensor->set_vflip(sensor, 1) : -1;
+    const int h = sensor->set_hmirror != NULL ? sensor->set_hmirror(sensor, 0) : -1;
+    if (v == 0 && h == 0) {
+      ESP_LOGI(TAG, "sensor flipped for the carrier mount");
+    } else {
+      ESP_LOGW(TAG, "sensor flip refused: vflip %d hmirror %d", v, h);
+    }
+  }
+
   /* Drop from the allocation size to the working default. Registers only; the
    * buffers stay cut for whatever init allocated, which is why this is safe in
    * this direction and would not be in the other. Guarded on the read-back

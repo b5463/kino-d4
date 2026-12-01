@@ -197,11 +197,11 @@ esp_err_t touch_init(void) {
    * controller is up and nothing ever polls it - a screen that draws and
    * cannot be pressed, reported as TOUCH_READY. s_ready is cleared so
    * touch_ready() and the UI agree with the hardware. */
-  if (xTaskCreate(touch_task, "touch", 4096, NULL, 4, &h) != pdPASS) {
+  if (xTaskCreate(touch_task, "touch", TASK_STACK_TOUCH, NULL, 4, &h) != pdPASS) {
     ESP_LOGE(TAG, "touch task would not start: no heap; the panel will not respond");
     s_ready = false;
     return ESP_ERR_NO_MEM;
   }
-  taskmon_register("touch", h);
+  taskmon_register_sized("touch", h, TASK_STACK_TOUCH);
   return ESP_OK;
 }

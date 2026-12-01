@@ -1951,6 +1951,8 @@ void capture_last(capture_report_t *out) {
 
 uint32_t capture_count(void) { return s_count; }
 
+bool capture_has_flash(void) { return BOARD_FLASH_EN != BOARD_GPIO_NONE; }
+
 void capture_on_done(capture_done_cb_t cb) {
   if (cb == NULL || s_listeners >= CAPTURE_MAX_LISTENERS) return;
   s_on_done[s_listeners++] = cb;
@@ -2030,11 +2032,11 @@ esp_err_t capture_init(const char *device_id) {
      * viewfinder (viewfinder.c).
      */
     TaskHandle_t wh = NULL;
-    if (xTaskCreatePinnedToCore(worker_task, name, 8192, &s_worker[i], 5, &wh, 1) != pdPASS) {
+    if (xTaskCreatePinnedToCore(worker_task, name, TASK_STACK_CAP_WORKER, &s_worker[i], 5, &wh, 1) != pdPASS) {
       klog("P4", "no room for capture worker %d - the shutter will refuse", i + 1);
       return ESP_ERR_NO_MEM;
     }
-    taskmon_register(name, wh);
+    taskmon_register_sized(name, wh, TASK_STACK_CAP_WORKER);
     s_workers_ready |= 1u << i; /* only a task that exists can set its done bit */
   }
   /* 10 KB, not 6. The physical shutter runs the whole capture on THIS task,
@@ -2052,11 +2054,11 @@ esp_err_t capture_init(const char *device_id) {
   /* CPU1 as well: capture_fire runs thumb_write() - a full-frame hardware
    * decode with cache maintenance over megabytes - the moment the transfers
    * end, which is also the moment the viewfinder resumes pulling frames. */
-  if (xTaskCreatePinnedToCore(capture_task, "capture", 10240, NULL, 5, &s_task, 1) != pdPASS) {
+  if (xTaskCreatePinnedToCore(capture_task, "capture", TASK_STACK_CAPTURE, NULL, 5, &s_task, 1) != pdPASS) {
     klog("P4", "no room for the capture task - the shutter will refuse");
     return ESP_ERR_NO_MEM;
   }
-  taskmon_register("capture", s_task);
+  taskmon_register_sized("capture", s_task, TASK_STACK_CAPTURE);
 
   gpio_setup();
   /* Last, and only here: every return above this line leaves a pipeline that

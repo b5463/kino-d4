@@ -160,11 +160,11 @@ esp_err_t buttons_init(void) {
   /* 4096, not 3072: the task now calls hwv_mark_validated on the first shutter
    * press, which opens an NVS handle and writes a string. Every other task
    * that marks runs on 4096 or more. */
-  if (xTaskCreate(buttons_task, "buttons", 4096, NULL, 5, &h) != pdPASS) {
+  if (xTaskCreate(buttons_task, "buttons", TASK_STACK_BUTTONS, NULL, 5, &h) != pdPASS) {
     ESP_LOGE(TAG, "buttons task would not start: no heap; physical controls inactive");
     s_fitted = false;
     return ESP_ERR_NO_MEM;
   }
-  taskmon_register("buttons", h);
+  taskmon_register_sized("buttons", h, TASK_STACK_BUTTONS);
   return ESP_OK;
 }

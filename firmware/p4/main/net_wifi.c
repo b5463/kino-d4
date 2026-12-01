@@ -106,12 +106,12 @@ static void reconnect_cb(void *arg) {
  * handler: creating a task and starting an esp_timer do not block. */
 static void schedule_reconnect(void) {
   if (s_retry_task == NULL) {
-    if (xTaskCreate(retry_task, "wifi_retry", 4096, NULL, 3, &s_retry_task) != pdPASS) {
+    if (xTaskCreate(retry_task, "wifi_retry", TASK_STACK_WIFI_RETRY, NULL, 3, &s_retry_task) != pdPASS) {
       s_retry_task = NULL;
       ESP_LOGW(TAG, "no room for the reconnect task; not retrying until asked");
       return;
     }
-    taskmon_register("wifi_retry", s_retry_task);
+    taskmon_register_sized("wifi_retry", s_retry_task, TASK_STACK_WIFI_RETRY);
   }
   if (s_reconnect_timer == NULL) {
     const esp_timer_create_args_t args = {

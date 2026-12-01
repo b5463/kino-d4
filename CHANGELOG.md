@@ -6,6 +6,170 @@ KINO has no published release yet. Changes intended for the first release collec
 
 ### Changed
 
+- **Firmware 0.4.66: four task stacks raised, and the size reported beside the watermark (#259).**
+  On 0.4.65 after a boot, a four-camera capture, a 60 s config poll and
+  the Studio overview mix, `GET_RUNTIME_STATS` showed the audio task with
+  1,472 B of stack never used out of 4,096, the gallery 1,716 of 5,120,
+  the KDP server 2,152 of 12,288 and the UI 2,408 of 8,192. Under 2 KB is
+  one deep call from a stack-overflow panic. Audio and gallery, which
+  never call into flash, now take 8 KB stacks from PSRAM the way the
+  card watcher already does; the KDP server and the UI write NVS and the
+  OTA slot, so theirs stay internal at 14 and 10 KB; the radio
+  supervisor, 1,936 B free of 5 KB, gets 6. `TASK_STACK_*` in
+  `taskmon.h` is one table every creation site reads. A first try with
+  all four raised in internal SRAM (13 KB more) cut the largest internal
+  DMA block from 23 KB to 7 KB, where the links starve (#257), and was
+  taken back. Each task registers with
+  its size and the stats reply carries it as `stackBytes` next to
+  `minFreeBytes`, so a reader can tell 2 KB free of 4 from 2 KB free of
+  16 without the source. Same image: a node status poll that could not
+  take its channel's lock within 200 ms wrote the cached node info
+  anyway (only the give was guarded, #210); it now leaves the previous
+  sample standing, as its own comment promised. P4 image only.
+- **Firmware 0.4.65: a node with no sensor is not `ready` (#157).**
+  A camera node whose sensor probe failed (a console reset mid-SCCB
+  transaction did it on the bench: `Camera probe failed 0x106`) answered
+  HELLO with `sensorDetected: false`, and GET_CAMERA_INFO and
+  CAMERA_STATUS still said `state: ready`, so Studio counted a lens that
+  could not shoot. The body now reports `error` for an answering node
+  without a sensor, whatever state word the node sends; nodes since
+  0.4.2x say `error` themselves, the body no longer depends on it. The
+  SHOOT bar was already honest (it counts panes with pixels), and a
+  capture already names the missed camera (the node refuses CAPTURE
+  with HARDWARE_ERROR). P4 image only.
+- **Firmware 0.4.64: the camera nodes flip their image for the dev carrier (#250).**
+  In the D1 sockets each XIAO stands USB-C toward its LINK header with the
+  camera head folded back over the board, so every photograph and the
+  viewfinder came out upside down on the first stacked bench
+  (2026-12-01). The node now sets the OV3660's vertical flip once at init
+  and writes its mirror off (`BOARD_CAM_VFLIP` in `board_xiao_s3.h`); the
+  sensor turns the readout before the JPEG, so nothing on the P4, on the
+  card or in Studio changes. Measured: flip plus mirror was upright with
+  every word backwards, flip alone reads right. Node image only; the P4
+  image is unchanged.
+  Same image, the short frames (#256): a photograph whose frame started
+  within the same frame period as the resolution or quality write came
+  back a third the size under a correct header, half the picture blank,
+  on a coin toss per camera (the frames armed 40 ms after the command
+  were broken, those armed 250 ms after were whole). The node's
+  freshness gate now requires one full frame period, 130 ms, between the
+  last encoding change and the frame's own start. At most one extra
+  frame per capture that changed size, nothing otherwise.
+  P4 image, the lens order (#255): on the D1 carrier the sockets run CAM 1
+  at the shooter's right to CAM 4 at the left, and the P4 drew its four
+  marks and played the wiggle with CAM 1 at the left. `board_d4v1.h` now
+  separates copper from position: `BOARD_CAM_AT_POSITION` names the
+  socket at each lens position, left to right as the shooter holds the
+  body, and `cam_link.c` binds the four channels through it once at
+  init. The marks, the wiggle, C1..C4 on the card and cam1..cam4 on the
+  wire are positions; the socket a lens sits in is in the boot log.
+  P4 image, node updates: FW_BEGIN to a node went out while the viewfinder
+  was pumping, and a node holding a finder frame answers BUSY; on the
+  bench two of four refused the first knock, then all four refused five
+  tries each. The update path now holds the viewfinder for the whole node
+  session and gives it back when the session closes.
+  P4 image, the camera bank's power cycle: 400 ms off left all four nodes
+  hung on the D1 carrier, behind their switches' capacitance the XIAO's
+  3.3 V never reached the ESP32-S3's reset floor, and only pulling the
+  carrier's supply brought them back. The cycle now holds the bank off
+  for 1500 ms.
+  P4 image, the links after a node reboots: every camera request began
+  with `uart_flush_input()`, and a flush that runs while a node's boot
+  banner is landing leaves that port's receive ring returning nothing for
+  ever. That is what a node that "never came back" after its update was,
+  and why the recovery pulse took other nodes with it, and why a P4
+  restart brought every node back without any node rebooting. The ring is
+  now read out instead of flushed. Also: the P4's own update erases its
+  slot as the chunks arrive instead of all at BEGIN (the KDP task held
+  for seconds, once for good), and the restart after a verified update
+  runs on its own task with a forced reset 3 s behind it (one verified
+  update was followed by no restart at all).
+  P4 image, the links after a camera bank power cycle: the pulse does cut
+  the nodes' power (they report a power-on boot after it), and every one
+  of the P4's four UART receivers was deaf afterwards until the P4
+  restarted, which reinstalls the drivers; a node's dead TX line is a
+  continuous break on the P4's RX for the 1500 ms. The four link drivers
+  now come down before the bank goes off and go back up after it is on,
+  and a channel that has gone ten requests without an answer gets its
+  driver put back on its own, at most once a minute.
+  P4 image, the link rate after a node reboots (the cause of every dead
+  link on the first stacked bench): at boot the body lifts every node to
+  3 Mbaud; a node that reboots, after its own update or the recovery
+  pulse, comes up at 921600 while its channel stays at 3 Mbaud, and
+  nothing ever asks for it there. A P4 restart ran the ladder again,
+  which is why a restart revived every node without any node rebooting.
+  The probe sweep now searches the rates for a node that stops answering
+  and lifts it when found (an empty socket pays that every fifth sweep),
+  the update watch asks the same way, and a bank power cycle sets every
+  channel back to the default the nodes will come up at. CAMERA_LINK_STATS
+  and the camera rows report the channel's real rate; they reported the
+  default as a constant, which hid this for a day.
+  P4 image, the picture: the defaults move to the sensor's whole frame,
+  2048x1536, at JPEG quality 95, from 1600x1200 at 85. Measured on the
+  merged image: 130 to 160 KB a frame, four frames in 1.3 to 1.5 s,
+  detail the smaller frame does not carry, and the same memory afterwards
+  as the smaller frame. On an image built from main, with half the
+  headroom, the whole frame starved the links (#257); the product image
+  is built on the UI branch. A unit that has been configured keeps its
+  settings.
+  P4 image, a log line: a capture whose upload job did not fit the RAM
+  window logged "not queued (ESP_ERR_NO_MEM); reconciliation will retry
+  at boot", which read as a leak and was neither; the record is on the
+  card and the next pass takes it, and the line says so.
+- **Firmware 0.4.63: the start opens on the ODD JOBS mark, the screen is seen over KDP, review is faster and the glass offers only what the body has (#244, #245, #246, #247).**
+  The boot field, its splash and the menu cascade are gone. The start fades
+  up the 128 px ODD JOBS mark over four slot outlines; a cell fills when its
+  own camera answers (`camlink_online_mask()`, one atomic byte, no lock). A
+  camera silent at 1.6 s is drawn missing. The box takes the launch shade,
+  then grows into the SHOOT card on the hand side and the menu rows land.
+  All four up: menu at 2.30 s. Ceiling with a silent or late camera: 2.77 s.
+  A stall past 5 s lands the menu at once. A finger runs the rest in 300 ms;
+  a key lands the menu and fires. A lens not yet heard is still booting, not
+  PROBLEM, until 1.6 s. Sleep, restart and power-down close on the same
+  mark; the KINO D4 wordmark is not drawn. No colour bars on a product boot:
+  the backlight lights on the first frame. The orphan sweep budget is 800 ms,
+  was 3000.
+  GET_SCREEN, SCREEN_PLATE, UI_TAP and UI_KEY (0xb0-0xb3, capability
+  `screenControl`) read the body's screen as RGB565 pages and drive it with
+  taps and keys that go through the same touch rules as a finger.
+  `scripts/kino-ui-walk.mjs` saves and walks the screen from a terminal.
+  D4-V1 has no flash, so SHOOT and LOOK draw no flash control. SHOOT says
+  PRESS THE SHUTTER ON TOP until the first photograph. A sleep closes an
+  open question with its safe answer and leaves SETTINGS, POWER and LOOK for
+  the menu. PHOTO steps across gallery pages and on a horizontal swipe; its
+  column reads the date (NO DATE before the clock was set), the mode, then
+  PHOTO 37. DELETE shows the photograph and its safe answer reads KEEP;
+  DELETE ALL and FORMAT CARD show the count. A question keeps the room it
+  opened with. A gallery decode writes only to the page it read.
+  Internal SRAM: upload, media, scratch and audio buffers of 4 KB and up and
+  every cJSON allocation go to PSRAM first.
+  No draw touches the card (#248). Open and back moves ran at 4-47 fps on
+  the bench because the frame's record called `storage_get_status()`, and
+  `esp_vfs_fat_info()` waited on the FatFs volume lock behind the upload
+  worker's reconciliation pass or the gallery's walk. The screen and the
+  conditions read `storage_get_status_cached()`; the card watcher reads free
+  space again after a capture comes or goes and every 10 s. LOOK's numbers
+  for a custom look and the saved-network count are read outside the draw.
+  The upload worker no longer spins (#248): a reconciliation pass that
+  admits nothing sleeps until a wake or 1 s, and a full RAM window owes no
+  pass for `cardPending` alone (`rq_scan_more(scan, room)`) until a job
+  leaves it. With no Roll API base it had run passes back to back, 12 in
+  one 468 ms move. A move's log is two lines now, and the second counts the
+  time spent recording the display list beside drawing, writing out and
+  waiting for the panel; the blocked record had been in none of them.
+  Moves, slides and ramps go up a frame a refresh on the bench, SHOOT's
+  and the dim's few held frames aside (#248): three framebuffers and a
+  third tile buffer, moves and ramps drawn for the
+  moment their frame is shown, the scrim on PIE, the ramps unthrottled,
+  and a stale PPA completion that sent the start's first frames out by
+  CPU is gone. Dim 14 -> 44 fps, slides 40-56 -> 60, moves 37-56 -> 55-64.
+  Outlined controls no longer go dark at the corners (#248).
+  `round_outline()` gave its corner ring the coverage of the outer edge
+  only, so a pixel in the middle of the 1 px ring got half the ink the
+  straight edges get, and the face under it showed through. The ring now
+  takes the area between the two circles, sampled at the pixel centre like
+  `round_rect()`.
+
 - **Firmware 0.4.62: update safety: Studio can update the camera, the shutter waits for it, and an image with rollback off does not build (#242).**
   Studio's updater opens with ENTER_MAINTENANCE (0x50), which the P4 never
   dispatched, so every Studio update stopped before a byte moved.

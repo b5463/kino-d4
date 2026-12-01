@@ -150,12 +150,12 @@ esp_err_t lid_init(void) {
   /* 4096 for the same reason the power task carries it: klog's vsnprintf on
    * the smallest stack in the system is how you find out about a canary abort
    * by watching the camera reboot. */
-  if (xTaskCreate(lid_task, "lid", 4096, NULL, 2, &h) != pdPASS) {
+  if (xTaskCreate(lid_task, "lid", TASK_STACK_LID, NULL, 2, &h) != pdPASS) {
     ESP_LOGE(TAG, "lid task would not start: no heap; the cover will not be watched");
     klog("P4", "lid task failed to start");
     return ESP_ERR_NO_MEM;
   }
-  taskmon_register("lid", h);
+  taskmon_register_sized("lid", h, TASK_STACK_LID);
   ESP_LOGI(TAG, "LID_READY dark<=%d lit>=%d, %d of %d cameras must agree, acting %s",
            PURE_LID_DARK, PURE_LID_LIT, PURE_LID_MIN_CAMS, PURE_LID_CAMS,
            s_acting ? "on" : "off (thresholds not measured)");

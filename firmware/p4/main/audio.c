@@ -11,6 +11,7 @@
 #include "esp_codec_dev_defaults.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
+#include "freertos/idf_additions.h" /* xTaskCreateWithCaps */
 #include "taskmon.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
@@ -252,14 +253,18 @@ esp_err_t audio_init(void) {
   /* Checked. Without the task nothing ever drains the queue, so every sound
    * is posted, accepted and silently dropped - "no sound" that looks
    * identical to a disconnected speaker. */
-  if (xTaskCreate(audio_task, "audio", 4096, NULL, 3, &h) != pdPASS) {
+  /* PSRAM stack: this task reads the card and drives I2S, and never calls
+   * into flash, which is the one thing a task with an external stack must
+   * not do (the cache is off while flash is written). See taskmon.h. */
+  if (xTaskCreateWithCaps(audio_task, "audio", TASK_STACK_AUDIO, NULL, 3, &h,
+                          MALLOC_CAP_SPIRAM) != pdPASS) {
     ESP_LOGE(TAG, "no room for the audio task - the camera will be silent");
     /* s_ready was set above; leaving it true would make audio_ready() answer
      * for a task that does not exist. */
     s_ready = false;
     return ESP_ERR_NO_MEM;
   }
-  taskmon_register("audio", h);
+  taskmon_register_sized("audio", h, TASK_STACK_AUDIO);
 
   ESP_LOGI(TAG, "AUDIO_READY es8311 at 0x%02x, %d Hz, vol %d (%.1f dB), amp GPIO%d, mic DIN%d",
            BOARD_ES8311_ADDR_7BIT, SAMPLE_RATE, AUDIO_VOLUME, -50.0 + AUDIO_VOLUME / 2.0,
@@ -339,9 +344,12 @@ static esp_err_t render_click(const click_t *c, int16_t **out, size_t *out_bytes
   const size_t bytes = (size_t)frames * CHANNELS * sizeof(int16_t);
 
   /* Rendered in float first, because the peak is not known until the whole
-   * sound exists and normalising needs it. Internal, and freed before this
-   * returns - it is scratch, not the result. */
-  float *mono = heap_caps_calloc((size_t)voiced, sizeof(float), MALLOC_CAP_DEFAULT);
+   * sound exists and normalising needs it. Scratch, freed before this returns.
+   * PSRAM first (#244): MALLOC_CAP_DEFAULT skips malloc's size threshold and
+   * took internal SRAM first - 29 KB for the 460 ms warning - and nothing here
+   * is DMA or speed-critical; the synthesis is sinf/expf per sample. */
+  float *mono = heap_caps_calloc((size_t)voiced, sizeof(float), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  if (mono == NULL) mono = calloc((size_t)voiced, sizeof(float));
   /* PSRAM: the result is kept for the life of the device, and the codec copies
    * it rather than pointing the DMA at it. See the retained buffers above. */
   int16_t *buf = heap_caps_calloc(1, bytes, MALLOC_CAP_SPIRAM);
