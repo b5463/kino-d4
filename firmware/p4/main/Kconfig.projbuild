@@ -1,0 +1,22 @@
+# Stand-ins for three symbols that esp_hosted defines from 3.1.0 on.
+#
+# The newer releases gate their optional USB transports on these symbols in
+# their manifest rules ($CONFIG{...} == 1). The component manager evaluates
+# the rules of every candidate version while it solves, even with esp_hosted
+# pinned to 3.0.6, and a symbol no Kconfig defines ends the configure step
+# with "Missing required kconfig option after retry" (CI, 2026-12-01).
+# 3.0.6 does not define them, so the project does, the way 3.1.0 does
+# (hidden int) and at the value that selects nothing. Drop this file when
+# esp_hosted moves to a release that defines them itself.
+
+config ESP_HOSTED_HOST_USB_CDC_ACM_MANIFEST
+    int
+    default 0
+
+config ESP_HOSTED_HOST_USB_CHERRYUSB_MANIFEST
+    int
+    default 0
+
+config ESP_HOSTED_HOST_USB_RNDIS_MANIFEST
+    int
+    default 0
