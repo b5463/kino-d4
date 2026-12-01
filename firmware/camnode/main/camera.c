@@ -235,6 +235,28 @@ esp_err_t camsensor_init(void) {
     }
   }
 
+  /*
+   * The picture (0.4.67). The driver's OV3660 reset table leaves contrast
+   * and saturation at their flat middle, and the first D1 frames read
+   * washed out (#127). Contrast and saturation one step up, the DSP's lens
+   * shading and gamma on explicitly. Measured on the D1 stack, 2026-12-01,
+   * one node with this beside untouched nodes in the same captures: once
+   * AE and AWB had settled (a minute after a boot), the same neutral
+   * balance (g-r 0 against 0) and about 10 % more luma spread (sd 65
+   * against 57 to 61). The washed-out and green first frames were the
+   * loops still settling, on every node alike, not this.
+   */
+  {
+    const int c = sensor->set_contrast != NULL ? sensor->set_contrast(sensor, 1) : -1;
+    const int s = sensor->set_saturation != NULL ? sensor->set_saturation(sensor, 1) : -1;
+    const int l = sensor->set_lenc != NULL ? sensor->set_lenc(sensor, 1) : -1;
+    const int g = sensor->set_raw_gma != NULL ? sensor->set_raw_gma(sensor, 1) : -1;
+    /* Not set_awb_gain(): in this driver it re-applies set_wb_mode() from the
+     * status field, and the node that had it came out green beside two
+     * untouched nodes in the same capture (experiment 1, 2026-12-01). */
+    ESP_LOGI(TAG, "picture: contrast %d saturation %d lenc %d gamma %d", c, s, l, g);
+  }
+
   /* Drop from the allocation size to the working default. Registers only; the
    * buffers stay cut for whatever init allocated, which is why this is safe in
    * this direction and would not be in the other. Guarded on the read-back
