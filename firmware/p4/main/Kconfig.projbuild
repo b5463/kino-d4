@@ -6,8 +6,14 @@
 # pinned to 3.0.6, and a symbol no Kconfig defines ends the configure step
 # with "Missing required kconfig option after retry" (CI, 2026-12-01).
 # 3.0.6 does not define them, so the project does, the way 3.1.0 does
-# (hidden int) and at the value that selects nothing. Drop this file when
-# esp_hosted moves to a release that defines them itself.
+# (hidden int) and at the value that selects nothing.
+#
+# The rules reach this project through the manager's new-version check,
+# not through the lock, which pins 3.0.6. CI turns that check off
+# (IDF_COMPONENT_CHECK_NEW_VERSION=0 in firmware.yml) so the first pass
+# builds from the lock and the retry never runs; these stand-ins carry a
+# bench build that forgot the variable. Drop this file when esp_hosted
+# moves to a release that defines them itself.
 
 config ESP_HOSTED_HOST_USB_CDC_ACM_MANIFEST
     int
