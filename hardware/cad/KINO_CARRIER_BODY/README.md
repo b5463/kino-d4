@@ -216,7 +216,8 @@ just glue the face to the body"):
 - **What it means.** The face does not come off again. The cover loads
   and unloads from the front at the loading position, so it never needs
   the face off; the plunger stays in its bore for the body's life, the
-  switch behind it is reached with the core out.
+  switch behind it is reached from the rear, through its passage, with the
+  core out (fifty-third cut).
 - **The frame** latches to bridges in the side walls (the quickswap section).
 
 Foam: 3 mm thick PORON or silicone foam with adhesive on one side (2 mm
@@ -252,7 +253,7 @@ not the bed.
 
 | ID, file | What | Material | Print |
 |---|---|---|---|
-| A01, `print/A01-KINO_CARRIER_SHELL.stl` | front plate with the four pockets (0.5 mm corner reliefs) and 7.5 mm bores, all four walls to the display plane with R10 plan corners, 0.5 mm V-grooves at 2.4 mm pitch round the whole body, the deck included whole (one 1.5 mm smooth ring round the collar); nothing engraved outside; the horizon carried round the left wall only, open at both ends; the 2.0 mm ledge round the cavity at the carrier's front face (no pillar, nothing at the carrier's holes), the shutter pod from X 94 into the right wall at the deck's front (a closed round 14.6 bore through the deck with six 0.2 ribs, the step all round it, a 6.2 chamber open through the plate's corner, a flat floor with two leg channels narrowing into crush ribs for the switch's rear legs; the collar a 0.4 mm shadow line clipped by the front edge), the plain USB-C opening, six countersunk pin holes in the walls' front ends for the face and six plain ones in their rear ends for the frame, four strap tunnels inside the top and bottom walls' ends under 1.2 mm of wall; the bores, the front edge and the rear edge chamfered 0.4; A01 engraved 5 mm in the plate's inner face, up in print | black PETG | front plate on the bed (`previews/A01-KINO_CARRIER_SHELL_PRINT.png`; the ledge and the rear pin holes in `_SHELL_LEDGE.png`), 0.20 mm, no support (gated) |
+| A01, `print/A01-KINO_CARRIER_SHELL.stl` | front plate with the four pockets (0.5 mm corner reliefs) and 7.5 mm bores, all four walls to the display plane with R10 plan corners, 0.5 mm V-grooves at 2.4 mm pitch round the whole body, the deck included whole (one 1.5 mm smooth ring round the collar); nothing engraved outside; the horizon carried round the left wall only, open at both ends; the 2.0 mm ledge round the cavity at the carrier's front face (no pillar, nothing at the carrier's holes), the shutter pod from X 94 into the right wall at the deck's front (a closed round 14.6 bore through the deck with six 0.2 ribs, the step all round it, a 6.2 chamber open through the plate's corner, a flat floor with two 3.6 mm leg channels flared at the mouth, the wall-side one narrowing into crush ribs for the switch's bare rear leg, the other full width for the leads; the collar a 0.4 mm shadow line clipped by the front edge), the plain USB-C opening, six countersunk pin holes in the walls' front ends for the face and six plain ones in their rear ends for the frame, four strap tunnels inside the top and bottom walls' ends under 1.2 mm of wall; the bores, the front edge and the rear edge chamfered 0.4; A01 engraved 5 mm in the plate's inner face, up in print | black PETG | front plate on the bed (`previews/A01-KINO_CARRIER_SHELL_PRINT.png`; the ledge and the rear pin holes in `_SHELL_LEDGE.png`), 0.20 mm, no support (gated) |
 | A03, `print/A03-KINO_CARRIER_REAR_FRAME.stl` | the 2.0 mm frame around the display, a 0.8 mm gasket groove in its inner face round the window (the P4 is held by 3 mm foam in it), its outer edge chamfered 1.2 toward the rear and 0.4 toward the shell (the joint is a drawn V on the groove rhythm), 95.6 x 58.2 window with a 1.0 mm chamfer toward the rear, the rear face plain (fortieth cut: the thumb grooves and the symbol cut into it lifted the first print off the bed; their parameters stay, off), eight 3.0 x 2.8 strap slots, two at each corner; A03 engraved 3 mm in the rear face on the X- border. Forward of its inner face: the screen pocket (a 1.2 wall round the module with ten crush ribs), two rigid latch lugs into the side walls' slots (their roots filleted 1.0 at 45 degrees into flared slot mouths since the forty-first cut), and four stop fingers to just behind the carrier's back edge, so the whole stack comes out with it as one core | black PETG | rear face DOWN since the quickswap (`previews/A03-KINO_CARRIER_REAR_FRAME_PRINT.png`), 0.10 mm, a 6 mm brim, supports OFF |
 | A02, `print/A02-KINO_CARRIER_FACE.stl` | the face: a 5.2 mm plate inset 0.3 mm from the shell's outline (a black reveal line round it), its front edge a 1.2 mm 45 degree chamfer, its back edge chamfered 0.4; the horizon, a 1.0 mm groove edge to edge at the bar's height with its lips chamfered 0.8 above and 0.4 below, its right end ramping at 45 degrees to 2.2 mm deep as the grip; the cover's window, 87 x 36.5 with R3.1 corners, cut down to the face's own 1.0 mm floor, its front edges chamfered 0.8 (bottom rim) and 0.4 (sides), a 1.6 x 1.0 rail down the tray at the middle of the four cells (the cover's guide), dovetail lips 1.0 on its two side walls the window's whole height but for a 14 mm loading gap a side between the stops; in each side wall a detent channel 0.75 deep with two teeth (a 1.0 land, 35 degree ramps); the window's rims are the cover's stops; four 7.5 mm cells through the floor with a 0.8 mm rim; the back flat outside the window (the glue land, nothing cut into it); "kino D4" engraved 0.4 mm in the front, alone in the upper field at the bar's type size (6.65 mm tall), starting on the bar's own alignment line (forty-second to forty-fourth cuts: the signature was on the back, mirrored, which the glue hides; the symbol and "odd jobs" came off the face, the brand stays on the bar); A02 engraved 2.2 mm in the bottom edge wall, inside the reveal | dark blue PLA | back down (`previews/A02-KINO_CARRIER_FACE_PRINT.png`, the back in `_FACE_BACK.png`, the edge in `_FACE_EDGE.png`), 0.20 mm, no support |
 | B01, `print/B01-KINO_CARRIER_LENS_COVER.stl` | the sliding cover, 86.4 x 16.5 x 3 with R3 corners, its back edge chamfered 0.4, its two long edges bevelled 45 degrees 0.9, a 1.8 x 1.2 groove in its back at its centre for the rail, its edges chamfered 0.3 at the bed, a spring arm 1.3 wide at each end cut free by a 1.2 slit 14 up from the bottom edge, one bump 1.0 proud and 1.4 tall on each arm's flank 4.0 up, R0.9 below and R1.5 above, its foot the bed chamfer; "odd jobs" engraved 0.4 in its top; a 20 x 2.5 lip with a 0.8 mm root on its top edge, centred on the bar, 1.5 proud of the face; two breakaway ears at the bottom corners (fifty-first cut): 9 mm discs two layers thick on one-layer necks across the corners' diagonals, 2 mm wide and waisted to 1.2 on the corner line so they twist off by hand there, joined to the first layer inside the bed chamfer's shadow, so the break leaves nothing past the outline or the back (gated); no mark | black PETG | back down (`previews/B01-KINO_CARRIER_LENS_COVER_PRINT.png`), 0.20 mm layers (every height in it is a whole layer), a 4 mm brim for the arms, the ears cut off after |
@@ -622,33 +623,81 @@ J1001), the cap's axis at X 105.5, Z 30.8, set so the flange's front stops
   the deck nor walk toward the face;
 - the chamber: 18.6 wide and 6.2 tall, closed at the rear, open at the
   front through the plate's top-right corner (the mouth), which the face's
-  back covers and nothing else;
-- the floor: flat, the switch sits on it under the cap, with two 2 mm leg
-  channels through it from their rear ends out to the front. Over its
-  last 0.8 each channel narrows, with a 45 degree lead-in, to the leg's
-  thickness less 0.1: the rear legs press into PETG crush ribs and stop
-  against the channels' ends with the switch 0.05 off the axis. That is
-  the switch's hold fore and aft; the flange 0.3 above it holds it down.
+  back covers and nothing else; through its rear wall the switch's
+  passage, 8.2 wide and 4.6 tall from the floor's level, running back
+  through the front cavity's ceiling to the carrier's ledge, 7.4 long
+  (fifty-third cut);
+- the floor: flat, the switch sits on it under the cap, with two 3.6 mm
+  leg channels through it from their front walls out through the pod's
+  rear face, each flared 0.8 a side where it leaves the pod. The channel
+  nearer the wall narrows over its front 0.8, with a 45 degree lead-in
+  behind, to the leg's thickness less 0.1: that front leg presses into
+  PETG crush ribs and stops against the channel's front wall with the
+  switch 0.05 off the axis. The other channel runs full width to its
+  front wall, which stops its front leg: that is the lead channel. The
+  ribs are the switch's hold fore and aft; the flange 0.3 above it holds
+  it down. The channels end in a wall 2.1 behind the plate's inner face
+  (inside the plate in the soldered build, 3.7 behind its front): nothing
+  of the switch passes the plate.
+
+Why from the rear (fifty-third cut). The switch's two leads are soldered
+along its legs and hang below the floor. The channels used to run out
+through the plate and the switch went in through the mouth: a bare leg
+passed the plate's 4.4, a lead never did, so the switch had to tilt at the
+mouth, and tilted it did not go under the flange. With the plunger in, the
+switch did not fit; with the switch in, the plunger did not (the owner,
+2026-12-01, on the printed coupon; 3.6 channels flared at the mouth were
+tried first in this cut and were not enough). From the rear the switch is
+taller than the cavity's headroom: on the floor its top is 1.8 above the
+front cavity's ceiling, which sits 2 in from the top wall (the ledge's
+width). So a passage: the chamber's rear wall and that ceiling are cut
+through, the switch's width plus 1.1 a side and its height plus 0.3, from
+the pod's rear face back to the ledge, 7.4 for the 6 deep switch to rise
+in (in the soldered build the pod sits 2.1 off the ledge, so the passage
+runs 5 on behind it, into the top wall over the cavity). Core out, the switch comes forward in the cavity under that ceiling,
+rises into the passage, and slides forward onto the floor over its 0.6
+chamfered rear edge, legs into the channels' funnels, under the hanging
+flange and 0.3 under it, leads trailing in the open, until its front legs
+meet the front walls. The passage is the guide: 1.1 of slop a side
+lands a straight leg inside the 3.6 channel (1.25 off its line at worst,
+against 1.8), the 0.8 flares take a bent one, and the lead joints 4.0
+off the axis pass through it too (in the soldered build they ride level with the front
+cavity's ceiling). In print the passage is a slot up from the
+chamber's rear bridge to the ledge, its end an 8.2 mm bridge in the top
+wall; the chamber's closed end stays the 18.6 mm bridge it was.
+
+The leads. Solder them to the two legs of the lead channel, one front and
+one rear: on a 6 x 6 tactile the two legs 6.5 apart on one edge are the
+same pole, so one leg of each edge on the same side is the switch. Lay
+each lead along its leg, pointing down, and heat-shrink the joint: the
+joint rides along the 3.6 channel and the lead hangs through the floor
+into the cavity on its way to J103 (a sweep gates a 1.5 mm joint on each
+of the two legs the whole way in, with 2 mm of lead under it). The rib
+channel's two legs stay bare; if the leads already sit with one on that
+side, turn the switch 180 degrees in plan and they land on the other.
 
 The arithmetic is a gate: the floor + the switch's whole height (4.3, base
 to actuator top) + 0.3 of free play = the flange's underside on the step;
 the first 0.3 of press is free, the next 0.25 is the click; the press goes
 into the floor, nothing is loaded in tension. If the bench's switch is not
-4.3 tall, `shutterSwitchBody[2]` is the one number. The chamber's closed
-end is an 18.6 mm bridge inside the pod.
+4.3 tall, `shutterSwitchBody[2]` is the one number.
 
 The order is forced by the closed bore and proved by sweeps: 1. deck down,
-the plunger rides in on the floor through the mouth, its cap 0.2 under the
-step, and at the axis lifts into the bore until its flange hangs on the
-step; 2. the switch rides in flat on the floor under the hanging flange
-(0.3 under it), legs in the channels, until its rear legs are home in the
-crush ribs; 3. the face. A switch already seated blocks the plunger's ride
-(a gate): plunger first, switch second, face third. The chamber is set by
-the switch (flange 1.6 + free 0.3 + switch 4.3 = 6.2), and the whole
-plunger must fit in it to ride under the deck: flange + guide + proud +
-0.2 = 6.2, so with the 4.3 switch the guide is 2.3 and the cap stands 2.1
-proud (the owner kept the switch; a 6 x 6 x 7 one, same footprint, would
-leave room for a taller cap and a deeper finger well).
+the plunger rides in on the floor through the mouth, its cap 0.2 under
+the step, and at the axis lifts into the bore until its flange hangs on
+the step; 2. core out, the switch rises into the passage (a 12 mm lift,
+swept) and rides in from the rear, flat on the floor under the hanging
+flange (0.3 under it), legs in the channels, until its front legs are
+home, the wall-side one in the crush ribs; 3. the face, before or after
+the switch: it is only a cover. A switch already seated blocks the
+plunger's ride (a gate): plunger first, switch second. The chamber is set by the
+switch (flange 1.6 + free 0.3 + switch 4.3 = 6.2), and the whole plunger
+must fit in it to ride under the deck: flange + guide + proud + 0.2 = 6.2,
+so with the 4.3 switch the guide is 2.3 and the cap stands 2.1 proud (the
+owner kept the switch; a 6 x 6 x 7 one, same footprint, would leave room
+for a taller cap and a deeper finger well). Service: core out, the switch
+pulls back out of its channels and down through the passage; the plunger
+stays in its bore for the body's life.
 
 The cap's top is dished: an 11 mm sphere cap 0.4 deep (`shutterCapDish`)
 inside a 1.0 flat rim before the chamfer, so the finger finds the centre
@@ -829,20 +878,25 @@ the P4, it comes out with the core.
    stack pressed glass-first into A03's pocket until the module's edge is
    past the crush ribs all round. It stays a core from here on.
 1. A01 deck down in the hand, face off. The plunger first: B02 in
-   through the mouth in the plate's top corner at the X- end, flange down on the
-   floor, cap toward the deck; slide it back until it is under the bore,
-   then let it drop into the bore: the cap rises through the deck and the
-   flange hangs on the step. Then the switch: in through the same mouth,
-   actuator toward the plunger, its four legs in the two channels, its two
-   leads trailing through the channels; push it back along the floor
-   under the flange until the rear legs press into the crush ribs at the
-   channels' ends and stop (a firm push, a felt stop). Turn A01 deck up;
-   press the cap: it clicks. In this order only: a switch already in
-   blocks the plunger's way to the bore. Plug the lead's JST XH housing
-   into J103 on the carrier's front as the stack goes in (step 2): J103 is
-   inside the cavity and unreachable once the stack is in. The plunger
-   stays in the bore whichever way up the shell is held: the step holds
-   it all round and the switch under it holds it up.
+   through the mouth in the plate's top corner at the X- end, flange down
+   on the floor, cap toward the deck; slide it back until it is under the
+   bore, then let it drop into the bore: the cap rises through the deck
+   and the flange hangs on the step. Then the switch, from the rear, core
+   out: actuator up, bring it forward in the cavity under the top wall at
+   the X- end to behind the pod, lift it up into the passage (8.2 wide: it
+   guides), and push it forward: its base rides up the floor's chamfered
+   edge, its four legs drop into the two channels' funnels (the two wired
+   legs in the channel nearer the lenses, the bare ones nearer the wall),
+   the leads hanging down into the cavity; push on flat along the floor
+   under the flange until the bare front leg presses into the crush ribs
+   at its channel's front and the wired one meets its front wall (a firm
+   push, a felt stop; the switch's centre lands under the cap). Turn A01
+   deck up; press the cap: it clicks. In this order only: a switch
+   already in blocks the plunger's way to the bore. Plug the lead's JST XH
+   housing into J103 on the carrier's front as the stack goes in (step 2):
+   J103 is inside the cavity and unreachable once the stack is in. The
+   plunger stays in the bore whichever way up the shell is held: the step
+   holds it all round and the switch under it holds it up.
 2. (The stack goes in with the frame, step 5.)
 3. B01 cover into A02's window from the front, stowed: wordmark toward the
    face's front, lip toward the horizon (the top), its groove on the rail.
@@ -857,8 +911,9 @@ the P4, it comes out with the core.
    clear of the window's floor and the mouth, the face pressed down flat
    with the reveal even all round and held 60 s. Then the carrier goes
    in. The face does not come off again. To service the cover: out and in
-   from the front at the loading position. The button: core out, deck down, the plunger slides out of the mouth, then the switch
-   lifts out of its pocket and follows.
+   from the front at the loading position. The button: core out, the
+   switch pulls back out of its channels and down through its passage
+   into the cavity; the plunger stays.
 5. The core in, carrier first, thumb pad to the right, the shutter's lead
    on J103 as it goes (step 1): the carrier lands on the ledge all round
    and the comb's four heads find their funnels as one. Press the frame's ends until both
@@ -891,7 +946,9 @@ countersinks), `A01-KINO_CARRIER_SHELL_LEDGE.png` (the ledge, the rear
 pin holes and the open channel), `A01-KINO_CARRIER_SHELL_FRONT_HOLE.png`
 (the shell with the face off: the slot and the mouth at the top-right)
 and `T05-KINO_COUPON_DECK_INNER.png` (the pod coupon from the cavity side:
-the pocket, the channels, the mouth). `KINO_CARRIER_EXPLODED.png` (labelled by ID) and `_EXPLODED_SIDE.png`
+the pocket, the two leg channels with the ribs in one), `T05-KINO_COUPON_DECK_REAR.png`
+(the same coupon from the cavity side: the switch's passage into the chamber's rear
+wall and the two flared channels under it, where the switch goes in). `KINO_CARRIER_EXPLODED.png` (labelled by ID) and `_EXPLODED_SIDE.png`
 pull every part apart along the depth axis: A03, the electronics stack
 (green) with its glass, A01 with B02, A02, B01; the inserts, the screws,
 the foam strips and the switch are too small to show.
@@ -937,7 +994,7 @@ the channels' ceilings, all four teeth standing and the channels open
 between them, the arms' stiffness, strain, click and hold, the slits open
 and clear of the wordmark, the lips along the cover at both stops and the
 lips holding the cover at both stops, the cover pressing in at the loading position, T08 and T09 running as B01, the rail standing the window's full height, the groove open end to end, the rail in the groove at both stops and between, the rail down the middle of the four cells, the thumb lip on the cover's axis, the cover refused turned round, stowed on the window's rim, the
-wordmark inside the cover's band, the shutter's closed bore open from the step up and closed toward the face by 1.8 of deck, the step holding the flange all round, the chamber open from its closed rear end out through the plate, the mouth covered by the face, the floor solid under the switch, the leg channels open to the front and their crush ribs gripping the rear legs with the switch stopped under the cap, six ribs in the bore, the order of operations swept (the plunger riding in under the deck and lifting into the bore, at rest 2.1 proud and dished, the switch riding in flat under the hanging flange, a seated switch blocking the plunger's ride), the actuator under the flange at rest by arithmetic, the plunger clear of the face through its whole press, a fingertip clicking before it bottoms round the cap, the pod joined to the wall and clear of CAM 4, the carrier's connectors, CAM 4's pocket and the face's stations, the stem positive
+wordmark inside the cover's band, the shutter's closed bore open from the step up and closed toward the face by 1.8 of deck, the step holding the flange all round, the chamber open from its closed rear end out through the plate, the switch's passage open from the ledge through the rear wall and the wall closed beside and above it, the passage sized to the switch and the funnels, the mouth covered by the face, the floor solid under the switch, the leg channels open from the pod's rear to their crush ribs, flared at the rear, the ribs gripping the front leg and each channel ending in a wall short of the plate with the switch stopped under the cap, six ribs in the bore, the order of operations swept (the plunger riding in under the deck and lifting into the bore, at rest 2.1 proud and dished, the switch rising into the passage and riding in from the rear flat under the hanging flange with its legs and leads through the floor, a seated switch blocking the plunger's ride), the actuator under the flange at rest by arithmetic, the plunger clear of the face through its whole press, a fingertip clicking before it bottoms round the cap, the pod joined to the wall and clear of CAM 4, the carrier's connectors, CAM 4's pocket and the face's stations, the stem positive
 passing its bore, the strap tunnels open under their skin, the model mark
 on the front in the upper field clear of the horizon's lip and the edge, the deck bare, every
 print's overhang inside its named bridges, holes and pockets (each print
@@ -1011,6 +1068,7 @@ reported. Pass criteria, in numbers:
 | T07 (blue PLA) with B01, T08 and T09 (black PETG, 0.20, on P3, with a 4 mm outer brim), sixth piece | the slide: the whole window band with the rail down it, both walls with their channels and taller teeth, the lips with their loading gaps, the two rims, the cells; the 3.0 cover with its groove, its two spring arms and taller bumps, and the 2.5 lip | the printed cover; any flat plate held behind the coupon for the shell's plate | at the loading position (its top edge level with the top of the lip gap) the cover presses in from the front, groove on the rail, without force and without a crack; then each of B01, T08 and T09 in turn: it clicks closed and clicks open under a thumb, about 5 N, and runs free and straight between the clicks; closed, the top edge is hard on the top rim with no light between and no rattle when shaken, WITHOUT bending the arms; stowed, the bottom edge is hard on the bottom rim, and shaken hard it stays in; 200 cycles and both stops still have no play, no PLA dust on the bumps; in a jeans pocket, in and out ten times, the closed cover does not open. The fourth piece (the rail, PLA leaves in the face, 2026-11-23 and 24): ran straight, but the PLA wore, it got "looser and looser", rattled, never fully closed even new, and shaken hard stowed the cover flew off. The fifth (2026-11-27, the arms and teeth): "a good route", the click right, but loose at the stops until the arms were bent out by hand; T08 and T09 curled off the bed (their arm islands, hence the brim). The sixth (2026-11-28): "T08 is the one we go with", the 1.3 arm; B01 is 1.3 now and T09 1.45 the firmer reference. Still to say: whether a stop has play at 1.3, which stop and which side | `sliderRestPress` and `sliderClosedRestPress` (0.45 and 0.3 hold harder into the rims), `sliderToothDeg` (30 softer click, 40 harder), `sliderGroove` (1.9 looser, 1.7 tighter on the rail); the arm is set |
 | the real B02 (blue PLA) then T05, third piece (done, 2026-11-21: "the button mechanism now works perfectly") | the slot and its ribs, the step, the chamber, the pocket, the leg channels, the mouth | the printed plunger, the switch with its two leads; a thumb over the mouth and the slot's front for the face | the slicer preview shows the four 0.2 ribs; deck up, the switch goes in through the mouth, legs in the channels, slides back and drops into its pocket; deck down, the plunger goes in with its cap in the slot and slides back over the switch to the round end, and cannot leave through the deck; deck up, the cap stands 2.0 proud, clicks within 0.6 of travel, returns on the switch, and runs 200 times without tick; shaken with a thumb over the mouth, nothing moves. If the plunger will not pass over the switch, or the cap does not click, report the switch's measured height, base to actuator top | `shutterSwitchBody[2]` (the switch's whole height), `shutterSwitchFree`, `shutterSwitchPocket` if the switch does not drop in or climbs out, `shutterGuideRib` [0.4, 0.8] if the ribs vanish, `shutterFlangeBoreClear` 0.7 in reserve |
 | the new T05 (black PETG) with the switch and the new B02 (done, 2026-11-28: "shutter is good", on the pod as cut before its move to the top deck, the same mechanism), then T10 (blue PLA) over it (still to print, with the re-cut T05) | the closed bore and its six ribs, the step all round, the plunger-first order, the switch's crush ribs, the button with the face on | the switch with its legs, B02, tape or a clamp to hold T10 on T05's front | deck down, B02 rides in through the mouth and lifts into the bore; then the switch slides in under it and its rear legs press into the crush ribs with a felt stop; shaken, the switch does not move; T10 sits flat on T05's front (the flange 0.3 short of it); the cap clicks under a fingertip pressing straight down and landing toward the face; 200 presses, no rub, no wobble you would call loose. If the legs go in without force or will not go in, report the leg's measured thickness | `shutterLegCrush` (0.05 looser, 0.15 tighter), `shutterLegT`, `shutterProud` |
+| T05 again (black PETG, fifty-third cut) with the real switch on its leads and B02, to print first, before A01 | the switch's passage through the chamber's rear wall to the ledge; the wired switch up into it from the cavity side and forward; the crush ribs at the front; the floor's chamfered edge | the switch with its two leads soldered along the legs, B02 | deck down, B02 rides in through the mouth and lifts into the bore; the wired switch comes up into the passage from the coupon's open underside, leads hanging free, and slides forward onto the floor until its front legs stop with a felt click of the ribs; deck up, the cap clicks within 0.6 of travel; shaken, nothing moves; the switch pulls back out by its body and goes in again | `shutterPassageW`, `shutterLegSlot`, `shutterLegFunnel`, `shutterLeadJoint` |
 | the real A02 (blue PLA) and B01 (black PETG), fourth | the window, its lips, the teeth and the cover's arms, the slide's feel | the shell's plate or any flat plate to close the track | the cover clicks closed and clicks open with a thumb, about 4 N; closed, it does not drop at 90 degrees of tilt or when shaken, and does not lift past the lips by hand; open, it stays open inverted; 200 cycles without the arms taking a set (both stops still have no play). If they pass they are the parts | `sliderClr`, `sliderArmT`, `sliderRestPress` |
 | A03 at 0.10, then A01, last | | | | |
 
@@ -1068,7 +1126,7 @@ printed materials, no fastener, one glued joint.
 | A02 | face | the blue front: horizon, grip, the cover's window with its floor, lips, detent channels and teeth, the four cells, its flat back | dark blue PLA | 1 | back down | none | glued flat on A01's plate (medium CA) | the back flat (T06); rail 0.1 a side in the cover's groove; the bumps' press 0.5 over a land, 0.2 at rest | 3, 4 |
 | A03 | rear frame | the ring round the display with the gasket groove, strap slots, the screen pocket with ten crush ribs, two latch lugs with filleted roots (1.8 thick, a 7.6 window between two 1.2 rails since the fiftieth cut), four stop fingers; the rear face plain | black PETG | 1 | rear face down, 6 mm brim, supports off | none | two latches into A01's side walls; carries the P4 on two hooks | latch pockets and windows in A01; the P4's board ends bare at the hooks (PROVISIONAL) | 5 |
 | B01 | lens cover | the sliding bar: closed over the cells, dropped into the tray; guided and keyed by the rail in its groove; a PETG spring arm with a bump at each end for the detents | black PETG | 1 | back down | none | captive in A02's lips, on A02's rail | groove 0.1 a side on the rail, 0.3 a side to the walls, 0.2 play under the lips | 3 |
-| B02 | shutter plunger | the blue cap at the deck's front, 0.1 off six ribs in the closed bore | dark blue PLA | 1 | flange down | none | in first, up into the bore, captive under A01's step all round by its flange; A02 only covers the mouth | bore 14.6, step 1.5 over the flange, the flange 0.3 short of the face (T05, T10) | 1 |
+| B02 | shutter plunger | the blue cap at the deck's front, 0.1 off six ribs in the closed bore | dark blue PLA | 1 | flange down | none | in first, through the mouth, up into the bore, captive under A01's step all round by its flange; A02 only covers the mouth | bore 14.6, step 1.5 over the flange, the flange 0.3 short of the face (T05, T10) | 1 |
 | B03 | head comb | a 1.4 mm plate on the four camera module PCBs with a window round each head at the gauge's fit: the four heads square and at pitch before the core goes in; the shell's funnels take the set as one | black PETG | 1 | front face down | none | on the four heads, 0.1 a side (T02's 8.1); stays for good | windows 8.1, 1.0 of air under the plate's inner face | 0 |
 | J01 | face jig, pins | a tool, not a part of the body: a 3.6 mm bar in the cover's track with four 7.0 pins down through the face's cells, the plate's bores and the empty camera pockets into the cavity, each under a 45 degree cone that seats in the cell's sink, each necked to 4.8 behind the plate with a 7.0 head for J03; a groove across its underside for the rail | black PETG | 1 | pins up | none | glued back to back into J02's pocket (medium CA), once | 0.25 a side in the 7.5 cells and bores, the cones on the sinks' own line; the heads 5 mm behind a lens front: on before the core, never with it in | 0 |
 | J03 | face jig, lock | the bar in the comb's relief behind the plate, 83 x 17 x 3, a keyhole at each pin: dropped over the four heads and slid 3.5 mm it rides the four necks, and a ramp beside each slot draws it forward so the heads' shoulders pull it against the plate's inner face while the cones press the face onto the plate: the clamp | black PETG | 1 | ramps up | none | on J01's necks, behind A01's plate | keyholes 7.7 over 7.0 heads, slots 5.0 on 4.8 necks, 0.2 of draw at the end of the slide | 0 |

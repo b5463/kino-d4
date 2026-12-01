@@ -1,6 +1,6 @@
 {
   "package": "KINO_CARRIER_BODY",
-  "generated": "2026-12-01T19:09:47.084Z",
+  "generated": "2026-12-01T22:27:07.265Z",
   "body": {
     "width": 131.4,
     "height": 83.8,
@@ -187,8 +187,8 @@
   },
   "files": {
     "A01-KINO_CARRIER_SHELL.stl": {
-      "triangles": 10676,
-      "volumeCm3": 121.78,
+      "triangles": 10712,
+      "volumeCm3": 121.41,
       "size": [
         131.4,
         83.8,
@@ -286,21 +286,21 @@
       ]
     },
     "T12-KINO_COUPON_LEDGE_RING.stl": {
-      "triangles": 2556,
-      "volumeCm3": 22.18,
+      "triangles": 2310,
+      "volumeCm3": 17.81,
       "size": [
         131.4,
         83.8,
-        9
+        7.6
       ]
     },
     "T05-KINO_COUPON_DECK.stl": {
-      "triangles": 2686,
-      "volumeCm3": 4.81,
+      "triangles": 2814,
+      "volumeCm3": 4.96,
       "size": [
         31.9,
         11.9,
-        20.9
+        23.4
       ]
     },
     "T04-KINO_COUPON_STRAP_SHELL.stl": {
@@ -403,8 +403,8 @@
       ]
     },
     "KINO_CARRIER_ASSEMBLED_PREVIEW.stl": {
-      "triangles": 23828,
-      "volumeCm3": 262.65,
+      "triangles": 23872,
+      "volumeCm3": 262.28,
       "size": [
         131.4,
         83.8,
@@ -412,8 +412,8 @@
       ]
     },
     "KINO_CARRIER_OPEN_PREVIEW.stl": {
-      "triangles": 23840,
-      "volumeCm3": 262.65,
+      "triangles": 23884,
+      "volumeCm3": 262.28,
       "size": [
         131.4,
         83.8,
@@ -422,7 +422,7 @@
     }
   },
   "gates": {
-    "total": 259,
+    "total": 265,
     "failed": 0
   },
   "checks": [
@@ -814,7 +814,7 @@
     {
       "name": "the ledge stands round the whole cavity at the carrier's front face",
       "pass": true,
-      "details": "2 mm wide at Z 12.9, 99.16 % of the ring in material (the pod and the pockets are elsewhere)"
+      "details": "2 mm wide at Z 12.9, 96.94 % of the ring in material (the pod and the pockets are elsewhere)"
     },
     {
       "name": "the ledge bears on bare carrier edge",
@@ -944,7 +944,7 @@
     {
       "name": "the face lies flat on the plate over a glue land",
       "pass": true,
-      "details": "10355 mm^2 of the face's back on the plate's front (at least 8000): two bed faces, no channel, no bore, no key; the 0.3 reveal round the face is the glue's squeeze-out line"
+      "details": "10367 mm^2 of the face's back on the plate's front (at least 8000): two bed faces, no channel, no bore, no key; the 0.3 reveal round the face is the glue's squeeze-out line"
     },
     {
       "name": "the face's stations stay off the mouth and the pod",
@@ -1217,6 +1217,11 @@
       "details": "13 wide, 6.2 tall from the floor at Y 69.4 to the step at 75.6, from Z 17.1 to the front"
     },
     {
+      "name": "the switch's passage open from the ledge through the chamber's rear wall",
+      "pass": true,
+      "details": "8.2 wide, 4.6 tall from the floor's level, from the ledge at Z 8 through the front cavity's ceiling and the pod's rear wall into the chamber at 17.1: the switch's way in from the cavity (fifty-third cut)"
+    },
+    {
       "name": "the step holds the flange all round",
       "pass": true,
       "details": "1.7 mm of step round the bore, the flange 1.2 over it at the sides, the rear and now the front: the plunger cannot leave through the deck, nor walk toward the face"
@@ -1224,12 +1229,17 @@
     {
       "name": "the floor carries the press",
       "pass": true,
-      "details": "2 mm of pod under the switch's base between the leg channels"
+      "details": "2 mm of pod under the switch's base, 2.7 wide between the 3.6 leg channels"
     },
     {
-      "name": "the chamber is closed at the rear",
+      "name": "the chamber is closed at the rear but for the passage",
       "pass": true,
-      "details": "2.1 mm of pod behind the flange's rear edge"
+      "details": "2.1 mm of pod behind the flange's rear edge, beside and above the 8.2 x 4.6 passage"
+    },
+    {
+      "name": "the passage guides the switch onto the funnels and leaves it room to rise",
+      "pass": true,
+      "details": "1.1 of slop a side for the 6 switch: a leg lands 1.25 off its line at worst, inside the 3.6 channel, and the 0.8 flares take a bent one; 0.3 over its top; the passage 7 long from the pod's rear face (4.9 of it behind the ledge) for the 6 deep switch to rise in; 3.3 of top wall over the passage; the floor's rear edge chamfered 0.6"
     },
     {
       "name": "the face covers the mouth",
@@ -1237,29 +1247,49 @@
       "details": "the face's back over the 13 x 6.2 mouth: a cover for the switch's leads, touching nothing; face off, the button and the switch come out the front"
     },
     {
-      "name": "leg channel -X open through the floor from its crush ribs to the front",
+      "name": "leg channel -X open through the floor from the pod's rear to its crush ribs",
       "pass": true,
-      "details": "2 wide, from the crush ribs to the front: the legs ride in it, the leads hang through it"
+      "details": "3.6 wide, from the pod's rear face to the crush ribs: the legs ride in it from the rear, the leads hang through it into the cavity"
     },
     {
-      "name": "the -X channel's crush ribs grip the rear leg",
+      "name": "leg channel -X flares at the pod's rear",
       "pass": true,
-      "details": "over its last 0.8 the channel is 0.2 for a 0.3 leg: 0.1 of crush, with a 45 degree lead-in"
+      "details": "5.2 wide at the pod's rear face, 3.6 from 0.8 in: a leg off its line is led in (0.000 mm^3 of shell in the probe)"
     },
     {
-      "name": "leg channel +X open through the floor from its crush ribs to the front",
+      "name": "the -X channel runs full width to its front wall for the wired leg",
       "pass": true,
-      "details": "2 wide, from the crush ribs to the front: the legs ride in it, the leads hang through it"
+      "details": "3.6 wide to Z 26.25: a lead's joint passes, and the front wall is the stop"
     },
     {
-      "name": "the +X channel's crush ribs grip the rear leg",
+      "name": "leg channel -X ends in a wall behind the plate's front",
       "pass": true,
-      "details": "over its last 0.8 the channel is 0.2 for a 0.3 leg: 0.1 of crush, with a 45 degree lead-in"
+      "details": "the floor solid from Z 26.25 on, the front wall 3.65 behind the plate's front face (its inner face at 25.5; the soldered build's wall is inside the plate): nothing of the switch passes the plate"
     },
     {
-      "name": "the rear legs stop the switch under the cap",
+      "name": "leg channel +X open through the floor from the pod's rear to its crush ribs",
       "pass": true,
-      "details": "the channels end at Z 20.95; the switch's centre at 23.55, the axis at 23.6"
+      "details": "3.6 wide, from the pod's rear face to the crush ribs: the legs ride in it from the rear, the leads hang through it into the cavity"
+    },
+    {
+      "name": "leg channel +X flares at the pod's rear",
+      "pass": true,
+      "details": "5.2 wide at the pod's rear face, 3.6 from 0.8 in: a leg off its line is led in (0.000 mm^3 of shell in the probe)"
+    },
+    {
+      "name": "the +X channel's crush ribs grip the front leg",
+      "pass": true,
+      "details": "over its front 0.8 the channel is 0.2 for a 0.3 leg: 0.1 of crush, with a 45 degree lead-in behind"
+    },
+    {
+      "name": "leg channel +X ends in a wall behind the plate's front",
+      "pass": true,
+      "details": "the floor solid from Z 26.25 on, the front wall 3.65 behind the plate's front face (its inner face at 25.5; the soldered build's wall is inside the plate): nothing of the switch passes the plate"
+    },
+    {
+      "name": "the front legs stop the switch under the cap",
+      "pass": true,
+      "details": "the channels end at Z 26.25; the switch's centre at 23.65, the axis at 23.6"
     },
     {
       "name": "the cap runs on six ribs in the bore",
@@ -1277,14 +1307,14 @@
       "details": "at rest 0.0000 mm^3 of shell inside it; its rim at Y 80, 2.7 proud of the deck; the 6 dish 0.3 deep inside a 1 flat rim"
     },
     {
-      "name": "2. the switch rides in flat under the hanging flange",
+      "name": "2. the switch rises into the passage and rides in from the rear, flat under the hanging flange, its legs and leads through the floor",
       "pass": true,
-      "details": "a 6 x 4.3 sweep on the floor from the mouth to the seat: 0.0000 mm^3 of shell and 0.0000 of plunger in it; 0.3 under the flange"
+      "details": "the 6 x 6 x 4.3 switch lifted 12 mm into the passage at Z 8.5..14.5 (0.0000 mm^3 of shell in the lift), then swept on the floor's level to the seat: 0.0000 mm^3 of shell and 0.0000 of plunger in it; 0.3 under the flange. The legs swept 3.5 below the base with 2 mm of lead under them, a 1.5 joint on the lead channel's: 0.0000 and 0.0000 mm^3 of shell. Nothing of the switch passes the plate"
     },
     {
       "name": "the plunger must go in first: a seated switch blocks its ride",
       "pass": true,
-      "details": "151.2 mm^3 of a seated switch in the plunger's ride: plunger first, switch second, face third"
+      "details": "151.2 mm^3 of a seated switch in the plunger's ride: plunger first through the mouth, the switch second through its passage, the face before or after the switch"
     },
     {
       "name": "the actuator sits under the flange at rest",
@@ -1454,7 +1484,7 @@
     {
       "name": "A01-KINO_CARRIER_SHELL.stl overhangs only where a support's scar would hide",
       "pass": true,
-      "details": "2.2 mm^2 facing down past 45 degrees outside the named places (allowed 5), 227.15 inside them: the cavity, the USB opening (a 13.4 mm bridge inside the wall), the strap tunnels, the bore's flat ceiling, the leg channels' crush ribs and the chamber's closed rear end (an 18.6 mm bridge inside the pod, under the face); the ledge, the counterbores and the rear insert holes face up; the largest stray at (18.1, 0.13, 14.18)"
+      "details": "0 mm^2 facing down past 45 degrees outside the named places (allowed 5), 203.39 inside them: the cavity, the USB opening (a 13.4 mm bridge inside the wall), the strap tunnels, the bore's flat ceiling, the leg channels' crush ribs and the chamber's closed rear end (an 18.6 mm bridge inside the pod, under the face) and the switch's passage through it to the ledge (its end a 7.6 mm bridge in the top wall, inside the cavity); the ledge, the counterbores and the rear insert holes face up"
     },
     {
       "name": "A01-KINO_CARRIER_SHELL.stl fits the bed",
@@ -1584,7 +1614,7 @@
     {
       "name": "T05-KINO_COUPON_DECK.stl carries \"T05\" in material",
       "pass": true,
-      "details": "3 mm letters at (15.174300000000006, 72.05) in the face at Z 9, 0.4 deep; 100 % of the engraving in material"
+      "details": "3 mm letters at (15.174300000000006, 72.05) in the face at Z 6.5, 0.4 deep; 100 % of the engraving in material"
     },
     {
       "name": "T10-KINO_COUPON_FACE_SHUTTER.stl carries \"T10\" in material",
@@ -1679,12 +1709,12 @@
     {
       "name": "T12-KINO_COUPON_LEDGE_RING.stl is one piece on the bed",
       "pass": true,
-      "details": "131.4 x 83.8 x 9 mm, 1 piece(s)"
+      "details": "131.4 x 83.8 x 7.6 mm, 1 piece(s)"
     },
     {
       "name": "T05-KINO_COUPON_DECK.stl is one piece on the bed",
       "pass": true,
-      "details": "31.9 x 11.9 x 20.9 mm, 1 piece(s)"
+      "details": "31.9 x 11.9 x 23.4 mm, 1 piece(s)"
     },
     {
       "name": "T04-KINO_COUPON_STRAP_SHELL.stl is one piece on the bed",
