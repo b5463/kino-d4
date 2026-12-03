@@ -30,13 +30,16 @@ WANT = [
 def git(*args):
     return subprocess.run(["git", "-C", str(REPO), *args], check=True, capture_output=True).stdout
 
-log = git("log", "--reverse", "--format=%h%x09%ad%x09%s", "--date=short", "--", PREVIEWS).decode("utf-8", "replace").splitlines()
+# %H cut to seven: %h grows with the repository (it went to eight on
+# 2026-12-03 and every folder was archived again under a new name).
+log = git("log", "--reverse", "--format=%H%x09%ad%x09%s", "--date=short", "--", PREVIEWS).decode("utf-8", "replace").splitlines()
 OUT.mkdir(parents=True, exist_ok=True)
-done = {p.name.split("-")[1] for p in OUT.iterdir() if p.is_dir() and "-" in p.name}
+done = {p.name.split("-")[1][:7] for p in OUT.iterdir() if p.is_dir() and "-" in p.name}
 lines = INDEX.read_text(encoding="utf-8").splitlines() if INDEX.exists() else ["# Carrier body: every revision's renders", "", "Oldest first. One folder per commit that changed the previews.", ""]
 new = 0
 for n, row in enumerate(log, 1):
     sha, date, subject = row.split("\t", 2)
+    sha = sha[:7]
     if sha in done:
         continue
     slug = re.sub(r"[^a-z0-9]+", "-", subject.lower().replace("carrier body:", "").split("(#")[0]).strip("-")[:40]
