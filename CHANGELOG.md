@@ -6,6 +6,14 @@ KINO has no published release yet. Changes intended for the first release collec
 
 ### Changed
 
+- **Firmware 0.4.70: a soft shutter on the finder, temporary.** The dev carrier's
+  shutter switch is not in its pod yet (the fifty-third cut is on the bench),
+  so SHOOT carries a SHOOT button at the hand's edge, mid-height, over the
+  picture: 104 x 72, pressed like every control, with its slop out to the
+  hand's edge. It is the key's own path (the timer, the queue, the refusals
+  and their sounds all as a press on the switch has them), nothing more.
+  `ui.softShutter` false takes it off the glass once the switch is in; the
+  key path stays. P4 image only.
 - **Firmware 0.4.69: the idle camera cut goes through the link layer, and a node update wakes the bank (#250).**
   After `body.camIdleTimeoutS` (300 s) of no touch and no shutter the body
   cuts the camera rail, by design. The cut drove the pin and told the

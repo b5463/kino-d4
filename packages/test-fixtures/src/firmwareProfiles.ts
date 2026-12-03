@@ -695,4 +695,5 @@ export const PROFILE_FOR_VERSION: Record<string, FirmwareProfileId> = {
   '0.4.67': 'd4-settings-0-4-9',
   '0.4.68': 'd4-settings-0-4-9',
   '0.4.69': 'd4-settings-0-4-9',
+  '0.4.70': 'd4-settings-0-4-9',
 };

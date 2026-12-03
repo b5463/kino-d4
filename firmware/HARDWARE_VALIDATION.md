@@ -40,6 +40,7 @@ Later the same day on the same unit, each flashed over the link and measured:
   with the loops on their own. The modules differ in sensitivity and colour;
   the lock is off by default until a per-lens trim scales it (#263).
 - 0.4.69: the idle camera cut (`body.camIdleTimeoutS`, 300 s) had bypassed the
+- 0.4.70 (2026-12-03, bench KD4-D121BC, the carrier out and the nodes unpowered): the finder's soft SHOOT button, tapped at (732, 244) through KDP, took the key's path: `host tap 732,244 held 80 ms`, `vf held in 596ms`, then `capture failed - CAMERA_OFFLINE: No lens answered. Try a restart.` with the PROBLEM strip on the glass. The refusal is the nodes' absence; the button is wired to the same path as the switch.
   link layer. On the dark bank every probe timed out (the ring was all
   TIMEOUT lines), ports came back deaf after a wake (a lone lens dead for
   minutes), and a node update was refused CAM_UNREACHABLE: every update
