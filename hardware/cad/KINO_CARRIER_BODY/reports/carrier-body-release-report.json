@@ -1,6 +1,6 @@
 {
   "package": "KINO_CARRIER_BODY",
-  "generated": "2026-12-03T12:30:46.524Z",
+  "generated": "2026-12-03T17:38:07.193Z",
   "body": {
     "width": 131.4,
     "height": 83.8,
@@ -133,11 +133,26 @@
       50.4
     ],
     "z": [
-      35.5,
-      36.9
+      36,
+      37.4
     ],
     "window": 8.1,
-    "chamfer": 0.6
+    "chamfer": 0.6,
+    "ribs": {
+      "proud": 0.3,
+      "base": 1,
+      "at": [
+        0.28,
+        0.72
+      ]
+    },
+    "seat": {
+      "z": 38.8,
+      "top": 9.6,
+      "base": 12.4,
+      "depth": 0.9,
+      "air": 0.5
+    }
   },
   "jig": {
     "bar": [
@@ -229,12 +244,12 @@
       ]
     },
     "B03-KINO_CARRIER_HEAD_COMB.stl": {
-      "triangles": 1494,
-      "volumeCm3": 1.44,
+      "triangles": 2076,
+      "volumeCm3": 1.75,
       "size": [
         82.1,
         16.1,
-        1.4
+        2.8
       ]
     },
     "J01-KINO_JIG_FACE.stl": {
@@ -382,8 +397,8 @@
       ]
     },
     "KINO_CARRIER_ASSEMBLED_PREVIEW.stl": {
-      "triangles": 25246,
-      "volumeCm3": 301.3,
+      "triangles": 25888,
+      "volumeCm3": 301.6,
       "size": [
         131.4,
         83.8,
@@ -391,8 +406,8 @@
       ]
     },
     "KINO_CARRIER_OPEN_PREVIEW.stl": {
-      "triangles": 25178,
-      "volumeCm3": 301.3,
+      "triangles": 25820,
+      "volumeCm3": 301.6,
       "size": [
         131.4,
         83.8,
@@ -401,7 +416,7 @@
     }
   },
   "gates": {
-    "total": 257,
+    "total": 260,
     "failed": 0
   },
   "checks": [
@@ -596,29 +611,44 @@
       "details": "0.147 mm^3 of rib inside the nominal carrier: eight triangular ribs 1.4 wide, 0.6 proud into the 0.5 gap, 0.1 into the edge a side; the heads touch nothing"
     },
     {
-      "name": "B03's windows hold the heads at the gauge's fit",
+      "name": "B03's windows hold the heads at the gauge's fit: 8.1 with 0.3 ribs on two walls",
       "pass": true,
-      "details": "8.1 windows on the 7.9 head: 0.1 a side, the 8.1 pocket T02 proved on one head (2026-11-21)"
+      "details": "8.1 windows on the 7.9 head with 0.3 ribs on the X- and Y- walls: T02's \"fits perfectly\" (2026-11-21); the plain X+ and Y+ walls are the datum"
     },
     {
-      "name": "B03 lies on the four module PCBs and touches nothing else on the stack",
+      "name": "B03's ribs bite the heads and nothing else of the comb touches the stack",
       "pass": true,
-      "details": "82.1 x 16.1 x 1.4 on the 15.5 x 17.9 module PCBs at Z 35.5, 0.9 inside their edges; 0.0000 mm^3 of electronics in it"
+      "details": "2.332 mm^3 of rib inside the four nominal heads (4 ribs a window, 1 at the base, 0.3 proud, 2.2 tall under the 0.6 chamfer); 0.0000 mm^3 of electronics in the comb's body"
     },
     {
-      "name": "B03 lies in its relief with air over it",
+      "name": "B03's windows are tall enough that a head cannot tilt in them",
       "pass": true,
-      "details": "the plate's inner face cut back 1.4 over the comb (3 of plate left in the lens band); 1 mm of air between the comb's front at Z 36.9 and the relieved face at Z 37.9: the comb never holds the carrier off the ledge, and the chain did not move for it"
+      "details": "2.2 mm of straight ribbed window (the plate 1.4 and the boss 1.4) on the 7.9 head: 0.2 of total play over 2.2 is 5.19 degrees at worst before the ribs, none with them"
+    },
+    {
+      "name": "B03's bosses seat on the shell's own funnels: the shell did not change",
+      "pass": true,
+      "details": "the boss 12.4 square at the plate's front, 9.6 at its top 0.9 into the 1.2 funnel of the 9 pocket (0.3 of funnel left over it); 0.75 of wall round the window at the top"
+    },
+    {
+      "name": "B03 is seated: it touches the shell on the four funnels only, and cannot move in",
+      "pass": true,
+      "details": "0.0000 mm^3 shared seated; pushed 0.05 in, 7.208 mm^3 of shell in the bosses; moved 0.1 in +X -X +Y -Y, 3.592 3.592 3.592 3.592 mm^3: the funnels stop it every way"
+    },
+    {
+      "name": "B03 never holds the carrier off the ledge, and the carrier never holds B03 off its seat",
+      "pass": true,
+      "details": "seated, the plate's back at Z 36 is 0.5 off the module PCBs at 35.5, and its front at 37.4 is 0.5 short of the relieved face at 37.9: the chain did not move for it"
     },
     {
       "name": "the heads stand through B03 into their pockets",
       "pass": true,
-      "details": "the head 2 proud of the comb, 1 into its pocket's mouth; 0.8 of straight window under the 0.6 chamfer"
+      "details": "the lens front 0.1 proud of the boss's top, 1 into its pocket's mouth, still in the funnel zone; the plate 82.1 x 16.1, 0.9 inside the module PCBs' edges"
     },
     {
-      "name": "B03 clears the shell and its walls",
+      "name": "B03's plate rides in its relief, clear of the walls",
       "pass": true,
-      "details": "0.0000 mm^3 shared; the comb 9.65 and 27.66 from the end walls, 34.8 and 20.9 from the long walls"
+      "details": "the plate 9.65 and 27.66 from the end walls, 34.8 and 20.9 from the long walls, 0.75 a side in the relief (the relief is the forty-eighth cut's: the plate's outline did not change); the bosses' bases 1.85 inside the plate's long edges"
     },
     {
       "name": "the funnels catch B03's set of heads as one",
@@ -1493,12 +1523,12 @@
     {
       "name": "B03-KINO_CARRIER_HEAD_COMB.stl overhangs only where a support's scar would hide",
       "pass": true,
-      "details": "0 mm^2 facing down past 45 degrees outside the named places (allowed 1), 0 inside them: nothing: the front face lies on the bed, the window chamfers face up"
+      "details": "0.32 mm^2 facing down past 45 degrees outside the named places (allowed 1), 0 inside them: nothing: the back face lies on the bed with the window chamfers at it (45 degrees, inward), the bosses narrow upward, the ribs' leads are 45 degrees; the largest stray at (26, 6.1, 0.6)"
     },
     {
       "name": "B03-KINO_CARRIER_HEAD_COMB.stl fits the bed",
       "pass": true,
-      "details": "82.1 x 16.1 x 1.4"
+      "details": "82.1 x 16.1 x 2.8"
     },
     {
       "name": "J01-KINO_JIG_FACE.stl overhangs only where a support's scar would hide",

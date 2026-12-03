@@ -169,7 +169,7 @@ export const P = Object.freeze({
   // four heads are square and at pitch before the carrier goes in, set in
   // the hand in the open. It rides in lensFloorGap, ahead of the lens and
   // under the plate's inner face; the shell's funnels take the set as one.
-  combT: 1.4,                // seven whole 0.2 layers; it lies in its relief in the plate's inner face with lensFloorGap of air over it
+  combT: 1.4,                // the plate, seven whole 0.2 layers; its front combSeatAir short of the relieved inner face, its back combSeatAir off the module PCBs (fifty-fifth cut: the comb seats on the funnels, it no longer lies on the PCBs)
   combRelief: 1.4,           // the plate's inner face cut back this much over the comb's footprint, combReliefClr a side: 3.0 of plate stays in the lens band; the pockets, funnels and the ID sit on the relieved face
   combReliefClr: 0.75,       // round the comb in its relief, a side
   // The face jig J01 + J02 (forty-ninth cut, 2026-12-01): four pins
@@ -198,11 +198,16 @@ export const P = Object.freeze({
   jigMarkW: 40.0,            // the ODD JOBS wordmark raised on the plate's top, this wide (9.05 tall at the mark's own proportion); the symbol's outline is a hairline at this size, the wordmark is the brand's filled shape
   jigMarkProud: 0.8,         // four layers
   jigIdCap: 2.5,             // J01 in the pin face, J03 in the rear face
-  combWindow: 8.1,           // camBody + 0.2, the fit T02 proved on one head
-  combChamfer: 0.6,          // at each window's mouth on the comb's back (up in print): a head camHeadScatter off its place still finds its window
+  combWindow: 8.1,           // camBody + 0.2, the fit T02 proved on one head: with 0.3 ribs on two walls (combRib*), "fits perfectly" (2026-11-21)
+  combRibProud: 0.3,         // the crush ribs in each window, two on the X- wall and two on the Y- wall, this far into the window: the head is pushed against the plain X+ and Y+ walls, the datum (fifty-fifth cut)
+  combRibBase: 1.0,          // a rib's base along the wall; triangular, a 45 degree lead at its back end
+  combRibAt: [0.28, 0.72],   // the two ribs' stations along a wall, as fractions of the window; clear of the corner reliefs
+  combSeat: 0.9,             // the boss's top this deep in the pocket's 1.2 funnel: the boss, a 45 degree square frustum round each window, lies on the funnel's flank and the four seat the comb on the four pockets (fifty-fifth cut). 0.3 of funnel left over the boss's top
+  combSeatAir: 0.5,          // seated, the plate's front this short of the relieved face and its back this far off the module PCBs, nominal: the comb never holds the carrier off the ledge, the carrier never holds the comb off its seat
+  combChamfer: 0.6,          // at each window's mouth on the comb's back (at the bed in print): a head camHeadScatter off its place still finds its window
   combMargin: 4.0,           // plate round the outer windows
   combCornerR: 2.0,
-  combSetFloat: 0.5,         // PROVISIONAL: the comb's four heads, one set on four flexes, off their place on the carrier; the funnel must catch it on top of the carrier's own location
+  combSetFloat: 0.5,         // PROVISIONAL: the comb's four heads, one set on four flexes, off their place on the carrier; the funnel must catch the bosses on top of the carrier's own location
 
   // ---- The shell -----------------------------------------------------------
   wall: 6.0,                 // carries an M2 insert hole in each rear end: 1.7 of wall outside the hole (1.2 under a groove), 1.3 inside. 4.5 left 0.75 a side, and a boss on the inner face would stand in the carrier's path from the rear (gated: the carrier's sweep). The body grew 1.5 a side for the inserts (2026-11-21)

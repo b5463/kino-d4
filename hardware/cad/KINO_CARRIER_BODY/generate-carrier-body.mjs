@@ -20,7 +20,7 @@
 //   A03-KINO_CARRIER_REAR_FRAME.stl      black PETG; the frame around the display, its latches and the P4 hooks; rear face down
 //   B01-KINO_CARRIER_LENS_COVER.stl      black PETG; the sliding cover, keyed; back down
 //   B02-KINO_CARRIER_SHUTTER_BUTTON.stl  dark blue PLA; the plunger, the one moving part of the shutter
-//   B03-KINO_CARRIER_HEAD_COMB.stl       black PETG; the head comb on the four module PCBs; front face down
+//   B03-KINO_CARRIER_HEAD_COMB.stl       black PETG; the head comb, seated on the four funnels, the heads in its ribbed windows; back face down
 // plus twelve M2 heat-set inserts (C01), four foam strips (C02), twelve M2 screws (C03),
 // and KINO_CARRIER_STACK_DUMMY.stl, the electronics as blocks, for the
 // previews and the interference gates.
@@ -34,7 +34,7 @@ import { cube, box, cylZ, coneZ, cylY, fuse, vol, rbox, toBed, r2, overhangOutsi
 import { P, Z, XY, IDS, BUILD } from "./params.mjs";
 import { SHELL, buildShell, buildFrame, cameraPocket, frameRibs, latchTooth, cavityRibStations } from "./shell.mjs";
 import { FACE, buildFace, bumpFootChamfer } from "./face.mjs";
-import { COMB, buildComb } from "./comb.mjs";
+import { COMB, buildComb, combRibs } from "./comb.mjs";
 import { JIG, buildJig, jigIdAt, wordmarkSection } from "./jig.mjs";
 import { SHUTTER, PLACE, shutterPod, buildShutterButton, capPreview, plungerAtRest } from "./shutter.mjs";
 
@@ -262,18 +262,29 @@ check("stack dummy clears the frame (the pocket's ribs aside)", vol(frameBare, d
   check("the wall ribs bite the carrier's edge and nothing else touches the stack", crush > 0.03 && crush < 5, `${crush.toFixed(3)} mm^3 of rib inside the nominal carrier: eight triangular ribs ${P.cavRibBase} wide, ${P.cavRibProud} proud into the ${P.carrierClear} gap, ${r2(P.cavRibProud - P.carrierClear)} into the edge a side; the heads touch nothing`);
 }
 {
-  // The head comb B03: on the module PCBs, round the heads, under the plate.
-  check("B03's windows hold the heads at the gauge's fit", Math.abs(P.combWindow - P.camBody - 0.2) < 1e-9,
-    `${P.combWindow} windows on the ${P.camBody} head: 0.1 a side, the 8.1 pocket T02 proved on one head (2026-11-21)`);
-  const touch = vol(comb, dummy);
-  check("B03 lies on the four module PCBs and touches nothing else on the stack", touch < 1e-3 && COMB.h / 2 <= P.camModulePcb[1] / 2 - 0.3 && COMB.z0 === Z.modulePcbFront,
-    `${r2(COMB.w)} x ${r2(COMB.h)} x ${P.combT} on the ${P.camModulePcb[0]} x ${P.camModulePcb[1]} module PCBs at Z ${r2(COMB.z0)}, ${r2(P.camModulePcb[1] / 2 - COMB.h / 2)} inside their edges; ${touch.toFixed(4)} mm^3 of electronics in it`);
-  check("B03 lies in its relief with air over it", P.combRelief >= P.combT - 1e-9 && Z.lensFaceZ - COMB.z1 >= 1.0 - 1e-9 && P.plate - P.combRelief >= 3.0 - 1e-9,
-    `the plate's inner face cut back ${P.combRelief} over the comb (${r2(P.plate - P.combRelief)} of plate left in the lens band); ${r2(Z.lensFaceZ - COMB.z1)} mm of air between the comb's front at Z ${r2(COMB.z1)} and the relieved face at Z ${r2(Z.lensFaceZ)}: the comb never holds the carrier off the ledge, and the chain did not move for it`);
-  check("the heads stand through B03 into their pockets", Z.lensFront - COMB.z1 >= 1.5 && Z.lensFront - Z.lensFaceZ >= 0.8,
-    `the head ${r2(Z.lensFront - COMB.z1)} proud of the comb, ${r2(Z.lensFront - Z.lensFaceZ)} into its pocket's mouth; ${r2(P.combT - P.combChamfer)} of straight window under the ${P.combChamfer} chamfer`);
-  check("B03 clears the shell and its walls", vol(shell, comb) < 1e-6 && COMB.x0 >= cx0 + 1.0 && COMB.x1 <= cx1 - 1.0 && COMB.y0 >= cy0 + 1.0 && COMB.y1 <= cy1 - 1.0,
-    `${vol(shell, comb).toFixed(4)} mm^3 shared; the comb ${r2(COMB.x0 - cx0)} and ${r2(cx1 - COMB.x1)} from the end walls, ${r2(COMB.y0 - cy0)} and ${r2(cy1 - COMB.y1)} from the long walls`);
+  // The head comb B03 (fifty-fifth cut): seated on the four funnels, the heads gripped in its windows.
+  check("B03's windows hold the heads at the gauge's fit: 8.1 with 0.3 ribs on two walls", Math.abs(P.combWindow - P.camBody - 0.2) < 1e-9 && Math.abs(P.combRibProud - 0.3) < 1e-9,
+    `${P.combWindow} windows on the ${P.camBody} head with ${P.combRibProud} ribs on the X- and Y- walls: T02's "fits perfectly" (2026-11-21); the plain X+ and Y+ walls are the datum`);
+  const combBare = buildComb(false), ribsOnly = fuse(combRibs());
+  const bite = vol(ribsOnly, dummy), touch = vol(combBare, dummy);
+  check("B03's ribs bite the heads and nothing else of the comb touches the stack", bite > 0.1 && bite < 3 && touch < 1e-3,
+    `${bite.toFixed(3)} mm^3 of rib inside the four nominal heads (${P.combRibAt.length * 2} ribs a window, ${P.combRibBase} at the base, ${P.combRibProud} proud, ${r2(COMB.grip)} tall under the ${P.combChamfer} chamfer); ${touch.toFixed(4)} mm^3 of electronics in the comb's body`);
+  check("B03's windows are tall enough that a head cannot tilt in them", COMB.grip >= 2.0 - 1e-9,
+    `${r2(COMB.grip)} mm of straight ribbed window (the plate ${P.combT} and the boss ${r2(COMB.seatZ - COMB.z1)}) on the ${P.camBody} head: 0.2 of total play over ${r2(COMB.grip)} is ${r2(Math.atan(0.2 / COMB.grip) * 180 / Math.PI)} degrees at worst before the ribs, none with them`);
+  check("B03's bosses seat on the shell's own funnels: the shell did not change", Math.abs(COMB.pocket - S.headPocket) < 1e-9 && P.combSeat >= 0.6 && P.combSeat <= P.camPocketLeadIn - 0.2 + 1e-9 && COMB.seatW - P.combWindow >= 1.2 - 1e-9,
+    `the boss ${r2(COMB.bossW)} square at the plate's front, ${r2(COMB.seatW)} at its top ${P.combSeat} into the ${P.camPocketLeadIn} funnel of the ${r2(S.headPocket)} pocket (${r2(P.camPocketLeadIn - P.combSeat)} of funnel left over it); ${r2((COMB.seatW - P.combWindow) / 2)} of wall round the window at the top`);
+  {
+    const shared = vol(shell, comb), down = vol(shell, comb.translate([0, 0, 0.05]));
+    const sides = [[0.1, 0, 0], [-0.1, 0, 0], [0, 0.1, 0], [0, -0.1, 0]].map((d) => vol(shell, comb.translate(d)));
+    check("B03 is seated: it touches the shell on the four funnels only, and cannot move in", shared < 1e-6 && down > 0.01 && sides.every((v) => v > 0.01),
+      `${shared.toFixed(4)} mm^3 shared seated; pushed 0.05 in, ${down.toFixed(3)} mm^3 of shell in the bosses; moved 0.1 in +X -X +Y -Y, ${sides.map((v) => v.toFixed(3)).join(" ")} mm^3: the funnels stop it every way`);
+  }
+  check("B03 never holds the carrier off the ledge, and the carrier never holds B03 off its seat", COMB.z0 - Z.modulePcbFront >= P.combSeatAir - 1e-9 && Z.lensFaceZ - COMB.z1 >= P.combSeatAir - 1e-9 && COMB.z0 >= Z.modulePcbFront + 0.5 - 1e-9,
+    `seated, the plate's back at Z ${r2(COMB.z0)} is ${r2(COMB.z0 - Z.modulePcbFront)} off the module PCBs at ${r2(Z.modulePcbFront)}, and its front at ${r2(COMB.z1)} is ${r2(Z.lensFaceZ - COMB.z1)} short of the relieved face at ${r2(Z.lensFaceZ)}: the chain did not move for it`);
+  check("the heads stand through B03 into their pockets", Z.lensFront - COMB.seatZ >= 0.05 && Z.lensFront <= Z.lensFaceZ + P.camPocketLeadIn + 1e-9 && COMB.h / 2 <= P.camModulePcb[1] / 2 - 0.3,
+    `the lens front ${r2(Z.lensFront - COMB.seatZ)} proud of the boss's top, ${r2(Z.lensFront - Z.lensFaceZ)} into its pocket's mouth, still in the funnel zone; the plate ${r2(COMB.w)} x ${r2(COMB.h)}, ${r2(P.camModulePcb[1] / 2 - COMB.h / 2)} inside the module PCBs' edges`);
+  check("B03's plate rides in its relief, clear of the walls", COMB.x0 >= cx0 + 1.0 && COMB.x1 <= cx1 - 1.0 && COMB.y0 >= cy0 + 1.0 && COMB.y1 <= cy1 - 1.0 && P.combReliefClr >= 0.5 && COMB.bossW <= COMB.h - 2 * 1.0 + 1e-9,
+    `the plate ${r2(COMB.x0 - cx0)} and ${r2(cx1 - COMB.x1)} from the end walls, ${r2(COMB.y0 - cy0)} and ${r2(cy1 - COMB.y1)} from the long walls, ${P.combReliefClr} a side in the relief (the relief is the forty-eighth cut's: the plate's outline did not change); the bosses' bases ${r2((COMB.h - COMB.bossW) / 2)} inside the plate's long edges`);
   check("the funnels catch B03's set of heads as one", P.camPocketLeadIn >= P.camCarrierLocate + P.combSetFloat + 0.3 - 1e-9,
     `a ${P.camPocketLeadIn} funnel against ${P.camCarrierLocate} of carrier location and ${P.combSetFloat} of the set's float on its flexes (PROVISIONAL)`);
   check("B03's windows have their entry chamfers", P.combChamfer >= P.camHeadScatter + 0.1 - 1e-9 && COMB.windows.every(([x, y]) => vol(comb, cube(x - P.combWindow / 2 - P.combChamfer + 0.1, y - P.combWindow / 2 - P.combChamfer + 0.1, COMB.z0 + 0.02, P.combWindow + 2 * P.combChamfer - 0.2, P.combWindow + 2 * P.combChamfer - 0.2, 0.05)) < 1e-6),
@@ -967,7 +978,7 @@ const printSpec = {
   "A02-KINO_CARRIER_FACE.stl": [face, [0, 0, 0], faceZones, 5, "the six insert holes' countersinks at the bed, the A02 letters' top edges in the bottom edge wall (0.3 mm bridges); the lips' undersides are steeper than 45"],
   "B01-KINO_CARRIER_LENS_COVER.stl": [coverPrint, [0, 0, 0], [[(FACE.panel[0] + FACE.panel[2]) / 2 + FACE.railOff - P.sliderGroove[0] / 2 - 0.5, -1e3, FACE.floorZ - 1, (FACE.panel[0] + FACE.panel[2]) / 2 + FACE.railOff + P.sliderGroove[0] / 2 + 0.5, 1e3, FACE.floorZ + P.sliderGroove[1] + 0.3]], 2, "the groove's ceiling in the back (a 1.8 mm bridge at the bed)"],
   "B02-KINO_CARRIER_SHUTTER_BUTTON.stl": [button, [0, 0, 0], [], 1, "nothing: the flange lies on the bed"],
-  "B03-KINO_CARRIER_HEAD_COMB.stl": [comb, [180, 0, 0], [], 1, "nothing: the front face lies on the bed, the window chamfers face up"],
+  "B03-KINO_CARRIER_HEAD_COMB.stl": [comb, [0, 0, 0], [], 1, "nothing: the back face lies on the bed with the window chamfers at it (45 degrees, inward), the bosses narrow upward, the ribs' leads are 45 degrees"],
   "J01-KINO_JIG_FACE.stl": [jig, [90, 0, 0], [
     ...JIG.cones.map(([x, y]) => [x - JIG.coneR0 - 0.5, y - JIG.coneR0 - 0.5, JIG.pinEndZ - 0.5, x + JIG.coneR0 + 0.5, y + JIG.coneR0 + 0.5, JIG.barZ0 + 0.3]),   // the pins: horizontal cylinders with a flat under them, their cones at 45 degrees
     [(P.cameraXs[0] + P.cameraXs[3]) / 2 - P.jigMarkW / 2 - 1, JIG.plateY0, JIG.plateZ1 - 0.3, (P.cameraXs[0] + P.cameraXs[3]) / 2 + P.jigMarkW / 2 + 1, JIG.plateY1, JIG.plateZ1 + P.jigMarkProud + 0.3],   // the wordmark's letters, 0.8 proud of a vertical face: each stroke's underside a 0.8 ledge
@@ -1159,7 +1170,7 @@ const report = {
   shutter: { at: "top deck, X- end", xReal: r2(PLACE.pt([P.shutterX, 0, 0])[0]), x: P.shutterX, zc: r2(SHUTTER.Zc), stem: r2(SHUTTER.stem), podInnerY: r2(SHUTTER.podInnerY), capD: P.shutterPressCapD, flangeD: P.shutterActuatorFlangeD, chamberW: r2(2 * SHUTTER.rF), chamberH: r2(SHUTTER.chamberH), free: P.shutterSwitchFree, legCrush: P.shutterLegCrush },
   print: { shrinkPct: P.shrinkPct, ledgeW: P.ledgeW, inserts: 0, screws: { face: "none: glued to the plate", frame: "none: two latches" }, gaugePockets: P.camGaugePockets },
   slide: { bumpClosedY: r2(FACE.bumpClosedY), bumpOpenY: r2(FACE.bumpOpenY), teeth: FACE.teeth.map((t) => ({ name: t.name, land: t.land.map(r2) })), arm: [P.sliderArmT, P.sliderArmSlit, P.sliderArmRoot], bumpOut: P.sliderBumpOut, restPress: P.sliderRestPress, lipGap: FACE.lipGap.map(r2) },
-  comb: { outline: [COMB.x0, COMB.y0, COMB.x1, COMB.y1].map(r2), z: [r2(COMB.z0), r2(COMB.z1)], window: P.combWindow, chamfer: P.combChamfer },
+  comb: { outline: [COMB.x0, COMB.y0, COMB.x1, COMB.y1].map(r2), z: [r2(COMB.z0), r2(COMB.z1)], window: P.combWindow, chamfer: P.combChamfer, ribs: { proud: P.combRibProud, base: P.combRibBase, at: P.combRibAt }, seat: { z: r2(COMB.seatZ), top: r2(COMB.seatW), base: r2(COMB.bossW), depth: P.combSeat, air: P.combSeatAir } },
   jig: { bar: [JIG.barX0, JIG.barY0, JIG.barX1, JIG.barY1].map(r2), barZ: [r2(JIG.barZ0), r2(JIG.barZ1)], plate: [JIG.plateX0, JIG.plateY0, JIG.plateX1, JIG.plateY1].map(r2), plateZ: [r2(JIG.plateZ0), r2(JIG.plateZ1)], pin: P.jigPinD, pinEndZ: r2(JIG.pinEndZ), cone: [r2(2 * JIG.coneR0), r2(JIG.coneH)], arm: [P.jigArmT, r2(JIG.armL), P.jigArmClr], tooth: [P.jigToothD, P.jigToothAngle, r2(JIG.toothRootZ), r2(JIG.toothApexZ)], sprung: r2(JIG.sprung), hook: r2(JIG.hook), clampN: r2(JIG.clampN), markW: P.jigMarkW },
   files, gates: { total: checks.length, failed: checks.filter((c) => !c.pass).length }, checks,
 };
