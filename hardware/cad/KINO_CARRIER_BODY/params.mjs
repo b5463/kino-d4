@@ -175,11 +175,13 @@ export const P = Object.freeze({
   // over each head that press it down onto its module PCB. The owner, with
   // the comb printed: the windows hold the heads nicely, but a thin object
   // through the bore pushes a head out of position.
-  // Fifty-seventh cut (2026-12-03): the owner wants it on all four of the
+  // Fifty-seventh cut (2026-12-03): the owner wanted all four of the
   // carrier's screw holes, a thin part that screws down, and angled legs
-  // from it up to the cameras. Two thin rails on the carrier's front (one a
-  // hole pair), four legs at 45 degrees or more through the gaps between
-  // the boards up to the blocks between the heads, a post for the centre.
+  // from it up to the cameras: two thin rails and four climbing legs.
+  // Fifty-eighth cut (2026-12-03), the owner: use the current bracket, just
+  // add the legs onto it. The fifty-sixth cut's sheet and posts are back,
+  // with posts at the top holes too (one kind of screw) and two legs
+  // angled in plan from them to the outer blocks' tails.
   combRelief: 1.4,           // the plate's inner face cut back this much over the comb's footprint, combReliefClr a side: 3.0 of plate stays in the lens band; the pockets, funnels and the ID sit on the relieved face
   combReliefClr: 0.75,       // round the comb in its relief, a side
   // The face jig J01 + J02 (forty-ninth cut, 2026-12-01): four pins
@@ -224,24 +226,19 @@ export const P = Object.freeze({
   bracketTongueRootW: 1.0,   // the root block's length along the diagonal
   bracketTongueGap: 0.2,     // the recess in the plate's front under the free span: the leaf is its own layer (one 0.2 slot in print) and the plate's front stays 0.2 under the leaves
   bracketTongueFlex: 0.4,    // the most a leaf is asked to deflect (a head 0.6 high on its flex): PETG at 2000 MPa, 0.4 thick over 3.0 free, 2.7 % strain, about 1 N a leaf
-  bracketOverXiao: 1.0,      // the blocks' tails this far off the Sense boards' tops (xiaoHeaderInsulator is PROVISIONAL: the air for it)
-  bracketTopAir: 0.5,        // the blocks' tails this short of the plate's inner face outside the relief
-  bracketBlockClr: 0.4,      // a block off the module PCBs' edges, a side
-  bracketTailY: [26.0, 55.0], // the blocks' tails over the XIAO row, fore and aft of the plate: the legs land on their ends
-  bracketRailT: 1.5,         // the rails on the carrier's front: the thin part that screws down (fifty-seventh cut)
-  bracketRailBottom: [4.0, 8.7], // the bottom rail's edges: carrierEdgeKeepOut to short of J101 (y 9.2)
-  bracketRailOut: 4.0,       // a rail runs this far past its outer holes: a boss half
-  bracketBossW: 8.0,         // the square boss round each hole, the pan head proud on it
-  bracketLegW: 3.0,          // a leg's width: in the 4.2 gaps between the XIAO boards with 0.6 a side
-  bracketLegT: 4.0,          // a leg's thickness, at its root
-  bracketLegFoot: 23.9,      // the bottom legs' feet: tabs of the bottom rail run up the bare carrier to here, 1.0 under the XIAO row (y 24.9), so the climb is steep: the leg's underside runs to the far edge of its landing, and the soldered build's climb is 11 shorter
+  bracketOverXiao: 1.0,      // the sheet's back this far off the Sense boards' tops (xiaoHeaderInsulator is PROVISIONAL: the air for it)
+  bracketTopAir: 0.5,        // the sheet's, the blocks' and the top posts' fronts this short of the plate's inner face outside the relief
+  bracketSheetY0: 4.0,       // the sheet's lower edge: 4.0 from the carrier's edge, carrierEdgeKeepOut, over nothing of the carrier's front
+  bracketBlockClr: 0.4,      // a block off the module PCBs' edges, a side; the sheet's top edge twice that off their lower edges
+  bracketTailY1: 55.0,       // the blocks run past the plate to here (over nothing: JP300 to JP500 end at y 51.9, the module PCBs at 51.3): the legs' landings (fifty-eighth cut)
   bracketLegLand: 3.3,       // a leg lands on this much of its tail's end
-  bracketLegRootOff: 1.0,    // a top leg's root this far inboard of its hole's boss: the pan head and the driver keep their room
-  bracketPostW: 4.0,         // the centre post, a slab from the top rail to under the centre block's tail
-  bracketPostY0: 52.5,       // its front edge: 0.6 past JP400's top edge (y 51.9), 2.5 under the tail's end
-  bracketScrewEngage: 4.0,   // of thread in the 8 mm spacer, nominal; the screw's length follows from the chain (rail + carrier + this) and is rounded up to a stock length: M2 x 8, the owner finds them (2026-12-03)
+  bracketHoles: [0, 1, 2, 3], // the posts stand on all four of carrierHoles (fifty-eighth cut; the bottom pair alone in the fifty-sixth): one kind of screw
+  bracketPost: 8.0,          // a post's square
+  bracketCboreDepth: 3.7,    // the pan head's seat this far under the post's front: 1.3 of head, 2.4 of well for the driver
+  bracketScrewEngage: 4.0,   // of thread in the 8 mm spacer, nominal; the screw's length follows from the chain (bracket.mjs: M2 x 25 socketed, the owner finds them, 2026-12-03) and is rounded up to a stock length
   bracketScrewStock: [8, 10, 12, 14, 16, 18, 20, 22, 25, 30],
-  bracketBoreD: 2.3,         // the screw's way through a rail's boss
+  bracketBoreD: 2.3,         // the screw's way through the post
+  bracketCboreD: 4.2,        // round the 3.8 pan head, open to the front for the driver
 
   // ---- The shell -----------------------------------------------------------
   wall: 6.0,                 // carries an M2 insert hole in each rear end: 1.7 of wall outside the hole (1.2 under a groove), 1.3 inside. 4.5 left 0.75 a side, and a boss on the inner face would stand in the carrier's path from the rear (gated: the carrier's sweep). The body grew 1.5 a side for the inserts (2026-11-21)

@@ -1,51 +1,53 @@
 // The head bracket B03 (fifty-sixth cut, 2026-12-03; on all four holes with
-// angled legs since the fifty-seventh): the comb grown onto the carrier.
-// The owner, with the fifty-fifth cut's comb in the body: the windows hold
-// the heads nicely, but a thin object through the bore pushes a head out of
-// position; the heads are pressed into nothing. True by the numbers: the
-// lens front stops 1.0 short of the pocket floor, the pocket is 9.0 round a
-// 7.9 head, and the comb held the heads by its ribs' friction and itself by
-// the funnels, nothing in Z. His answer: a part on the carrier's own screw
-// holes, round the module PCBs, with a bar that holds the heads in position,
-// negating the flex. Then (fifty-seventh): all four holes, for screw
-// consistency; a thin part that screws down; four angled legs from it toward
-// the cameras. This is that part.
+// angled legs since the fifty-eighth): the comb grown onto the carrier. The owner, with the fifty-fifth cut's comb in the body: the
+// windows hold the heads nicely, but a thin object through the bore pushes
+// a head out of position; the heads are pressed into nothing. True by the
+// numbers: the lens front stops 1.0 short of the pocket floor, the pocket
+// is 9.0 round a 7.9 head, and the comb held the heads by its ribs'
+// friction and itself by the funnels, nothing in Z. His answer: a part on
+// the carrier's own screw holes, round the module PCBs, with a bar that
+// holds the heads in position, negating the flex. This is that part.
 //
 // What it is. One PETG part in three bands:
-//   - the rails: two thin rails flat on the carrier's front, one across the
-//     two bottom holes (y 8.0) and one across the two top holes (y 62.8),
-//     a boss at each hole; the carrier's own four M2 screws, short, hold
-//     them down with their heads proud. One flat frame joining all four was
-//     not possible: the XIAO row stands between the pairs, the ledge takes
-//     the left margin and the USB window the right;
-//   - the legs: four angled struts, one from each rail end, rising at 45
-//     degrees or more to the blocks between cameras 1 and 2 and between 3
-//     and 4. They are the only way up: a leg reaches the plate only through
-//     the 6.5 mm gaps between the module PCBs, and the bottom legs climb
-//     through the 4.2 mm gaps between the XIAO boards. A fifth, a plain
-//     post from the top rail, carries the centre block;
-//   - the plate: the comb's own plate, in its relief, on three blocks that
-//     stand in the gaps between the module PCBs, with tails fore and aft
-//     over the XIAO row for the legs to land on. Each window the gauge's
-//     8.1 with four 0.3 crush ribs (T02's "fits perfectly"), the plain X+
-//     and Y+ walls the datum, the entry chamfer at the back. And over each
-//     window's four corners a leaf: a 0.4 mm strip that reaches in over the
-//     head's corner, outside the barrel, its underside bracketPress below
-//     the head's nominal face. The head is pressed down onto its module PCB
-//     by four leaves; a head high on its flex deflects them, a head low
-//     still meets them. The flex is out of the chain: the head's Z is its
-//     PCB's, through the bracket's own screws to the carrier, the ledge's
-//     datum.
+//   - the posts: four square posts standing on the carrier's front at its
+//     four screw holes (the carrier's own M2 screws, one size longer, go
+//     through them into the spacers), the pan head sunk in a counterbore a
+//     driver reaches from the front. The bottom pair carries the sheet;
+//     the top pair (fifty-eighth cut, the owner: use the current bracket,
+//     add the legs onto it, all four holes, one kind of screw) stands
+//     beyond the plate in the top margin;
+//   - the sheet: a slab over the XIAO row from the bottom posts up to just
+//     short of the module PCBs' lower edges, 1.0 off the Sense boards' tops
+//     and 0.5 off the plate's inner face. It is the beam that makes the
+//     part stiff from post to post;
+//   - the legs: two angled struts at the sheet's height from the top posts
+//     in to the outer blocks' tails, which run past the plate to Y
+//     bracketTailY1 for them to land on. Angled in plan (the top holes sit
+//     outboard of the outer gaps between the module PCBs), 71 degrees off
+//     the carrier's edge, clear of the module PCBs' corners;
+//   - the plate: the comb's own plate, in its relief, carried by three
+//     blocks that stand in the gaps between the module PCBs down onto the
+//     sheet. Each window the gauge's 8.1 with four 0.3 crush ribs (T02's
+//     "fits perfectly"), the plain X+ and Y+ walls the datum, the entry
+//     chamfer at the back. And over each window's four corners a tongue:
+//     a 0.4 mm leaf that reaches in over the head's corner, outside the
+//     barrel, its underside bracketPress below the head's nominal face.
+//     The head is pressed down onto its module PCB by four leaves; a head
+//     high on its flex deflects them, a head low still meets them. The
+//     flex is out of the chain: the head's Z is its PCB's, through the
+//     bracket's own screws to the carrier, the ledge's datum.
 //
 // The shell did not change. The plate rides in the forty-eighth cut's
-// relief, the leaves under the pockets' funnels; outside the relief nothing
-// of the bracket rises past bracketTopAir under the plate's inner face.
+// relief, the tongues under the pockets' funnels, and the bosses that
+// seated the comb on the funnels are gone: a part screwed to the carrier
+// and seated on the shell would fight itself.
 //
 // Z: head face = module PCB front + camHeadH (the owner's caliper, 2.0).
-// Print: feet down. The two rails flat on the bed, the legs climbing, the
-// windows vertical holes, the plate on top of its blocks: its back (hidden
-// against the module PCBs) bridges between the blocks and takes supports
-// from the bed under its two ends.
+// Print: feet down, the four posts on the bed, the windows and the bores
+// vertical holes, the counterbores open upward; the sheet's back, the
+// tails' and the legs' undersides (all hidden against the XIAO row) on
+// supports from the bed, the plate bridging between the blocks. It stood
+// on its bottom edge until the fifty-eighth cut; the top posts cannot.
 import { Manifold, box, rbox, cylZ, fuse } from "./lib.mjs";
 import { P, Z, XY } from "./params.mjs";
 
@@ -59,52 +61,35 @@ export const BRACKET = (() => {
   const plateZ0 = Z.modulePcbFront + P.bracketBackAir;         // the plate's back, off the module PCBs
   const plateZ1 = tongueZ0 - P.bracketTongueGap;               // its front, the leaves' gap under their free span
   const grip = plateZ1 - plateZ0 - P.combChamfer;              // the straight ribbed window
-  const tailZ0 = Z.senseTop + P.bracketOverXiao;               // the blocks' tails over the XIAO row
-  const tailZ1 = Z.plateInner - P.bracketTopAir;               // and under the plate's inner face
-  const railZ0 = Z.carrierFront, railZ1 = railZ0 + P.bracketRailT;
-  const holes = P.carrierHoles.map(([x, y]) => [x, y]);
-  const hy = [...new Set(holes.map(([, y]) => y))].sort((a, b) => a - b);   // the two rows: bottom, top
-  const railX = [Math.min(...holes.map(([x]) => x)) - P.bracketRailOut, Math.max(...holes.map(([x]) => x)) + P.bracketRailOut];
-  const rails = [
-    { y: [P.bracketRailBottom[0], P.bracketRailBottom[1]], hy: hy[0] },                            // the bottom rail, short of the J101/J103 connectors
-    { y: [hy[1] - P.bracketBossW / 2, hy[1] + P.bracketBossW / 2], hy: hy[1] },                    // the top rail, round its holes
-  ];
-  // the blocks between neighbouring module PCBs, bracketBlockClr off each; their tails fore and aft
+  const sheetZ0 = Z.senseTop + P.bracketOverXiao;              // the sheet over the XIAO row
+  const sheetZ1 = Z.plateInner - P.bracketTopAir;              // and under the plate's inner face
+  const sheetY0 = P.bracketSheetY0, sheetY1 = ly - P.camModulePcb[1] / 2 - P.bracketBlockClr * 2;   // the sheet's top edge short of the module PCBs' lower edges
+  const holes = P.bracketHoles.map((i) => P.carrierHoles[i]);
+  const seatZ = sheetZ1 - P.bracketCboreDepth;                 // the pan head's seat under the sheet's front
+  const screwMin = seatZ - Z.carrierFront + P.carrierT + P.bracketScrewEngage;   // the screw: the post, the carrier and its bite in the spacer
+  const screwLen = P.bracketScrewStock.find((l) => l >= screwMin - 1e-9) ?? NaN;
+  const screwEngage = screwLen - (seatZ - Z.carrierFront + P.carrierT);
+  // the blocks between neighbouring module PCBs, bracketBlockClr off each
   const blocks = [];
   for (let i = 0; i + 1 < xs.length; i++) blocks.push([xs[i] + P.camModulePcb[0] / 2 + P.bracketBlockClr, xs[i + 1] - P.camModulePcb[0] / 2 - P.bracketBlockClr]);
-  const tailY = [P.bracketTailY[0], P.bracketTailY[1]];
-  const reliefY0 = y0 - P.combReliefClr, reliefY1 = y1 + P.combReliefClr;   // the shell's relief band: outside it the inner face is Z.plateInner
-  // the legs: a root box on a rail, an end box on a block's tail, the strut their hull
-  const legW = P.bracketLegW, legT = P.bracketLegT;
-  const topXs = holes.filter(([, y]) => y === hy[1]).map(([x]) => x).sort((a, b) => a - b);
+  const reliefY0 = y0 - P.combReliefClr;                       // the shell's relief begins here: outside it the inner face is Z.plateInner
+  const tailY1 = P.bracketTailY1;                              // the blocks' tails run past the plate to here, the legs' landings
+  // the legs: from each top post's band at the sheet's height, angled in plan to the outer block's tail; [root box, end box]
+  const topY = Math.max(...holes.map(([, y]) => y)), xc = (xs[0] + xs[xs.length - 1]) / 2, post = P.bracketPost;
   const legs = [];
-  for (const [bi, side] of [[0, -1], [blocks.length - 1, 1]]) {
-    const [bx0, bx1] = blocks[bi], bxc = (bx0 + bx1) / 2;
-    // the bottom leg: straight up its XIAO gap in plan. Its foot is a tab of the bottom rail run up the bare carrier
-    // to bracketLegFoot (under the XIAO row's lower edge), so the climb to the tail's near end is short and steep
-    legs.push({ name: `bottom ${side < 0 ? "left" : "right"}`, foot: [bxc - legW / 2, rails[0].y[0] + 0.5, railZ0, bxc + legW / 2, P.bracketLegFoot, railZ1],
-      root: [bxc - legW / 2, P.bracketLegFoot - legT, railZ0, bxc + legW / 2, P.bracketLegFoot, railZ1 + legT], end: [bxc - legW / 2, tailY[0], tailZ0, bxc + legW / 2, tailY[0] + P.bracketLegLand, tailZ1] });   // the end as narrow as the leg: the strut passes the XIAO boards' corners on its way up
-    // the top leg: from the top rail inboard of its hole's boss (the pan head and the driver keep their room outboard), angled in across the top margin to the tail's far end
-    const hx = side < 0 ? topXs[0] : topXs[topXs.length - 1];
-    const rx = hx - side * (P.bracketBossW / 2 + P.bracketLegRootOff);
-    legs.push({ name: `top ${side < 0 ? "left" : "right"}`, root: [Math.min(rx, rx - side * legW), rails[1].y[0] + 0.5, railZ0, Math.max(rx, rx - side * legW), rails[1].y[1] - 0.5, railZ1 + legT], end: [bx0, tailY[1] - P.bracketLegLand, tailZ0, bx1, tailY[1], tailZ1] });
+  for (const [hx, hy] of holes) {
+    if (hy !== topY) continue;
+    const side = hx < xc ? -1 : 1, [bx0, bx1] = blocks[side < 0 ? 0 : blocks.length - 1];
+    legs.push({ name: `top ${side < 0 ? "left" : "right"}`, root: [hx - post / 2, hy - post / 2, sheetZ0, hx + post / 2, hy + post / 2, sheetZ1], end: [bx0, tailY1 - P.bracketLegLand, sheetZ0, bx1, tailY1, sheetZ1] });
   }
-  // the angle each leg's underside makes with the carrier (the face that prints as an overhang): the hull's lower face runs
-  // from the root's bottom edge to the FAR bottom edge of the landing (the near edge is inside the hull), so the run is the
-  // plan gap plus the landing's depth; the print gate on the mesh is the authority, this is the number in the report
+  // a leg's angle in plan, off the carrier's edge: its inner face runs from the post's inner corner to the landing's near corner
   const angle = (l) => {
-    const [rx0, ry0, rz0, rx1, ry1] = l.root, [ex0, ey0, ez0, ex1, ey1] = l.end;
-    const dx = Math.max(0, ex0 - rx1, rx0 - ex1), dy = Math.max(0, ey1 - ry1, ry0 - ey0), dz = ez0 - rz0;
-    return Math.atan2(dz, Math.hypot(dx, dy)) * 180 / Math.PI;
+    const [rx0, ry0, , rx1] = l.root, [ex0, , , ex1, ey1] = l.end;
+    const dx = Math.max(0, ex0 - rx1, rx0 - ex1), dy = ry0 - ey1;
+    return Math.atan2(dy, dx) * 180 / Math.PI;
   };
   const legAngles = legs.map((l) => ({ name: l.name, deg: angle(l) }));
-  const screwMin = P.bracketRailT + P.carrierT + P.bracketScrewEngage;
-  const screwLen = P.bracketScrewStock.find((l) => l >= screwMin - 1e-9) ?? NaN;
-  const screwEngage = screwLen - P.bracketRailT - P.carrierT;
-  const mid = blocks[Math.floor(blocks.length / 2)], mx = (mid[0] + mid[1]) / 2;
-  // the centre post: a slab standing on the carrier from the top rail to under the centre block's tail
-  const post = [mx - P.bracketPostW / 2, P.bracketPostY0, railZ0, mx + P.bracketPostW / 2, rails[1].y[1] - 0.5, tailZ0 + 0.01];
-  return Object.freeze({ x0, x1, y0, y1, faceZ, tongueZ0, tongueZ1, plateZ0, plateZ1, grip, tailZ0, tailZ1, railZ0, railZ1, railX, rails, holes, blocks, tailY, reliefY0, reliefY1, legs, legAngles, post, screwLen, screwEngage,
+  return Object.freeze({ x0, x1, y0, y1, faceZ, tongueZ0, tongueZ1, plateZ0, plateZ1, grip, sheetZ0, sheetZ1, sheetY0, sheetY1, holes, seatZ, screwLen, screwEngage, blocks, reliefY0, tailY1, legs, legAngles,
     w: x1 - x0, h: y1 - y0, windows: xs.map((x) => [x, ly]) });
 })();
 
@@ -162,34 +147,26 @@ export function bracketTonguesBent(d, n = 6) {
   return out;
 }
 
-/** The four legs and the centre post, as solids. */
-export function bracketLegs() {
-  const B = BRACKET;
-  const out = B.legs.map((l) => Manifold.hull([box(...l.root), box(...l.end)]));
-  for (const l of B.legs) if (l.foot) out.push(box(...l.foot));
-  out.push(box(...B.post));
-  return out;
-}
-
 export function buildBracket(withRibs = true) {
-  const B = BRACKET, w = P.combWindow, r = P.camPocketCornerRelief, c = P.combChamfer;
+  const B = BRACKET, w = P.combWindow, r = P.camPocketCornerRelief, c = P.combChamfer, post = P.bracketPost;
   const adds = [rbox(B.x0, B.y0, B.plateZ0, B.x1, B.y1, B.plateZ1, P.combCornerR)];
-  // the rails on the carrier's front, a boss round each hole
-  for (const rail of B.rails) {
-    adds.push(box(B.railX[0], rail.y[0], B.railZ0, B.railX[1], rail.y[1], B.railZ1));
-    for (const [hx, hy] of B.holes) if (hy === rail.hy) adds.push(rbox(hx - P.bracketBossW / 2, hy - P.bracketBossW / 2, B.railZ0, hx + P.bracketBossW / 2, hy + P.bracketBossW / 2, B.railZ1, 1.5));
-  }
-  // the blocks: tails over the XIAO row fore and aft, and inside the relief's band up to the plate's front, a 45 degree ramp at each step
+  // the sheet over the XIAO row, from the posts' feet to short of the module PCBs
+  adds.push(box(B.x0, B.sheetY0, B.sheetZ0, B.x1, B.sheetY1, B.sheetZ1));
+  // the blocks: on the sheet, up into the plate between the module PCBs; only inside the relief's band do they rise past the sheet's front
   for (const [bx0, bx1] of B.blocks) {
-    adds.push(box(bx0, B.tailY[0], B.tailZ0, bx1, B.tailY[1], B.tailZ1));
-    const ya = B.reliefY0 + P.bracketTopAir / 2, yb = B.reliefY1 - P.bracketTopAir / 2, step = B.plateZ1 - B.tailZ1;
-    adds.push(Manifold.hull([box(bx0, ya, B.tailZ0, bx1, ya + 0.01, B.tailZ1), box(bx0, ya + step, B.tailZ0, bx1, yb - step, B.plateZ1), box(bx0, yb - 0.01, B.tailZ0, bx1, yb, B.tailZ1)]));
+    adds.push(box(bx0, B.sheetY1 - 0.01, B.sheetZ0, bx1, B.tailY1, B.sheetZ1));   // past the plate to the tail's end, where a leg lands
+    // inside the relief's band it rises to the plate's front, its step a 45 degree ramp (a face in print)
+    const yr = B.reliefY0 + P.bracketTopAir / 2;
+    adds.push(Manifold.hull([box(bx0, yr, B.sheetZ0, bx1, yr + 0.01, B.sheetZ1), box(bx0, yr + (B.plateZ1 - B.sheetZ1), B.sheetZ0, bx1, B.y1, B.plateZ1)]));
   }
-  adds.push(...bracketLegs());
+  // the posts, square, from the carrier's front up to the sheet's front (the bottom pair into the sheet, the top pair free-standing)
+  for (const [hx, hy] of B.holes) adds.push(box(hx - post / 2, hy - post / 2, Z.carrierFront, hx + post / 2, hy + post / 2, B.sheetZ1));
+  // the legs: the top posts' bands at the sheet's height hulled to the outer blocks' tails
+  for (const l of B.legs) adds.push(Manifold.hull([box(...l.root), box(...l.end)]));
   const cuts = [];
   for (const [hx, hy] of B.holes) {
-    cuts.push(cylZ(hx, hy, B.railZ0 - 1, P.bracketBoreD / 2, P.bracketRailT + 2, 32));   // the screw's way; its head sits proud on the boss
-    cuts.push(cylZ(hx, hy, B.railZ1, P.carrierHead[0] / 2 + 0.6, 20, 32));               // the pan head's and the driver's room above the boss: nothing of the bracket crosses it
+    cuts.push(cylZ(hx, hy, Z.carrierFront - 1, P.bracketBoreD / 2, B.sheetZ1 - Z.carrierFront + 2, 32));   // the screw's way
+    cuts.push(cylZ(hx, hy, B.seatZ, P.bracketCboreD / 2, B.sheetZ1 - B.seatZ + 1, 32));                    // the pan head's counterbore, open to the front for the driver
   }
   for (const [x, y] of B.windows) {
     cuts.push(box(x - w / 2, y - w / 2, B.plateZ0 - 1, x + w / 2, y + w / 2, B.plateZ1 + 1));

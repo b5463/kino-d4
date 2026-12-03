@@ -1229,6 +1229,13 @@ M2 x 8 pan heads proud on the rails' bosses (the M2 x 25 pair is withdrawn).
 A01 and A02 unchanged, byte for byte. The fifty-sixth cut's `shell.mjs`
 still imported the deleted comb module; fixed here.
 
+Fifty-eighth cut (2026-12-03): the owner's word on the rails, "use the
+current bracket we use now, just add the legs onto it". The fifty-sixth
+cut's sheet and posts are back, with posts at the top holes too and a leg
+angled in plan from each to the outer block's tail; the four screws are
+one kind, M2 x 25 (the M2 x 8 set is withdrawn). Printed feet down with
+supports under the sheet. A01 and A02 unchanged, byte for byte.
+
 ## Files changed
 
 - `hardware/cad/KINO_CARRIER_BODY/` (new; `print/` and `coupons/`)
