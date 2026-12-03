@@ -1236,6 +1236,12 @@ angled in plan from each to the outer block's tail; the four screws are
 one kind, M2 x 25 (the M2 x 8 set is withdrawn). Printed feet down with
 supports under the sheet. A01 and A02 unchanged, byte for byte.
 
+Fifty-ninth cut (2026-12-03): the owner, "the bracket is too tall, make
+the legs angled". The top posts become 1.5 mm feet with M2 x 8 pan heads
+proud on them, and the legs climb from beside the feet to the sheet's
+height at 69 degrees (49 soldered). The bottom posts keep M2 x 25: two of
+each. A01 and A02 unchanged, byte for byte.
+
 ## Files changed
 
 - `hardware/cad/KINO_CARRIER_BODY/` (new; `print/` and `coupons/`)

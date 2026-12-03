@@ -180,8 +180,10 @@ export const P = Object.freeze({
   // from it up to the cameras: two thin rails and four climbing legs.
   // Fifty-eighth cut (2026-12-03), the owner: use the current bracket, just
   // add the legs onto it. The fifty-sixth cut's sheet and posts are back,
-  // with posts at the top holes too (one kind of screw) and two legs
-  // angled in plan from them to the outer blocks' tails.
+  // with posts at the top holes too and two legs angled in plan from them
+  // to the outer blocks' tails. Fifty-ninth (2026-12-03), the owner: the
+  // bracket is too tall, make the legs angled. The top posts become thin
+  // feet and the legs climb from beside them to the sheet's height.
   combRelief: 1.4,           // the plate's inner face cut back this much over the comb's footprint, combReliefClr a side: 3.0 of plate stays in the lens band; the pockets, funnels and the ID sit on the relieved face
   combReliefClr: 0.75,       // round the comb in its relief, a side
   // The face jig J01 + J02 (forty-ninth cut, 2026-12-01): four pins
@@ -232,10 +234,14 @@ export const P = Object.freeze({
   bracketBlockClr: 0.4,      // a block off the module PCBs' edges, a side; the sheet's top edge twice that off their lower edges
   bracketTailY1: 55.0,       // the blocks run past the plate to here (over nothing: JP300 to JP500 end at y 51.9, the module PCBs at 51.3): the legs' landings (fifty-eighth cut)
   bracketLegLand: 3.3,       // a leg lands on this much of its tail's end
-  bracketHoles: [0, 1, 2, 3], // the posts stand on all four of carrierHoles (fifty-eighth cut; the bottom pair alone in the fifty-sixth): one kind of screw
-  bracketPost: 8.0,          // a post's square
+  bracketHoles: [0, 1, 2, 3], // all four of carrierHoles: posts on the bottom pair (y 8.0), feet on the top pair (y 62.8)
+  bracketPost: 8.0,          // a post's square, and a foot's
+  bracketFootT: 1.5,         // a foot's thickness: the short screw's head sits proud on it (fifty-ninth cut)
+  bracketLegW: 3.0,          // a leg's width at its root
+  bracketLegT: 4.0,          // a leg's thickness at its root, above the foot's front
+  bracketLegRootOff: 1.0,    // a leg's root this far inboard of its foot: the pan head and the driver keep their room
   bracketCboreDepth: 3.7,    // the pan head's seat this far under the post's front: 1.3 of head, 2.4 of well for the driver
-  bracketScrewEngage: 4.0,   // of thread in the 8 mm spacer, nominal; the screw's length follows from the chain (bracket.mjs: M2 x 25 socketed, the owner finds them, 2026-12-03) and is rounded up to a stock length
+  bracketScrewEngage: 4.0,   // of thread in the 8 mm spacer, nominal; each screw's length follows from its chain (bracket.mjs: M2 x 25 through the posts socketed, M2 x 8 through the feet; the owner finds them, 2026-12-03) and is rounded up to a stock length
   bracketScrewStock: [8, 10, 12, 14, 16, 18, 20, 22, 25, 30],
   bracketBoreD: 2.3,         // the screw's way through the post
   bracketCboreD: 4.2,        // round the 3.8 pan head, open to the front for the driver
