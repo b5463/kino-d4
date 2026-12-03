@@ -1,6 +1,6 @@
 {
   "package": "KINO_CARRIER_BODY",
-  "generated": "2026-12-01T22:57:43.110Z",
+  "generated": "2026-12-03T12:31:06.277Z",
   "body": {
     "width": 131.4,
     "height": 83.8,
@@ -142,13 +142,13 @@
   "jig": {
     "bar": [
       8.3,
-      35.35,
+      34.35,
       92.1,
       49.35
     ],
     "barZ": [
       31.1,
-      34.7
+      34.31
     ],
     "plate": [
       -16.2,
@@ -161,28 +161,25 @@
       37.3
     ],
     "pin": 7,
-    "neck": [
-      4.8,
-      23.6,
-      27.1
-    ],
+    "pinEndZ": 27.5,
     "cone": [
       9.5,
       1.25
     ],
-    "tipZ": 22,
-    "lock": [
-      8.7,
-      33.85,
-      91.7,
-      50.85
+    "arm": [
+      3.6,
+      39.9,
+      0.4
     ],
-    "lockZ": [
-      23.9,
-      26.9
+    "tooth": [
+      2.5,
+      30,
+      -3.2,
+      -7.53
     ],
-    "slide": 3.5,
-    "ramp": 0.5,
+    "sprung": 0.99,
+    "hook": 1.11,
+    "clampN": 10.03,
     "markW": 40
   },
   "files": {
@@ -240,31 +237,13 @@
         1.4
       ]
     },
-    "J01-KINO_JIG_FACE_PINS.stl": {
-      "triangles": 7576,
-      "volumeCm3": 5.36,
-      "size": [
-        83.8,
-        14,
-        12.7
-      ]
-    },
-    "J02-KINO_JIG_FACE_HANDLE.stl": {
-      "triangles": 2548,
-      "volumeCm3": 6.82,
+    "J01-KINO_JIG_FACE.stl": {
+      "triangles": 6726,
+      "volumeCm3": 17.24,
       "size": [
         150.8,
-        16,
-        3.8
-      ]
-    },
-    "J03-KINO_JIG_FACE_LOCK.stl": {
-      "triangles": 2880,
-      "volumeCm3": 3.56,
-      "size": [
-        83,
-        17,
-        3.5
+        48.13,
+        16
       ]
     },
     "T03-KINO_COUPON_LEDGE_CORNER.stl": {
@@ -422,7 +401,7 @@
     }
   },
   "gates": {
-    "total": 265,
+    "total": 257,
     "failed": 0
   },
   "checks": [
@@ -512,17 +491,7 @@
       "details": "1 component(s)"
     },
     {
-      "name": "jig bar is one part",
-      "pass": true,
-      "details": "1 component(s)"
-    },
-    {
-      "name": "jig plate is one part",
-      "pass": true,
-      "details": "1 component(s)"
-    },
-    {
-      "name": "jig lock is one part",
+      "name": "jig is one part",
       "pass": true,
       "details": "1 component(s)"
     },
@@ -539,7 +508,7 @@
     {
       "name": "J01's pins are the lens barrel in the cells and the bores",
       "pass": true,
-      "details": "7 in the 7.5 cells and bores, 0.25 a side, through the 8.7 pockets"
+      "details": "7 in the 7.5 cells and bores, 0.25 a side"
     },
     {
       "name": "J01's cones run on the cells' sinks' own line",
@@ -547,39 +516,29 @@
       "details": "45 degrees from r 4.75 at the bar's underside: r 4.55 at the floor (the sink's mouth), r 3.75 at the sink's bottom 0.8 under it"
     },
     {
-      "name": "J01's pins run through the bore and the empty pocket into the cavity, and the jig goes on before the core",
+      "name": "J01's pins register in the face and the plate and end in the empty pocket",
       "pass": true,
-      "details": "the pin's full width ends at Z 27.1, inside the pocket (floor 28.9, the relieved inner face 26.9); the tip at 22, 5.9 BEHIND a lens front: never with the core in"
+      "details": "the pin from the cone at Z 29.85 to 27.5: through the face's floor and the plate's bore and 1.4 into the pocket, 2 short of the plate's inner face; nothing in the cavity, and the pockets are empty when the jig is on"
     },
     {
-      "name": "J03 lies in the comb's relief behind the plate and locks on the necks",
+      "name": "J01 drops into the track between the lips and clears the rail and the window's ends",
       "pass": true,
-      "details": "the bar 83 x 17 x 3 in the 83.6 x 17.6 relief; keyholes 7.7 over 7 heads, slots 5 on 4.8 necks, the shoulder's ring 1; the slide 3.5 inside the bar; the ramp 0.5 over a 0.3 rest clearance: 0.2 of draw"
+      "details": "the bar 83.8 wide in a 87 window, 1.6 off each wall, Y 34.35 to 49.35 in the window's 14.6 to 50.6; the groove 1.2 deep over a 1 rail with 0.2 of float"
     },
     {
-      "name": "J01 drops into the track between the lips and clears the rail",
-      "pass": true,
-      "details": "the bar 83.8 wide in a 87 window, 1.6 off each wall; the groove 1.2 deep over a 1 rail with 0.2 of float; the bar's back at Z 34.7 in J02's pocket at 34.7"
-    },
-    {
-      "name": "J02 lies in the horizon's band and touches nothing but J01",
+      "name": "J01's plate lies in the horizon's band and touches nothing but the cones' seats",
       "pass": true,
       "details": "Y 34.35 to 50.35 in the band 32.6 to 52.1 past its chamfers; 0.2 over the horizon's floor; the tabs 10 past the face's edges"
     },
     {
-      "name": "J02's wordmark is the brand's own shape at a size that prints",
+      "name": "J01's wordmark is the brand's own shape at a size that prints",
       "pass": true,
-      "details": "40 wide, 9.05 tall, strokes about 1.73 (at least 0.8), 0.8 proud on a 16 plate"
+      "details": "40 wide, 9.05 tall, strokes about 1.73 (at least 0.8), 0.8 proud on a 16 plate, a vertical face in print"
     },
     {
-      "name": "J01 carries its ID in the face that is up in print",
+      "name": "J01 carries its ID in the pin face, vertical in print",
       "pass": true,
       "details": "2.5 mm letters at (25.19, 41.1), 6.0 wide between the first two pins; 100 % of the engraving cut"
-    },
-    {
-      "name": "J03 carries its ID in the face that is up in print",
-      "pass": true,
-      "details": "2.5 mm letters at (25.21, 43.85), 6.0 wide between the first two pins; 100 % of the engraving cut"
     },
     {
       "name": "J01's pins pass the face's cells",
@@ -587,24 +546,24 @@
       "details": "0 mm^3 of the face in the pins' way through the floor"
     },
     {
-      "name": "J01's pins pass the plate's bores and pockets",
+      "name": "J01 clears the shell but for its teeth: the pins pass the bores, the arms ride the walls",
       "pass": true,
-      "details": "0 mm^3 of the shell in the pins' way"
+      "details": "0 mm^3 of the shell in the pins' and the arms' way, the arms 0.4 off the walls; 0 in the face (the cones on the sinks' line)"
     },
     {
-      "name": "J03 touches the shell nowhere; it lies in air behind the plate",
+      "name": "J01's teeth reach inside the walls' line at rest: the spring",
       "pass": true,
-      "details": "0 mm^3 shared with the shell"
+      "details": "10.64 mm^3 of the two teeth inside the walls' rear corners as drawn: the arms spring 0.99 out to put them there"
     },
     {
-      "name": "J03 locked rides the necks and draws on the heads",
+      "name": "J01's arms spring over the walls and their teeth hook behind the walls' rear ends",
       "pass": true,
-      "details": "1.38 mm^3 of draw where the four ramps meet the four shoulders (the interference that clamps), nothing in the face"
+      "details": "each arm 3.6 x 16 x 39.9 from the tab's underside to the wall's rear end at Z -5.6, 0.4 off the wall; the tooth 2.5 deep at 30 degrees from Z -3.2 to its apex at -7.53, 1.93 behind the wall's end; engaged, the wall's rear corner sits on the ramp with the arm sprung 0.99 out and the apex 1.11 inside the wall's line; the spring 5.88 N/mm (PETG 2000 MPa), 10.03 N of clamp an arm; the arms splay 2.1 to pass the walls, 0.71 % of strain"
     },
     {
-      "name": "J01 and J02 meet only at the pocket",
+      "name": "J01's arms run along plain wall between the plan corners' rounds",
       "pass": true,
-      "details": "0 shared by the two; the bar in the face 0 (the cones on the sinks' line), the plate in the face 0"
+      "details": "Y 34.35 to 50.35 on walls that are straight from 3.5 to 67.3"
     },
     {
       "name": "shutter button file is one part",
@@ -1542,34 +1501,14 @@
       "details": "82.1 x 16.1 x 1.4"
     },
     {
-      "name": "J01-KINO_JIG_FACE_PINS.stl overhangs only where a support's scar would hide",
+      "name": "J01-KINO_JIG_FACE.stl overhangs only where a support's scar would hide",
       "pass": true,
-      "details": "0 mm^2 facing down past 45 degrees outside the named places (allowed 2), 81.5 inside them: the four cones' undersides (45 degrees exactly) and the heads' flat shoulders (1.1 mm rings round the necks, the lock bar's bearing), and the rail groove's walls; the bar's back lies on the bed, pins up"
+      "details": "2.16 mm^2 facing down past 45 degrees outside the named places (allowed 3), 114.36 inside them: the four pins' undersides (flattened to a 3.9 mm bridge) and their 45 degree cones, the wordmark's strokes, 0.8 proud of the handle's face, and the plan corners' rounds where they meet the bed; the part stands on its long edge: the plate's, the bar's and the arms' bottom edges on the bed, the pin face, the mark and the teeth vertical; the largest stray at (42.33, 6.87, 9.94)"
     },
     {
-      "name": "J01-KINO_JIG_FACE_PINS.stl fits the bed",
+      "name": "J01-KINO_JIG_FACE.stl fits the bed",
       "pass": true,
-      "details": "83.8 x 14 x 12.7"
-    },
-    {
-      "name": "J02-KINO_JIG_FACE_HANDLE.stl overhangs only where a support's scar would hide",
-      "pass": true,
-      "details": "0 mm^2 facing down past 45 degrees outside the named places (allowed 1), 1188.97 inside them: the pocket's ceiling in the bed face (0.4 up, a recess on the bed); the wordmark stands up from the top"
-    },
-    {
-      "name": "J02-KINO_JIG_FACE_HANDLE.stl fits the bed",
-      "pass": true,
-      "details": "150.8 x 16 x 3.8"
-    },
-    {
-      "name": "J03-KINO_JIG_FACE_LOCK.stl overhangs only where a support's scar would hide",
-      "pass": true,
-      "details": "0 mm^2 facing down past 45 degrees outside the named places (allowed 1), 0 inside them: the ramps' slopes beside the slots (a few degrees, up in print); the front face lies on the bed"
-    },
-    {
-      "name": "J03-KINO_JIG_FACE_LOCK.stl fits the bed",
-      "pass": true,
-      "details": "83 x 17 x 3.5"
+      "details": "150.8 x 48.13 x 16"
     },
     {
       "name": "T02-KINO_COUPON_POCKET_GAUGE.stl carries \"8.7\" in material",
