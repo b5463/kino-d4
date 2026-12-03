@@ -1242,6 +1242,12 @@ proud on them, and the legs climb from beside the feet to the sheet's
 height at 69 degrees (49 soldered). The bottom posts keep M2 x 25: two of
 each. A01 and A02 unchanged, byte for byte.
 
+Sixtieth cut (2026-12-03): the owner, "the other legs also need to be
+short". The bottom posts become feet too, their legs climbing into the
+sheet's underside; four M2 x 8, the driver through a 5 mm way in the sheet
+at the bottom pair. The M2 x 25 pair is withdrawn. A01 and A02 unchanged,
+byte for byte.
+
 ## Files changed
 
 - `hardware/cad/KINO_CARRIER_BODY/` (new; `print/` and `coupons/`)

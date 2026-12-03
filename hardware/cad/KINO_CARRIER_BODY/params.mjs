@@ -184,6 +184,9 @@ export const P = Object.freeze({
   // to the outer blocks' tails. Fifty-ninth (2026-12-03), the owner: the
   // bracket is too tall, make the legs angled. The top posts become thin
   // feet and the legs climb from beside them to the sheet's height.
+  // Sixtieth (2026-12-03), the owner: the other legs also need to be
+  // short. The bottom posts become feet too; four feet, four climbing
+  // legs, four M2 x 8, the driver through the sheet at the bottom pair.
   combRelief: 1.4,           // the plate's inner face cut back this much over the comb's footprint, combReliefClr a side: 3.0 of plate stays in the lens band; the pockets, funnels and the ID sit on the relieved face
   combReliefClr: 0.75,       // round the comb in its relief, a side
   // The face jig J01 + J02 (forty-ninth cut, 2026-12-01): four pins
@@ -229,22 +232,22 @@ export const P = Object.freeze({
   bracketTongueGap: 0.2,     // the recess in the plate's front under the free span: the leaf is its own layer (one 0.2 slot in print) and the plate's front stays 0.2 under the leaves
   bracketTongueFlex: 0.4,    // the most a leaf is asked to deflect (a head 0.6 high on its flex): PETG at 2000 MPa, 0.4 thick over 3.0 free, 2.7 % strain, about 1 N a leaf
   bracketOverXiao: 1.0,      // the sheet's back this far off the Sense boards' tops (xiaoHeaderInsulator is PROVISIONAL: the air for it)
-  bracketTopAir: 0.5,        // the sheet's, the blocks' and the top posts' fronts this short of the plate's inner face outside the relief
+  bracketTopAir: 0.5,        // the sheet's and the blocks' fronts this short of the plate's inner face outside the relief
   bracketSheetY0: 4.0,       // the sheet's lower edge: 4.0 from the carrier's edge, carrierEdgeKeepOut, over nothing of the carrier's front
   bracketBlockClr: 0.4,      // a block off the module PCBs' edges, a side; the sheet's top edge twice that off their lower edges
   bracketTailY1: 55.0,       // the blocks run past the plate to here (over nothing: JP300 to JP500 end at y 51.9, the module PCBs at 51.3): the legs' landings (fifty-eighth cut)
   bracketLegLand: 3.3,       // a leg lands on this much of its tail's end
-  bracketHoles: [0, 1, 2, 3], // all four of carrierHoles: posts on the bottom pair (y 8.0), feet on the top pair (y 62.8)
-  bracketPost: 8.0,          // a post's square, and a foot's
+  bracketHoles: [0, 1, 2, 3], // all four of carrierHoles: a foot at each (sixtieth cut; posts until then)
+  bracketPost: 8.0,          // a foot's square
   bracketFootT: 1.5,         // a foot's thickness: the short screw's head sits proud on it (fifty-ninth cut)
   bracketLegW: 3.0,          // a leg's width at its root
   bracketLegT: 4.0,          // a leg's thickness at its root, above the foot's front
   bracketLegRootOff: 1.0,    // a leg's root this far inboard of its foot: the pan head and the driver keep their room
-  bracketCboreDepth: 3.7,    // the pan head's seat this far under the post's front: 1.3 of head, 2.4 of well for the driver
-  bracketScrewEngage: 4.0,   // of thread in the 8 mm spacer, nominal; each screw's length follows from its chain (bracket.mjs: M2 x 25 through the posts socketed, M2 x 8 through the feet; the owner finds them, 2026-12-03) and is rounded up to a stock length
+  bracketLegReach: 7.0,      // a bottom leg lands this far up the carrier from its foot's square, in the sheet's underside (bare carrier there: J103 begins at y 10.2 but x 34.75)
+  bracketDriverD: 5.0,       // the pan head's (3.8) and the driver's room above every foot, through the sheet at the bottom pair: a PH1 shaft is 4.0
+  bracketScrewEngage: 4.0,   // of thread in the 8 mm spacer, nominal; the screw's length follows from the chain (foot + carrier + this) and is rounded up to a stock length: M2 x 8, the owner finds them (2026-12-03)
   bracketScrewStock: [8, 10, 12, 14, 16, 18, 20, 22, 25, 30],
-  bracketBoreD: 2.3,         // the screw's way through the post
-  bracketCboreD: 4.2,        // round the 3.8 pan head, open to the front for the driver
+  bracketBoreD: 2.3,         // the screw's way through the foot
 
   // ---- The shell -----------------------------------------------------------
   wall: 6.0,                 // carries an M2 insert hole in each rear end: 1.7 of wall outside the hole (1.2 under a groove), 1.3 inside. 4.5 left 0.75 a side, and a boss on the inner face would stand in the carrier's path from the rear (gated: the carrier's sweep). The body grew 1.5 a side for the inserts (2026-11-21)
