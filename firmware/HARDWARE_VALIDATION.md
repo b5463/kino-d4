@@ -54,6 +54,7 @@ Later the same day on the same unit, each flashed over the link and measured:
   frames. The capture and the update ask the booting lenses themselves: the
   sweep's probes yield to a capture, and its rate search visits a silent
   socket only every fifth pass (11 s for one lens, measured).
+- 0.4.70 (2026-12-03, bench KD4-D121BC, the carrier out and the nodes unpowered): the finder's soft SHOOT button, tapped at (732, 244) through KDP, took the key's path: `host tap 732,244 held 80 ms`, `vf held in 596ms`, then `capture failed - CAMERA_OFFLINE: No lens answered. Try a restart.` with the PROBLEM strip on the glass. The refusal is the nodes' absence; the button is wired to the same path as the switch.
 - The unit shoots 2048x1536 at q95 since this day; a four-camera capture
   completes in 1.5 to 1.9 s, 165 to 195 KB a frame.
 
