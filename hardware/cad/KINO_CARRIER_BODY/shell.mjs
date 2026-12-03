@@ -17,7 +17,7 @@ import fs from "node:fs";
 import { Manifold, CrossSection, cube, box, cylZ, coneZ, cylY, fuse, rbox, status, textSolid } from "./lib.mjs";
 import { P, Z, XY, IDS } from "./params.mjs";
 import { shutterPod, SHUTTER, PLACE } from "./shutter.mjs";
-import { COMB } from "./comb.mjs";
+import { BRACKET as COMB } from "./bracket.mjs";   // the head bracket's plate: the comb's outline, the relief is drawn from it
 
 const SYMBOL = JSON.parse(fs.readFileSync(new URL("../../pcb/kino-d4-carrier-a0/brand/odd-jobs-symbol.json", import.meta.url), "utf8"));
 const MODEL = JSON.parse(fs.readFileSync(new URL("../KINO_FIELD_BODY/brand/kino-d4-mark.json", import.meta.url), "utf8"));

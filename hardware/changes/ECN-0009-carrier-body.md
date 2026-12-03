@@ -1220,6 +1220,15 @@ module PCB with four 0.4 mm leaves, the flex out of the chain. A01 and A02
 unchanged, byte for byte. Two M2 x 25 pan heads join the C03 count for the
 socketed build (the carrier's bottom pair, one size longer).
 
+Fifty-seventh cut (2026-12-03): the bracket on all four of the carrier's
+screw holes, the owner's word: two thin rails flat on the carrier's front,
+one a hole pair, four angled legs (69 to 75 degrees socketed, 49 to 58 soldered) from the rails
+through the gaps between the boards up to the blocks between the heads, a
+post for the centre block. The screws become the carrier's own four, short:
+M2 x 8 pan heads proud on the rails' bosses (the M2 x 25 pair is withdrawn).
+A01 and A02 unchanged, byte for byte. The fifty-sixth cut's `shell.mjs`
+still imported the deleted comb module; fixed here.
+
 ## Files changed
 
 - `hardware/cad/KINO_CARRIER_BODY/` (new; `print/` and `coupons/`)

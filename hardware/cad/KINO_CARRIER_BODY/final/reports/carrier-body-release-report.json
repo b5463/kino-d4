@@ -1,6 +1,6 @@
 {
   "package": "KINO_CARRIER_BODY",
-  "generated": "2026-12-03T19:38:41.272Z",
+  "generated": "2026-12-03T20:29:06.668Z",
   "body": {
     "width": 131.4,
     "height": 83.8,
@@ -158,15 +158,43 @@
       "t": 0.4,
       "w": 2
     },
-    "sheet": {
-      "y": [
-        4,
-        32.6
+    "rails": {
+      "x": [
+        14.95,
+        84.85
       ],
-      "z": [
-        21.5,
-        25
-      ]
+      "y": [
+        [
+          4,
+          8.7
+        ],
+        [
+          58.8,
+          66.8
+        ]
+      ],
+      "t": 1.5,
+      "boss": 8,
+      "holes": [
+        [
+          18.95,
+          62.8
+        ],
+        [
+          80.85,
+          62.8
+        ],
+        [
+          18.95,
+          8
+        ],
+        [
+          80.85,
+          8
+        ]
+      ],
+      "screw": "M2 x 8",
+      "engage": 4.9
     },
     "blocks": [
       [
@@ -182,22 +210,42 @@
         75.04
       ]
     ],
-    "posts": {
-      "at": [
-        [
-          18.95,
-          8
-        ],
-        [
-          80.85,
-          8
-        ]
+    "tails": {
+      "y": [
+        26,
+        55
       ],
-      "square": 8,
-      "screw": "M2 x 14",
-      "engage": 4,
-      "seatZ": 21.3
-    }
+      "z": [
+        21.5,
+        25
+      ]
+    },
+    "legs": [
+      {
+        "name": "bottom left",
+        "deg": 57.88
+      },
+      {
+        "name": "top left",
+        "deg": 48.53
+      },
+      {
+        "name": "bottom right",
+        "deg": 57.88
+      },
+      {
+        "name": "top right",
+        "deg": 48.53
+      }
+    ],
+    "post": [
+      48.2,
+      52.5,
+      12.9,
+      52.2,
+      66.3,
+      21.51
+    ]
   },
   "jig": {
     "bar": [
@@ -289,12 +337,12 @@
       ]
     },
     "B03-KINO_CARRIER_HEAD_BRACKET.stl": {
-      "triangles": 3714,
-      "volumeCm3": 11.63,
+      "triangles": 4298,
+      "volumeCm3": 6.2,
       "size": [
         82.1,
-        13.8,
-        46.4
+        62.8,
+        13.8
       ]
     },
     "J01-KINO_JIG_FACE.stl": {
@@ -433,8 +481,8 @@
       ]
     },
     "KINO_CARRIER_STACK_DUMMY.stl": {
-      "triangles": 1914,
-      "volumeCm3": 81.36,
+      "triangles": 2090,
+      "volumeCm3": 81.39,
       "size": [
         118.4,
         70.8,
@@ -442,8 +490,8 @@
       ]
     },
     "KINO_CARRIER_ASSEMBLED_PREVIEW.stl": {
-      "triangles": 26896,
-      "volumeCm3": 272.21,
+      "triangles": 27612,
+      "volumeCm3": 266.82,
       "size": [
         131.4,
         83.8,
@@ -451,8 +499,8 @@
       ]
     },
     "KINO_CARRIER_OPEN_PREVIEW.stl": {
-      "triangles": 26908,
-      "volumeCm3": 272.21,
+      "triangles": 27624,
+      "volumeCm3": 266.82,
       "size": [
         131.4,
         83.8,
@@ -461,7 +509,7 @@
     }
   },
   "gates": {
-    "total": 259,
+    "total": 260,
     "failed": 0
   },
   "checks": [
@@ -663,7 +711,7 @@
     {
       "name": "B03's ribs bite the heads and nothing else of the bracket touches the stack",
       "pass": true,
-      "details": "0.843 mm^3 of rib inside the four nominal heads (4 ribs a window, 1 at the base, 0.3 proud, 0.9 tall under the 0.5 chamfer); -0.0000 mm^3 of electronics in the bracket's body: the sheet 1 over the Sense boards, the plate 0.2 off the module PCBs, the blocks 0.4 off their edges"
+      "details": "0.843 mm^3 of rib inside the four nominal heads (4 ribs a window, 1 at the base, 0.3 proud, 0.9 tall under the 0.5 chamfer); -0.0000 mm^3 of electronics in the bracket's body: the blocks' tails 1 over the Sense boards, the plate 0.2 off the module PCBs, the blocks 0.4 off their edges"
     },
     {
       "name": "B03's leaves press each head onto its PCB and clear the barrel",
@@ -676,14 +724,19 @@
       "details": "0.4 x 2 over 3 free: 2.67 % strain at 0.4 (a head that high on its flex), 2.37 N/mm, 0.95 N a leaf, 1.9 N a head at the nominal press"
     },
     {
-      "name": "B03 lifts off the shell by nothing: the plate in its relief, the leaves under the funnels, the sheet under the inner face",
+      "name": "B03 lifts off the shell by nothing: the plate in its relief, the leaves under the funnels, the tails under the inner face",
       "pass": true,
-      "details": "0.0000 mm^3 of shell in the bracket, 0.0000 with the leaves bent 0.4 at the tip in a cantilever's shape (under the funnels' flanks); the leaves' tops at Z 26.7, 0.2 under the relieved face at 26.9; the sheet's front at 25, 0.5 under the inner face at 25.5"
+      "details": "0.0000 mm^3 of shell in the bracket, 0.0000 with the leaves bent 0.4 at the tip in a cantilever's shape (under the funnels' flanks); the leaves' tops at Z 26.7, 0.2 under the relieved face at 26.9; the tails' fronts at 25, 0.5 under the inner face at 25.5"
     },
     {
-      "name": "B03's posts stand on the carrier at its own holes with the keep-out kept, the screws reach the spacers",
+      "name": "B03's rails lie on the carrier at all four holes inside the keep-out, the screws reach the spacers",
       "pass": true,
-      "details": "8 square posts at (18.95, 8) and (80.85, 8), their lower faces 4 from the carrier's edge; an M2 x 14 pan head seats at Z 21.3 in a 4.2 counterbore 3.7 deep from the sheet's front, 4 of thread in the 8 spacer"
+      "details": "two 1.5 rails over x 14.95..84.85 at y 4..8.7 and 58.8..66.8, a 8 boss at each of the four holes; an M2 x 8 pan head proud on the boss, 4.9 of thread in the 8 spacer"
+    },
+    {
+      "name": "B03's legs climb at 45 degrees or more through the gaps between the boards, a post under the centre block",
+      "pass": true,
+      "details": "bottom left 57.88, top left 48.53, bottom right 57.88, top right 48.53 degrees; 3 wide in the 4.2 gaps between the XIAO boards, the bottom feet to y 23.9 under the XIAO row (y 24.9), the tails y 26..55 at Z 21.5..25; the post 4 wide at x 50.2"
     },
     {
       "name": "B03's windows are as tall as the head allows",
@@ -1563,12 +1616,12 @@
     {
       "name": "B03-KINO_CARRIER_HEAD_BRACKET.stl overhangs only where a support's scar would hide",
       "pass": true,
-      "details": "0.05 mm^2 facing down past 45 degrees outside the named places (allowed 2), 211.22 inside them: the windows' upper walls (8.1 mm bridges) and the four corner reliefs (horizontal round holes), the plate's lower edge (bridges between the blocks, the plan corners' rounds turning under), the leaves and their roots (faces on the diagonal at 45 degrees exactly), the screw bores and counterbores (2.3 and 4.2 mm horizontal holes); the part stands on its bottom edge, the posts and the sheet's lower edge on the bed, the leaves at 45 degrees; the largest stray at (70.01, 0.97, 36.07)"
+      "details": "0 mm^2 facing down past 45 degrees outside the named places (allowed 2), 1236.91 inside them: the plate's back (the hidden face against the module PCBs: bridges between the blocks, supports from the bed under its two ends), the tails' undersides (short bridges), the leaves (flat 0.4 cantilevers); the part stands feet down, the two rails on the bed, the legs climbing at 45 degrees or more, the windows and the bores vertical holes"
     },
     {
       "name": "B03-KINO_CARRIER_HEAD_BRACKET.stl fits the bed",
       "pass": true,
-      "details": "82.1 x 13.8 x 46.4"
+      "details": "82.1 x 62.8 x 13.8"
     },
     {
       "name": "J01-KINO_JIG_FACE.stl overhangs only where a support's scar would hide",
