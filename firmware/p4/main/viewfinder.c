@@ -98,6 +98,66 @@ static SemaphoreHandle_t s_decode_lock;
 static vf_status_t s_status[4];
 static int64_t s_last_frame_us[4];
 static int64_t s_report_us[4]; /* throttles the per-frame timing line below */
+
+/* ---- White balance on the body (0.4.71) ----------------------------------
+ * The OV3660's own AWB settles short of neutral on every module: Cb and Cr
+ * both about -8 in a dark room and -4/-2 under the bench lamp, in every
+ * content band, and nothing in the sensor's ISP moved it (thirteen register
+ * variants, 2026-12-03). So the body measures the residual itself, on the
+ * lens's own decoded preview tile: the mean of R, G and B over a 1-in-16
+ * grid of the pixels that are neither black nor clipped, smoothed over
+ * about twenty frames. G/R and G/B are the factors that lens's AWB gains
+ * want; capture.c writes them into the lens for the frame. Per lens, so the
+ * modules' own colour differences (#263) are trimmed with it.
+ *
+ * Two feeds: every decoded preview tile, and the thumbnail decode of every
+ * capture's metering frame (thumb.c). The second one is not a nicety: a
+ * KDP host puts the screen plate up and the plate stops the finder, so a
+ * body on the bench or tethered to Studio never has a preview frame; with
+ * the capture feed, every picture teaches the next. */
+static float s_wb_r[4], s_wb_b[4];
+static uint32_t s_wb_frames[4];
+
+void viewfinder_wb_feed(int cam, const uint16_t *px, uint32_t w, uint32_t h, uint32_t stride) {
+  if (cam < 0 || cam > 3 || px == NULL || w == 0 || h == 0) return;
+  uint32_t step = 1;
+  while ((w / step) * (h / step) > 6000) step++;   /* about five thousand samples whatever the size */
+  uint32_t sr = 0, sg = 0, sb = 0, n = 0;
+  for (uint32_t y = 0; y < h; y += step) {
+    const uint16_t *row = px + (size_t)y * stride;
+    for (uint32_t x = 0; x < w; x += step) {
+      const uint16_t p = row[x];
+      const uint32_t r = ((p >> 11) & 0x1f) << 3, g = ((p >> 5) & 0x3f) << 2, b = (p & 0x1f) << 3;
+      const uint32_t hi = r > g ? (r > b ? r : b) : (g > b ? g : b);
+      if (hi < 24 || hi > 232) continue;
+      sr += r;
+      sg += g;
+      sb += b;
+      n++;
+    }
+  }
+  if (n < 200 || sr == 0 || sb == 0) return;
+  float fr = (float)sg / (float)sr, fb = (float)sg / (float)sb;
+  if (fr < 0.5f) fr = 0.5f;
+  if (fr > 2.5f) fr = 2.5f;
+  if (fb < 0.5f) fb = 0.5f;
+  if (fb > 2.5f) fb = 2.5f;
+  if (s_wb_frames[cam] == 0) {
+    s_wb_r[cam] = fr;
+    s_wb_b[cam] = fb;
+  } else {
+    s_wb_r[cam] += (fr - s_wb_r[cam]) * 0.05f;
+    s_wb_b[cam] += (fb - s_wb_b[cam]) * 0.05f;
+  }
+  s_wb_frames[cam]++;
+}
+
+bool viewfinder_wb(int cam, float *r, float *b) {
+  if (cam < 0 || cam > 3 || s_wb_frames[cam] == 0) return false;
+  if (r) *r = s_wb_r[cam];
+  if (b) *b = s_wb_b[cam];
+  return true;
+}
 /* Throttles the dropped-frame line, separately from s_report_us: a camera that
  * is dropping every frame never reaches the timing line at all, so sharing one
  * throttle would mean the drop line only ever appeared when the drops stopped. */
@@ -453,6 +513,7 @@ static bool pump_camera(int cam) {
   s_status[cam].frames++;
   s_status[cam].bytes = res.size;
   s_status[cam].state = VF_LIVE;
+  viewfinder_wb_feed(cam, s_tile[cam], VF_W, VF_H, VF_W);
 
   /*
    * Where a preview frame's time actually goes, once a second per camera.

@@ -1,4 +1,5 @@
 #include "thumb.h"
+#include "viewfinder.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -412,7 +413,7 @@ out:
   return result;
 }
 
-esp_err_t thumb_write(const uint8_t *jpeg, size_t len, const char *path) {
+esp_err_t thumb_write(const uint8_t *jpeg, size_t len, const char *path, int cam) {
   if (!thumb_ready() || jpeg == NULL || len < 4 || path == NULL) return ESP_ERR_INVALID_STATE;
 
   jpeg_decode_picture_info_t info;
@@ -450,6 +451,10 @@ esp_err_t thumb_write(const uint8_t *jpeg, size_t len, const char *path) {
     klog("P4", "thumb: decode failed: %s", esp_err_to_name(err));
     goto done;
   }
+  /* The decoded frame, before it is scaled: what this lens's white balance
+   * left behind, for the next capture (viewfinder.c). `cam` is -1 when the
+   * caller has no lens to credit. */
+  viewfinder_wb_feed(cam, (const uint16_t *)s_full, info.width, info.height, pad_w);
 
   const int n = scale_sixteenths(info.width, info.height);
   /*

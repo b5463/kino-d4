@@ -54,7 +54,7 @@ bool thumb_ready(void);
  * `jpeg` is the full-size frame as it came off the node — the same buffer
  * that is about to be written to the card, so no file is read back.
  */
-esp_err_t thumb_write(const uint8_t *jpeg, size_t len, const char *path);
+esp_err_t thumb_write(const uint8_t *jpeg, size_t len, const char *path, int cam);
 
 /**
  * Decode a stored JPEG into an RGB565 tile, scaled to fit and centred.

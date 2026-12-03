@@ -201,4 +201,16 @@ void viewfinder_status(int cam, vf_status_t *out);
 /** Smoothed frames per second times ten, 0 when the finder has never run. */
 uint32_t viewfinder_fps_x10(int cam);
 
+/**
+ * The residual white balance this lens's preview shows (0.4.71): the factors
+ * its red and blue AWB gains want so the picture's mean comes out neutral,
+ * measured on the decoded tile and smoothed. false until it has a frame.
+ */
+bool viewfinder_wb(int cam, float *r, float *b);
+
+/** Feed the measurement a decoded RGB565 picture of this lens: the finder's
+ * own tiles come through here, and thumb.c sends every capture's metering
+ * frame, because a KDP host's screen plate stops the finder. */
+void viewfinder_wb_feed(int cam, const uint16_t *px, uint32_t w, uint32_t h, uint32_t stride);
+
 #endif

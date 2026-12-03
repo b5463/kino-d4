@@ -57,6 +57,23 @@ Later the same day on the same unit, each flashed over the link and measured:
 - 0.4.70 (2026-12-03, bench KD4-D121BC, the carrier out and the nodes unpowered): the finder's soft SHOOT button, tapped at (732, 244) through KDP, took the key's path: `host tap 732,244 held 80 ms`, `vf held in 596ms`, then `capture failed - CAMERA_OFFLINE: No lens answered. Try a restart.` with the PROBLEM strip on the glass. The refusal is the nodes' absence; the button is wired to the same path as the switch.
 - The unit shoots 2048x1536 at q95 since this day; a four-camera capture
   completes in 1.5 to 1.9 s, 165 to 195 KB a frame.
+- 0.4.71 (2026-12-03, bench KD4-D121BC, the D1 stack, four nodes on stock
+  camnode at the shared version, the room lamp): white balance on the body.
+  Before (CAP_001784, the nodes' own AWB), cam2's bands Y 60-90 / 90-130 /
+  130-180 sat at Cb/Cr -2.9/-3.0, -4.0/-1.8, -3.4/-1.6: the green cast as a
+  constant chroma offset. With the third 0.4.71 image deployed over the link
+  (FW_END OK, 77 KB internal free, 69 KB min, 23 KB largest DMA at 108 s),
+  three captures CAP_001788..790 logged `wb trim r/b: cam1 1.09/1.12 cam2
+  1.09/1.12 cam3 1.09/1.12 cam4 1.09/1.12` (the one line, under the ring's
+  100 chars), the four trims the meter's because the plate stops the finder
+  and only the metering lens is measured. CAP_001791 pulled C1..C4: every
+  lens within +-2 Cb/Cr in the Y 60-90, 90-130 and 130-180 bands (cam2
+  +0.4/-1.6, -0.1/+0.8, +1.8/+1.3; cam1 +0.4/-1.8, -0.2/+0.1, +0.3/+2.2).
+  The dark bands (Y 20-60) still read Cr -4 to -7.5 on every lens: the
+  shadow part of the cast is not a gain error and stays. Frames 408 to
+  519 KB at 2048x1536 q95 under this lamp, 3.0 to 3.4 s a capture, spread
+  141 to 157 us. cam1 had run a diagnostic node image for the earlier
+  experiments and was put back on the stock build before these captures.
 
 ## Status — updated 2026-12-01, firmware 0.4.64: the first stacked bench on the D1 carrier
 

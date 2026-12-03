@@ -143,6 +143,13 @@ static cJSON *default_config(void) {
   cJSON_AddNumberToObject(w, "denoise", 1);
   cJSON_AddNumberToObject(w, "sharpness", 1);
   cJSON_AddBoolToObject(w, "saveOriginals", true);
+  /* White balance on the body (0.4.71): the sensor's AWB settles short of
+   * neutral on every module, so the body measures the residual on each
+   * lens's preview and trims that lens's gains at capture. The two numbers
+   * multiply on top of the measured part, 1.0 = none. */
+  cJSON_AddBoolToObject(w, "wbAuto", true);
+  cJSON_AddNumberToObject(w, "wbTrimR", 1.0);
+  cJSON_AddNumberToObject(w, "wbTrimB", 1.0);
 
   cJSON *q = cJSON_AddObjectToObject(c, "quad");
   cJSON_AddBoolToObject(q, "flash", false);

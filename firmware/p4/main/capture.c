@@ -1,6 +1,7 @@
 #include "capture.h"
 #include "cam_sched.h"
 
+#include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -1345,6 +1346,78 @@ static void apply_sensor_settings(uint32_t ask, capture_report_t *r) {
  * loops hide it. The lock earns its default once a per-lens trim (#263)
  * scales what it writes to each module.
  */
+/* ---- White balance on the body (0.4.71) ----------------------------------
+ * The sensor's own AWB leaves every lens green (viewfinder.c has the
+ * numbers). The body knows the residual per lens from its preview tile and,
+ * on top of that, carries a manual trim (`wiggle.wbTrimR` / `wbTrimB`,
+ * multipliers, 1.0 = none; `wiggle.wbAuto` false turns the measured part
+ * off). At capture the lens's own AWB gains are read, multiplied and
+ * written back for the frame through the loop lock (#263), which also
+ * holds its exposure where it already was; after the frames are in the
+ * lens is let go as before. A lens whose trim is unity is not touched. */
+static void wb_trim_for(int cam, float *tr, float *tb) {
+  double mr = 1.0, mb = 1.0;
+  (void)config_num("wiggle.wbTrimR", &mr);
+  (void)config_num("wiggle.wbTrimB", &mb);
+  float ar = 1.0f, ab = 1.0f;
+  if (config_bool("wiggle.wbAuto", true)) {
+    if (!viewfinder_wb(cam, &ar, &ab) && !(s_thumb_cam >= 0 && viewfinder_wb(s_thumb_cam, &ar, &ab))) {
+      ar = 1.0f;
+      ab = 1.0f;
+    }
+  }
+  float r = (float)mr * ar, b = (float)mb * ab;
+  if (r < 0.25f) r = 0.25f;
+  if (r > 4.0f) r = 4.0f;
+  if (b < 0.25f) b = 0.25f;
+  if (b > 4.0f) b = 4.0f;
+  *tr = r;
+  *tb = b;
+}
+
+static uint32_t trim_gain(uint32_t gain, float factor) {
+  double v = (double)gain * (double)factor + 0.5;
+  if (v > 4095.0) v = 4095.0;   /* twelve bits, 0x400 = 1x */
+  if (v < 1.0) v = 1.0;
+  return (uint32_t)v;
+}
+
+static void trim_white(uint32_t ask, capture_report_t *r) {
+  char line[200];
+  int n = 0;
+  uint32_t done = 0;
+  for (int i = 0; i < CAPTURE_CAMS; i++) {
+    if ((ask & (1u << i)) == 0) continue;
+    float tr, tb;
+    wb_trim_for(i, &tr, &tb);
+    if (fabsf(tr - 1.0f) < 0.005f && fabsf(tb - 1.0f) < 0.005f) continue;
+    camlink_loop_t loop;
+    bool locked = false;
+    if (camlink_read_loop_ch(i, &loop, &locked, SENSOR_APPLY_TIMEOUT_MS) != ESP_OK) {
+      klog(cam_tag(i), "white balance not trimmed: the lens did not report its loops");
+      continue;
+    }
+    camlink_sensor_t want;
+    memset(&want, 0, sizeof want);
+    want.has_loop = true;
+    want.loop_lock = true;
+    want.loop = loop;
+    want.loop.awb_r = trim_gain(loop.awb_r, tr);
+    want.loop.awb_b = trim_gain(loop.awb_b, tb);
+    if (camlink_set_sensor_ch(i, &want, NULL, SENSOR_APPLY_TIMEOUT_MS) == ESP_OK) {
+      done |= 1u << i;
+      /* Short: the ring keeps about a hundred characters of a line. */
+      if (n < (int)sizeof line - 24) {
+        n += snprintf(line + n, sizeof line - (size_t)n, "%scam%d %.2f/%.2f", n ? " " : "", i + 1, (double)tr, (double)tb);
+      }
+    } else {
+      klog(cam_tag(i), "white balance trim refused; shooting on its own gains");
+    }
+  }
+  r->loop_locked |= done;
+  if (done) klog("P4", "wb trim r/b: %s", line);
+}
+
 static bool lock_loops(uint32_t ask, int meter, capture_report_t *r) {
   if (meter < 0 || meter >= CAPTURE_CAMS || (ask & (1u << meter)) == 0) return false;
   camlink_loop_t loop;
@@ -1355,6 +1428,10 @@ static bool lock_loops(uint32_t ask, int meter, capture_report_t *r) {
          esp_err_to_name(rd));
     return false;
   }
+  float tr, tb;
+  wb_trim_for(meter, &tr, &tb);
+  loop.awb_r = trim_gain(loop.awb_r, tr);
+  loop.awb_b = trim_gain(loop.awb_b, tb);
   camlink_sensor_t want;
   memset(&want, 0, sizeof want);
   want.has_loop = true;
@@ -1373,9 +1450,9 @@ static bool lock_loops(uint32_t ask, int meter, capture_report_t *r) {
   r->loop_from = meter;
   r->loop_locked = done;
   r->loop = loop;
-  klog("P4", "loops from cam%d on %d cam(s): exposure %lu gain %lu awb %lu/%lu/%lu", meter + 1,
+  klog("P4", "loops from cam%d on %d cam(s): exposure %lu gain %lu awb %lu/%lu/%lu (wb trim r %.2f b %.2f)", meter + 1,
        __builtin_popcount(done), (unsigned long)loop.exposure, (unsigned long)loop.gain,
-       (unsigned long)loop.awb_r, (unsigned long)loop.awb_g, (unsigned long)loop.awb_b);
+       (unsigned long)loop.awb_r, (unsigned long)loop.awb_g, (unsigned long)loop.awb_b, (double)tr, (double)tb);
   return done != 0;
 }
 
@@ -1680,8 +1757,12 @@ esp_err_t capture_fire(const char *source, capture_report_t *out) {
    * on the next frame, and the node waits that frame out before it exposes
    * (ENCODE_SETTLE_US on its side), so the trigger pays at most one frame. */
   r.loop_from = -1;
-  if (strcmp(r.mode, "quad") != 0 && config_bool("wiggle.lockLoops", false)) {
-    lock_loops(ask, s_thumb_cam, &r);
+  if (strcmp(r.mode, "quad") != 0) {
+    if (config_bool("wiggle.lockLoops", false)) {
+      lock_loops(ask, s_thumb_cam, &r);
+    } else {
+      trim_white(ask, &r);
+    }
   }
 
   flash = flash_wanted(r.mode);
@@ -1867,7 +1948,7 @@ esp_err_t capture_fire(const char *source, capture_report_t *out) {
     snprintf(thumb_path, sizeof thumb_path, "%s/THUMB.JPG", store.dir);
     const int64_t th0 = esp_timer_get_time();
     const esp_err_t th =
-        thumb_write(s_worker[s_thumb_cam].jpeg, s_worker[s_thumb_cam].jpeg_bytes, thumb_path);
+        thumb_write(s_worker[s_thumb_cam].jpeg, s_worker[s_thumb_cam].jpeg_bytes, thumb_path, s_thumb_cam);
     r.thumbnail_ms = ms_since(th0);
     if (th != ESP_OK) {
       /* Not a capture failure - the frames are on the card and readable, and a

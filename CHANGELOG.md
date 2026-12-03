@@ -6,6 +6,29 @@ KINO has no published release yet. Changes intended for the first release collec
 
 ### Changed
 
+- **Firmware 0.4.71: white balance on the body.** Every picture came out green:
+  the OV3660's own AWB settles short of neutral on every module (Cb and Cr
+  both about -8 in a dark room, -4/-2 under the lamp, in every content band),
+  and thirteen register variants on one node against stock nodes in the same
+  capture (AWB mode and ranges, LENC, gamma, the colour matrix, black level
+  compensation and target, manual unity gains, the black levels read back
+  equal) moved none of it. So the body does it: the viewfinder measures each
+  lens's residual on its decoded preview tile (the mean of R, G and B over a
+  1-in-16 grid of pixels that are neither black nor clipped, smoothed over
+  about twenty frames) and at capture reads that lens's AWB gains, multiplies
+  red and blue by what the measurement says, and writes them back for the
+  frame through the loop lock of 0.4.68, which also holds its exposure where
+  it already was; after the frames are in the lens is let go. Per lens, so
+  the modules' own colour differences (#263) go with it. `wiggle.wbAuto`
+  (true) turns the measured part off; `wiggle.wbTrimR` and `wbTrimB` (1.0)
+  multiply on top. With `wiggle.lockLoops` on, the metering lens's trimmed
+  gains go to all four. The log says `wb trim r/b: cam1 1.07/1.12 cam2
+  1.07/1.12 ...` per capture. Quad is untouched, as the lock is.
+  Two feeds: the finder's tiles, and the thumbnail decode of every capture's
+  metering frame, because a KDP host's screen plate stops the finder and a
+  body on the bench or tethered to Studio would otherwise never measure;
+  with the second feed every picture teaches the next, and the first picture
+  after a boot with the finder dark shoots on the sensor's own gains.
 - **Firmware 0.4.70: a soft shutter on the finder, temporary.** The dev carrier's
   shutter switch is not in its pod yet (the fifty-third cut is on the bench),
   so SHOOT carries a SHOOT button at the hand's edge, mid-height, over the
