@@ -18,9 +18,7 @@ export const RELEASE_SET = [
   { file: "B02-KINO_CARRIER_SHUTTER_BUTTON.stl", dir: "print", parts: 1 },
   { file: "B03-KINO_CARRIER_HEAD_COMB.stl", dir: "print", parts: 1 },
   // The face jig: a tool, not a part of the body. J = jigs.
-  { file: "J01-KINO_JIG_FACE_PINS.stl", dir: "print", parts: 1 },
-  { file: "J02-KINO_JIG_FACE_HANDLE.stl", dir: "print", parts: 1 },
-  { file: "J03-KINO_JIG_FACE_LOCK.stl", dir: "print", parts: 1 },
+  { file: "J01-KINO_JIG_FACE.stl", dir: "print", parts: 1 },
   // Coupons: pieces of the real parts cut out with boxes. Print these first.
   { file: "T01-KINO_COUPON_SHRINK_BAR.stl", dir: "coupons", parts: 1 },
   { file: "T02-KINO_COUPON_POCKET_GAUGE.stl", dir: "coupons", parts: 1 },
@@ -55,9 +53,7 @@ export const RELEASE_PROCESS = {
   "B01-KINO_CARRIER_LENS_COVER.stl": "FDM, black PETG, 0.20 mm (its heights are whole layers), back down, no support, a 4 mm outer brim for the arms, and the two breakaway ears at the bottom corners printed with it (fifty-first cut: an arm lifted on two brimmed prints); twist each ear off at the corner by hand after the print cools (one-layer necks waisted on the corner line); a fingernail takes any whisker; minimum layer time 10 s for the lip",
   "B02-KINO_CARRIER_SHUTTER_BUTTON.stl": "FDM, dark blue PLA, 0.08 mm, flange down, no support; the plunger alone",
   "B03-KINO_CARRIER_HEAD_COMB.stl": "FDM, black PETG, 0.20 mm, front face down, no support, no brim: the head comb, a 1.4 mm plate with four 8.1 windows chamfered 0.6 on the back; it goes onto the four heads before the core goes in",
-  "J01-KINO_JIG_FACE_PINS.stl": "FDM, black PETG, 0.20 mm, pins up (the bar's back on the bed), no support, no brim: the face jig's pin bar, four 7.0 pins under 45 degree cones that seat in the face's cells, each running through the face, the plate's bore and the empty camera pocket into the cavity, where it necks to 4.8 and ends in a 7.0 head for the lock bar; the rail groove across the underside; on before the core, never with it in; glued back to back into J02's pocket, medium CA",
-  "J03-KINO_JIG_FACE_LOCK.stl": "FDM, black PETG, 0.20 mm, ramps up (the front face on the bed), no support, no brim: the face jig's lock bar, 83 x 17 x 3 in the comb's relief behind the plate, a keyhole at each pin: dropped over the four heads and slid 3.5 mm it rides the necks and its ramps draw it forward: the clamp",
-  "J02-KINO_JIG_FACE_HANDLE.stl": "FDM, dark blue PLA, 0.20 mm, mark up, no support: the face jig's handle plate, the ODD JOBS wordmark raised 0.8 on its top, 40 wide, two 10 mm tabs past the face's edges, a 0.4 pocket in its bed face for J01's back",
+  "J01-KINO_JIG_FACE.stl": "FDM, black PETG, 0.20 mm, standing on its long edge as the file lies (the plate's, the bar's and the arms' bottom edges on the bed), no support, a 4 mm brim: the face jig in one piece (fifty-fourth cut): a 3.6 bar in the cover's track with four 7.0 pins under 45 degree cones that seat in the face's cells and run through the face and the plate's bores into the empty pockets; the handle plate across the face with the ODD JOBS wordmark raised 0.8 on its top and two 10 mm tabs; from each tab a 3.6 mm spring arm back along the side wall to a 30 degree tooth that hooks behind the wall's rear end, the frame off: the arms splay 2.1 to go over the walls and clamp the body to the handle with about 5 N each. On before the core, never with it in; a tool, not a part of the body",
   "T01-KINO_COUPON_SHRINK_BAR.stl": "FDM, black PETG, 0.20 mm: a 100 x 10 x 3 bar; measure it, set the slicer's shrink compensation, never scale the shell",
   "T02-KINO_COUPON_POCKET_GAUGE.stl": "FDM, black PETG, 0.20 mm, plate down: three clearance camera pockets of 8.7, 9.0 and 9.3 mm with their funnels, reliefs and bores, each labelled; one head on its XIAO must float in the 9.0 without touching",
   "T12-KINO_COUPON_LEDGE_RING.stl": "FDM, black PETG, 0.20 mm, front end down like the shell, no support: a 9 mm ring of the shell's four walls round the ledge (6 mm behind it, 3 ahead) with the eight crush ribs and their ramps; the real carrier with its four heads slides in from the rear and lands on the ribs and the ledge in plain view; print it before the shell",
