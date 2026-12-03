@@ -1213,6 +1213,13 @@ header's insulator height, the spacer height with the socket home, the
 head size (the first pocket was loose) and stack height on a seated node,
 the pins' hold, the active area's position, the field of view.
 
+Fifty-sixth cut (2026-12-03): the head comb becomes the head bracket on
+the owner's design, a part on the carrier's own two bottom screw holes
+that holds the four heads in its ribbed windows and presses each onto its
+module PCB with four 0.4 mm leaves, the flex out of the chain. A01 and A02
+unchanged, byte for byte. Two M2 x 25 pan heads join the C03 count for the
+socketed build (the carrier's bottom pair, one size longer).
+
 ## Files changed
 
 - `hardware/cad/KINO_CARRIER_BODY/` (new; `print/` and `coupons/`)

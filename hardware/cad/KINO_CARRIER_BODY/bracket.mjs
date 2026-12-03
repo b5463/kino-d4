@@ -1,0 +1,158 @@
+// The head bracket B03 (fifty-sixth cut, 2026-12-03): the comb grown onto
+// the carrier. The owner, with the fifty-fifth cut's comb in the body: the
+// windows hold the heads nicely, but a thin object through the bore pushes
+// a head out of position; the heads are pressed into nothing. True by the
+// numbers: the lens front stops 1.0 short of the pocket floor, the pocket
+// is 9.0 round a 7.9 head, and the comb held the heads by its ribs'
+// friction and itself by the funnels, nothing in Z. His answer: a part on
+// the carrier's own screw holes, round the module PCBs, with a bar that
+// holds the heads in position, negating the flex. This is that part.
+//
+// What it is. One PETG part in three bands:
+//   - the posts: two square posts standing on the carrier's front at its
+//     two bottom screw holes (the carrier's own M2 screws, one size longer,
+//     go through them into the spacers), the pan head sunk in a counterbore
+//     a driver reaches through the sheet;
+//   - the sheet: a slab over the XIAO row from the posts up to just short
+//     of the module PCBs' lower edges, 1.0 off the Sense boards' tops and
+//     0.5 off the plate's inner face. It is the beam that makes the part
+//     stiff from post to post, and the bed face in print;
+//   - the plate: the comb's own plate, in its relief, carried by three
+//     blocks that stand in the gaps between the module PCBs down onto the
+//     sheet. Each window the gauge's 8.1 with four 0.3 crush ribs (T02's
+//     "fits perfectly"), the plain X+ and Y+ walls the datum, the entry
+//     chamfer at the back. And over each window's four corners a tongue:
+//     a 0.4 mm leaf that reaches in over the head's corner, outside the
+//     barrel, its underside bracketPress below the head's nominal face.
+//     The head is pressed down onto its module PCB by four leaves; a head
+//     high on its flex deflects them, a head low still meets them. The
+//     flex is out of the chain: the head's Z is its PCB's, through the
+//     bracket's own screws to the carrier, the ledge's datum.
+//
+// The shell did not change. The plate rides in the forty-eighth cut's
+// relief, the tongues under the pockets' funnels, and the bosses that
+// seated the comb on the funnels are gone: a part screwed to the carrier
+// and seated on the shell would fight itself.
+//
+// Z: head face = module PCB front + camHeadH (the owner's caliper, 2.0).
+// Print: on its bottom edge, the posts and the sheet's lower edge on the
+// bed, the plate standing, the windows and the bores horizontal holes.
+// The tongues climb or hang at 45 degrees, single-wall leaves.
+import { Manifold, box, rbox, cylZ, fuse } from "./lib.mjs";
+import { P, Z, XY } from "./params.mjs";
+
+export const BRACKET = (() => {
+  const w = P.combWindow, m = P.combMargin, xs = P.cameraXs, ly = XY.lensY;
+  const x0 = xs[0] - w / 2 - m, x1 = xs[xs.length - 1] + w / 2 + m;   // the comb's plate: its relief in the shell is drawn from this
+  const y0 = ly - w / 2 - m, y1 = ly + w / 2 + m;
+  const faceZ = Z.modulePcbFront + P.camHeadH;                 // the head's square front face, nominal
+  const tongueZ0 = faceZ - P.bracketPress;                     // the leaves' undersides, this far below the face: the press
+  const tongueZ1 = tongueZ0 + P.bracketTongueT;
+  const plateZ0 = Z.modulePcbFront + P.bracketBackAir;         // the plate's back, off the module PCBs
+  const plateZ1 = tongueZ0 - P.bracketTongueGap;               // its front, the leaves' gap under their free span
+  const grip = plateZ1 - plateZ0 - P.combChamfer;              // the straight ribbed window
+  const sheetZ0 = Z.senseTop + P.bracketOverXiao;              // the sheet over the XIAO row
+  const sheetZ1 = Z.plateInner - P.bracketTopAir;              // and under the plate's inner face
+  const sheetY0 = P.bracketSheetY0, sheetY1 = ly - P.camModulePcb[1] / 2 - P.bracketBlockClr * 2;   // the sheet's top edge short of the module PCBs' lower edges
+  const holes = P.bracketHoles.map((i) => P.carrierHoles[i]);
+  const seatZ = sheetZ1 - P.bracketCboreDepth;                 // the pan head's seat under the sheet's front
+  const screwMin = seatZ - Z.carrierFront + P.carrierT + P.bracketScrewEngage;   // the screw: the post, the carrier and its bite in the spacer
+  const screwLen = P.bracketScrewStock.find((l) => l >= screwMin - 1e-9) ?? NaN;
+  const screwEngage = screwLen - (seatZ - Z.carrierFront + P.carrierT);
+  // the blocks between neighbouring module PCBs, bracketBlockClr off each
+  const blocks = [];
+  for (let i = 0; i + 1 < xs.length; i++) blocks.push([xs[i] + P.camModulePcb[0] / 2 + P.bracketBlockClr, xs[i + 1] - P.camModulePcb[0] / 2 - P.bracketBlockClr]);
+  const reliefY0 = y0 - P.combReliefClr;                       // the shell's relief begins here: outside it the inner face is Z.plateInner
+  return Object.freeze({ x0, x1, y0, y1, faceZ, tongueZ0, tongueZ1, plateZ0, plateZ1, grip, sheetZ0, sheetZ1, sheetY0, sheetY1, holes, seatZ, screwLen, screwEngage, blocks, reliefY0,
+    w: x1 - x0, h: y1 - y0, windows: xs.map((x) => [x, ly]) });
+})();
+
+/** The crush ribs: two on the X- wall and two on the Y- wall of each window, the plain X+ and Y+ walls the datum. */
+export function bracketRibs() {
+  const B = BRACKET, w = P.combWindow, b = P.combRibBase, p = P.combRibProud;
+  const zb = B.plateZ0 + P.combChamfer, zt = B.plateZ1;
+  const ribs = [];
+  for (const [x, y] of B.windows) {
+    for (const f of P.combRibAt) {
+      const ys = y - w / 2 + f * w, xs = x - w / 2 + f * w;
+      ribs.push(Manifold.hull([
+        box(x - w / 2 - 0.01, ys - b / 2, zb, x - w / 2 + 0.01, ys + b / 2, zt),
+        box(x - w / 2 + p - 0.01, ys - 0.01, zb + p, x - w / 2 + p, ys + 0.01, zt),
+      ]));
+      ribs.push(Manifold.hull([
+        box(xs - b / 2, y - w / 2 - 0.01, zb, xs + b / 2, y - w / 2 + 0.01, zt),
+        box(xs - 0.01, y - w / 2 + p - 0.01, zb + p, xs + 0.01, y - w / 2 + p, zt),
+      ]));
+    }
+  }
+  return ribs;
+}
+
+/** One leaf per window corner: a strip along the diagonal from the tip radius to the root, the root a block down onto the plate. */
+function tongueAt(x, y, sx, sy, free = true) {
+  const t0 = BRACKET.tongueZ0, t1 = BRACKET.tongueZ1, tip = P.bracketTongueTip, root = P.bracketTongueRoot, rw = P.bracketTongueRootW, hw = P.bracketTongueW / 2;
+  const parts = [box(root - 0.01, -hw, BRACKET.plateZ1 - 0.01, root + rw, hw, t1)];   // the root block, on the plate's front
+  if (free) parts.push(box(tip, -hw, t0, root + 0.01, hw, t1));                       // the free span
+  const deg = Math.atan2(sy, sx) * 180 / Math.PI;
+  return fuse(parts).rotate([0, 0, deg]).translate([x, y, 0]);
+}
+export function bracketTongues(free = true) {
+  const out = [];
+  for (const [x, y] of BRACKET.windows) for (const sx of [-1, 1]) for (const sy of [-1, 1]) out.push(tongueAt(x, y, sx, sy, free));
+  return out;
+}
+
+/** The free spans bent: a cantilever's shape, the tip lifted d, in n radial
+ * steps each lifted by the shape at its tip end (the outer bound). For the
+ * gate that keeps a bent leaf out of the funnel's flank. */
+export function bracketTonguesBent(d, n = 6) {
+  const t0 = BRACKET.tongueZ0, t1 = BRACKET.tongueZ1, tip = P.bracketTongueTip, root = P.bracketTongueRoot, hw = P.bracketTongueW / 2, L = root - tip;
+  const shape = (xi) => (3 * xi * xi - xi ** 3) / 2;   // xi from the root, 0..1
+  const out = [];
+  for (const [x, y] of BRACKET.windows) for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
+    const deg = Math.atan2(sy, sx) * 180 / Math.PI, segs = [];
+    for (let i = 0; i < n; i++) {
+      const r0 = tip + (L * i) / n, r1 = tip + (L * (i + 1)) / n;         // from the tip outward
+      const lift = d * shape(1 - (r0 - tip) / L);                        // the shape at the segment's inner (tip-side) end
+      segs.push(box(r0 - 0.01, -hw, t0 + lift, r1 + 0.01, hw, t1 + lift));
+    }
+    out.push(fuse(segs).rotate([0, 0, deg]).translate([x, y, 0]));
+  }
+  return out;
+}
+
+export function buildBracket(withRibs = true) {
+  const B = BRACKET, w = P.combWindow, r = P.camPocketCornerRelief, c = P.combChamfer, post = P.bracketPost;
+  const adds = [rbox(B.x0, B.y0, B.plateZ0, B.x1, B.y1, B.plateZ1, P.combCornerR)];
+  // the sheet over the XIAO row, from the posts' feet to short of the module PCBs
+  adds.push(box(B.x0, B.sheetY0, B.sheetZ0, B.x1, B.sheetY1, B.sheetZ1));
+  // the blocks: on the sheet, up into the plate between the module PCBs; only inside the relief's band do they rise past the sheet's front
+  for (const [bx0, bx1] of B.blocks) {
+    adds.push(box(bx0, B.sheetY1 - 0.01, B.sheetZ0, bx1, B.y1, B.sheetZ1));
+    // inside the relief's band it rises to the plate's front, its step a 45 degree ramp (a face in print)
+    const yr = B.reliefY0 + P.bracketTopAir / 2;
+    adds.push(Manifold.hull([box(bx0, yr, B.sheetZ0, bx1, yr + 0.01, B.sheetZ1), box(bx0, yr + (B.plateZ1 - B.sheetZ1), B.sheetZ0, bx1, B.y1, B.plateZ1)]));
+  }
+  // the posts, square, from the carrier's front up into the sheet
+  for (const [hx, hy] of B.holes) adds.push(box(hx - post / 2, hy - post / 2, Z.carrierFront, hx + post / 2, hy + post / 2, B.sheetZ0 + 0.01));
+  const cuts = [];
+  for (const [hx, hy] of B.holes) {
+    cuts.push(cylZ(hx, hy, Z.carrierFront - 1, P.bracketBoreD / 2, B.sheetZ1 - Z.carrierFront + 2, 32));   // the screw's way
+    cuts.push(cylZ(hx, hy, B.seatZ, P.bracketCboreD / 2, B.sheetZ1 - B.seatZ + 1, 32));                    // the pan head's counterbore, open to the front for the driver
+  }
+  for (const [x, y] of B.windows) {
+    cuts.push(box(x - w / 2, y - w / 2, B.plateZ0 - 1, x + w / 2, y + w / 2, B.plateZ1 + 1));
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) cuts.push(cylZ(x + sx * w / 2, y + sy * w / 2, B.plateZ0 - 1, r, B.plateZ1 - B.plateZ0 + 2, 24));
+    cuts.push(Manifold.hull([
+      box(x - w / 2 - c, y - w / 2 - c, B.plateZ0 - 0.01, x + w / 2 + c, y + w / 2 + c, B.plateZ0),
+      box(x - w / 2, y - w / 2, B.plateZ0 + c, x + w / 2, y + w / 2, B.plateZ0 + c + 0.01),
+    ]));
+    // the recess under each leaf's free span, so the leaf is its own layer and can bend
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
+      const deg = Math.atan2(sy, sx) * 180 / Math.PI, hw = P.bracketTongueW / 2 + 0.3;
+      cuts.push(box(w / 2 - 0.5, -hw, B.plateZ1 - P.bracketTongueGap, P.bracketTongueRoot + 0.01, hw, B.plateZ1 + 1).rotate([0, 0, deg]).translate([x, y, 0]));
+    }
+  }
+  const bare = fuse(adds).subtract(fuse(cuts)).add(fuse(bracketTongues()));
+  return withRibs ? bare.add(fuse(bracketRibs())) : bare;
+}

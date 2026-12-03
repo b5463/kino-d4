@@ -1,6 +1,6 @@
 {
   "package": "KINO_CARRIER_BODY",
-  "generated": "2026-12-03T17:38:07.193Z",
+  "generated": "2026-12-03T19:37:36.658Z",
   "body": {
     "width": 131.4,
     "height": 83.8,
@@ -125,19 +125,19 @@
       42.1
     ]
   },
-  "comb": {
-    "outline": [
+  "bracket": {
+    "plate": [
       9.15,
       34.3,
       91.24,
       50.4
     ],
-    "z": [
-      36,
-      37.4
+    "plateZ": [
+      35.7,
+      37.1
     ],
     "window": 8.1,
-    "chamfer": 0.6,
+    "chamfer": 0.5,
     "ribs": {
       "proud": 0.3,
       "base": 1,
@@ -146,12 +146,57 @@
         0.72
       ]
     },
-    "seat": {
-      "z": 38.8,
-      "top": 9.6,
-      "base": 12.4,
-      "depth": 0.9,
-      "air": 0.5
+    "leaves": {
+      "z": [
+        37.3,
+        37.7
+      ],
+      "faceZ": 37.5,
+      "press": 0.2,
+      "tip": 4.3,
+      "root": 7.3,
+      "t": 0.4,
+      "w": 2
+    },
+    "sheet": {
+      "y": [
+        4,
+        32.6
+      ],
+      "z": [
+        32.5,
+        36
+      ]
+    },
+    "blocks": [
+      [
+        25.35,
+        31.05
+      ],
+      [
+        47.35,
+        53.05
+      ],
+      [
+        69.35,
+        75.04
+      ]
+    ],
+    "posts": {
+      "at": [
+        [
+          18.95,
+          8
+        ],
+        [
+          80.85,
+          8
+        ]
+      ],
+      "square": 8,
+      "screw": "M2 x 25",
+      "engage": 4,
+      "seatZ": 32.3
     }
   },
   "jig": {
@@ -243,13 +288,13 @@
         6
       ]
     },
-    "B03-KINO_CARRIER_HEAD_COMB.stl": {
-      "triangles": 2076,
-      "volumeCm3": 1.75,
+    "B03-KINO_CARRIER_HEAD_BRACKET.stl": {
+      "triangles": 3686,
+      "volumeCm3": 12.94,
       "size": [
         82.1,
-        16.1,
-        2.8
+        24.8,
+        46.4
       ]
     },
     "J01-KINO_JIG_FACE.stl": {
@@ -388,8 +433,8 @@
       ]
     },
     "KINO_CARRIER_STACK_DUMMY.stl": {
-      "triangles": 1480,
-      "volumeCm3": 88.33,
+      "triangles": 2056,
+      "volumeCm3": 88.17,
       "size": [
         118.4,
         70.8,
@@ -397,8 +442,8 @@
       ]
     },
     "KINO_CARRIER_ASSEMBLED_PREVIEW.stl": {
-      "triangles": 25888,
-      "volumeCm3": 301.6,
+      "triangles": 28238,
+      "volumeCm3": 312.63,
       "size": [
         131.4,
         83.8,
@@ -406,8 +451,8 @@
       ]
     },
     "KINO_CARRIER_OPEN_PREVIEW.stl": {
-      "triangles": 25820,
-      "volumeCm3": 301.6,
+      "triangles": 28170,
+      "volumeCm3": 312.63,
       "size": [
         131.4,
         83.8,
@@ -416,7 +461,7 @@
     }
   },
   "gates": {
-    "total": 260,
+    "total": 259,
     "failed": 0
   },
   "checks": [
@@ -501,7 +546,7 @@
       "details": "1 component(s)"
     },
     {
-      "name": "head comb is one part",
+      "name": "head bracket is one part",
       "pass": true,
       "details": "1 component(s)"
     },
@@ -616,49 +661,44 @@
       "details": "8.1 windows on the 7.9 head with 0.3 ribs on the X- and Y- walls: T02's \"fits perfectly\" (2026-11-21); the plain X+ and Y+ walls are the datum"
     },
     {
-      "name": "B03's ribs bite the heads and nothing else of the comb touches the stack",
+      "name": "B03's ribs bite the heads and nothing else of the bracket touches the stack",
       "pass": true,
-      "details": "2.332 mm^3 of rib inside the four nominal heads (4 ribs a window, 1 at the base, 0.3 proud, 2.2 tall under the 0.6 chamfer); 0.0000 mm^3 of electronics in the comb's body"
+      "details": "0.843 mm^3 of rib inside the four nominal heads (4 ribs a window, 1 at the base, 0.3 proud, 0.9 tall under the 0.5 chamfer); -0.0000 mm^3 of electronics in the bracket's body: the sheet 1 over the Sense boards, the plate 0.2 off the module PCBs, the blocks 0.4 off their edges"
     },
     {
-      "name": "B03's windows are tall enough that a head cannot tilt in them",
+      "name": "B03's leaves press each head onto its PCB and clear the barrel",
       "pass": true,
-      "details": "2.2 mm of straight ribbed window (the plate 1.4 and the boss 1.4) on the 7.9 head: 0.2 of total play over 2.2 is 5.19 degrees at worst before the ribs, none with them"
+      "details": "four 0.4 leaves a head, 2 wide, from r 4.3 (the barrel r 3.5) to the head's corner at r 5.59: 5.03 mm^3 of leaf inside the nominal heads, the 0.2 press on a face at Z 37.5 (module PCB + camHeadH 2)"
     },
     {
-      "name": "B03's bosses seat on the shell's own funnels: the shell did not change",
+      "name": "B03's leaves spring inside PETG's strain at their fullest deflection",
       "pass": true,
-      "details": "the boss 12.4 square at the plate's front, 9.6 at its top 0.9 into the 1.2 funnel of the 9 pocket (0.3 of funnel left over it); 0.75 of wall round the window at the top"
+      "details": "0.4 x 2 over 3 free: 2.67 % strain at 0.4 (a head that high on its flex), 2.37 N/mm, 0.95 N a leaf, 1.9 N a head at the nominal press"
     },
     {
-      "name": "B03 is seated: it touches the shell on the four funnels only, and cannot move in",
+      "name": "B03 lifts off the shell by nothing: the plate in its relief, the leaves under the funnels, the sheet under the inner face",
       "pass": true,
-      "details": "0.0000 mm^3 shared seated; pushed 0.05 in, 7.208 mm^3 of shell in the bosses; moved 0.1 in +X -X +Y -Y, 3.592 3.592 3.592 3.592 mm^3: the funnels stop it every way"
+      "details": "0.0000 mm^3 of shell in the bracket, 0.0000 with the leaves bent 0.4 at the tip in a cantilever's shape (under the funnels' flanks); the leaves' tops at Z 37.7, 0.2 under the relieved face at 37.9; the sheet's front at 36, 0.5 under the inner face at 36.5"
     },
     {
-      "name": "B03 never holds the carrier off the ledge, and the carrier never holds B03 off its seat",
+      "name": "B03's posts stand on the carrier at its own holes with the keep-out kept, the screws reach the spacers",
       "pass": true,
-      "details": "seated, the plate's back at Z 36 is 0.5 off the module PCBs at 35.5, and its front at 37.4 is 0.5 short of the relieved face at 37.9: the chain did not move for it"
+      "details": "8 square posts at (18.95, 8) and (80.85, 8), their lower faces 4 from the carrier's edge; an M2 x 25 pan head seats at Z 32.3 in a 4.2 counterbore 3.7 deep from the sheet's front, 4 of thread in the 8 spacer"
     },
     {
-      "name": "the heads stand through B03 into their pockets",
+      "name": "B03's windows are as tall as the head allows",
       "pass": true,
-      "details": "the lens front 0.1 proud of the boss's top, 1 into its pocket's mouth, still in the funnel zone; the plate 82.1 x 16.1, 0.9 inside the module PCBs' edges"
+      "details": "0.9 mm of straight ribbed window under the 0.5 chamfer on a 2 head pressed flat on its PCB by the leaves (it cannot tilt); the plate's front at Z 37.1, the head's face at 37.5: the leaves alone stand over the face"
     },
     {
       "name": "B03's plate rides in its relief, clear of the walls",
       "pass": true,
-      "details": "the plate 9.65 and 27.66 from the end walls, 34.8 and 20.9 from the long walls, 0.75 a side in the relief (the relief is the forty-eighth cut's: the plate's outline did not change); the bosses' bases 1.85 inside the plate's long edges"
-    },
-    {
-      "name": "the funnels catch B03's set of heads as one",
-      "pass": true,
-      "details": "a 1.2 funnel against 0.15 of carrier location and 0.5 of the set's float on its flexes (PROVISIONAL)"
+      "details": "the plate 9.65 and 27.66 from the end walls, 34.8 and 20.9 from the long walls, 0.75 a side in the relief (the relief is the forty-eighth cut's: the plate's outline did not change)"
     },
     {
       "name": "B03's windows have their entry chamfers",
       "pass": true,
-      "details": "0.6 at 45 degrees on the back: a head 0.4 off its place (camHeadScatter) meets the chamfer and is drawn to pitch; the flex gives"
+      "details": "0.5 at 45 degrees on the back: a head 0.4 off its place (camHeadScatter) meets the chamfer and is drawn to pitch; the flex gives"
     },
     {
       "name": "camera pocket at X 17.195 open",
@@ -833,7 +873,7 @@
     {
       "name": "the stack goes in one way",
       "pass": true,
-      "details": "turned round, 599.14 mm^3 of electronics inside the shell's material; the right way, 0.0000"
+      "details": "turned round, 464.54 mm^3 of electronics inside the shell's material; the right way, 0.0000"
     },
     {
       "name": "the screen sits in the frame's pocket on its crush ribs",
@@ -1521,14 +1561,14 @@
       "details": "17.6 x 17.6 x 6"
     },
     {
-      "name": "B03-KINO_CARRIER_HEAD_COMB.stl overhangs only where a support's scar would hide",
+      "name": "B03-KINO_CARRIER_HEAD_BRACKET.stl overhangs only where a support's scar would hide",
       "pass": true,
-      "details": "0.32 mm^2 facing down past 45 degrees outside the named places (allowed 1), 0 inside them: nothing: the back face lies on the bed with the window chamfers at it (45 degrees, inward), the bosses narrow upward, the ribs' leads are 45 degrees; the largest stray at (26, 6.1, 0.6)"
+      "details": "0.05 mm^2 facing down past 45 degrees outside the named places (allowed 2), 250.9 inside them: the windows' upper walls (8.1 mm bridges) and the four corner reliefs (horizontal round holes), the plate's lower edge (bridges between the blocks, the plan corners' rounds turning under), the leaves and their roots (faces on the diagonal at 45 degrees exactly), the screw bores and counterbores (2.3 and 4.2 mm horizontal holes); the part stands on its bottom edge, the posts and the sheet's lower edge on the bed, the leaves at 45 degrees; the largest stray at (70.01, 1.2, 36.07)"
     },
     {
-      "name": "B03-KINO_CARRIER_HEAD_COMB.stl fits the bed",
+      "name": "B03-KINO_CARRIER_HEAD_BRACKET.stl fits the bed",
       "pass": true,
-      "details": "82.1 x 16.1 x 2.8"
+      "details": "82.1 x 24.8 x 46.4"
     },
     {
       "name": "J01-KINO_JIG_FACE.stl overhangs only where a support's scar would hide",

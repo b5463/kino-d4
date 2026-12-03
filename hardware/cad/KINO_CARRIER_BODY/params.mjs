@@ -153,6 +153,7 @@ export const P = Object.freeze({
   cavRibY: [0.3, 0.7],       // the short walls' ribs, as fractions of the carrier's height
   camPocketCornerRelief: 0.5, // round reliefs in the pocket corners: a printed inside corner has its own radius and an 8.5 mm square head hits it before the ribs
   camBarrelD: 7.0,
+  camHeadH: 2.0,             // the head's square body above the module PCB, to its flat front face the barrel stands on (the owner's caliper, 2026-12-03: "the head is 2 mm"); the barrel above it to lensFront
   lensBoreD: 7.5,            // 7.1 around a 7.0 barrel on the first layer, less the elephant foot, did not pass; the bore is hidden behind the face
   lensBoreChamfer: 0.4,      // at the plate's front, the bed side
   platePocketAhead: 1.0,     // plate left in front of the pocket to carry the bore and its 0.4 chamfer; five whole 0.2 layers (thin: 1.6 was a choice, not a need)
@@ -169,7 +170,12 @@ export const P = Object.freeze({
   // four heads are square and at pitch before the carrier goes in, set in
   // the hand in the open. It rides in lensFloorGap, ahead of the lens and
   // under the plate's inner face; the shell's funnels take the set as one.
-  combT: 1.4,                // the plate, seven whole 0.2 layers; its front combSeatAir short of the relieved inner face, its back combSeatAir off the module PCBs (fifty-fifth cut: the comb seats on the funnels, it no longer lies on the PCBs)
+  // Fifty-sixth cut (2026-12-03): the comb is grown onto the carrier as the
+  // head bracket (bracket.mjs): the same plate and windows, carried on two
+  // posts at the carrier's bottom screw holes by a sheet over the XIAO row,
+  // with four leaves over each head that press it down onto its module PCB.
+  // The owner, with the comb printed: the windows hold the heads nicely,
+  // but a thin object through the bore pushes a head out of position.
   combRelief: 1.4,           // the plate's inner face cut back this much over the comb's footprint, combReliefClr a side: 3.0 of plate stays in the lens band; the pockets, funnels and the ID sit on the relieved face
   combReliefClr: 0.75,       // round the comb in its relief, a side
   // The face jig J01 + J02 (forty-ninth cut, 2026-12-01): four pins
@@ -202,12 +208,29 @@ export const P = Object.freeze({
   combRibProud: 0.3,         // the crush ribs in each window, two on the X- wall and two on the Y- wall, this far into the window: the head is pushed against the plain X+ and Y+ walls, the datum (fifty-fifth cut)
   combRibBase: 1.0,          // a rib's base along the wall; triangular, a 45 degree lead at its back end
   combRibAt: [0.28, 0.72],   // the two ribs' stations along a wall, as fractions of the window; clear of the corner reliefs
-  combSeat: 0.9,             // the boss's top this deep in the pocket's 1.2 funnel: the boss, a 45 degree square frustum round each window, lies on the funnel's flank and the four seat the comb on the four pockets (fifty-fifth cut). 0.3 of funnel left over the boss's top
-  combSeatAir: 0.5,          // seated, the plate's front this short of the relieved face and its back this far off the module PCBs, nominal: the comb never holds the carrier off the ledge, the carrier never holds the comb off its seat
-  combChamfer: 0.6,          // at each window's mouth on the comb's back (at the bed in print): a head camHeadScatter off its place still finds its window
+  combChamfer: 0.5,          // at each window's mouth on the plate's back: a head camHeadScatter off its place still finds its window (0.6 until the fifty-sixth cut: the head is 2.0 tall and the window wants its height)
   combMargin: 4.0,           // plate round the outer windows
   combCornerR: 2.0,
-  combSetFloat: 0.5,         // PROVISIONAL: the comb's four heads, one set on four flexes, off their place on the carrier; the funnel must catch the bosses on top of the carrier's own location
+  bracketBackAir: 0.2,       // the plate's back off the module PCBs' front faces
+  bracketPress: 0.2,         // the leaves' undersides this far below the head's nominal face (camHeadH): a head at nominal is pressed 0.2 onto its PCB, one 0.2 low is still met, one up to bracketTongueFlex high deflects the leaves
+  bracketTongueT: 0.4,       // a leaf: one extrusion line standing in print, two layers lying
+  bracketTongueW: 2.0,       // its width across the diagonal
+  bracketTongueTip: 4.3,     // the leaf's tip this far from the window's centre along the diagonal: outside the 7.0 barrel (r 3.5), inside the head's corner (r 5.59)
+  bracketTongueRoot: 7.3,    // the free span ends here, 3.0 long; beyond it the root block stands on the plate
+  bracketTongueRootW: 1.0,   // the root block's length along the diagonal
+  bracketTongueGap: 0.2,     // the recess in the plate's front under the free span: the leaf is its own layer (one 0.2 slot in print) and the plate's front stays 0.2 under the leaves
+  bracketTongueFlex: 0.4,    // the most a leaf is asked to deflect (a head 0.6 high on its flex): PETG at 2000 MPa, 0.4 thick over 3.0 free, 2.7 % strain, about 1 N a leaf
+  bracketOverXiao: 1.0,      // the sheet's back this far off the Sense boards' tops (xiaoHeaderInsulator is PROVISIONAL: the air for it)
+  bracketTopAir: 0.5,        // the sheet's and the blocks' fronts this short of the plate's inner face outside the relief
+  bracketSheetY0: 4.0,       // the sheet's lower edge, the bed face in print: 4.0 from the carrier's edge, carrierEdgeKeepOut, over nothing of the carrier's front
+  bracketBlockClr: 0.4,      // a block off the module PCBs' edges, a side; the sheet's top edge twice that off their lower edges
+  bracketHoles: [2, 3],      // which of carrierHoles the posts stand on: the two at y 8.0, under the XIAO row, where nothing is on the carrier's front
+  bracketPost: 8.0,          // a post's square
+  bracketCboreDepth: 3.7,    // the pan head's seat this far under the sheet's front: 1.3 of head, 2.4 of well for the driver
+  bracketScrewEngage: 4.0,   // of thread in the 8 mm spacer, nominal; the screw's length follows from the chain (bracket.mjs: M2 x 25 socketed, the owner finds them, 2026-12-03) and is rounded up to a stock length
+  bracketScrewStock: [12, 14, 16, 18, 20, 22, 25, 30],
+  bracketBoreD: 2.3,         // the screw's way through the post
+  bracketCboreD: 4.2,        // round the 3.8 pan head, open to the front for the driver
 
   // ---- The shell -----------------------------------------------------------
   wall: 6.0,                 // carries an M2 insert hole in each rear end: 1.7 of wall outside the hole (1.2 under a groove), 1.3 inside. 4.5 left 0.75 a side, and a boss on the inner face would stand in the carrier's path from the rear (gated: the carrier's sweep). The body grew 1.5 a side for the inserts (2026-11-21)
@@ -577,7 +600,7 @@ export const P = Object.freeze({
 // only part of its shape and colour, and neither has a hidden face that is
 // not the bed.
 export const IDS = Object.freeze({
-  shell: "A01", face: "A02", frame: "A03", cover: "B01", plunger: "B02", comb: "B03",
+  shell: "A01", face: "A02", frame: "A03", cover: "B01", plunger: "B02", bracket: "B03",
   jigBar: "J01",
   inserts: "C01", foam: "C02", screws: "C03", shrinkBar: "T01",
 });
