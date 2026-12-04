@@ -195,6 +195,11 @@ export const P = Object.freeze({
   // gone; the plate is as tall as the 2.0 head allows; the bottom legs
   // carry two 3 mm rails over the XIAO row into the outer blocks; the
   // middle block, which stood on the sheet, is gone with it.
+  // Sixty-second (2026-12-04), the owner: this bracket is missing the
+  // slope the comb has, to fit nicely into the case. The fifty-fifth
+  // cut's funnel bosses are back round the windows, as the lead-in into
+  // the pockets, bracketSeatAir off the funnels' flanks so they never
+  // hold the carrier off the ledge.
   combRelief: 1.4,           // the plate's inner face cut back this much over the comb's footprint, combReliefClr a side: 3.0 of plate stays in the lens band; the pockets, funnels and the ID sit on the relieved face
   combReliefClr: 0.75,       // round the comb in its relief, a side
   // The face jig J01 + J02 (forty-ninth cut, 2026-12-01): four pins
@@ -231,6 +236,8 @@ export const P = Object.freeze({
   combMargin: 4.0,           // plate round the outer windows
   combCornerR: 2.0,
   bracketBackAir: 0.2,       // the plate's back off the module PCBs' front faces; the plate's front is bracketTopAir under the relieved face, so the ribbed window is as tall as the 2.0 head's body allows (sixty-first cut; the leaves that stood over the face until then are gone)
+  bracketSeat: 0.9,          // the boss's top this deep in the pocket's 1.2 funnel (camPocketLeadIn): a 45 degree square frustum round each window, its flank along the funnel's, leads the head into its pocket (sixty-second cut; the fifty-fifth cut's combSeat). 0.3 of funnel left over the boss's top
+  bracketSeatAir: 0.1,       // the boss's flank this far inside the funnel's flank, a side: the bracket is on the carrier's screws and the carrier is on the ledge; the bosses lead, they do not seat
   bracketOverXiao: 1.0,      // the rails' backs this far off the Sense boards' tops (xiaoHeaderInsulator is PROVISIONAL: the air for it)
   bracketTopAir: 0.5,        // the rails' and the blocks' fronts this short of the plate's inner face outside the relief, the plate's front this short of the relieved face inside it
   bracketBlockClr: 0.4,      // a block off the module PCBs' edges, a side; the rails' top ends twice that off their lower edges

@@ -2,7 +2,8 @@
 // angled legs since the fifty-eighth, the legs climbing from thin feet
 // since the fifty-ninth, all four of them since the sixtieth; the
 // fifty-fifth cut's comb carried on two rails since the sixty-first,
-// 2026-12-04): the comb grown onto the carrier.
+// 2026-12-04, with that comb's funnel bosses since the sixty-second): the
+// comb grown onto the carrier.
 //
 // The owner, with the fifty-fifth cut's comb in the body: the windows hold
 // the heads nicely, but a thin object through the bore pushes a head out
@@ -40,17 +41,25 @@
 //     bracketTopAir under the relieved face, so the ribbed window is as
 //     tall as the head's body allows and grips the body, never the barrel.
 //     The printed comb's window was 2.8 tall but stood 1.3 of it round the
-//     barrel.
+//     barrel. Round each window the printed comb's boss (sixty-second cut,
+//     the owner: the bracket is missing the slope the comb has, to fit
+//     nicely into the case): a square 45 degree frustum on the plate's
+//     front whose flank lies along the pocket's own funnel, bracketSeatAir
+//     inside it, its top bracketSeat deep in the funnel. The four bosses
+//     lead the four heads into the four pockets as the carrier goes in.
 //
 // Z: head face = module PCB front + camHeadH (the owner's caliper, 2.0).
 // The heads are held in plan by the ribs and in Z by the ribs' friction,
 // as the printed comb held them; the leaves that pressed them are gone at
 // the owner's word.
 // The shell did not change. The plate rides in the forty-eighth cut's
-// relief; the bosses that seated the comb on the funnels are not here: a
-// part screwed to the carrier and seated on the shell would fight itself.
+// relief. The bosses do not seat the bracket on the shell as they seated
+// the comb: a part screwed to the carrier and seated on the shell would
+// fight itself, so they stand bracketSeatAir off the funnels' flanks and
+// the carrier on the ledge stays the one Z datum. They are the lead-in.
 // Print: feet down, the four feet on the bed, the legs climbing, the
-// windows and the bores vertical holes; the rails' and the tails'
+// bosses narrowing upward (no overhang), the windows and the bores
+// vertical holes; the rails' and the tails'
 // undersides (3 mm wide, hidden over the XIAO row) and the plate's two
 // ends on supports from the bed, the plate bridging between the blocks.
 import { Manifold, box, rbox, cylZ, fuse } from "./lib.mjs";
@@ -64,6 +73,10 @@ export const BRACKET = (() => {
   const plateZ0 = Z.modulePcbFront + P.bracketBackAir;         // the plate's back, off the module PCBs
   const plateZ1 = Z.lensFaceZ - P.bracketTopAir;               // its front, under the relieved inner face
   const grip = plateZ1 - plateZ0 - P.combChamfer;              // the straight ribbed window, on the head's body
+  const seatZ = Z.lensFaceZ + P.bracketSeat;                   // the boss's top, this deep in the pocket's funnel
+  const pocket = P.camBody + 2 * (P.camHeadScatter + P.camCarrierLocate);   // the shell's pocket (S.headPocket; gated equal)
+  const seatW = pocket + 2 * (P.camPocketLeadIn - P.bracketSeat) - 2 * P.bracketSeatAir;   // the boss's top: the funnel's width there, less the air
+  const bossW = seatW + 2 * (seatZ - plateZ1);                 // 45 degrees down to the plate's front
   const railZ0 = Z.senseTop + P.bracketOverXiao;               // the rails over the XIAO row
   const railZ1 = Z.plateInner - P.bracketTopAir;               // and under the plate's inner face outside the relief
   const railY1 = ly - P.camModulePcb[1] / 2 - P.bracketBlockClr * 2;   // the rails end short of the module PCBs' lower edges, where the blocks begin
@@ -87,7 +100,7 @@ export const BRACKET = (() => {
     const side = hx < xc ? -1 : 1, top = hy === topY, [bx0, bx1] = blocks[side < 0 ? 0 : 1];
     let rx0, rx1;
     if (top) { const rx = hx - side * (post / 2 + P.bracketLegRootOff); rx0 = Math.min(rx, rx - side * legW); rx1 = Math.max(rx, rx - side * legW); }
-    else { rx0 = side < 0 ? bx0 : bx1 - legW; rx1 = rx0 + legW; }   // the bottom roots in line with the outer blocks, so the rail runs straight into its block
+    else { rx0 = side < 0 ? bx0 + 0.1 : bx1 - legW - 0.1; rx1 = rx0 + legW; }   // the bottom roots in line with the outer blocks, 0.1 inside their flanks (no coplanar seam in the mesh), so the rail runs straight into its block
     const reachY1 = hy + post / 2 + P.bracketLegReach;
     const end = top ? [bx0, tailY1 - P.bracketLegLand, railZ0, bx1, tailY1, railZ1]
       : [rx0, reachY1 - P.bracketLegLand, railZ0, rx1, reachY1, railZ1];
@@ -104,7 +117,7 @@ export const BRACKET = (() => {
     return Math.atan2(dz, Math.hypot(dx, dy)) * 180 / Math.PI;
   };
   const legAngles = legs.map((l) => ({ name: l.name, deg: angle(l) }));
-  return Object.freeze({ x0, x1, y0, y1, faceZ, plateZ0, plateZ1, grip, railZ0, railZ1, railY0, railY1, holes, feet, screwLen, screwEngage, footZ1, blocks, reliefY0, tailY1, legs, legAngles,
+  return Object.freeze({ x0, x1, y0, y1, faceZ, plateZ0, plateZ1, grip, seatZ, pocket, seatW, bossW, railZ0, railZ1, railY0, railY1, holes, feet, screwLen, screwEngage, footZ1, blocks, reliefY0, tailY1, legs, legAngles,
     w: x1 - x0, h: y1 - y0, windows: xs.map((x) => [x, ly]) });
 })();
 
@@ -139,6 +152,11 @@ export function buildBracket(withRibs = true) {
     const yr = B.reliefY0 + P.bracketTopAir / 2;
     adds.push(Manifold.hull([box(bx0, yr, B.railZ0, bx1, yr + 0.01, B.railZ1), box(bx0, yr + (B.plateZ1 - B.railZ1), B.railZ0, bx1, B.y1, B.plateZ1)]));
   }
+  // the bosses: a square frustum round each window, from bossW at the plate's front to seatW at the seat, its flank along the funnel's
+  for (const [x, y] of B.windows) adds.push(Manifold.hull([
+    box(x - B.bossW / 2 + 0.05, y - B.bossW / 2 + 0.05, B.plateZ1 - 0.05, x + B.bossW / 2 - 0.05, y + B.bossW / 2 - 0.05, B.plateZ1),
+    box(x - B.seatW / 2, y - B.seatW / 2, B.seatZ - 0.01, x + B.seatW / 2, y + B.seatW / 2, B.seatZ),
+  ]));
   // the feet, square and thin, at the four holes, each running under its leg's root
   for (const l of B.legs) adds.push(rbox(...l.foot, 1.5));
   // the legs: climbing from their roots beside the feet to the rails' height; the bottom pair's rails on to their blocks
@@ -152,8 +170,8 @@ export function buildBracket(withRibs = true) {
     cuts.push(cylZ(hx, hy, B.footZ1, P.bracketDriverD / 2, B.railZ1 - B.footZ1 + 1, 32));                 // the pan head's and the driver's room above the foot: nothing of the bracket crosses it
   }
   for (const [x, y] of B.windows) {
-    cuts.push(box(x - w / 2, y - w / 2, B.plateZ0 - 1, x + w / 2, y + w / 2, B.plateZ1 + 1));
-    for (const sx of [-1, 1]) for (const sy of [-1, 1]) cuts.push(cylZ(x + sx * w / 2, y + sy * w / 2, B.plateZ0 - 1, r, B.plateZ1 - B.plateZ0 + 2, 24));
+    cuts.push(box(x - w / 2, y - w / 2, B.plateZ0 - 1, x + w / 2, y + w / 2, B.seatZ + 1));   // through the plate and the boss
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) cuts.push(cylZ(x + sx * w / 2, y + sy * w / 2, B.plateZ0 - 1, r, B.seatZ - B.plateZ0 + 2, 24));
     cuts.push(Manifold.hull([
       box(x - w / 2 - c, y - w / 2 - c, B.plateZ0 - 0.01, x + w / 2 + c, y + w / 2 + c, B.plateZ0),
       box(x - w / 2, y - w / 2, B.plateZ0 + c, x + w / 2, y + w / 2, B.plateZ0 + c + 0.01),

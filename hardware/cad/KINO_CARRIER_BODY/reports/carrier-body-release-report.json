@@ -1,6 +1,6 @@
 {
   "package": "KINO_CARRIER_BODY",
-  "generated": "2026-12-04T00:45:54.646Z",
+  "generated": "2026-12-04T01:01:40.544Z",
   "body": {
     "width": 131.4,
     "height": 83.8,
@@ -140,6 +140,18 @@
     "chamfer": 0.5,
     "grip": 1.2,
     "headFaceZ": 37.5,
+    "boss": {
+      "w": [
+        12.2,
+        9.4
+      ],
+      "z": [
+        37.4,
+        38.8
+      ],
+      "seat": 0.9,
+      "air": 0.1
+    },
     "ribs": {
       "proud": 0.3,
       "base": 1,
@@ -151,12 +163,12 @@
     "rails": {
       "x": [
         [
-          25.35,
-          28.35
+          25.45,
+          28.45
         ],
         [
-          72.04,
-          75.04
+          71.94,
+          74.94
         ]
       ],
       "y": [
@@ -313,12 +325,12 @@
       ]
     },
     "B03-KINO_CARRIER_HEAD_BRACKET.stl": {
-      "triangles": 3410,
-      "volumeCm3": 5.64,
+      "triangles": 3528,
+      "volumeCm3": 5.91,
       "size": [
         82.1,
         62.8,
-        24.5
+        25.9
       ]
     },
     "J01-KINO_JIG_FACE.stl": {
@@ -466,8 +478,8 @@
       ]
     },
     "KINO_CARRIER_ASSEMBLED_PREVIEW.stl": {
-      "triangles": 27544,
-      "volumeCm3": 305.3,
+      "triangles": 27664,
+      "volumeCm3": 305.57,
       "size": [
         131.4,
         83.8,
@@ -475,8 +487,8 @@
       ]
     },
     "KINO_CARRIER_OPEN_PREVIEW.stl": {
-      "triangles": 27476,
-      "volumeCm3": 305.3,
+      "triangles": 27596,
+      "volumeCm3": 305.57,
       "size": [
         131.4,
         83.8,
@@ -485,7 +497,7 @@
     }
   },
   "gates": {
-    "total": 258,
+    "total": 259,
     "failed": 0
   },
   "checks": [
@@ -708,6 +720,11 @@
       "name": "B03's windows are as tall as the head allows and grip its body, not the barrel",
       "pass": true,
       "details": "1.2 mm of straight ribbed window under the 0.5 chamfer on the 2 head (the owner's caliper, 2026-12-03); the plate's back 0.2 off the module PCB, its front at Z 37.4, 0.1 under the head's face at 37.5 where the barrel begins. The printed comb's window stood 1.3 of its 2.8 round the barrel"
+    },
+    {
+      "name": "B03's bosses stand in the pockets' funnels: the lead-in, with air to the flanks",
+      "pass": true,
+      "details": "a 45 degree square boss round each window, 12.2 at the plate's front (Z 37.4) to 9.4 at its top (Z 38.8, 0.9 into the 1.2 funnel of the 9 pocket), 0.1 inside the funnel's flank a side, the wall at the top 0.65 (the printed comb's was 0.75); slid 0.2 in X or Y it meets the shell (5.809 mm^3): the funnels lead it, the carrier on the ledge stays the datum"
     },
     {
       "name": "B03's plate rides in its relief, clear of the walls",
@@ -1582,12 +1599,12 @@
     {
       "name": "B03-KINO_CARRIER_HEAD_BRACKET.stl overhangs only where a support's scar would hide",
       "pass": true,
-      "details": "0 mm^2 facing down past 45 degrees outside the named places (allowed 2), 1103.27 inside them: the plate's back (the hidden face against the module PCBs: a bridge between the two blocks, supports under its two ends) and the two rails' and tails' undersides (3 mm wide, over the XIAO row, on supports from the bed); the part stands feet down on its four feet, the legs climbing at 45 degrees or more, the windows, the bores and the driver ways vertical holes"
+      "details": "0 mm^2 facing down past 45 degrees outside the named places (allowed 2), 1103.27 inside them: the plate's back (the hidden face against the module PCBs: a bridge between the two blocks, supports under its two ends) and the two rails' and tails' undersides (3 mm wide, over the XIAO row, on supports from the bed); the part stands feet down on its four feet, the legs climbing at 45 degrees or more, the bosses narrowing upward, the windows, the bores and the driver ways vertical holes"
     },
     {
       "name": "B03-KINO_CARRIER_HEAD_BRACKET.stl fits the bed",
       "pass": true,
-      "details": "82.1 x 62.8 x 24.5"
+      "details": "82.1 x 62.8 x 25.9"
     },
     {
       "name": "J01-KINO_JIG_FACE.stl overhangs only where a support's scar would hide",

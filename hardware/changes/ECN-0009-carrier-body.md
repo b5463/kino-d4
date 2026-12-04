@@ -1258,6 +1258,12 @@ body. The sheet and the middle block are withdrawn; the bottom legs carry
 two 3 mm rails into the outer blocks. A01 and A02 unchanged, byte for
 byte.
 
+Sixty-second cut (2026-12-04): the owner, "this bracket is missing the
+slope that the comb has to make it fit nicely into the case". The
+fifty-fifth cut's funnel bosses return round the windows as the lead-in,
+0.1 off the funnels' flanks so the carrier on the ledge stays the datum.
+A01 and A02 unchanged, byte for byte.
+
 ## Files changed
 
 - `hardware/cad/KINO_CARRIER_BODY/` (new; `print/` and `coupons/`)
