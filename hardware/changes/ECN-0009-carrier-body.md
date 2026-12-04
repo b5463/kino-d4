@@ -1248,6 +1248,16 @@ sheet's underside; four M2 x 8, the driver through a 5 mm way in the sheet
 at the bottom pair. The M2 x 25 pair is withdrawn. A01 and A02 unchanged,
 byte for byte.
 
+Sixty-first cut (2026-12-04): the owner, "make it easier to print; for
+mounting use the same mounting design as the previous comb for the cameras
+but update it given you have the measurements; the large rectangle isn't
+necessary, the comb on the legs already holds it in place". The leaves are
+withdrawn: the heads are held by the ribbed windows as the fifty-fifth
+cut's comb held them, the window now the full height of the 2.0 head's
+body. The sheet and the middle block are withdrawn; the bottom legs carry
+two 3 mm rails into the outer blocks. A01 and A02 unchanged, byte for
+byte.
+
 ## Files changed
 
 - `hardware/cad/KINO_CARRIER_BODY/` (new; `print/` and `coupons/`)

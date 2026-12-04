@@ -187,6 +187,14 @@ export const P = Object.freeze({
   // Sixtieth (2026-12-03), the owner: the other legs also need to be
   // short. The bottom posts become feet too; four feet, four climbing
   // legs, four M2 x 8, the driver through the sheet at the bottom pair.
+  // Sixty-first (2026-12-04), the owner: make it easier to print; for
+  // the cameras the previous comb's mounting (the fifty-fifth cut's, the
+  // one he printed: ribbed windows, no leaves), updated with the
+  // measurements; the large rectangle (the sheet) is not needed, the comb
+  // on the legs holds it. The leaves, their recesses and the sheet are
+  // gone; the plate is as tall as the 2.0 head allows; the bottom legs
+  // carry two 3 mm rails over the XIAO row into the outer blocks; the
+  // middle block, which stood on the sheet, is gone with it.
   combRelief: 1.4,           // the plate's inner face cut back this much over the comb's footprint, combReliefClr a side: 3.0 of plate stays in the lens band; the pockets, funnels and the ID sit on the relieved face
   combReliefClr: 0.75,       // round the comb in its relief, a side
   // The face jig J01 + J02 (forty-ninth cut, 2026-12-01): four pins
@@ -222,19 +230,10 @@ export const P = Object.freeze({
   combChamfer: 0.5,          // at each window's mouth on the plate's back: a head camHeadScatter off its place still finds its window (0.6 until the fifty-sixth cut: the head is 2.0 tall and the window wants its height)
   combMargin: 4.0,           // plate round the outer windows
   combCornerR: 2.0,
-  bracketBackAir: 0.2,       // the plate's back off the module PCBs' front faces
-  bracketPress: 0.2,         // the leaves' undersides this far below the head's nominal face (camHeadH): a head at nominal is pressed 0.2 onto its PCB, one 0.2 low is still met, one up to bracketTongueFlex high deflects the leaves
-  bracketTongueT: 0.4,       // a leaf: one extrusion line standing in print, two layers lying
-  bracketTongueW: 2.0,       // its width across the diagonal
-  bracketTongueTip: 4.3,     // the leaf's tip this far from the window's centre along the diagonal: outside the 7.0 barrel (r 3.5), inside the head's corner (r 5.59)
-  bracketTongueRoot: 7.3,    // the free span ends here, 3.0 long; beyond it the root block stands on the plate
-  bracketTongueRootW: 1.0,   // the root block's length along the diagonal
-  bracketTongueGap: 0.2,     // the recess in the plate's front under the free span: the leaf is its own layer (one 0.2 slot in print) and the plate's front stays 0.2 under the leaves
-  bracketTongueFlex: 0.4,    // the most a leaf is asked to deflect (a head 0.6 high on its flex): PETG at 2000 MPa, 0.4 thick over 3.0 free, 2.7 % strain, about 1 N a leaf
-  bracketOverXiao: 1.0,      // the sheet's back this far off the Sense boards' tops (xiaoHeaderInsulator is PROVISIONAL: the air for it)
-  bracketTopAir: 0.5,        // the sheet's and the blocks' fronts this short of the plate's inner face outside the relief
-  bracketSheetY0: 4.0,       // the sheet's lower edge: 4.0 from the carrier's edge, carrierEdgeKeepOut, over nothing of the carrier's front
-  bracketBlockClr: 0.4,      // a block off the module PCBs' edges, a side; the sheet's top edge twice that off their lower edges
+  bracketBackAir: 0.2,       // the plate's back off the module PCBs' front faces; the plate's front is bracketTopAir under the relieved face, so the ribbed window is as tall as the 2.0 head's body allows (sixty-first cut; the leaves that stood over the face until then are gone)
+  bracketOverXiao: 1.0,      // the rails' backs this far off the Sense boards' tops (xiaoHeaderInsulator is PROVISIONAL: the air for it)
+  bracketTopAir: 0.5,        // the rails' and the blocks' fronts this short of the plate's inner face outside the relief, the plate's front this short of the relieved face inside it
+  bracketBlockClr: 0.4,      // a block off the module PCBs' edges, a side; the rails' top ends twice that off their lower edges
   bracketTailY1: 55.0,       // the blocks run past the plate to here (over nothing: JP300 to JP500 end at y 51.9, the module PCBs at 51.3): the legs' landings (fifty-eighth cut)
   bracketLegLand: 3.3,       // a leg lands on this much of its tail's end
   bracketHoles: [0, 1, 2, 3], // all four of carrierHoles: a foot at each (sixtieth cut; posts until then)
@@ -243,8 +242,8 @@ export const P = Object.freeze({
   bracketLegW: 3.0,          // a leg's width at its root
   bracketLegT: 4.0,          // a leg's thickness at its root, above the foot's front
   bracketLegRootOff: 1.0,    // a leg's root this far inboard of its foot: the pan head and the driver keep their room
-  bracketLegReach: 7.0,      // a bottom leg lands this far up the carrier from its foot's square, in the sheet's underside (bare carrier there: J103 begins at y 10.2 but x 34.75)
-  bracketDriverD: 5.0,       // the pan head's (3.8) and the driver's room above every foot, through the sheet at the bottom pair: a PH1 shaft is 4.0
+  bracketLegReach: 7.0,      // a bottom leg lands this far up the carrier from its foot's square, at the start of its rail (bare carrier there: J103 begins at y 10.2 but x 34.75); the rail, bracketLegW wide and in line with its outer block, runs on over the XIAO row into the block (sixty-first cut: two rails where the sheet was)
+  bracketDriverD: 5.0,       // the pan head's (3.8) and the driver's room above every foot, open to the front: a PH1 shaft is 4.0
   bracketScrewEngage: 4.0,   // of thread in the 8 mm spacer, nominal; the screw's length follows from the chain (foot + carrier + this) and is rounded up to a stock length: M2 x 8, the owner finds them (2026-12-03)
   bracketScrewStock: [8, 10, 12, 14, 16, 18, 20, 22, 25, 30],
   bracketBoreD: 2.3,         // the screw's way through the foot
