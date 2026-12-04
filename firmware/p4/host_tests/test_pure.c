@@ -1395,6 +1395,12 @@ static void test_match(void) {
   bad.x1 = MATCH_W + 1;
   CHECK(!pure_match_search(a, b, MATCH_W, MATCH_H, &bad, &m), "a window off the plane");
   CHECK(!pure_match_search(a, b, 8, 8, &p, &m), "a plane too small to match on");
+  bad = p;
+  bad.guess_dx = 100000;
+  CHECK(!pure_match_search(a, b, MATCH_W, MATCH_H, &bad, &m), "a guess beyond the plane");
+  bad = p;
+  bad.range = 100000;
+  CHECK(!pure_match_search(a, b, MATCH_W, MATCH_H, &bad, &m), "a reach beyond the plane");
 }
 
 int main(void) {

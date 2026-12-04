@@ -119,6 +119,17 @@ static void cal_luma(const uint16_t *px, uint8_t *y, size_t n) {
   }
 }
 
+/* A prior's move in working pixels, as a whole number the sweep can centre
+ * on. The prior is read off the card (a capture's META.JSON) or the config,
+ * so it is checked, not trusted: not a number, or beyond the frame, and the
+ * sweep centres on zero as it would with no prior at all. A double outside
+ * int's range converts to nothing defined. */
+static int cal_guess(double sensor_px) {
+  const double g = -sensor_px / CAL_SCALE;
+  if (!(g == g) || g > CAL_W || g < -CAL_W) return 0;
+  return (int)(g >= 0 ? g + 0.5 : g - 0.5);
+}
+
 /* PSRAM, which is where a tile and its luma belong; the internal pool is the
  * scarce one on this part. */
 static void *cal_alloc(size_t n) {
@@ -239,10 +250,8 @@ static int calib_measure(const char *dir, int ref, const pure_cam_offset_t *prio
     if (prior != NULL) {
       /* The prior is a correction at the sensor base; the search wants the
        * move it corrects, in working pixels, relative to the reference. */
-      const double gx = -(prior[i].x - prior[rc].x) / CAL_SCALE;
-      const double gy = -(prior[i].y - prior[rc].y) / CAL_SCALE;
-      p.guess_dx = (int)(gx >= 0 ? gx + 0.5 : gx - 0.5);
-      p.guess_dy = (int)(gy >= 0 ? gy + 0.5 : gy - 0.5);
+      p.guess_dx = cal_guess(prior[i].x - prior[rc].x);
+      p.guess_dy = cal_guess(prior[i].y - prior[rc].y);
     }
     pure_match_t m;
     if (!pure_match_search(luma[rc], luma[i], CAL_W, CAL_H, &p, &m)) continue;

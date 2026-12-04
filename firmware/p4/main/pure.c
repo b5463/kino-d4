@@ -594,6 +594,12 @@ bool pure_match_search(const uint8_t *a, const uint8_t *b, int w, int h,
       p->y1 - p->y0 < 8) {
     return false;
   }
+  /* A guess or a reach beyond the plane is nothing to sweep: every position
+   * would leave it, and the sums below are sized for positions inside it. */
+  if (p->range > w || p->range > h || p->guess_dx > w || p->guess_dx < -w || p->guess_dy > h ||
+      p->guess_dy < -h) {
+    return false;
+  }
   const int bias = match_mean(a, w, p) - match_mean(b, w, p);
 
   /* The coarse sweep: the whole reach around the guess. */
