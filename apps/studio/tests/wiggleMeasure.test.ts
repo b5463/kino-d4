@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MEASURE_W, offsetsFromMoves, priorMoves } from '../src/utils/wiggleMeasure';
+import { FACE_W, MEASURE_W, faceRect, offsetsFromMoves, priorMoves } from '../src/utils/wiggleMeasure';
 import { stepAt } from '../src/customer/shoot/useWiggleStep';
 
 // The pixels are measured in packages/media (measure.test.ts). What Studio
@@ -74,5 +74,23 @@ describe('stepAt', () => {
     expect(stepAt(0, 100, 6)).toBe(0);
     expect(stepAt(250, 100, 6)).toBe(2);
     expect(stepAt(1234, 100, 6)).toBe(12 % 6);
+  });
+});
+
+describe('faceRect', () => {
+  it('is null without a face', () => {
+    expect(faceRect([], { w: FACE_W, h: 1000 }, MEASURE_W)).toBeNull();
+  });
+
+  it('scales the faces\' window from the face plane to the match plane', () => {
+    // A face of 100 px at (400, 300) on the 800-wide plane: its window is
+    // 220 wide (100 + 2 x 60 of pad) but the match needs 0.4 of the plane,
+    // so 320 x 400, centred on the face; then halved to the 400-wide plane.
+    const r = faceRect([{ x: 400, y: 300, size: 100, score: 30 }], { w: FACE_W, h: 1000 }, MEASURE_W)!;
+    expect(r).not.toBeNull();
+    expect(r.x0).toBeCloseTo(120, 0);
+    expect(r.x1).toBeCloseTo(280, 0);
+    expect(r.y0).toBeCloseTo(50, 0);
+    expect(r.y1).toBeCloseTo(250, 0);
   });
 });

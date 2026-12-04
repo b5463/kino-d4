@@ -5,7 +5,7 @@ import { getDevice } from '../../app/session';
 import { downloadCaptureSet, TransferCancelled, TransferHandle } from '../../device/media';
 import { useDeviceStore } from '../../state/deviceStore';
 import { buildAlignedFrames, captureOffsets, hasAnyOffset, offsetsForFrames } from '../../utils/wiggleRender';
-import { measureOffsets } from '../../utils/wiggleMeasure';
+import { loadFaceCascade, measureOffsets } from '../../utils/wiggleMeasure';
 import { slotFromFileName, slotIndex } from '../../utils/camSlots';
 
 /** One frame as downloaded: its bytes, an object URL for it, and which lens took it. */
@@ -138,8 +138,8 @@ export async function alignFrames(raw: RawFrame[], info: { meta?: CaptureInfo['m
   const live = calibration ? { cams: calibration.cams } : null;
   const prior = offsetsForFrames(captureOffsets(info, live), raw);
   try {
-    const images = await Promise.all(raw.map((f) => loadImage(f.url)));
-    const { offsets, measured } = measureOffsets(images, prior);
+    const [images, cascade] = await Promise.all([Promise.all(raw.map((f) => loadImage(f.url))), loadFaceCascade()]);
+    const { offsets, measured } = measureOffsets(images, prior, cascade);
     const canvases = hasAnyOffset(offsets) ? buildAlignedFrames(images, offsets) : null;
     if (canvases) {
       const blobs = await Promise.all(canvases.map((c) => toBlob(c)));

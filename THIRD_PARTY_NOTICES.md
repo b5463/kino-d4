@@ -62,6 +62,24 @@ The ESP-Hosted component itself is a build-time dependency resolved into
 version in `firmware/c6/main/idf_component.yml` with its resolved hash in
 `firmware/c6/dependencies.lock`.
 
+## pico face cascade (Nenad Markus, MIT)
+
+`packages/media/assets/facefinder` is the frontal-face cascade Nenad Markus
+trained and publishes with pico (`nenadmarkus/pico`, `cascades/facefinder`:
+468 depth-6 decision trees over pixel-pair comparisons, 240 KB). Studio
+reads it to find the faces in a photograph so the wigglegram's match window
+is theirs and the subject is pinned, the way the reference reel pins it
+(issue #230). It ships verbatim in Studio's bundle; the detector that reads
+it, `packages/media/src/faces.ts`, is KINO's own implementation of the
+published algorithm and carries no pico code.
+
+MIT, Copyright (c) 2013 Nenad Markus. The notice travels beside the file as
+`facefinder-NOTICE.txt`, and `REUSE.toml` overrides the blanket MIT
+declaration on `packages/**` so the cascade is not relabelled as ours. The
+licence text is the MIT text in `LICENSES/MIT.txt` with his copyright line.
+
+Source: <https://github.com/nenadmarkus/pico>.
+
 ## W95FA typeface (Alina Sava, OFL-1.1)
 
 `apps/prusa-print-98/public/fonts/w95fa.woff2` is W95FA, Alina Sava's modern

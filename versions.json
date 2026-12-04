@@ -11,7 +11,7 @@
     },
     {
       "name": "kino-studio",
-      "version": "0.10.1",
+      "version": "0.10.2",
       "package": "apps/studio/package.json",
       "tagPrefix": "kino-studio-v"
     },
@@ -47,7 +47,7 @@
     },
     {
       "name": "kino-media",
-      "version": "0.2.0",
+      "version": "0.3.0",
       "package": "packages/media/package.json",
       "tagPrefix": "kino-media-v"
     },

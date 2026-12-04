@@ -26,3 +26,12 @@ export {
   type FrameMove,
   type MeasureOptions,
 } from './measure';
+export {
+  parseFaceCascade,
+  findFaces,
+  clusterDetections,
+  faceWindow,
+  type FaceCascade,
+  type Face,
+  type FindFacesOptions,
+} from './faces';

@@ -71,6 +71,8 @@ export interface MeasureOptions {
   range?: number;
   /** The fraction of each axis that forms the matching window, centred. Default 0.6. */
   window?: number;
+  /** The matching window itself, in the planes' pixels: a face's, when one was found. Overrides `window`. */
+  rect?: { x0: number; y0: number; x1: number; y1: number };
   /** A starting guess per frame, in the result's convention (a calibration, scaled). */
   prior?: ({ dx: number; dy: number } | null)[];
   /** Measure rotation as well. Default true. */
@@ -123,12 +125,13 @@ export function measureFrameMoves(
   const win = Math.min(1, Math.max(0.2, options.window ?? 0.6));
   const rotation = options.rotation ?? true;
   const minConf = options.minConfidence ?? 0.08;
-  const rect: Rect = {
+  const centred: Rect = {
     x0: Math.round((w * (1 - win)) / 2),
     y0: Math.round((h * (1 - win)) / 2),
     x1: Math.round((w * (1 + win)) / 2),
     y1: Math.round((h * (1 + win)) / 2),
   };
+  const rect = options.rect ? ownRect(options.rect, w, h, centred) : centred;
 
   const pyramids = new Map<number, Plane[]>();
   for (const i of present) pyramids.set(i, pyramid(normalise(planes[i]!, rect)));
@@ -165,6 +168,19 @@ export function measureFrameMoves(
     out[pair.a] = acc;
   }
   return out;
+}
+
+/**
+ * A caller's window, clamped to the plane. Under 32 px on a side there is
+ * nothing to match on at the coarse levels, and the centred window stands.
+ */
+function ownRect(r: { x0: number; y0: number; x1: number; y1: number }, w: number, h: number, fallback: Rect): Rect {
+  const x0 = Math.max(0, Math.min(w, Math.round(r.x0)));
+  const y0 = Math.max(0, Math.min(h, Math.round(r.y0)));
+  const x1 = Math.max(0, Math.min(w, Math.round(r.x1)));
+  const y1 = Math.max(0, Math.min(h, Math.round(r.y1)));
+  if (x1 - x0 < 32 || y1 - y0 < 32) return fallback;
+  return { x0, y0, x1, y1 };
 }
 
 /** Zero-mean, unit-contrast copy, measured over the matching window. */

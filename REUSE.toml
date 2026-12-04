@@ -111,6 +111,20 @@ precedence = "override"
 SPDX-FileCopyrightText = "2011 Google Inc. (Roboto, by Christian Robertson)"
 SPDX-License-Identifier = "Apache-2.0"
 
+# The pico face cascade Studio pins a wigglegram's subject with (issue #230).
+# Nenad Markus trained and published it (nenadmarkus/pico, cascades/facefinder),
+# under the MIT licence, and it ships verbatim in Studio's bundle. packages/**
+# is MIT two blocks up under our own name; this says whose it is. The detector
+# that reads it (packages/media/src/faces.ts) is our own code and stays ours.
+[[annotations]]
+path = [
+  "packages/media/assets/facefinder",
+  "packages/media/assets/facefinder-NOTICE.txt",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "2013 Nenad Markus"
+SPDX-License-Identifier = "MIT"
+
 # The C6 coprocessor partition table is Espressif's, vendored verbatim from
 # espressif/esp_hosted 3.0.6 (examples/mcu_hosted_sdio_sdmmc_combined/cp/).
 # It is copied rather than referenced because IDF resolves

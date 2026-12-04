@@ -87,6 +87,10 @@ for (const marker of [
   // The camera's type. firmware/** is MIT; the rasterised glyphs are a
   // derivative of two OFL faces and stay under the OFL.
   '"firmware/p4/main/ui_font.h"',
+  // Nenad Markus's face cascade, shipped in Studio's bundle. packages/** is
+  // MIT under our name; losing this line would claim his file as ours.
+  '"packages/media/assets/facefinder"',
+  'SPDX-FileCopyrightText = "2013 Nenad Markus"',
 ]) check(reuse.includes(marker), `REUSE.toml is missing ${marker}`);
 
 // LICENSE is what a human reads; REUSE.toml is what the tooling reads. They
@@ -101,6 +105,7 @@ for (const marker of [
   'apps/studio/public/icon-*.png',
   'firmware/p4/main/ui_font.h',
   'firmware/c6/partitions_eh_cp_ota_4m.csv',
+  'packages/media/assets/facefinder',
   'THIRD_PARTY_NOTICES.md',
 ]) check(license.includes(marker), `LICENSE no longer mentions ${marker}`);
 
