@@ -40,6 +40,36 @@ KINO has no published release yet. Changes intended for the first release collec
   `?legacy=1` still open it); the customer shell never links to it. The
   review time offers 3 s and Until you tap because the firmware keeps 1–3 s
   or hold. Time zone is not a setting: Studio sets the clock on connect.
+- **Firmware 0.4.60: every wigglegram measured on the camera, the face pinned,
+  the vertical axis held (#230).** The camera has to do what Studio does: a
+  wigglegram's smoothness is alignment per photograph, and the player had one
+  measurement per body, taken off the first photograph, which pins the
+  distance that photograph was shot at. Now a wiggle's frames job waits while
+  the capture's own tiles are measured on a task of their own (`match_task`,
+  the calib_task pattern: PSRAM stack, the card taken for the decodes) and
+  begins with that measurement when every decoded frame measured, with the
+  calibration as the prior and the fallback otherwise - all or nothing,
+  because a swing half measured and half calibrated puts the subject in two
+  places. The lenses sit in a row, so vertical motion between frames is the
+  mount and never the picture; the search corrects both axes and the reference
+  reel's residual is the bar. The search is `pure_match_search()` in pure.c,
+  host-tested: a coarse sweep around the prior, a refinement, a parabola
+  through the three best for a fraction of a pixel, the exposure difference
+  between two lenses taken out first. The tiles are 320x240 (one working pixel
+  is five sensor pixels, the fraction under it under a pixel of the 600-wide
+  frame on screen); they were 160x120, a display pixel coarse. The window is
+  the face's when the aiming lens's frame has one: `faces.c` is the pico
+  cascade (Nenad Markus's facefinder, MIT, embedded from
+  `packages/media/assets/facefinder`, the file Studio reads), a fresh
+  implementation that answers to the pixel what `packages/media/src/faces.ts`
+  answers, run on a 480x360 tile and scaled down; no face, and the window is
+  the middle of the frame as before. Rotation is not measured on the camera:
+  the PPA rotates in 90 degree steps and a number the player cannot apply is
+  not written. The first-photograph calibration keeps its sweep around zero
+  on the same code. The measured offsets go to telemetry
+  (`body.log.telemetry`), not the ring. Bench proof outstanding: a
+  wigglegram played on the body with the subject still and the time from
+  opening it to the first swing.
 - **Firmware 0.4.59: the log ring keeps evidence instead of telemetry (#202, #207).**
   Measured on a bench body: 158 entries over 148 s, of which 121 were per-camera
   preview timings and 37 were cover brightness means. Not one line was anything

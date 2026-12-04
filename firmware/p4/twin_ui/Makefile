@@ -39,7 +39,7 @@ CFLAGS := --target=wasm32-wasip1 -O2 -std=gnu11 -Wall -Wno-unused-function \
 # are the bulk of the memory; 64 MB leaves room for the photograph frames.
 LDFLAGS := -Wl,--no-entry -Wl,--initial-memory=33554432 -Wl,--max-memory=134217728 -Wl,--export=__heap_base -lm
 
-SRCS := twin_ui.c $(MAIN)/mesh3d.c $(MAIN)/qr.c $(MAIN)/pure.c
+SRCS := twin_ui.c $(MAIN)/mesh3d.c $(MAIN)/qr.c $(MAIN)/pure.c $(MAIN)/faces.c
 DEPS := $(SRCS) $(MAIN)/ui.c $(MAIN)/ui.h $(MAIN)/mesh3d.h \
         $(MAIN)/ui_font.h $(MAIN)/logo_kino_d4.h \
         $(MAIN)/conditions.h $(MAIN)/calibrate.h \

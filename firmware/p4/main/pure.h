@@ -758,6 +758,62 @@ pure_crop_t pure_align_plan(int src_w, int src_h, const pure_cam_offset_t *offse
                             pure_frame_xform_t *out);
 
 /* ------------------------------------------------------------------ */
+/* Translation match (#230)                                            */
+/* ------------------------------------------------------------------ */
+
+/*
+ * Where one luma plane best matches another, by sum of absolute differences.
+ * The arithmetic under both the body's one-time calibration (calibrate.h)
+ * and the per-photograph measurement the player takes before a wigglegram
+ * plays. Here, with no ESP-IDF in it, so the host tests can feed it planes
+ * with a known shift and read the answer.
+ *
+ * The lenses sit in a row, so the parallax that IS the photograph is
+ * horizontal; any vertical difference between two frames is the mount, and
+ * the reference this camera is judged against holds it under a pixel. The
+ * search measures both axes the same way and the caller corrects both.
+ */
+
+typedef struct {
+  /** The window of `a` to match on: [x0, x1) x [y0, y1). The middle of the
+   *  frame, or a face's; the edges of lenses 19 mm apart see different
+   *  things. */
+  int x0;
+  int y0;
+  int x1;
+  int y1;
+  /** Read every `step`th pixel on both axes, 1 or 2. */
+  int step;
+  /** How far from the guess the sweep reaches, px. */
+  int range;
+  /** The sweep's stride; then +-(coarse - 1) around its best. */
+  int coarse;
+  /** Where to look first: a calibration, scaled. Zero when there is none. */
+  int guess_dx;
+  int guess_dy;
+} pure_match_params_t;
+
+typedef struct {
+  /** `b` sampled at (x + dx, y + dy) matches `a` at (x, y). A parabola
+   *  through the three best positions on each axis gives the fraction. */
+  double dx;
+  double dy;
+  /** How far the best stood out from the coarse sweep's mean, 0..1. A room
+   *  gives 0.3 and up; a wall or a lens cap gives nothing to stand out from
+   *  and a position that is noise with a number on it. */
+  double conf;
+} pure_match_t;
+
+/**
+ * Search `b` against `a`, both `w` x `h` 8-bit luma. The exposure difference
+ * between the two (independent auto-exposure on every lens) is taken out
+ * first as the difference of the window means; it is not a misalignment.
+ * False on a plane too small or a window that leaves it, and `out` is zero.
+ */
+bool pure_match_search(const uint8_t *a, const uint8_t *b, int w, int h,
+                       const pure_match_params_t *p, pure_match_t *out);
+
+/* ------------------------------------------------------------------ */
 /* Sync-edge attribution (#165)                                        */
 /* ------------------------------------------------------------------ */
 

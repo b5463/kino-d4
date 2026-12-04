@@ -10,7 +10,7 @@ set(kino_srcs
   # The source stays on disk; it is just not in the image.
   "klog.c" "display.c" "touch.c" "ui.c" "gfx.c" "board_i2c.c"
   "audio.c" "config_store.c" "power.c" "lid.c" "viewfinder.c" "buttons.c" "clock.c" "capture.c"
-  "pure.c" "taskmon.c" "meta.c" "thumb.c" "gallery.c" "gallery_index.c" "net_link.c"
+  "pure.c" "faces.c" "taskmon.c" "meta.c" "thumb.c" "gallery.c" "gallery_index.c" "net_link.c"
     "wifi_creds.c"
   "roll_queue.c" "upload_queue.c" "upload_store.c" "roll_state.c" "kdp_net.c" "qr.c"
   "roll_api.c" "roll_client.c" "bench_c6.c" "radio_recovery.c" "cam_sched.c"
@@ -64,8 +64,15 @@ endif()
 # packages/test-fixtures/src/factoryRecipes.ts is the other copy and a vitest
 # deep-compares the two: a JSON document can be compared, a C initialiser
 # cannot.
+#
+# The face cascade the wigglegram player pins its subject with (faces.c,
+# #230): Nenad Markus's pico facefinder, MIT, 240 KB of flash. Read from the
+# one copy under packages/media/assets so the camera and Studio find the same
+# faces; the symbol is _binary_facefinder_start/_end. THIRD_PARTY_NOTICES.md
+# says whose it is.
 idf_component_register(SRCS ${kino_srcs} INCLUDE_DIRS "." REQUIRES ${kino_reqs}
-                       EMBED_TXTFILES "factory_recipes.json")
+                       EMBED_TXTFILES "factory_recipes.json"
+                       EMBED_FILES "${CMAKE_CURRENT_LIST_DIR}/../../../packages/media/assets/facefinder")
 
 # The partition table must be OURS, and a stale sdkconfig is how it stops being.
 #

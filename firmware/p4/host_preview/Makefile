@@ -32,7 +32,7 @@ LDFLAGS := -lm
 # be: the photograph screen's wigglegram order comes from pure_wiggle_sequence()
 # on the draw path, so a stub would mean the renders showed an order no camera
 # will ever play. It has no ESP-IDF dependency - that is what it is for.
-SRCS := preview.c $(MAIN)/mesh3d.c $(MAIN)/qr.c $(MAIN)/pure.c
+SRCS := preview.c $(MAIN)/mesh3d.c $(MAIN)/qr.c $(MAIN)/pure.c $(MAIN)/faces.c
 DEPS := $(SRCS) $(MAIN)/ui.c $(MAIN)/ui.h $(MAIN)/mesh3d.h \
         $(MAIN)/ui_font.h $(MAIN)/logo_kino_d4.h \
         $(MAIN)/conditions.h $(MAIN)/calibrate.h \

@@ -795,6 +795,76 @@ _Static_assert(PH_W == GALLERY_FRAME_MAX_W && PH_H == GALLERY_FRAME_MAX_H,
                "the frame buffers are sized to the photograph well");
 
 /*
+ * Every wigglegram measured on its own four frames before it plays (#230).
+ *
+ * The body's calibration (calibrate.h) is one measurement, off the first
+ * photograph, and it pins the distance that photograph was taken at: a
+ * subject nearer or further swims. The reference reel this player is judged
+ * against pins the subject of EVERY photograph - the face, when there is one
+ * - and holds the vertical residual under a pixel; and the lenses sit in a
+ * row, so any vertical motion between frames is the mount, never the
+ * picture. The camera has to do this itself: Studio is a convenience, not a
+ * requirement. So a wiggle's frames job waits (`s_wig_wait`) while the
+ * capture's tiles are measured on a task of their own, the window on the
+ * aiming lens's face when the cascade finds one, the calibration as the
+ * prior; the job then begins with the measurement when every decoded frame
+ * measured, and with the prior otherwise - all or nothing, because a swing
+ * half measured and half calibrated puts the subject in two places. Nothing
+ * is stored: it is this photograph's own, and the next one measures again.
+ *
+ * The task is the calib_task pattern: a PSRAM stack, the card taken for the
+ * decodes, one int to report through. The still is on screen throughout.
+ */
+static volatile int s_match_result; /* 0 nothing to report, 1 measured (see s_match_n) */
+static bool s_match_busy;
+static char s_match_dir[128];
+static char s_match_id[48];
+static int s_match_ref;
+static bool s_match_has_prior;
+static const faces_cascade_t *s_match_faces;
+static pure_cam_offset_t s_match_prior[PURE_WIGGLE_FRAMES_MAX];
+static pure_cam_offset_t s_match_off[PURE_WIGGLE_FRAMES_MAX];
+static int s_match_n;           /* cameras measured against the reference */
+static uint8_t s_match_decoded; /* bit i: C(i+1) decoded */
+static bool s_match_pinned;     /* the window was a face's */
+static bool s_wig_wait;         /* a wiggle whose frames job waits on the match */
+static int s_wig_fw, s_wig_fh;
+static bool s_wig_has_prior;
+static pure_cam_offset_t s_wig_prior[PURE_WIGGLE_FRAMES_MAX];
+
+/*
+ * The face cascade, embedded in the image (main/CMakeLists.txt EMBED_FILES,
+ * from packages/media/assets/facefinder - the one file Studio reads too) and
+ * unpacked once into PSRAM on the first wiggle. NULL when it is not usable,
+ * and the window stays the middle of the frame, which is what it was.
+ */
+#ifdef ESP_PLATFORM
+extern const uint8_t _binary_facefinder_start[];
+extern const uint8_t _binary_facefinder_end[];
+static faces_cascade_t s_faces;
+static bool s_faces_tried;
+#endif
+
+static const faces_cascade_t *faces_cascade(void) {
+#ifdef ESP_PLATFORM
+  if (!s_faces_tried) {
+    s_faces_tried = true;
+    const size_t len = (size_t)(_binary_facefinder_end - _binary_facefinder_start);
+    const size_t need = faces_cascade_bytes(_binary_facefinder_start, len);
+    void *buf = need != 0 ? heap_caps_malloc(need, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) : NULL;
+    if (buf == NULL || !faces_cascade_unpack(_binary_facefinder_start, len, buf, need, &s_faces)) {
+      free(buf);
+      s_faces.codes = NULL;
+      klog("P4", "face cascade unusable (%u bytes): wigglegrams pin the centre", (unsigned)len);
+    }
+  }
+  return s_faces.codes != NULL ? &s_faces : NULL;
+#else
+  return NULL;
+#endif
+}
+
+/*
  * Frames are hard cuts, on purpose (#161, 0.4.21-0.4.23).
  *
  * Two crossfades were tried between them and both taken out. A dissolve across
@@ -5103,6 +5173,7 @@ static void wiggle_stop(void) {
   s_wig_next_us = 0;
   s_quad = false;
   s_quad_ready = false;
+  s_wig_wait = false;
 }
 
 static void photo_release(void) {
@@ -5227,9 +5298,131 @@ static bool photo_open(const gallery_item_t *it) {
             ? it->cal
         : have_dev ? dev_cal
                    : NULL;
-    if (gallery_frames_begin(it->id, fw, fh, W_WINDOW, off, &gen) == ESP_OK) s_wig_gen = gen;
+    if (wiggle) {
+      /* Not yet: the frames are measured first (wiggle_match_poll), and that
+       * source is the prior the measurement starts from and falls back to. */
+      s_wig_fw = fw;
+      s_wig_fh = fh;
+      s_wig_has_prior = off != NULL;
+      for (int i = 0; i < PURE_WIGGLE_FRAMES_MAX; i++) {
+        s_wig_prior[i] = off != NULL ? off[i] : (pure_cam_offset_t){0, 0, 0};
+      }
+      s_wig_wait = true;
+    } else if (gallery_frames_begin(it->id, fw, fh, W_WINDOW, off, &gen) == ESP_OK) {
+      s_wig_gen = gen;
+    }
   }
   return true;
+}
+
+static void match_task(void *arg) {
+  (void)arg;
+  int n = 0;
+  uint8_t decoded = 0;
+  bool pinned = false;
+  if (storage_acquire(STORAGE_USER_UI, 5000)) {
+    n = calib_measure(s_match_dir, s_match_ref, s_match_has_prior ? s_match_prior : NULL,
+                      s_match_faces, s_match_off, &decoded, &pinned);
+    storage_release(STORAGE_USER_UI);
+  }
+  s_match_n = n;
+  s_match_decoded = decoded;
+  s_match_pinned = pinned;
+  s_match_result = 1;
+#ifdef ESP_PLATFORM
+  vTaskDelete(NULL);
+#endif
+}
+
+/* The aiming lens: everything is measured against it, so the corrected
+ * photograph sits where it was framed. The same choice calib_task makes. */
+static int match_ref(void) {
+  const char *const v = config_str("shoot.viewfinder", "cam2");
+  return (v[3] >= '1' && v[3] <= '4') ? v[3] - '1' : 1;
+}
+
+static bool match_start(const char *id, bool has_prior, const pure_cam_offset_t *prior) {
+  if (s_match_busy || s_match_result != 0) return false;
+  snprintf(s_match_dir, sizeof s_match_dir, "%s/%s", CAPTURES_DIR, id);
+  snprintf(s_match_id, sizeof s_match_id, "%s", id);
+  s_match_ref = match_ref();
+  s_match_has_prior = has_prior;
+  s_match_faces = faces_cascade();
+  for (int i = 0; i < PURE_WIGGLE_FRAMES_MAX; i++) {
+    s_match_prior[i] = has_prior ? prior[i] : (pure_cam_offset_t){0, 0, 0};
+  }
+  s_match_busy = true;
+#ifdef ESP_PLATFORM
+  if (xTaskCreateWithCaps(match_task, "match", 12288, NULL, 3, NULL, MALLOC_CAP_SPIRAM) != pdPASS) {
+    s_match_busy = false;
+    return false;
+  }
+#else
+  match_task(NULL);
+#endif
+  return true;
+}
+
+/* Begin the waiting wiggle's frames job with `off`, and stop waiting. */
+static void wiggle_begin_frames(const pure_cam_offset_t *off) {
+  uint32_t gen = 0;
+  s_wig_wait = false;
+  if (gallery_frames_begin(s_photo_id, s_wig_fw, s_wig_fh, W_WINDOW, off, &gen) == ESP_OK) {
+    s_wig_gen = gen;
+  }
+}
+
+/*
+ * One pass of the wait, on the UI task: take a finished measurement if it is
+ * this photograph's, start one if none is running.
+ *
+ * A measurement that belongs to a photograph someone has already left is
+ * dropped, and the one for the photograph on screen starts on the next pass.
+ */
+static void wiggle_match_poll(void) {
+  if (s_match_result != 0) {
+    s_match_result = 0;
+    s_match_busy = false;
+    if (strcmp(s_match_id, s_photo_id) == 0) {
+      int decoded = 0;
+      for (int i = 0; i < PURE_WIGGLE_FRAMES_MAX; i++) {
+        if (s_match_decoded & (1u << i)) decoded++;
+      }
+      const bool ref_in = (s_match_decoded & (1u << (s_match_ref & 3))) != 0;
+      const bool whole = ref_in && s_match_n > 0 && s_match_n == decoded - 1;
+      if (whole) {
+        /* Centred on the decoded frames' mean, like Studio: the crop that
+         * survives the moves is then the smallest and the picture stays
+         * where it was framed. A frame that did not decode is not shown and
+         * does not vote. */
+        double mx = 0, my = 0;
+        for (int i = 0; i < PURE_WIGGLE_FRAMES_MAX; i++) {
+          if (!(s_match_decoded & (1u << i))) continue;
+          mx += s_match_off[i].x / decoded;
+          my += s_match_off[i].y / decoded;
+        }
+        for (int i = 0; i < PURE_WIGGLE_FRAMES_MAX; i++) {
+          if (!(s_match_decoded & (1u << i))) continue;
+          s_match_off[i].x -= mx;
+          s_match_off[i].y -= my;
+        }
+        klog_tel("P4", "wiggle %s measured %d/%d on %s: %+.0f,%+.0f %+.0f,%+.0f %+.0f,%+.0f %+.0f,%+.0f",
+                 s_photo_id, s_match_n, decoded, s_match_pinned ? "a face" : "the centre",
+                 s_match_off[0].x, s_match_off[0].y, s_match_off[1].x, s_match_off[1].y,
+                 s_match_off[2].x, s_match_off[2].y, s_match_off[3].x, s_match_off[3].y);
+        wiggle_begin_frames(s_match_off);
+      } else {
+        klog_tel("P4", "wiggle %s measured %d/%d: %s", s_photo_id, s_match_n, decoded,
+                 s_wig_has_prior ? "the calibration" : "untouched");
+        wiggle_begin_frames(s_wig_has_prior ? s_wig_prior : NULL);
+      }
+      return;
+    }
+  }
+  if (!s_match_busy && !match_start(s_photo_id, s_wig_has_prior, s_wig_prior)) {
+    /* No task to measure on: the photograph plays as it did before. */
+    wiggle_begin_frames(s_wig_has_prior ? s_wig_prior : NULL);
+  }
 }
 
 /*
@@ -5247,6 +5440,10 @@ static bool photo_open(const gallery_item_t *it) {
  * second for as long as someone looked at it, on a battery.
  */
 static bool wiggle_tick(void) {
+  if (s_wig_wait) {
+    wiggle_match_poll();
+    return false;
+  }
   if (s_wig_gen == 0) return false;
   /* A quad grid that has been drawn is finished: it neither loads nor plays. */
   if (s_quad_ready) return false;
@@ -7738,7 +7935,7 @@ static void calib_task(void *arg) {
   const int ref = (v[3] >= '1' && v[3] <= '4') ? v[3] - '1' : 1;
   int n = 0;
   if (storage_acquire(STORAGE_USER_UI, 5000)) {
-    n = calib_measure(s_calib_dir, ref, s_calib_off);
+    n = calib_measure(s_calib_dir, ref, NULL, NULL, s_calib_off, NULL, NULL);
     storage_release(STORAGE_USER_UI);
   }
   s_calib_result = n > 0 ? n : -1;

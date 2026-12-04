@@ -69,9 +69,11 @@ trained and publishes with pico (`nenadmarkus/pico`, `cascades/facefinder`:
 468 depth-6 decision trees over pixel-pair comparisons, 240 KB). Studio
 reads it to find the faces in a photograph so the wigglegram's match window
 is theirs and the subject is pinned, the way the reference reel pins it
-(issue #230). It ships verbatim in Studio's bundle; the detector that reads
-it, `packages/media/src/faces.ts`, is KINO's own implementation of the
-published algorithm and carries no pico code.
+(issue #230). It ships verbatim in Studio's bundle and, embedded by
+`firmware/p4/main/CMakeLists.txt` from the same file, in the P4 firmware
+image, where the camera's own player does the same. The detectors that read
+it, `packages/media/src/faces.ts` and `firmware/p4/main/faces.c`, are KINO's
+own implementations of the published algorithm and carry no pico code.
 
 MIT, Copyright (c) 2013 Nenad Markus. The notice travels beside the file as
 `facefinder-NOTICE.txt`, and `REUSE.toml` overrides the blanket MIT

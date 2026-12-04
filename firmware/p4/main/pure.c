@@ -535,6 +535,110 @@ pure_crop_t pure_align_plan(int src_w, int src_h, const pure_cam_offset_t *offse
 }
 
 /* ------------------------------------------------------------------ */
+/* Translation match (#230)                                            */
+/* ------------------------------------------------------------------ */
+
+/* Mean absolute difference of `a` and `b` shifted by (dx, dy) over the
+ * window, `bias` taken off `a` first. The window is clipped to where the
+ * shifted `b` exists; -1 when that leaves under 8 px on a side. */
+static double match_mad(const uint8_t *a, const uint8_t *b, int w, int h,
+                        const pure_match_params_t *p, int dx, int dy, int bias) {
+  int x0 = p->x0, y0 = p->y0, x1 = p->x1, y1 = p->y1;
+  if (x0 + dx < 0) x0 = -dx;
+  if (y0 + dy < 0) y0 = -dy;
+  if (x1 + dx > w) x1 = w - dx;
+  if (y1 + dy > h) y1 = h - dy;
+  if (x1 - x0 < 8 || y1 - y0 < 8) return -1.0;
+  uint32_t sum = 0, n = 0;
+  for (int y = y0; y < y1; y += p->step) {
+    const uint8_t *ra = a + y * w;
+    const uint8_t *rb = b + (y + dy) * w + dx;
+    for (int x = x0; x < x1; x += p->step) {
+      const int d = (int)ra[x] - bias - (int)rb[x];
+      sum += (uint32_t)(d < 0 ? -d : d);
+      n++;
+    }
+  }
+  return n > 0 ? (double)sum / (double)n : -1.0;
+}
+
+/* The mean of the window, read the way match_mad reads it. */
+static int match_mean(const uint8_t *px, int w, const pure_match_params_t *p) {
+  uint32_t sum = 0, n = 0;
+  for (int y = p->y0; y < p->y1; y += p->step)
+    for (int x = p->x0; x < p->x1; x += p->step) {
+      sum += px[y * w + x];
+      n++;
+    }
+  return n > 0 ? (int)((sum + n / 2) / n) : 0;
+}
+
+/* The vertex of the parabola through (-1, lo), (0, mid), (1, hi), clamped to
+ * +-0.5; 0 when the three do not make a trough. */
+static double match_vertex(double lo, double mid, double hi) {
+  if (lo < 0.0 || hi < 0.0) return 0.0;
+  const double den = lo - 2.0 * mid + hi;
+  if (den <= 0.0) return 0.0;
+  double f = 0.5 * (lo - hi) / den;
+  if (f > 0.5) f = 0.5;
+  if (f < -0.5) f = -0.5;
+  return f;
+}
+
+bool pure_match_search(const uint8_t *a, const uint8_t *b, int w, int h,
+                       const pure_match_params_t *p, pure_match_t *out) {
+  if (out != NULL) out->dx = out->dy = out->conf = 0.0;
+  if (a == NULL || b == NULL || p == NULL || out == NULL) return false;
+  if (w < 16 || h < 16 || p->step < 1 || p->coarse < 1 || p->range < 1) return false;
+  if (p->x0 < 0 || p->y0 < 0 || p->x1 > w || p->y1 > h || p->x1 - p->x0 < 8 ||
+      p->y1 - p->y0 < 8) {
+    return false;
+  }
+  const int bias = match_mean(a, w, p) - match_mean(b, w, p);
+
+  /* The coarse sweep: the whole reach around the guess. */
+  double best = -1.0, sum = 0.0;
+  int bx = p->guess_dx, by = p->guess_dy, n = 0;
+  for (int dy = p->guess_dy - p->range; dy <= p->guess_dy + p->range; dy += p->coarse)
+    for (int dx = p->guess_dx - p->range; dx <= p->guess_dx + p->range; dx += p->coarse) {
+      const double s = match_mad(a, b, w, h, p, dx, dy, bias);
+      if (s < 0.0) continue;
+      sum += s;
+      n++;
+      if (best < 0.0 || s < best) {
+        best = s;
+        bx = dx;
+        by = dy;
+      }
+    }
+  if (n == 0 || best < 0.0) return false;
+  const double mean = sum / (double)n;
+  out->conf = mean > 0.0 ? (mean - best) / mean : 0.0;
+
+  /* Then every position around it that the stride skipped. */
+  const int cx = bx, cy = by;
+  for (int dy = cy - p->coarse + 1; dy <= cy + p->coarse - 1; dy++)
+    for (int dx = cx - p->coarse + 1; dx <= cx + p->coarse - 1; dx++) {
+      if (dx == cx && dy == cy) continue;
+      const double s = match_mad(a, b, w, h, p, dx, dy, bias);
+      if (s >= 0.0 && s < best) {
+        best = s;
+        bx = dx;
+        by = dy;
+      }
+    }
+
+  /* The fraction of a pixel, from the trough's shape on each axis. */
+  const double fx = match_vertex(match_mad(a, b, w, h, p, bx - 1, by, bias), best,
+                                 match_mad(a, b, w, h, p, bx + 1, by, bias));
+  const double fy = match_vertex(match_mad(a, b, w, h, p, bx, by - 1, bias), best,
+                                 match_mad(a, b, w, h, p, bx, by + 1, bias));
+  out->dx = (double)bx + fx;
+  out->dy = (double)by + fy;
+  return true;
+}
+
+/* ------------------------------------------------------------------ */
 /* JSON nesting depth                                                  */
 /* ------------------------------------------------------------------ */
 

@@ -708,6 +708,12 @@ void klog(const char *src, const char *fmt, ...) {
   (void)fmt;
 }
 
+/* Telemetry (klog.h): off by default on the device, and nowhere to go here. */
+void klog_tel(const char *src, const char *fmt, ...) {
+  (void)src;
+  (void)fmt;
+}
+
 /* No card on a workstation, so every decode fails and the photograph view
  * renders its own "no image" state - which is a state worth photographing. */
 esp_err_t thumb_load(const char *path, uint16_t *tile, int tile_w, int tile_h, uint16_t pad) {

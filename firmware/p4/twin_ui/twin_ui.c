@@ -126,6 +126,13 @@ void kui_log(char level, const char *tag, const char *fmt, ...) {
   js_log(level, line, n);
 }
 
+/* Telemetry (klog.h): a bench number, off by default on the device. The Twin
+ * has no telemetry switch, so it goes nowhere. */
+void klog_tel(const char *src, const char *fmt, ...) {
+  (void)src;
+  (void)fmt;
+}
+
 void klog(const char *src, const char *fmt, ...) {
   char line[256];
   int n = snprintf(line, sizeof line, "%s: ", src ? src : "");
