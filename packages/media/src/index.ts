@@ -18,3 +18,11 @@ export {
   type AlignmentPlan,
 } from './alignment';
 export { kdpLoopToMediaLoop, type KdpWiggleLoop } from './playback';
+export {
+  measureFrameMoves,
+  movesToOffsets,
+  MAX_ROT_DEG,
+  type LumaPlane,
+  type FrameMove,
+  type MeasureOptions,
+} from './measure';

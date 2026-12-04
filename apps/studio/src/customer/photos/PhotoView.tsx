@@ -5,12 +5,11 @@ import { useReducedMotion } from '../../hooks/useReducedMotion';
 import type { LocalCapture } from '../../device/localImport';
 import { alignedSources, buildGifBytes, buildMp4Bytes, buildZipBytes, saveBlob } from '../../pages/Gallery/captureExports';
 import { mp4Supported } from '../../utils/mp4';
-import { captureOffsets, hasAnyOffset, offsetsForFrames } from '../../utils/wiggleRender';
 import { ConfirmSheet } from '../Dialog';
 import { Overflow } from '../looks/Overflow';
 import { LENS_POSITIONS } from '../physical/fieldBody';
-import { framesByLens, localFrames, useAlignedFrames } from '../shoot/useAlignedFrames';
-import type { RawFrame } from '../shoot/useAlignedFrames';
+import { localFrames, useAlignedFrames } from '../shoot/useAlignedFrames';
+import type { LocalSource, RawFrame } from '../shoot/useAlignedFrames';
 import { feelForFps, useWiggleStep } from '../shoot/useWiggleStep';
 import { clock } from '../copy';
 import { canSendToRoll, dayLabel, deleteQuestion, kindWord, saveOptions } from './photoGroups';
@@ -20,9 +19,10 @@ export type PhotoChange = 'favourite' | 'unfavourite' | 'deleted';
 
 /**
  * One photograph, the page-wide. A wigglegram is already moving when it
- * opens, one way, hard cuts, at the camera's feel; a four-up is four frames
- * in a row and one of them large. Save, Send to Roll, Favourite, and the
- * few things behind "…". Space pauses, arrows step, Escape closes.
+ * opens, hard cuts, at the camera's feel and in the camera's loop, its four
+ * frames measured against each other so the subject stays put; a four-up is
+ * four frames in a row and one of them large. Save, Send to Roll, Favourite,
+ * and the few things behind "…". Space pauses, arrows step, Escape closes.
  */
 export function PhotoView({
   summary,
@@ -40,17 +40,19 @@ export function PhotoView({
 }) {
   const state = useDeviceStore();
   const reduced = useReducedMotion();
-  const loaded = useAlignedFrames(local ? null : summary.id);
   const localRaw = useMemo(() => (local ? localFrames(local.frames) : null), [local]);
   useEffect(() => () => localRaw?.forEach((f) => URL.revokeObjectURL(f.url)), [localRaw]);
-  const raw: RawFrame[] | null = local ? localRaw : loaded.raw;
-  const info = local ? local.info : loaded.info;
-  const frames = local && localRaw ? framesByLens(localRaw) : loaded.frames;
+  const localSource = useMemo<LocalSource | null>(() => (local && localRaw ? { raw: localRaw, info: local.info } : null), [local, localRaw]);
+  const loaded = useAlignedFrames(local ? null : summary.id, localSource);
+  const raw: RawFrame[] | null = loaded.raw;
+  const info = loaded.info;
+  const frames = loaded.frames;
   const present = frames?.filter((f): f is string => f !== null) ?? [];
 
   const [paused, setPaused] = useState(reduced);
   const [manual, setManual] = useState<number | null>(null);
-  const [bounce, setBounce] = useState(false);
+  // The camera's own loop to start with: what plays here is what it plays.
+  const [bounce, setBounce] = useState(state.config?.wiggle.loop === 'bounce');
   const [trim, setTrim] = useState(true);
   const [selectedFrame, setSelectedFrame] = useState(0);
   const [favourite, setFavourite] = useState(summary.favorite);
@@ -95,12 +97,8 @@ export function PhotoView({
     if (summary.kind === 'wiggle') void mp4Supported(800, 600).then(setMp4Ok);
   }, [summary.kind]);
 
-  const offsets = useMemo(() => {
-    if (!raw) return null;
-    const live = state.calibration ? { cams: state.calibration.cams } : null;
-    const per = offsetsForFrames(captureOffsets(info, live), raw);
-    return hasAnyOffset(per) ? per : null;
-  }, [raw, info, state.calibration]);
+  // The export moves the frames exactly as the player did: same measurement, same crop.
+  const offsets = loaded.offsets;
 
   const save = async (format: SaveFormat) => {
     if (!raw) return;

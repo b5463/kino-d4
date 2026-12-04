@@ -44,9 +44,31 @@ export function sequenceOrder(loop: WiggleLoop, direction: WiggleDirection, coun
 }
 
 /**
+ * A display frame's worth of lead on each step. At 10 fps on a 60 Hz screen a
+ * step falls on every sixth paint; without the lead, a paint that lands a
+ * few microseconds short of the boundary holds one paint too many, the next
+ * holds one too few, and the swing limps. With it, every hold is the same.
+ */
+const LEAD_MS = 4;
+
+/**
+ * The position in the sequence at time `t`: counted from the start, not
+ * stepped from the last paint, so a slow paint or a hidden tab costs no
+ * drift and the holds stay equal. Exported for the test.
+ */
+export function stepAt(elapsedMs: number, frameMs: number, length: number): number {
+  return Math.floor((elapsedMs + LEAD_MS) / frameMs) % length;
+}
+
+/**
  * Which lens is "on" right now, stepping at the feel's rate with hard cuts.
  * One sequencer feeds both the cells and the photograph, so the ringed cell
  * and the frame shown are always the same lens.
+ *
+ * Hard cuts, on purpose: the reference reel this camera is measured against
+ * changes picture every hold with nothing between — no blend, no in-between
+ * frame. What makes it smooth is alignment and an even cadence, and the
+ * cadence is this: a frame clock against the screen's paints, not a timer.
  *
  * Reduced motion: a 10 Hz strobe is exactly what that setting turns off, so
  * the sequence holds on its first frame and the setting stays editable.
@@ -58,20 +80,23 @@ export function useWiggleStep(fps: number, loop: WiggleLoop, direction: WiggleDi
 
   useEffect(() => {
     setStep(0);
-    if (reduced || paused || count < 2) return;
+    if (reduced || paused || count < 2 || typeof requestAnimationFrame !== 'function') return;
     const frameMs = Math.max(1000 / Math.max(fps, 1), 40);
-    const seq = sequenceOrder(loop, direction, count);
+    const length = sequenceOrder(loop, direction, count).length;
+    let start: number | null = null;
     let current = 0;
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    const tick = () => {
-      current = (current + 1) % seq.length;
-      setStep(current);
-      timer = setTimeout(tick, frameMs);
+    let raf = 0;
+    const tick = (now: number) => {
+      if (start === null) start = now;
+      const next = stepAt(now - start, frameMs, length);
+      if (next !== current) {
+        current = next;
+        setStep(next);
+      }
+      raf = requestAnimationFrame(tick);
     };
-    timer = setTimeout(tick, frameMs);
-    return () => {
-      if (timer) clearTimeout(timer);
-    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
   }, [fps, loop, direction, reduced, paused, count]);
 
   return sequence[step % sequence.length] ?? 0;
