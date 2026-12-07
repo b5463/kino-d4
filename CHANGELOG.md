@@ -81,10 +81,15 @@ KINO has no published release yet. Changes intended for the first release collec
   follows the frame's size so it stays under the 32 KB a preview may be;
   the body halves it into that lens's tile, so the measurement is
   unchanged, and the other three lenses keep the setting. No node change:
-  the node already took 640x480 as a preview size. On the body: 14.2 KB a
-  frame at 8 fps on the shown lens (91 ms on the link, 17 ms decoding)
-  against 3.0 KB at 17 to 19 fps on the others. Quality 10 at 320x240 was
-  tried first (4.6 KB, 18.8 fps): no blocks, still soft. On the D1 carrier, a desk shot of a
+  the node already took 640x480 as a preview size. On the body: 9.8 KB a
+  frame at 9 to 10 fps on the shown lens (240 frames in 26.5 s, no drops)
+  against 3.0 KB at 17 to 27 fps on the others; 14 KB frames gave 8 fps. The
+  ceiling is the sensor's own 640x480 rate in room light, so a smoother
+  sharp finder is a node change. Quality 10 at 320x240 was tried first (4.6
+  KB, 18.8 fps): no blocks, still soft. Asked for quality 38 the node sent
+  8.15 KB frames whose header did not parse and the view froze; the quality
+  is now held between 8 and the panes' 30 and an unparsable frame is
+  counted as a decode drop. On the D1 carrier, a desk shot of a
   ceiling, no face: the finder pass took 305 to 390 ms on one lens and 600
   to 820 ms on all four, every lens held 20 to 24 fps in all three views,
   and internal RAM stood at 162 KB free, 84 KB largest block. One tap on the

@@ -75,18 +75,30 @@ static const char *TAG = "viewfinder";
  * frames are asked coarser, under VF_FOCUS_SMALL finer, one step at most
  * every VF_FOCUS_STEP_MS: a quality write costs the node a frame.
  *
- * Measured on the body, a ceiling in room light: 14.2 KB a frame, 91 to 96
- * ms on the link and 17 ms in the decoder, 8 fps on that lens; the other
- * three unchanged at 3.0 KB and 17 to 19 fps. The picture is paid for in
- * frame rate, and the band above is the lever.
+ * Measured on the body, a ceiling in room light: 9.8 KB a frame, 240 frames
+ * in 26.5 s (9 to 10 fps), no drops; the other three unchanged at 3.0 KB
+ * and 17 to 27 fps. At 14 KB it was 8 fps. The ceiling is the sensor's own
+ * 640x480 rate in that light, not the link: a request often waits 50 to 90
+ * ms for the next frame.
  */
 #define VF_RESOLUTION_HI "640x480"
-#define VF_QUALITY_FOCUS_START 14
+#define VF_QUALITY_FOCUS_START 16
 #define VF_QUALITY_FOCUS_MIN 8
-#define VF_QUALITY_FOCUS_MAX 30
-#define VF_FOCUS_BIG 24000u
-#define VF_FOCUS_SMALL 14000u
+/* No coarser than the four panes' own quality. Asked to go on to 38, the
+ * node sent 8.15 KB frames whose header did not parse (62867x62967) and the
+ * view froze on the last good one; why is not known, so it is not asked. */
+#define VF_QUALITY_FOCUS_MAX VF_QUALITY
+/* The sensor makes about ten 640x480 frames a second in room light: a frame
+ * that is moved and decoded inside that period (9.6 KB: 40 ms and 21 ms)
+ * shows at 10 to 11 fps, and a 14 KB one misses every other at 8. A smaller
+ * frame than this band buys nothing. */
+#define VF_FOCUS_BIG 13000u
+#define VF_FOCUS_SMALL 9500u
 #define VF_FOCUS_STEP_MS 600
+/* The big frame is halved into the lens's tile this often, not every frame:
+ * in the one view only the measurement reads that tile, twice a second, and
+ * the halving is 300 000 pixels read out of PSRAM. */
+#define VF_HI_TILE_MS 250
 
 /*
  * A QVGA JPEG at this quality measures a few KB; this is generous headroom so
@@ -150,6 +162,7 @@ static volatile int s_focus = -1;
 static uint16_t *s_tile_hi;         /* VF_HI_W x VF_HI_H, the focused lens's */
 static volatile int s_hi_cam = -1;  /* whose frame is in it */
 static volatile int64_t s_hi_us;
+static int64_t s_hi_tile_us;
 static volatile int s_focus_q = VF_QUALITY_FOCUS_START;
 static int64_t s_focus_step_us;
 
@@ -501,6 +514,13 @@ static bool pump_camera(int cam) {
   }
   const bool hi = info.width == VF_HI_W && info.height == VF_HI_H;
   if (hi ? (cam != s_focus || s_tile_hi == NULL) : (info.width != VF_W || info.height != VF_H)) {
+    /* A size nobody asked for is not the frame in flight when the focus
+     * moved: it is a frame that did not parse, and it is counted as one.
+     * On the focused lens the quality moves off whatever made it. */
+    if (!(hi || (info.width == VF_W && info.height == VF_H))) {
+      vf_drop(cam, VF_DROP_DECODE, res.size);
+      if (focus) focus_quality_step(-2);
+    }
     return true;
   }
   uint32_t out_size = 0;
@@ -518,9 +538,13 @@ static bool pump_camera(int cam) {
   if (err == ESP_OK && hi) {
     /* Under the lock: the buffer is one, and a second lens given the focus
      * must not decode into it while this one is being halved. */
-    hi_to_tile(s_tile_hi, s_tile[cam]);
+    const int64_t t = esp_timer_get_time();
+    if (s_hi_cam != cam || t - s_hi_tile_us >= (int64_t)VF_HI_TILE_MS * 1000) {
+      hi_to_tile(s_tile_hi, s_tile[cam]);
+      s_hi_tile_us = t;
+    }
     s_hi_cam = cam;
-    s_hi_us = esp_timer_get_time();
+    s_hi_us = t;
   } else if (err == ESP_OK && s_hi_cam == cam) {
     s_hi_cam = -1;
   }
