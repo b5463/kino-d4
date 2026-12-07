@@ -975,6 +975,15 @@ esp_err_t media_favorite_set(const char *id, bool fav) {
     if (strcmp(g_slot[i].id, id) == 0) g_slot[i].favorite = fav;
   return ESP_OK;
 }
+esp_err_t media_pivot_set(const char *id, const double *pivot) {
+  for (int i = 0; i < GALLERY_PAGE; i++) {
+    if (strcmp(g_slot[i].id, id) != 0) continue;
+    g_slot[i].pivot_present = pivot != NULL;
+    g_slot[i].pivot_x = pivot != NULL ? (float)pivot[0] : 0.0f;
+    g_slot[i].pivot_y = pivot != NULL ? (float)pivot[1] : 0.0f;
+  }
+  return ESP_OK;
+}
 bool media_favorite_get(const char *id) {
   for (int i = 0; i < GALLERY_PAGE; i++)
     if (strcmp(g_slot[i].id, id) == 0) return g_slot[i].favorite;
@@ -1212,6 +1221,14 @@ void kui_set_queue(int pending, int uploading, int failed, int uploaded, int sca
 /* ---- the firmware itself -------------------------------------------------- */
 
 #include "ui.c"
+
+/* After ui.c, for thumb.h's type. The Twin's frames fill the well, so the
+ * well is the frame. */
+bool thumb_view_of(const uint16_t *tile, thumb_view_t *out) {
+  (void)tile;
+  (void)out;
+  return false;
+}
 
 /* ---- the harness ----------------------------------------------------------- */
 

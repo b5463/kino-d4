@@ -51,6 +51,16 @@
 bool meta_read_calibration(const void *meta, pure_cam_offset_t *out);
 
 /**
+ * Read the `pivot` block out of a parsed META.JSON: the point the wigglegram
+ * is pinned on, as fractions of the aiming lens's frame (0..1 on each axis).
+ * True when the document carries one with both numbers inside the frame;
+ * false leaves `x` and `y` untouched. Absent means the face when one is
+ * found, else the centre - never a point this code made up. Written by the
+ * photograph screen's tap and by MEDIA_PIVOT (0.4.73).
+ */
+bool meta_read_pivot(const void *meta, double *x, double *y);
+
+/**
  * Write a `kino.capture` v1 document for `r` into `meta` (a cJSON object).
  *
  * `device_id` is stamped in so a card in the wrong bag still says which body

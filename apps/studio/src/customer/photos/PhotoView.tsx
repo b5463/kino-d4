@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { getDevice } from '../../app/session';
-import { recipeName, supportsRollUpload, useDeviceStore } from '../../state/deviceStore';
+import type { MouseEvent } from 'react';
+import type { Pivot } from '@kino/kdp';
+import { recipeName, supportsMediaPivot, supportsRollUpload, useDeviceStore } from '../../state/deviceStore';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import type { LocalCapture } from '../../device/localImport';
 import { alignedSources, buildGifBytes, buildMp4Bytes, buildZipBytes, saveBlob } from '../../pages/Gallery/captureExports';
@@ -12,7 +14,7 @@ import { localFrames, useAlignedFrames } from '../shoot/useAlignedFrames';
 import type { LocalSource, RawFrame } from '../shoot/useAlignedFrames';
 import { feelForFps, useWiggleStep } from '../shoot/useWiggleStep';
 import { clock } from '../copy';
-import { canSendToRoll, dayLabel, deleteQuestion, kindWord, saveOptions } from './photoGroups';
+import { canSendToRoll, dayLabel, deleteQuestion, kindWord, pinAfterClick, pinNote, saveOptions } from './photoGroups';
 import type { PhotoLike, SaveFormat } from './photoGroups';
 
 export type PhotoChange = 'favourite' | 'unfavourite' | 'deleted';
@@ -21,8 +23,11 @@ export type PhotoChange = 'favourite' | 'unfavourite' | 'deleted';
  * One photograph, the page-wide. A wigglegram is already moving when it
  * opens, hard cuts, at the camera's feel and in the camera's loop, its four
  * frames measured against each other so the subject stays put; a four-up is
- * four frames in a row and one of them large. Save, Send to Roll, Favourite,
- * and the few things behind "…". Space pauses, arrows step, Escape closes.
+ * four frames in a row and one of them large. A click on the wigglegram pins
+ * that point: the frames are re-measured on a window around it, and a camera
+ * on firmware 0.4.73 or later keeps the pin in META.JSON. A click on the pin
+ * removes it. Save, Send to Roll, Favourite, and the few things behind "…".
+ * Space pauses, arrows step, Escape closes.
  */
 export function PhotoView({
   summary,
@@ -43,7 +48,10 @@ export function PhotoView({
   const localRaw = useMemo(() => (local ? localFrames(local.frames) : null), [local]);
   useEffect(() => () => localRaw?.forEach((f) => URL.revokeObjectURL(f.url)), [localRaw]);
   const localSource = useMemo<LocalSource | null>(() => (local && localRaw ? { raw: localRaw, info: local.info } : null), [local, localRaw]);
-  const loaded = useAlignedFrames(local ? null : summary.id, localSource);
+  // undefined: the card's own pin, if META.JSON has one. Set by a click on the frame.
+  const [pin, setPin] = useState<Pivot | null | undefined>(undefined);
+  useEffect(() => setPin(undefined), [summary.id]);
+  const loaded = useAlignedFrames(local ? null : summary.id, localSource, pin);
   const raw: RawFrame[] | null = loaded.raw;
   const info = loaded.info;
   const frames = loaded.frames;
@@ -142,6 +150,25 @@ export function PhotoView({
     }
   };
 
+  /**
+   * A click on the playing frame pins that point. The click is read as
+   * fractions of the frame shown; that frame is the aligned, cropped one,
+   * which sits a few sensor pixels off the aiming lens's own, well inside the
+   * 40 % window the match uses. The camera gets the same pin when its
+   * firmware has MEDIA_PIVOT; older bodies and folders pin here only.
+   */
+  const pinAt = (e: MouseEvent<HTMLImageElement>) => {
+    if (summary.kind !== 'wiggle' || present.length < 2) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    if (r.width < 1 || r.height < 1) return;
+    const next = pinAfterClick({ x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height }, loaded.pin, r.height / r.width);
+    setPin(next);
+    setNote(pinNote(next, true));
+    const dev = getDevice();
+    if (!dev || local || !supportsMediaPivot(state)) return;
+    dev.mediaPivot(summary.id, next).catch(() => setNote(pinNote(next, false)));
+  };
+
   const remove = async () => {
     setDeleteOpen(false);
     const dev = getDevice();
@@ -178,7 +205,10 @@ export function PhotoView({
           {!frames ? (
             <p className="c-photo-loading">{loaded.error ? "Can't show this one." : 'Reading the photo from the card…'}</p>
           ) : summary.kind === 'wiggle' ? (
-            <img src={present[shownIndex] ?? present[0]} alt={`Frame ${shownIndex + 1} of ${present.length}`} />
+            <div className="c-photo-frame">
+              <img src={present[shownIndex] ?? present[0]} alt={`Frame ${shownIndex + 1} of ${present.length}`} onClick={pinAt} />
+              {loaded.pin ? <span className="c-photo-pin" aria-hidden="true" style={{ left: `${loaded.pin.x * 100}%`, top: `${loaded.pin.y * 100}%` }} /> : null}
+            </div>
           ) : (
             <>
               <div className="c-photo-fourup">

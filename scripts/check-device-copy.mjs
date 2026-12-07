@@ -53,7 +53,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const DRAWS = [
   'text', 'text_mid', 'text_right', 'text_ink', 'text_block', 'text_wrap', 'text_fit',
   'fact_row', 'draw_row', 'draw_row_at', 'draw_row_face', 'group_box',
-  'draw_working_banner', 'sh_panel', 'draw_strip', 'btn_text',
+  'draw_working_banner', 'sh_panel', 'sh_word', 'draw_strip', 'btn_text',
 ];
 
 /** The calls whose string is a toast: held to TOAST_MAX as well. */
@@ -109,7 +109,12 @@ const NOT_COPY = new Map([
   // Bench lines: built for klog() and never drawn.
   ['%s %lu.%lu ms:', 'the UI_DRAW_PROFILE log line'],
   [' %s %lu.%lu/%lu', 'the UI_DRAW_PROFILE log line'],
+  ['one', 'a shoot.finder value; FINDER_NAMES holds what is drawn'],
+  ['four', 'a shoot.finder value; FINDER_NAMES holds what is drawn'],
+  ['live', 'a shoot.finder value; FINDER_NAMES holds what is drawn'],
   ['fill', 'a UI_DRAW_PROFILE op name in the log'],
+  ['shblit1', 'a UI_DRAW_PROFILE op name in the log'],
+  ['NEAR %+d  FAR %+d  %d/4  %lu MS', 'the LIVE finder reading: numbers for the bench, in the table by example'],
   ['rrect', 'a UI_DRAW_PROFILE op name in the log'],
   ['routl', 'a UI_DRAW_PROFILE op name in the log'],
   ['cut', 'a UI_DRAW_PROFILE op name in the log'],

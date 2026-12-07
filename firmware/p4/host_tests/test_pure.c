@@ -368,6 +368,34 @@ static void test_dirname(void) {
 /* pure_scale_sixteenths                                               */
 /* ------------------------------------------------------------------ */
 
+static void test_fill_sixteenths(void) {
+  /* The case off the body: 1024x768 frames, a crop of 836x612 after the
+   * offsets, a 600x450 well. 12/16 covers both axes; the block is the 4:3
+   * middle of the crop and comes out as the whole well. */
+  int bw = 0, bh = 0;
+  int n = pure_fill_sixteenths(836, 612, 600, 450, &bw, &bh);
+  CHECK(n == 12, "836x612 into 600x450 -> %d/16, want 12", n);
+  CHECK(bw == 800 && bh == 600, "block %dx%d, want 800x600", bw, bh);
+
+  /* Every crop a wigglegram can leave: the block is inside the crop, the
+   * output never passes the tile, and it is short of it by under one step
+   * of the scale. */
+  for (int cw = 200; cw <= 2048; cw += 37) {
+    for (int ch = 150; ch <= 1536; ch += 41) {
+      n = pure_fill_sixteenths(cw, ch, 600, 450, &bw, &bh);
+      if (n == 0) continue;
+      const int ow = (bw * n) / 16, oh = (bh * n) / 16;
+      CHECK(bw >= 1 && bw <= cw && bh >= 1 && bh <= ch, "%dx%d: block %dx%d outside the crop", cw,
+            ch, bw, bh);
+      CHECK(ow <= 600 && oh <= 450, "%dx%d: %dx%d overflows the tile", cw, ch, ow, oh);
+      CHECK(ow > 600 - 1 - n / 16 && oh > 450 - 1 - n / 16, "%dx%d: %dx%d leaves the tile short",
+            cw, ch, ow, oh);
+    }
+  }
+  CHECK(pure_fill_sixteenths(0, 100, 600, 450, &bw, &bh) == 0, "zero crop must refuse");
+  CHECK(pure_fill_sixteenths(10, 10, 600, 450, &bw, &bh) == 0, "over 255/16 must refuse");
+}
+
 static void test_sixteenths(void) {
   /* The documented case: UXGA into a 320x240 box comes out 3/16 -> 300x225,
    * NOT 320x240. If this ever returns 4 the PPA writes outside the tile. */
@@ -1671,6 +1699,7 @@ int main(void) {
   test_resolution();
   test_reserve();
   test_dirname();
+  test_fill_sixteenths();
   test_sixteenths();
   test_epoch_bounds();
   test_utc_offset();

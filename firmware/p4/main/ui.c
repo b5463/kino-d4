@@ -575,7 +575,7 @@ static void date_words(char *out, size_t cap, int64_t ms) {
 #endif
 enum {
   DL_FILL, DL_RRECT, DL_ROUTLINE, DL_CUT, DL_DISC, DL_SCRIM, DL_TEXT,
-  DL_SHBLIT, DL_BLIT, DL_BITS, DL_FOCUS, DL_MASK, DL_HALF,
+  DL_SHBLIT, DL_SHBLIT1, DL_BLIT, DL_BITS, DL_FOCUS, DL_MASK, DL_HALF,
 };
 #define DL_OPS (DL_HALF + 1)
 /* What the per-tile pass needs about a command without touching PSRAM:
@@ -660,7 +660,8 @@ static dl_cmd_t *dl_push(uint8_t op, int x0, int y0, int x1, int y1) {
   b->x1 = (int16_t)x1;
   b->y1 = (int16_t)y1;
   b->r = 0;
-  b->opaque = op == DL_FILL || op == DL_BLIT || op == DL_SHBLIT || op == DL_HALF;
+  b->opaque = op == DL_FILL || op == DL_BLIT || op == DL_SHBLIT || op == DL_SHBLIT1 ||
+              op == DL_HALF;
   s_dl.n++;
   c->op = op;
   c->sx = s_dl.sx; c->sy = s_dl.sy;
@@ -834,10 +835,30 @@ static pure_cam_offset_t s_match_off[PURE_WIGGLE_FRAMES_MAX];
 static int s_match_n;           /* cameras measured against the reference */
 static uint8_t s_match_decoded; /* bit i: C(i+1) decoded */
 static bool s_match_pinned;     /* the window was a face's */
+static bool s_match_has_win;    /* the window was the pin's (s_match_win) */
+static int s_match_win[4];
+static uint32_t s_match_gen;    /* s_wig_pin_gen when it started */
 static bool s_wig_wait;         /* a wiggle whose frames job waits on the match */
 static int s_wig_fw, s_wig_fh;
 static bool s_wig_has_prior;
 static pure_cam_offset_t s_wig_prior[PURE_WIGGLE_FRAMES_MAX];
+/*
+ * The pin (0.4.73): where this wigglegram is pinned, as fractions of the
+ * frame, from the capture's META.JSON or from a tap on the review. With a
+ * pin the measurement takes a window round it (cal_pin_window) instead of
+ * the face or the centre: the pivot is a choice, and a tap on the far wall
+ * pins the wall and lets the subject swing, which is a wigglegram the
+ * reference reel also makes. `s_wig_pin_gen` counts the taps, so a
+ * measurement started before a tap is dropped when it lands rather than
+ * played as the pinned one.
+ */
+static bool s_wig_pin;
+static float s_wig_pin_x, s_wig_pin_y;
+static uint32_t s_wig_pin_gen;
+static int64_t s_wig_pin_shown_us; /* the pin's mark is on the picture until this */
+#define PH_PIN_NEAR 0.06f          /* a tap this close to the pin takes it out */
+#define PH_PIN_R 14                /* the mark: an open square of this half-side */
+#define PH_PIN_SHOW_US 1500000
 
 /*
  * The face cascade, embedded in the image (main/CMakeLists.txt EMBED_FILES,
@@ -4633,12 +4654,49 @@ static bool cams_starting(void) {
          esp_timer_get_time() - s_cams_boot_us < (int64_t)CAM_RESTART_GRACE_MS * 1000;
 }
 
+/*
+ * The finder's view (0.4.73), shoot.finder.
+ *
+ * ONE is the aiming lens the width of the glass, with the window the next
+ * photograph will be pinned on drawn over it and a word for the depth; the
+ * four panes were four pictures to frame with and none of them said what
+ * the wigglegram would hold still. FOUR is those panes. LIVE is the debug
+ * view: the four lenses played as the photograph screen would play them,
+ * corrected by the live measurement, with the numbers - the camera finding
+ * and correcting the wiggle, watched in real time. The VIEW button at the
+ * far top corner cycles them; the config keeps the choice.
+ */
+typedef enum { FINDER_ONE = 0, FINDER_FOUR, FINDER_LIVE } finder_view_t;
+static const char *const FINDER_WORDS[3] = {"one", "four", "live"};
+/* What the VIEW button says: the view that is up. */
+static const char *const FINDER_NAMES[3] = {"1 LENS", "4 LENSES", "LIVE"};
+static finder_view_t finder_view(void) {
+  const char *const v = config_str("shoot.finder", "one");
+  for (int i = 0; i < 3; i++) {
+    if (strcmp(v, FINDER_WORDS[i]) == 0) return (finder_view_t)i;
+  }
+  return FINDER_ONE;
+}
+/* The aiming lens, which the one view shows and every measurement is
+ * against; defined with the photograph screen's measurement below. */
+static int match_ref(void);
+#define SH_IT_VIEW 8
+#define SH_VIEW_W 128
+#define SH_VIEW_Y SH_BACK_Y
+#define SH_VIEW_H SH_BACK_H
+/* The far top corner: the back button has the hand's. */
+static int sh_view_x(void) { return s_right_hand ? PAGE_M : UI_W - PAGE_M - SH_VIEW_W; }
+
 static void sh_pane_rect(int cam, int *x, int *y) {
   *x = (cam % 2) * SH_PANE_W;
   *y = (cam / 2) * SH_PANE_H;
 }
-/* The pane under logical (x, y): sh_pane_rect() read backwards. */
-static int sh_pane_at(int x, int y) { return (y >= SH_PANE_H ? 2 : 0) + (x >= SH_PANE_W ? 1 : 0); }
+/* The pane under logical (x, y): sh_pane_rect() read backwards. In the one
+ * view the whole picture is the aiming lens's. */
+static int sh_pane_at(int x, int y) {
+  if (finder_view() != FINDER_FOUR) return match_ref();
+  return (y >= SH_PANE_H ? 2 : 0) + (x >= SH_PANE_W ? 1 : 0);
+}
 
 /* A dead pane's two pieces, centred in the part of the pane the status bar
  * leaves: the bottom two lose SH_BAR_H to it. One function for the draw and
@@ -4646,11 +4704,14 @@ static int sh_pane_at(int x, int y) { return (y >= SH_PANE_H ? 2 : 0) + (x >= SH
  * caption's top, `bx`/`by` the button's corner. */
 #define SH_DEAD_H (K_TYPE_CAPTION->line_h + GRID + SH_DEAD_BTN_H)
 static void sh_dead_layout(int cam, int *ly, int *bx, int *by) {
-  int px, py;
-  sh_pane_rect(cam, &px, &py);
-  const int vis_h = py + SH_PANE_H > SH_BAR_Y ? SH_BAR_Y - py : SH_PANE_H;
+  int px = 0, py = 0, pw = UI_W, vis_h = SH_BAR_Y;
+  if (finder_view() == FINDER_FOUR) {
+    sh_pane_rect(cam, &px, &py);
+    pw = SH_PANE_W;
+    vis_h = py + SH_PANE_H > SH_BAR_Y ? SH_BAR_Y - py : SH_PANE_H;
+  }
   *ly = py + (vis_h - SH_DEAD_H) / 2;
-  *bx = px + (SH_PANE_W - SH_DEAD_BTN_W) / 2;
+  *bx = px + (pw - SH_DEAD_BTN_W) / 2;
   *by = *ly + K_TYPE_CAPTION->line_h + GRID;
 }
 
@@ -4691,6 +4752,350 @@ static void sh_blit(const uint16_t *tile, int px, int py) {
     const uint16_t *src = tile + (size_t)s_sh_ymap[y] * VF_W;
     uint16_t *dst = cv_ptr(t, px + x0, py + y);
     for (int x = x0; x < x1; x++) dst[x - x0] = src[s_sh_xmap[x]];
+  }
+}
+
+/*
+ * The one view: the tile at twice its size, the width of the glass, cropped
+ * to the rows above the bar - 8 tile rows off the top and the bottom - by
+ * the same kind of tables as the panes. `dx`, `dy` shift the source by a
+ * correction in tile pixels (the live view); what the shift takes off the
+ * tile is ground, which is what the photograph screen's crop does too.
+ *
+ * Each glass pixel is a blend of the four tile pixels round it, weights in
+ * 32nds from the same tables. The preview is a 3 KB JPEG, so a plain
+ * surface arrives as flat 8x8 blocks and at 2.5 times they are 20 px
+ * squares. The blend takes the hard edge off them and no more; a finer
+ * picture has to come from the node. Measured on the body: the finder
+ * holds 20 fps on every lens with it. The four-pane view is 1.25 times
+ * and keeps its copy.
+ */
+#define SH_ONE_H SH_BAR_Y
+#define SH_ONE_CROP_Y ((UI_H - SH_ONE_H) / 2) /* glass rows the crop hides above the view */
+static uint16_t s_sh1_xmap[UI_W];
+static uint16_t s_sh1_ymap[SH_ONE_H];
+static uint8_t s_sh1_xw[UI_W]; /* 0..31: how far toward the next column */
+static uint8_t s_sh1_yw[SH_ONE_H];
+static bool s_sh1_map_built;
+#define SH1_SPREAD(p) ((((uint32_t)(p)) | ((uint32_t)(p) << 16)) & 0x07E0F81Fu)
+
+static void sh_build_one_maps(void) {
+  for (int y = 0; y < SH_ONE_H; y++) {
+    const int f = (y + SH_ONE_CROP_Y) * VF_H * 32 / UI_H;
+    s_sh1_ymap[y] = (uint16_t)(f >> 5);
+    s_sh1_yw[y] = (uint8_t)(f & 31);
+  }
+  for (int x = 0; x < UI_W; x++) {
+    const int f = x * VF_W * 32 / UI_W;
+    s_sh1_xmap[x] = (uint16_t)(f >> 5);
+    s_sh1_xw[x] = (uint8_t)(f & 31);
+  }
+  s_sh1_map_built = true;
+}
+
+static void sh_blit_one(const uint16_t *tile, int dx, int dy) {
+  if (s_dl.rec) {
+    dl_cmd_t *k = dl_push(DL_SHBLIT1, 0, 0, UI_W, SH_ONE_H);
+    if (k) { k->p = tile; k->a = dx; k->b = dy; }
+    return;
+  }
+  if (!s_sh1_map_built) sh_build_one_maps();
+  AUDIT_IMAGE(0, 0, UI_W, SH_ONE_H);
+  const gfx_target_t *t = TG;
+  int y0 = t->y0 > 0 ? t->y0 : 0, y1 = SH_ONE_H;
+  if (y1 > CV_Y1(t)) y1 = CV_Y1(t);
+  int x0 = t->x0 > 0 ? t->x0 : 0, x1 = UI_W;
+  if (x1 > CV_X1(t)) x1 = CV_X1(t);
+  if (y0 >= y1 || x0 >= x1) return;
+  for (int y = y0; y < y1; y++) {
+    uint16_t *dst = cv_ptr(t, x0, y);
+    const int sy = s_sh1_ymap[y] + dy;
+    if (sy < 0 || sy >= VF_H) {
+      for (int x = x0; x < x1; x++) dst[x - x0] = K_GROUND;
+      continue;
+    }
+    const uint16_t *r0 = tile + (size_t)sy * VF_W;
+    const uint16_t *r1 = sy + 1 < VF_H ? r0 + VF_W : r0;
+    const uint32_t wy = s_sh1_yw[y];
+    for (int x = x0; x < x1; x++) {
+      const int sx = s_sh1_xmap[x] + dx;
+      if (sx < 0 || sx >= VF_W) {
+        dst[x - x0] = K_GROUND;
+        continue;
+      }
+      const int sn = sx + 1 < VF_W ? sx + 1 : sx;
+      const uint32_t wx = s_sh1_xw[x];
+      uint32_t a = ((SH1_SPREAD(r0[sx]) * (32 - wx) + SH1_SPREAD(r0[sn]) * wx) >> 5) & 0x07E0F81Fu;
+      if (wy) {
+        const uint32_t b =
+            ((SH1_SPREAD(r1[sx]) * (32 - wx) + SH1_SPREAD(r1[sn]) * wx) >> 5) & 0x07E0F81Fu;
+        a = ((a * (32 - wy) + b * wy) >> 5) & 0x07E0F81Fu;
+      }
+      dst[x - x0] = (uint16_t)(a | (a >> 16));
+    }
+  }
+}
+
+/*
+ * The finder's measurement (0.4.73).
+ *
+ * What the one view and the live view draw on the picture: the window the
+ * next photograph will be pinned on (a face on the aiming lens, else the
+ * middle) and how much depth there is between it and the far plane. The
+ * tiles the nodes send the finder are 320x240, the working size of the
+ * photograph's measurement, so this is calib_measure's search run on live
+ * pictures: the aiming lens against its neighbour on the pin's window and
+ * on the top band of the frame, and for the live view against every lens.
+ *
+ * Depth is the difference between the two moves, in tile pixels for one
+ * lens pitch. Measured on six reference reels at 560 wide: 3 to 4 px a lens
+ * read flat, 30 read right, 76 to 96 read too much; the words below are
+ * set at the same fractions of the width. The mount's own offset is in
+ * both moves and cancels.
+ *
+ * On its own task, a pass every FM_PERIOD_MS at the lowest priority, so
+ * the finder's loop and the link never wait on a face search, and never
+ * while a photograph is in flight. The task fills s_fm_next and raises
+ * `done`; the UI task copies it into s_fm, the only one the draws read.
+ */
+#define FM_PERIOD_MS 500
+#define FM_RANGE 40  /* how far a lens may be out on the tile, px: 12 % of the width */
+#define FM_COARSE 4
+#define FM_FLAT_PX 6  /* under this a lens, the scene is flat: 1.9 % of the width */
+#define FM_MUCH_PX 29 /* over this a lens, too close: 9 % of the width */
+#define FM_STALE_US 2000000
+typedef struct {
+  bool valid;
+  int64_t at_us;
+  uint32_t took_ms;
+  int ref;
+  int win[4];
+  bool face;
+  uint8_t have;           /* bit i: lens i measured against the aiming lens */
+  int off_x[4], off_y[4]; /* the correction per lens, tile px */
+  bool depth_ok;
+  float near_dx, far_dx;  /* the pin's plane and the far plane, px for one pitch */
+  float conf;             /* the pin window's match, 0..1 */
+} fm_t;
+static fm_t s_fm, s_fm_next;
+static volatile bool s_fm_busy, s_fm_done;
+static bool s_fm_all; /* every lens, for the live view */
+static uint8_t *s_fm_luma[4];
+static void *s_fm_scratch;
+
+static int fm_round(double v) { return (int)(v >= 0 ? v + 0.5 : v - 0.5); }
+
+static void finder_task(void *arg) {
+  (void)arg;
+  fm_t *m = &s_fm_next;
+  const int64_t t0 = esp_timer_get_time();
+  memset(m, 0, sizeof *m);
+  m->ref = match_ref();
+  const int rc = m->ref & 3;
+  bool have[4] = {false, false, false, false};
+  for (int i = 0; i < 4; i++) {
+    const uint16_t *tile = viewfinder_tile(i);
+    if (tile == NULL) continue;
+    if (s_fm_luma[i] == NULL) s_fm_luma[i] = cal_alloc((size_t)VF_W * VF_H);
+    if (s_fm_luma[i] == NULL) continue;
+    cal_luma(tile, s_fm_luma[i], (size_t)VF_W * VF_H);
+    have[i] = true;
+  }
+  if (have[rc]) {
+    pure_match_params_t p = {CAL_MARGIN_X, CAL_MARGIN_Y, VF_W - CAL_MARGIN_X, VF_H - CAL_MARGIN_Y,
+                             CAL_STEP, FM_RANGE, FM_COARSE, 0, 0};
+    const faces_cascade_t *fc = faces_cascade();
+    if (fc != NULL && s_fm_scratch == NULL) s_fm_scratch = cal_alloc(faces_scratch_bytes(CAL_FACE_DETS));
+    if (fc != NULL && s_fm_scratch != NULL) {
+      faces_params_t fp = faces_params_default();
+      fp.min_score = CAL_FACE_MIN_SCORE;
+      faces_face_t found[CAL_FACES_MAX];
+      const int n = faces_find(s_fm_luma[rc], VF_W, VF_H, fc, &fp, s_fm_scratch,
+                               faces_scratch_bytes(CAL_FACE_DETS), found, CAL_FACES_MAX);
+      int x0, y0, x1, y1;
+      if (n > 0 && faces_window(found, n, VF_W, VF_H, 0.6f, 0.4f, &x0, &y0, &x1, &y1)) {
+        p.x0 = x0;
+        p.y0 = y0;
+        p.x1 = x1;
+        p.y1 = y1;
+        m->face = true;
+      }
+    }
+    m->win[0] = p.x0;
+    m->win[1] = p.y0;
+    m->win[2] = p.x1;
+    m->win[3] = p.y1;
+    /* The body's calibration is the prior: the sweep starts where the mount
+     * put each lens, as the photograph's measurement does. */
+    pure_cam_offset_t cal[PURE_WIGGLE_FRAMES_MAX];
+    const bool have_cal = calib_load(cal);
+    const int nb = rc + 1 < 4 ? rc + 1 : rc - 1; /* the neighbour: one pitch away */
+    for (int i = 0; i < 4; i++) {
+      if (i == rc || !have[i] || (!s_fm_all && i != nb)) continue;
+      p.guess_dx = have_cal ? cal_guess(cal[i].x - cal[rc].x) : 0;
+      p.guess_dy = have_cal ? cal_guess(cal[i].y - cal[rc].y) : 0;
+      pure_match_t r;
+      if (!pure_match_search(s_fm_luma[rc], s_fm_luma[i], VF_W, VF_H, &p, &r)) continue;
+      if (i == nb) {
+        m->near_dx = (float)r.dx;
+        m->conf = (float)r.conf;
+      }
+      if (r.conf < CAL_MIN_CONF) continue;
+      m->have |= (uint8_t)(1u << i);
+      m->off_x[i] = fm_round(-r.dx);
+      m->off_y[i] = fm_round(-r.dy);
+    }
+    if (m->have & (1u << nb)) {
+      /* The far plane: the top band of the frame, against the neighbour. A
+       * tall subject reaches into it; then near and far agree and the word
+       * says flat, which for a wall of a person it is. */
+      pure_match_params_t f = p;
+      f.x0 = CAL_MARGIN_X;
+      f.x1 = VF_W - CAL_MARGIN_X;
+      f.y0 = 0;
+      f.y1 = VF_H / 4;
+      pure_match_t r;
+      if (pure_match_search(s_fm_luma[rc], s_fm_luma[nb], VF_W, VF_H, &f, &r) &&
+          r.conf >= CAL_MIN_CONF) {
+        m->far_dx = (float)r.dx;
+        m->depth_ok = true;
+      }
+    }
+    m->valid = true;
+  }
+  m->at_us = esp_timer_get_time();
+  m->took_ms = (uint32_t)((m->at_us - t0) / 1000);
+  s_fm_done = true;
+  s_fm_busy = false;
+#ifdef ESP_PLATFORM
+  vTaskDelete(NULL);
+#endif
+}
+
+/* One pass of the finder's measurement, from ui_pass(): take a finished
+ * one, start the next when it is due. Nothing while a photograph is in
+ * flight: the link is the capture's then, and the words can wait. */
+static bool capture_in_flight(void);
+static void finder_measure_poll(void) {
+  if (s_fm_done) {
+    s_fm_done = false;
+    s_fm = s_fm_next;
+    if (s_fm.valid) {
+      klog_tel("P4", "finder on %s: near %+.1f far %+.1f conf %.2f lenses %d, %lu ms",
+               s_fm.face ? "a face" : "the centre", s_fm.near_dx, s_fm.far_dx, s_fm.conf,
+               __builtin_popcount(s_fm.have), (unsigned long)s_fm.took_ms);
+    }
+  }
+  const finder_view_t fv = finder_view();
+  if (s_screen != SCR_SHOOT || fv == FINDER_FOUR || s_fm_busy || anim_active()) return;
+  if (capture_in_flight() || !viewfinder_ready() || viewfinder_tile(match_ref()) == NULL) return;
+  const int64_t now = esp_timer_get_time();
+  if (s_fm.at_us != 0 && now - s_fm.at_us < (int64_t)FM_PERIOD_MS * 1000) return;
+  s_fm_all = fv == FINDER_LIVE;
+  s_fm_busy = true;
+#ifdef ESP_PLATFORM
+  if (xTaskCreateWithCaps(finder_task, "finder", 12288, NULL, 1, NULL, MALLOC_CAP_SPIRAM) != pdPASS) {
+    s_fm_busy = false;
+    s_fm.at_us = now; /* try again a period on */
+  }
+#else
+  finder_task(NULL);
+#endif
+}
+
+/* A word on the picture, in a panel: the finder's one grammar for text
+ * over the view. Centred on `cx`, its top at `y`. */
+static void sh_word(int cx, int y, const char *s) {
+  const int w = text_w(K_TYPE_CAPTION, s) + 2 * SH_PN_PAD;
+  round_rect(cx - w / 2, y, w, SH_PN_H, UI_R, K_FACE);
+  text_mid(K_TYPE_CAPTION, cx, y + (SH_PN_H - K_TYPE_CAPTION->line_h) / 2, s, K_INK);
+}
+
+/*
+ * The one view and the live view. The aiming lens the width of the glass;
+ * in the live view the lens the bounce is on, shifted by its correction, so
+ * the pin's window holds still and the rest moves. Over it the window and
+ * the depth word; in the live view the numbers too.
+ */
+static void draw_finder_one(finder_view_t fv, bool starting, bool in_flight) {
+  const int rc = match_ref();
+  const int64_t now = esp_timer_get_time();
+  const bool fresh = s_fm.valid && now - s_fm.at_us < FM_STALE_US;
+  int cam = rc, dx = 0, dy = 0;
+  if (fv == FINDER_LIVE && fresh) {
+    /* The photograph screen's bounce, at the camera's feel. */
+    static const uint8_t SEQ[6] = {0, 1, 2, 3, 2, 1};
+    const int period = pure_wiggle_period_ms(config_int("wiggle.fps", PURE_WIGGLE_FPS_DEFAULT));
+    const int c = SEQ[(now / 1000 / period) % 6];
+    if (c == rc || (s_fm.have & (1u << c))) {
+      cam = c;
+      dx = s_fm.off_x[c];
+      dy = s_fm.off_y[c];
+    }
+  }
+  const uint16_t *tile = viewfinder_ready() ? viewfinder_tile(cam) : NULL;
+  if (tile == NULL && cam != rc) {
+    tile = viewfinder_ready() ? viewfinder_tile(rc) : NULL;
+    dx = dy = 0;
+  }
+  if (tile == NULL) {
+    /* No pixels: the same words a pane says, centred on the view. */
+    fill(0, 0, UI_W, SH_ONE_H, K_GROUND);
+    vf_status_t st = {0};
+    if (viewfinder_ready()) viewfinder_status(rc, &st);
+    const bool settling = st.state == VF_NO_LINK && now - s_shoot_since_us < SH_SETTLE_US;
+    if (settling) return;
+    int ly, bx, by;
+    sh_dead_layout(rc, &ly, &bx, &by);
+    const int cx = UI_W / 2;
+    if (starting) {
+      text_mid(K_TYPE_CAPTION, cx, ly + (SH_DEAD_H - K_TYPE_CAPTION->line_h) / 2, "STARTING",
+               K_INK_QUIET);
+      return;
+    }
+    if (in_flight || timer_counting()) {
+      text_mid(K_TYPE_CAPTION, cx, ly + (SH_DEAD_H - K_TYPE_CAPTION->line_h) / 2, "NO PICTURE",
+               K_INK_QUIET);
+      return;
+    }
+    text_mid(K_TYPE_CAPTION, cx, ly, "NO PICTURE", K_INK_QUIET);
+    btn_text(bx, by, SH_DEAD_BTN_W, SH_DEAD_BTN_H,
+             s_pressed == SH_IT_PANE0 + rc ? CTL_DOWN : CTL_REST, K_GROUND, "RESTART THE CAMERAS",
+             ICON_N);
+    s_sh_dead |= (uint8_t)(1u << rc);
+    return;
+  }
+  sh_blit_one(tile, dx, dy);
+  if (!fresh) return;
+
+  /* The pin's window, on the glass: twice the tile, less the crop. Ink
+   * between two lines of ground, so it reads on any picture. */
+  const int bx0 = s_fm.win[0] * UI_W / VF_W, bx1 = s_fm.win[2] * UI_W / VF_W;
+  const int by0 = s_fm.win[1] * UI_H / VF_H - SH_ONE_CROP_Y;
+  const int by1 = s_fm.win[3] * UI_H / VF_H - SH_ONE_CROP_Y;
+  outline(bx0 - 1, by0 - 1, bx1 - bx0 + 2, by1 - by0 + 2, K_GROUND);
+  outline(bx0, by0, bx1 - bx0, by1 - by0, K_INK);
+  outline(bx0 + 1, by0 + 1, bx1 - bx0 - 2, by1 - by0 - 2, K_GROUND);
+
+  /* The depth, as what to do about it, under the window; above it when the
+   * window runs to the bar. */
+  const int wy = by1 + GRID + SH_PN_H + GRID <= SH_ONE_H ? by1 + GRID : by0 - GRID - SH_PN_H;
+  if (s_fm.conf < CAL_MIN_CONF) {
+    sh_word(UI_W / 2, wy, "NOTHING TO PIN. AIM AT A FACE");
+  } else if (s_fm.depth_ok) {
+    const float d = fabsf(s_fm.far_dx - s_fm.near_dx);
+    if (d < FM_FLAT_PX) sh_word(UI_W / 2, wy, "FLAT. STEP CLOSER");
+    else if (d > FM_MUCH_PX) sh_word(UI_W / 2, wy, "TOO CLOSE. STEP BACK");
+    else sh_word(UI_W / 2, wy, "GOOD DEPTH");
+  }
+  if (fv == FINDER_LIVE) {
+    /* The numbers, for the bench: the two moves in tile pixels, how many
+     * lenses matched, and the pass's time. */
+    char line[64];
+    snprintf(line, sizeof line, "NEAR %+d  FAR %+d  %d/4  %lu MS", fm_round(s_fm.near_dx),
+             fm_round(s_fm.far_dx), __builtin_popcount(s_fm.have) + 1,
+             (unsigned long)(s_fm.took_ms % 100000));
+    sh_word(UI_W / 2, GRID, line);
   }
 }
 
@@ -4768,6 +5173,7 @@ static void dl_exec(const dl_cmd_t *c) {
     case DL_SCRIM: scrim(c->a, c->b, c->c, c->d, c->col, c->e); break;
     case DL_TEXT: text((const ui_font_t *)c->p, c->a, c->b, s_dl.str + c->g, c->col); break;
     case DL_SHBLIT: sh_blit((const uint16_t *)c->p, c->a, c->b); break;
+    case DL_SHBLIT1: sh_blit_one((const uint16_t *)c->p, c->a, c->b); break;
     case DL_BLIT: blit_rows((const uint16_t *)c->p, c->a, c->b, c->c, c->d, c->e); break;
     case DL_BITS: draw_bits((const uint8_t *)c->p, c->a, c->b, c->c, c->d, c->e, c->g, c->col); break;
     case DL_FOCUS: focus_ring(c->a, c->b, c->c, c->d, c->e, c->col); break;
@@ -4848,7 +5254,7 @@ static void dl_profile(const char *what, gfx_draw_fn draw, void *ctx) {
    * dropped: a stale "odd" sat between "text" and "field" here and every op
    * after it printed under its neighbour's name. */
   static const char *const OP[] = {"fill", "rrect", "routl", "cut", "disc", "scrim", "text",
-                                   "shblit", "blit", "bits", "focus", "mask", "half"};
+                                   "shblit", "shblit1", "blit", "bits", "focus", "mask", "half"};
   _Static_assert(sizeof OP / sizeof OP[0] == DL_OPS, "one name per display-list op, in enum order");
   dl_begin();
   draw(ctx);
@@ -4966,6 +5372,7 @@ static void draw_shoot(void) {
    * strip reports is what the screen is showing. */
   fm_cell_t cams_st[4] = {FM_OFF, FM_OFF, FM_OFF, FM_OFF};
   int live = 0;
+  const finder_view_t fv = finder_view();
   for (int i = 0; i < 4; i++) {
     int px, py;
     sh_pane_rect(i, &px, &py);
@@ -4975,15 +5382,18 @@ static void draw_shoot(void) {
     if (viewfinder_ready()) viewfinder_status(i, &st);
 
     if (tile != NULL) {
-      sh_blit(tile, px, py);
+      if (fv == FINDER_FOUR) sh_blit(tile, px, py);
       /* Counted here rather than from viewfinder_status(): what the strip
        * reports is what the screen is showing. A pane with pixels on it is a
-       * camera that answered, whatever the status word says a moment later. */
+       * camera that answered, whatever the status word says a moment later.
+       * In the one view the strip still counts the four: it is about the
+       * lenses, and the view is about the picture. */
       live++;
       cams_st[i] = FM_ON;
       s_sh_live |= (uint8_t)(1u << i);
       continue;
     }
+    if (fv != FINDER_FOUR) continue; /* the one view says it once, below */
 
     /* No pixels. Say so quietly, because this is the one state where the
      * screen has nothing better to show, and offer the fix. */
@@ -5024,6 +5434,7 @@ static void draw_shoot(void) {
              ICON_N);
     s_sh_dead |= (uint8_t)(1u << i);
   }
+  if (fv != FINDER_FOUR) draw_finder_one(fv, starting, in_flight);
 
   /* ---- the way out ---- */
 
@@ -5038,6 +5449,9 @@ static void draw_shoot(void) {
     btn_text(sh_shoot_x(), SH_SHOOT_Y, SH_SHOOT_W, SH_SHOOT_H,
              s_pressed == SH_IT_SHOOT ? CTL_DOWN : CTL_REST, K_GROUND, "SHOOT", ICON_N);
   }
+  /* The view, at the far top corner: its words are the view that is up. */
+  btn_text(sh_view_x(), SH_VIEW_Y, SH_VIEW_W, SH_VIEW_H,
+           s_pressed == SH_IT_VIEW ? CTL_DOWN : CTL_REST, K_GROUND, FINDER_NAMES[fv], ICON_N);
 
   /* ---- how it will shoot ---- */
 
@@ -6038,6 +6452,10 @@ static void wiggle_stop(void) {
 
 static void photo_release(void) {
   wiggle_stop();
+  /* Per photograph, not per swing: wiggle_stop() is also a dialog and a
+   * capture, and the pin has to survive those. */
+  s_wig_pin = false;
+  s_wig_pin_shown_us = 0;
   if (s_photo) { free(s_photo); s_photo = NULL; }
   s_photo_ok = false;
   s_photo_fav = false;
@@ -6177,6 +6595,10 @@ static bool photo_open(const gallery_item_t *it) {
       for (int i = 0; i < PURE_WIGGLE_FRAMES_MAX; i++) {
         s_wig_prior[i] = off != NULL ? off[i] : (pure_cam_offset_t){0, 0, 0};
       }
+      /* The capture's own pin, off the same META parse as its calibration. */
+      s_wig_pin = it->pivot_present;
+      s_wig_pin_x = it->pivot_x;
+      s_wig_pin_y = it->pivot_y;
       s_wig_wait = true;
     } else if (gallery_frames_begin(it->id, fw, fh, K_SURFACE, off, &gen) == ESP_OK) {
       s_wig_gen = gen;
@@ -6192,7 +6614,8 @@ static void match_task(void *arg) {
   bool pinned = false;
   if (storage_acquire(STORAGE_USER_UI, 5000)) {
     n = calib_measure(s_match_dir, s_match_ref, s_match_has_prior ? s_match_prior : NULL,
-                      s_match_faces, s_match_off, &decoded, &pinned);
+                      s_match_faces, s_match_has_win ? s_match_win : NULL, s_match_off, &decoded,
+                      &pinned);
     storage_release(STORAGE_USER_UI);
   }
   s_match_n = n;
@@ -6219,13 +6642,16 @@ static bool match_start(const char *id, bool has_prior, const pure_cam_offset_t 
   /* Said once per open, so the ring shows what the swing waited on: this
    * line to `measured` is the measurement, `measured` to `playing` is the
    * frames job. A swing that never came is readable from here too. */
-  klog("P4", "wiggle %s: measuring against cam%d%s", id, match_ref() + 1,
-       has_prior ? " from the calibration" : "");
+  klog("P4", "wiggle %s: measuring against cam%d%s%s", id, match_ref() + 1,
+       has_prior ? " from the calibration" : "", s_wig_pin ? " on the pin" : "");
   snprintf(s_match_dir, sizeof s_match_dir, "%s/%s", CAPTURES_DIR, id);
   snprintf(s_match_id, sizeof s_match_id, "%s", id);
   s_match_ref = match_ref();
   s_match_has_prior = has_prior;
   s_match_faces = faces_cascade();
+  s_match_has_win = s_wig_pin;
+  s_match_gen = s_wig_pin_gen;
+  if (s_wig_pin) cal_pin_window(s_wig_pin_x, s_wig_pin_y, CAL_W, CAL_H, s_match_win);
   for (int i = 0; i < PURE_WIGGLE_FRAMES_MAX; i++) {
     s_match_prior[i] = has_prior ? prior[i] : (pure_cam_offset_t){0, 0, 0};
   }
@@ -6262,7 +6688,10 @@ static void wiggle_match_poll(void) {
   if (s_match_result != 0) {
     s_match_result = 0;
     s_match_busy = false;
-    if (strcmp(s_match_id, s_photo_id) == 0) {
+    /* This photograph's, and measured on the pin as it is now: a result from
+     * before a tap is the old pivot and is dropped, and the next pass starts
+     * the measurement again round the pin. */
+    if (strcmp(s_match_id, s_photo_id) == 0 && s_match_gen == s_wig_pin_gen) {
       int decoded = 0;
       for (int i = 0; i < PURE_WIGGLE_FRAMES_MAX; i++) {
         if (s_match_decoded & (1u << i)) decoded++;
@@ -6286,7 +6715,8 @@ static void wiggle_match_poll(void) {
           s_match_off[i].y -= my;
         }
         klog_tel("P4", "wiggle %s measured %d/%d on %s: %+.0f,%+.0f %+.0f,%+.0f %+.0f,%+.0f %+.0f,%+.0f",
-                 s_photo_id, s_match_n, decoded, s_match_pinned ? "a face" : "the centre",
+                 s_photo_id, s_match_n, decoded,
+                 s_match_has_win ? "the pin" : s_match_pinned ? "a face" : "the centre",
                  s_match_off[0].x, s_match_off[0].y, s_match_off[1].x, s_match_off[1].y,
                  s_match_off[2].x, s_match_off[2].y, s_match_off[3].x, s_match_off[3].y);
         wiggle_begin_frames(s_match_off);
@@ -6517,6 +6947,90 @@ static void photo_send_to_roll(void) {
   }
 }
 
+/*
+ * Pin the wigglegram where the finger landed (0.4.73).
+ *
+ * The tap is the pivot: fractions of the picture well, which shows the
+ * aiming lens's frame at PH_W x PH_H, so the window the measurement takes
+ * is round what was under the finger. The swing stops, the frames are
+ * measured again on that window, and come back pinned there - about three
+ * seconds, the wait of an open. The pin goes into the capture's META.JSON
+ * so the next open, and Studio, pin the same point. A second tap on the
+ * pin takes it out, and the face or the centre is the pivot again. A tap
+ * on the far wall pins the wall: the subject swings instead, which is the
+ * other wigglegram the reference reel makes.
+ *
+ * The write takes the card like the favourite does, and a photograph with
+ * no META.JSON (NOT_FOUND) is pinned for this open only: the swing is the
+ * point, the record is a courtesy.
+ */
+/*
+ * Where the aiming lens's frame is in the well: the still while one shows,
+ * the aiming lens's own frame of the swing otherwise. The still is fitted
+ * and centred, the swing's frames are a crop of theirs, so neither is the
+ * well corner to corner and the pin has to go through this both ways. False
+ * where no loader recorded a view (the Twin, whose frames fill the well):
+ * the well is the frame there.
+ */
+static bool ph_view(thumb_view_t *v) {
+  const uint16_t *shown = photo_pixels();
+  if (shown == NULL) return false;
+  if (shown != s_photo) {
+    const int rc = match_ref();
+    const uint16_t *r = (s_wig_have & (1u << rc)) ? gallery_frame_pixels(rc) : NULL;
+    if (r != NULL) shown = r;
+  }
+  return thumb_view_of(shown, v) && v->ow > 0 && v->oh > 0 && v->sw > 0 && v->sh > 0 &&
+         v->src_w > 0 && v->src_h > 0;
+}
+
+static void photo_pin(int lx, int ly) {
+  if (s_photo_id[0] == '\0' || strcmp(s_photo_mode, "wiggle") != 0 || s_photo_frames < 2) return;
+  float fx = (float)(lx - ph_well_x()) / (float)PH_W, fy = (float)(ly - PH_TOP) / (float)PH_H;
+  thumb_view_t pv;
+  if (ph_view(&pv)) {
+    const int tx = lx - ph_well_x() - pv.ox, ty = ly - PH_TOP - pv.oy;
+    /* The well's own ground beside a fitted picture is not the picture. */
+    if (tx < 0 || ty < 0 || tx >= pv.ow || ty >= pv.oh) return;
+    fx = ((float)pv.sx + (float)tx * (float)pv.sw / (float)pv.ow) / (float)pv.src_w;
+    fy = ((float)pv.sy + (float)ty * (float)pv.sh / (float)pv.oh) / (float)pv.src_h;
+  }
+  if (fx < 0.0f) fx = 0.0f;
+  if (fx > 1.0f) fx = 1.0f;
+  if (fy < 0.0f) fy = 0.0f;
+  if (fy > 1.0f) fy = 1.0f;
+  const bool remove = s_wig_pin && fabsf(fx - s_wig_pin_x) < PH_PIN_NEAR &&
+                      fabsf(fy - s_wig_pin_y) < PH_PIN_NEAR;
+  if (!ui_card_take(2000)) {
+    toast("Card busy. Try again");
+    audio_warning();
+    return;
+  }
+  const double pivot[2] = {fx, fy};
+  const esp_err_t err = media_pivot_set(s_photo_id, remove ? NULL : pivot);
+  storage_release(STORAGE_USER_UI);
+  if (err != ESP_OK && err != ESP_ERR_NOT_FOUND) {
+    toast("Could not save the change");
+    audio_warning();
+    return;
+  }
+  s_wig_pin = !remove;
+  s_wig_pin_x = fx;
+  s_wig_pin_y = fy;
+  s_wig_pin_gen++;
+  s_wig_pin_shown_us = esp_timer_get_time() + PH_PIN_SHOW_US;
+  klog("P4", "wiggle %s %s %.2f,%.2f%s", s_photo_id, remove ? "pin removed at" : "pinned at", fx, fy,
+       err == ESP_ERR_NOT_FOUND ? " (no META.JSON: this open only)" : "");
+  /* The swing stops and the frames are measured again, round the pin. The
+   * frame size and the prior are the open's; only the window changes. */
+  wiggle_stop();
+  s_wig_wait = true;
+  /* So the slot behind this screen carries the pin when the photograph is
+   * opened again from the same page. A card rescan on the gallery task. */
+  if (err == ESP_OK) gallery_refresh();
+  toast(remove ? "Pin removed" : "Pinned here");
+}
+
 static void photo_toggle_favourite(void) {
   if (s_photo_id[0] == '\0') return;
   if (!ui_card_take(2000)) {
@@ -6731,6 +7245,29 @@ static void draw_photo(void) {
    * keyline, which is the one thing this grammar has no word for: a frame is
    * either raised or sunken, and a photograph is set into the body. */
   outline(px - 1, py - 1, PH_W + 2, PH_H + 2, K_RULE);
+
+  /* The pin, while the frames are measured round it and for a moment after:
+   * an open square on the point, ink over ground, so the finger sees what it
+   * chose. Not left on the picture - the pinned swing is the thing to look
+   * at, and the pin is the one thing in it that does not move. */
+  if (s_wig_pin && src != NULL && (s_wig_wait || esp_timer_get_time() < s_wig_pin_shown_us)) {
+    int cx = px + (int)(s_wig_pin_x * (float)PH_W), cy = py + (int)(s_wig_pin_y * (float)PH_H);
+    thumb_view_t pv;
+    if (ph_view(&pv)) {
+      cx = px + pv.ox +
+           (int)((s_wig_pin_x * (float)pv.src_w - (float)pv.sx) * (float)pv.ow / (float)pv.sw);
+      cy = py + pv.oy +
+           (int)((s_wig_pin_y * (float)pv.src_h - (float)pv.sy) * (float)pv.oh / (float)pv.sh);
+    }
+    /* A pin the swing's crop left outside the well is drawn at its edge. */
+    if (cx < px + PH_PIN_R + 1) cx = px + PH_PIN_R + 1;
+    if (cx > px + PH_W - PH_PIN_R - 1) cx = px + PH_W - PH_PIN_R - 1;
+    if (cy < py + PH_PIN_R + 1) cy = py + PH_PIN_R + 1;
+    if (cy > py + PH_H - PH_PIN_R - 1) cy = py + PH_H - PH_PIN_R - 1;
+    outline(cx - PH_PIN_R - 1, cy - PH_PIN_R - 1, 2 * PH_PIN_R + 2, 2 * PH_PIN_R + 2, K_GROUND);
+    outline(cx - PH_PIN_R, cy - PH_PIN_R, 2 * PH_PIN_R, 2 * PH_PIN_R, K_INK);
+    outline(cx - PH_PIN_R + 1, cy - PH_PIN_R + 1, 2 * PH_PIN_R - 2, 2 * PH_PIN_R - 2, K_GROUND);
+  }
 
   /* Back: the system button, at the header's own origin. This screen drew a
    * bare chevron and the word BACK straight on the ground, the viewfinder
@@ -9442,7 +9979,7 @@ static void calib_task(void *arg) {
   const int ref = (v[3] >= '1' && v[3] <= '4') ? v[3] - '1' : 1;
   int n = 0;
   if (storage_acquire(STORAGE_USER_UI, 5000)) {
-    n = calib_measure(s_calib_dir, ref, NULL, NULL, s_calib_off, NULL, NULL);
+    n = calib_measure(s_calib_dir, ref, NULL, NULL, NULL, s_calib_off, NULL, NULL);
     storage_release(STORAGE_USER_UI);
   }
   s_calib_result = n > 0 ? n : -1;
@@ -10245,6 +10782,8 @@ static int hit_test(int x, int y) {
       if (hit_hand_button(x, y, sh_back_x(), SH_BACK_Y, SH_BACK_W, SH_BACK_H)) return SH_IT_BACK;
       /* The soft shutter, with its slop out to the hand's edge (temporary). */
       if (soft_shutter_on() && hit_hand_button(x, y, sh_shoot_x(), SH_SHOOT_Y, SH_SHOOT_W, SH_SHOOT_H)) return SH_IT_SHOOT;
+      /* The view button, at the far top corner. */
+      if (in(x, y, sh_view_x(), SH_VIEW_Y, SH_VIEW_W, SH_VIEW_H)) return SH_IT_VIEW;
       /* The decisions group on the bar, as one control. Its extent was set
        * by the draw. */
       if (y >= UI_H - SH_LOOK_HIT_H && x >= s_sh_set_x0 && x < s_sh_set_x1) return SH_IT_LOOK;
@@ -10551,6 +11090,14 @@ static void activate(int item) {
          * said the way every other cancel is. */
         s_timer_on = !s_timer_on;
         if (!s_timer_on) timer_cancel("Timer cancelled");
+        break;
+      }
+      if (item == SH_IT_VIEW) {
+        /* The next view, and no toast: the button's own words change. The
+         * last measurement is dropped so a stale box is not drawn on a view
+         * that has not measured yet. */
+        cfg_set_str("shoot.finder", FINDER_WORDS[(finder_view() + 1) % 3]);
+        s_fm.valid = false;
         break;
       }
       if (item >= SH_IT_PANE0 && item < SH_IT_PANE0 + 4) {
@@ -12122,6 +12669,12 @@ static uint32_t ui_pass(void) {
          * whichever hand holds the camera: reading order does not mirror. */
         photo_step(-dir);
         ui_render(render_screen, NULL);
+      } else if (dir == 0 && s_screen == SCR_PHOTO && s_dialog == DLG_NONE &&
+                 (esp_timer_get_time() - s_down_us) / 1000 <= PURE_TAP_MAX_MS) {
+        /* A tap that stayed put is the pin (0.4.73). A finger that rested
+         * on the picture longer than a tap is a grip, and pins nothing. */
+        photo_pin(s_swipe.x0, s_swipe.y0);
+        ui_render(render_screen, NULL);
       }
       return 20;
     }
@@ -12172,6 +12725,7 @@ static uint32_t ui_pass(void) {
      * running behind a menu it would be four sensors and four UARTs burning
      * battery to fill a buffer nobody reads. */
     viewfinder_run(s_screen == SCR_SHOOT);
+    finder_measure_poll();
 
     const capture_stage_t cstage = capture_stage();
     if (cstage == CAPTURE_DONE) {

@@ -161,6 +161,11 @@ static cJSON *default_config(void) {
   cJSON *sh = cJSON_AddObjectToObject(c, "shoot");
   cJSON_AddStringToObject(sh, "flashMode", "auto");
   cJSON_AddStringToObject(sh, "viewfinder", "cam2");
+  /* The finder's view (0.4.73): "one" the aiming lens full screen with the
+   * pin box and the depth word, "four" the four panes, "live" the four
+   * lenses played as a wigglegram off the live measurement. Firmware-only,
+   * cycled by the VIEW button on the finder (firmware-contract D26). */
+  cJSON_AddStringToObject(sh, "finder", "one");
   cJSON_AddStringToObject(sh, "previewQuality", "normal");
   cJSON_AddStringToObject(sh, "shutterSound", "click");
   cJSON_AddNumberToObject(sh, "volume", 6);

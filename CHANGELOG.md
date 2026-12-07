@@ -40,6 +40,68 @@ KINO has no published release yet. Changes intended for the first release collec
   `?legacy=1` still open it); the customer shell never links to it. The
   review time offers 3 s and Until you tap because the firmware keeps 1–3 s
   or hold. Time zone is not a setting: Studio sets the clock on connect.
+- **Firmware 0.4.73: the pivot is a choice, and the finder shows it (#272).**
+  Measured on six K4MERA reels: the subject is pinned to a few pixels, the
+  vertical residual is under a pixel, the far plane steps 4 to 6 % of the
+  width per lens, and the pivot is a choice (one reel pins the background and
+  lets the subject swing). On PHOTO a tap on the picture pins the wigglegram
+  there: the frames are measured again on a window round the tap
+  (`cal_pin_window`, two fifths of each axis) instead of the face or the
+  centre, the pin's square sits on the still while they are, and the pin is
+  written into the capture's `META.JSON` (`pivot: {x, y}`, fractions of the
+  frame) so the next open, and Studio, pin the same point. A tap on the far
+  wall pins the wall; a second tap on the pin takes it out. `MEDIA_PIVOT`
+  (0x76, `{id, pivot | null}`) writes the same block from Studio, and
+  `MEDIA_INFO` reads it back as `meta.pivot`; the gallery reads it off the
+  same parse as the calibration. The finder has three views (`shoot.finder`,
+  the VIEW button at the far top corner, contract D26): 1 LENS, the default,
+  is the aiming lens the width of the glass with the window the next
+  photograph will be pinned on drawn over it (a face, else the middle) and a
+  word for the depth between that window and the far plane, measured
+  between the aiming lens and its neighbour every half second on the
+  finder's own 320x240 tiles (`GOOD DEPTH`, `FLAT. STEP CLOSER` under 6 px a
+  lens, `TOO CLOSE. STEP BACK` over 29, `NOTHING TO PIN. AIM AT A FACE` when
+  the window did not match); 4 LENSES is the four panes as before; LIVE is
+  the debug view, the four lenses played as the photograph screen plays
+  them, corrected by the live measurement, with the two moves, the lens
+  count and the pass time at the top, so the camera can be watched finding
+  and correcting the wiggle. The measurement runs on its own lowest-priority
+  task, never while a photograph is in flight. Hard cuts and the bounce
+  stay; `wiggle.lockLoops` stays off (#263). The aligned frames of a swing
+  now fill the well: the pixel engine scales in sixteenths, and asked for
+  tile/crop on each axis it rounded each down on its own, so a swing sat in
+  the top left corner, stretched, with a blank band down two sides (490x446
+  of the 600x450 well on the body). `pure_fill_sixteenths` picks one scale
+  that covers the well and the block of the crop it turns into exactly the
+  well. Each loaded tile records its view (`thumb_view_of`), and the tap and
+  the pin's square go through it, because neither the fitted still nor the
+  cropped swing is the well corner to corner. The 1 LENS view blends
+  neighbouring tile pixels; the preview is a 3 KB JPEG and the blend only
+  takes the hard edge off its blocks. On the D1 carrier, a desk shot of a
+  ceiling, no face: the finder pass took 305 to 390 ms on one lens and 600
+  to 820 ms on all four, every lens held 20 to 24 fps in all three views,
+  and internal RAM stood at 162 KB free, 84 KB largest block. One tap on the
+  review pinned the photograph (`pinned at 0.47,0.30`, then `measured 3/4 on
+  the pin`); a tap on a corner in the swing put the square on that corner
+  in the still; a tap on the same corner removed it and `MEDIA_INFO` lost
+  the block; pinned again, the next photograph and back measured `on the
+  pin` from the card (`pivot: {x: 0.707, y: 0.376}`). Not shown yet: a face
+  in front of the lenses, and the three physical shutter presses. Host
+  suites (pure 7046, meta 173), the host preview and the Twin wasm
+  (re-baked) build.
+- **Studio 0.10.3, `@kino/kdp` 0.2.1, `@kino/test-fixtures` 0.1.1: the pin
+  from Studio (#272).** A click on a playing wigglegram in Photos pins it:
+  the frames in memory are measured again on a window round the click (two
+  fifths of each axis, as the camera does, no second read of the card), the
+  pin shows as a square on hover, and a click on the pin removes it. On a
+  camera at 0.4.73 or later the pin is sent with `MEDIA_PIVOT` and the next
+  open starts from `meta.pivot`; an older camera or a folder keeps it for
+  the session and the line says KINO did not save it. KDP gains
+  `Cmd.MEDIA_PIVOT` (0x76), `Pivot`, `MediaPivotRequest`/`Response`,
+  `CaptureInfo.meta.pivot` and `ShootConfig.finder`, all additive. The mock
+  answers the command, writes `pivot` at the top of the META.JSON it
+  serves, and the current-firmware profile reports 0.4.73 and lists the
+  command.
 - **Firmware 0.4.72: the review after a shot swings (#230).** The player
   paused whenever the capture was not idle, and a finished capture is not
   idle until its report is acknowledged: under AFTER SHOT = HOLD that is a

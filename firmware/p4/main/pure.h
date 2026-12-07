@@ -211,6 +211,24 @@ bool pure_is_capture_dirname(const char *name);
  */
 int pure_scale_sixteenths(uint32_t w, uint32_t h, uint32_t box_w, uint32_t box_h);
 
+/**
+ * The block of a crop that FILLS a tile at one whole number of sixteenths.
+ *
+ * The PPA scales in sixteenths. Asked for tile/crop on each axis it rounds
+ * each down on its own: the picture comes out short of the tile on both
+ * axes, by different amounts, so it sits in the top left corner, stretched,
+ * with pad down two sides (seen on the body, 0.4.72: 490x446 in a 600x450
+ * well). This picks the smallest sixteenths that covers the tile on both
+ * axes and the block, no larger than the crop, that those sixteenths turn
+ * into the tile. The caller centres the block in the crop.
+ *
+ * Returns the sixteenths and the block; 0 refuses (a zero size, or more
+ * than 255/16, which the engine cannot do). block * n / 16 never exceeds
+ * the tile.
+ */
+int pure_fill_sixteenths(int crop_w, int crop_h, int tile_w, int tile_h, int *block_w,
+                         int *block_h);
+
 /* ------------------------------------------------------------------ */
 /* Clock                                                              */
 /* ------------------------------------------------------------------ */

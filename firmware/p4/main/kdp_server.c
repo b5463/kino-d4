@@ -2064,14 +2064,11 @@ static void handle_media_delete(uint32_t seq, const cJSON *req) {
  * card mutex. The KDP side gets that from with_card(); the UI side takes it
  * around the call.
  */
-esp_err_t media_favorite_set(const char *id, bool fav) {
-  if (id == NULL || !media_id_ok(id)) return ESP_ERR_INVALID_ARG;
-  cJSON *meta = media_meta(id);
-  if (meta == NULL) return ESP_ERR_NOT_FOUND;
-
-  cJSON_DeleteItemFromObject(meta, "favorite");
-  cJSON_AddBoolToObject(meta, "favorite", fav);
-
+/* The rewrite itself: META.JSON replaced whole from the parsed document,
+ * which this takes over and deletes. The write is checked - a short write
+ * leaves a truncated META.JSON, a capture whose mode, frame count and label
+ * all disappear from the gallery, far worse than a flag that did not stick. */
+static esp_err_t media_meta_write(const char *id, cJSON *meta) {
   char path[160];
   snprintf(path, sizeof path, "%s/%s/META.JSON", CAPTURES_DIR, id);
   char *text = cJSON_PrintUnformatted(meta);
@@ -2087,12 +2084,94 @@ esp_err_t media_favorite_set(const char *id, bool fav) {
   const size_t wrote = fwrite(text, 1, len, f);
   const int closed = fclose(f);
   cJSON_free(text);
-  /* Checked, unlike the version this replaced. A short write leaves a
-   * truncated META.JSON, which is a capture whose mode, frame count and label
-   * all disappear from the gallery - a far worse outcome than a favourite that
-   * did not stick, and it used to be reported as success. */
   if (wrote != len || closed != 0) return ESP_FAIL;
   return ESP_OK;
+}
+
+esp_err_t media_pivot_set(const char *id, const double *pivot) {
+  if (id == NULL || !media_id_ok(id)) return ESP_ERR_INVALID_ARG;
+  if (pivot != NULL &&
+      !(pivot[0] >= 0.0 && pivot[0] <= 1.0 && pivot[1] >= 0.0 && pivot[1] <= 1.0)) {
+    return ESP_ERR_INVALID_ARG;
+  }
+  cJSON *meta = media_meta(id);
+  if (meta == NULL) return ESP_ERR_NOT_FOUND;
+  cJSON_DeleteItemFromObject(meta, "pivot");
+  if (pivot != NULL) {
+    cJSON *p = cJSON_AddObjectToObject(meta, "pivot");
+    if (p == NULL) {
+      cJSON_Delete(meta);
+      return ESP_ERR_NO_MEM;
+    }
+    /* Three decimals: a thousandth of the frame is under a sensor pixel. */
+    cJSON_AddNumberToObject(p, "x", (double)((int)(pivot[0] * 1000.0 + 0.5)) / 1000.0);
+    cJSON_AddNumberToObject(p, "y", (double)((int)(pivot[1] * 1000.0 + 0.5)) / 1000.0);
+  }
+  return media_meta_write(id, meta);
+}
+
+esp_err_t media_favorite_set(const char *id, bool fav) {
+  if (id == NULL || !media_id_ok(id)) return ESP_ERR_INVALID_ARG;
+  cJSON *meta = media_meta(id);
+  if (meta == NULL) return ESP_ERR_NOT_FOUND;
+
+  cJSON_DeleteItemFromObject(meta, "favorite");
+  cJSON_AddBoolToObject(meta, "favorite", fav);
+  return media_meta_write(id, meta);
+}
+
+static void handle_media_pivot(uint32_t seq, const cJSON *req) {
+  const cJSON *jid = cJSON_GetObjectItem(req, "id");
+  const cJSON *jp = cJSON_GetObjectItem(req, "pivot");
+  double pivot[2] = {0, 0};
+  bool has = false;
+  if (cJSON_IsObject(jp)) {
+    const cJSON *jx = cJSON_GetObjectItem(jp, "x");
+    const cJSON *jy = cJSON_GetObjectItem(jp, "y");
+    if (!cJSON_IsNumber(jx) || !cJSON_IsNumber(jy)) {
+      send_nack(KDP_CMD_MEDIA_PIVOT, seq, "BAD_REQUEST", "Expected pivot {x, y}");
+      return;
+    }
+    pivot[0] = jx->valuedouble;
+    pivot[1] = jy->valuedouble;
+    has = true;
+  } else if (jp != NULL && !cJSON_IsNull(jp)) {
+    send_nack(KDP_CMD_MEDIA_PIVOT, seq, "BAD_REQUEST", "Expected {id, pivot}");
+    return;
+  }
+  if (!cJSON_IsString(jid) || !media_id_ok(jid->valuestring)) {
+    send_nack(KDP_CMD_MEDIA_PIVOT, seq, "BAD_REQUEST", "Expected {id, pivot}");
+    return;
+  }
+  const char *id = jid->valuestring;
+  const esp_err_t err = media_pivot_set(id, has ? pivot : NULL);
+  if (err == ESP_ERR_INVALID_ARG) {
+    send_nack(KDP_CMD_MEDIA_PIVOT, seq, "BAD_REQUEST", "A pivot is two fractions of the frame");
+    return;
+  }
+  if (err == ESP_ERR_NOT_FOUND) {
+    send_nack(KDP_CMD_MEDIA_PIVOT, seq, "NOT_FOUND", "No metadata for that capture");
+    return;
+  }
+  if (err == ESP_ERR_NO_MEM) {
+    send_nack(KDP_CMD_MEDIA_PIVOT, seq, "STORAGE_ERROR", "Out of memory");
+    return;
+  }
+  if (err != ESP_OK) {
+    send_nack(KDP_CMD_MEDIA_PIVOT, seq, "STORAGE_ERROR", "Could not rewrite META.JSON");
+    return;
+  }
+  klog("P4", "media pivot %s %s", id, has ? "set" : "removed");
+  cJSON *json = cJSON_CreateObject();
+  cJSON_AddStringToObject(json, "id", id);
+  if (has) {
+    cJSON *p = cJSON_AddObjectToObject(json, "pivot");
+    cJSON_AddNumberToObject(p, "x", pivot[0]);
+    cJSON_AddNumberToObject(p, "y", pivot[1]);
+  } else {
+    cJSON_AddNullToObject(json, "pivot");
+  }
+  send_json(KDP_CMD_MEDIA_PIVOT, seq, json);
 }
 
 static void handle_media_favorite(uint32_t seq, const cJSON *req) {
@@ -3812,6 +3891,7 @@ static void on_frame(const kdp_frame_t *frame, void *ctx) {
     case KDP_CMD_MEDIA_FAVORITE:
       with_card(frame->type, frame->seq, req, handle_media_favorite);
       break;
+    case KDP_CMD_MEDIA_PIVOT: with_card(frame->type, frame->seq, req, handle_media_pivot); break;
     case KDP_CMD_GET_RECIPES:
     case KDP_CMD_SET_RECIPE:
     case KDP_CMD_UPLOAD_RECIPE:

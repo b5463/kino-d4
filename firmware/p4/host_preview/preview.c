@@ -918,6 +918,11 @@ bool media_favorite_get(const char *id) {
   (void)id;
   return false;
 }
+esp_err_t media_pivot_set(const char *id, const double *pivot) {
+  (void)id;
+  (void)pivot;
+  return ESP_OK;
+}
 
 /* The stage power_get() reports. AWAKE for every scene; the move checks set
  * DIM to hold a dim that is still arriving. g_idle_s is its idle time, set by
@@ -1130,6 +1135,13 @@ void upload_queue_status(upload_queue_report_t *out) {
 int upload_queue_retry_all(void) { return 0; }
 
 #include "ui.c"
+
+/* After ui.c, for thumb.h's type. Nothing is loaded here, so nothing has a
+ * view: the well is the frame. */
+bool thumb_view_of(const uint16_t *tile, thumb_view_t *out) {
+  (void)tile; (void)out;
+  return false;
+}
 
 /* Every scene here goes through ui_render(): recorded into the display list
  * and replayed, exactly as the camera draws a frame. So the byte-compare of
@@ -3830,7 +3842,7 @@ typedef struct {
 
 static void start_run(const start_case_t *c) {
   static const char *const OPN[] = {"fill", "rrect", "routl", "cut", "disc", "scrim", "text",
-                                    "shblit", "blit", "bits", "focus", "mask", "half"};
+                                    "shblit", "shblit1", "blit", "bits", "focus", "mask", "half"};
   _Static_assert(sizeof OPN / sizeof OPN[0] == DL_OPS, "one name per display-list op");
   for (int i = 0; i < 3; i++)
     if (g_start_ring[i] == NULL) g_start_ring[i] = calloc((size_t)UI_W * UI_H, sizeof(uint16_t));

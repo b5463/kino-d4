@@ -68,4 +68,12 @@ bool kdp_p4_temp_c(float *out);
  */
 esp_err_t media_favorite_set(const char *id, bool fav);
 
+/**
+ * Write, or with `pivot` NULL remove, the capture's `pivot` block: the point
+ * its wigglegram is pinned on, two fractions of the frame (0..1). The same
+ * rules as media_favorite_set: the caller holds the card, and the errors
+ * mean the same things. ESP_ERR_INVALID_ARG for a pin outside the frame.
+ */
+esp_err_t media_pivot_set(const char *id, const double *pivot);
+
 #endif

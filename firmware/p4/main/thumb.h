@@ -86,6 +86,21 @@ esp_err_t thumb_write(const uint8_t *jpeg, size_t len, const char *path);
 esp_err_t thumb_load(const char *path, uint16_t *tile, int tile_w, int tile_h, uint16_t pad);
 
 /**
+ * What the last load into `tile` put where (0.4.73): the block of the source
+ * picture, in its own pixels, and the rectangle of the tile it was scaled
+ * into. A tap on the photograph is a point on the glass; the pin it sets is
+ * a point in the frame, and this is the only place that knows both.
+ */
+typedef struct {
+  int src_w, src_h;       /* the decoded picture */
+  int sx, sy, sw, sh;     /* the block of it that was used */
+  int ox, oy, ow, oh;     /* where that block is in the tile */
+} thumb_view_t;
+
+/** False for a tile nothing has been loaded into. Never waits on a decode. */
+bool thumb_view_of(const uint16_t *tile, thumb_view_t *out);
+
+/**
  * Like thumb_load, but placing the frame with a calibration alignment: crop the
  * source to the overlap all four lenses cover, shifted by camera `cam`'s stored
  * offset, and scale that crop to FILL the tile. The result is that the subject

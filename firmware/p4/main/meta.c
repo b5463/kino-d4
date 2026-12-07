@@ -296,6 +296,21 @@ bool meta_read_calibration(const void *meta_in, pure_cam_offset_t *out) {
   return true;
 }
 
+bool meta_read_pivot(const void *meta_in, double *x, double *y) {
+  const cJSON *meta = meta_in;
+  const cJSON *p = meta ? cJSON_GetObjectItem(meta, "pivot") : NULL;
+  if (!cJSON_IsObject(p)) return false;
+  const cJSON *jx = cJSON_GetObjectItem(p, "x");
+  const cJSON *jy = cJSON_GetObjectItem(p, "y");
+  if (!cJSON_IsNumber(jx) || !cJSON_IsNumber(jy)) return false;
+  const double fx = jx->valuedouble, fy = jy->valuedouble;
+  /* A pin outside the frame is a document someone edited; NaN fails both. */
+  if (!(fx >= 0.0 && fx <= 1.0 && fy >= 0.0 && fy <= 1.0)) return false;
+  if (x != NULL) *x = fx;
+  if (y != NULL) *y = fy;
+  return true;
+}
+
 /* ------------------------------------------------------------------ */
 /* Config envelope: deep merge and migration                           */
 /* ------------------------------------------------------------------ */
