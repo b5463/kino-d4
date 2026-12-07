@@ -553,6 +553,15 @@ static void handle_capture(uint32_t seq, cJSON *req) {
     send_nack(NL_CMD_CAPTURE, seq, "INVALID_ARGUMENT", "Quality not accepted");
     return;
   }
+  /* The preview's sensor clock, and the driver's own for anything else: a
+   * request that does not name it, and every photograph. A value the sensor
+   * refuses leaves the clock where it was, and the frame is still a frame. */
+  const cJSON *pll = cJSON_GetObjectItem(req, "pll");
+  const bool pll_ok = cJSON_IsNumber(pll) && cJSON_IsString(res) && res->valuestring != NULL &&
+                      camsensor_is_preview_resolution(res->valuestring);
+  if (camsensor_set_preview_pll(pll_ok ? pll->valueint : 0) != ESP_OK) {
+    ESP_LOGW(TAG, "preview pll %d not taken", pll_ok ? pll->valueint : 0);
+  }
 
   s_state = NL_STATE_EXPOSING;
   /*

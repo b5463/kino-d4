@@ -27,7 +27,7 @@ const opt = (name, dflt) => {
 };
 const portPath = opt('--port', 'COM8');
 const settleMs = Number(opt('--settle', '14000'));
-const rates = opt('--rates', '921600,1500000,2000000,3000000').split(',').map(Number);
+const rates = opt('--rates', '921600,1500000,2000000,3000000,4000000,5000000').split(',').map(Number);
 // One capture proves a rate can work; it does not prove it keeps working.
 // --captures repeats at each rate and reports the worst, which is what a
 // shipping decision needs.

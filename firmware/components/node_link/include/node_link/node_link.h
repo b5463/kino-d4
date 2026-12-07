@@ -44,12 +44,11 @@
  * the measured cost of a shutter is the largest JPEG divided by the line rate
  * (#218), so this is the only lever on it that does not cost picture quality.
  *
- * Both ends derive the UART clock from a source that divides exactly to all
- * four, so none of them is an approximation with a built-in error budget.
+ * 4 and 5 Mbaud were added in 0.4.73; an older node refuses them.
  */
-#define NL_BAUD_SUPPORTED_N 4
+#define NL_BAUD_SUPPORTED_N 6
 #define NL_BAUD_SUPPORTED_LIST \
-  { 921600, 1500000, 2000000, 3000000 }
+  { 921600, 1500000, 2000000, 3000000, 4000000, 5000000 }
 
 /*
  * The rate the body drives the link to, once it has found its nodes.
@@ -58,21 +57,31 @@
  * powers on at that rate and both ends fall back to it when a switch fails,
  * so it has to work with no negotiation behind it.
  *
- * 3 Mbaud, measured on KD4-D121BC across 24 captures and six switches in both
- * directions with no CRC failure, resync or timeout: a four-camera capture
- * takes 1755 ms against 3716 ms at 921600, because the cost of a shutter is
- * the largest JPEG divided by the line rate (#218).
+ * 3 Mbaud was measured on KD4-D121BC across 24 captures and six switches in
+ * both directions with no CRC failure, resync or timeout: a four-camera
+ * capture took 1755 ms against 3716 ms at 921600, because the cost of a
+ * shutter is the largest JPEG divided by the line rate (#218).
+ *
+ * 5 Mbaud since 0.4.73 (#272), the fastest rate either UART takes. On the
+ * D1 carrier, 357 KB frames: the slowest link's transfer is 815 ms against
+ * 1302 ms at 3 Mbaud and 995 ms at 4, 445 KB/s a link, with no CRC failure,
+ * resync, timeout or retry at any of the three, and the finder's 9.8 KB
+ * frame crosses in 21 ms against 34.
  *
  * What it spends is interrupt headroom. The body's receive FIFO is 128 bytes
  * with its threshold at 32, so it has about 1.0 ms to service a full buffer at
- * 921600 and about 0.32 ms at this rate. Anything that blanks interrupts for
- * longer than that loses bytes mid-transfer, which is why #158 moved card
- * writes out of the transfer window. A body that cannot hold it puts all four
- * channels back on the default at boot and says so.
+ * 921600, 0.32 ms at 3 Mbaud and 0.19 ms at this rate. Anything that blanks
+ * interrupts for longer than that loses bytes mid-transfer, which is why #158
+ * moved card writes out of the transfer window. A body that cannot hold it
+ * steps down to NL_BAUD_FALLBACK and then to the default at boot, and says
+ * so; a node older than 0.4.73 refuses it, and gets the same step.
  *
  * `body.linkBaud` overrides this.
  */
-#define NL_BAUD_PREFERRED 3000000
+#define NL_BAUD_PREFERRED 5000000
+/* What the body steps down to when a node refuses the preferred rate: the
+ * fastest rate every node since 0.4.59 takes. */
+#define NL_BAUD_FALLBACK 3000000
 
 /*
  * How long a provisional baud lasts without a clean frame.

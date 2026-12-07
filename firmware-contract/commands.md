@@ -115,8 +115,8 @@ Response (**typed**, `CapabilitiesResponse`):
     "network": false, "roll": false, "rollUpload": false
   },
   "limits": {
-    "maxUartBaud": 3000000,
-    "currentUartBaud": 3000000,
+    "maxUartBaud": 5000000,
+    "currentUartBaud": 5000000,
     "maxResolution": "2048x1536",
     "maxGalleryPageSize": 100
   },

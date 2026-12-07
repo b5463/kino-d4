@@ -824,6 +824,10 @@ _Static_assert(PH_W == GALLERY_FRAME_MAX_W && PH_H == GALLERY_FRAME_MAX_H,
  * decodes, one int to report through. The still is on screen throughout.
  */
 static volatile int s_match_result; /* 0 nothing to report, 1 measured (see s_match_n) */
+/* Parked when it has finished and deleted by wiggle_match_poll(), as the
+ * calibration's task is: ending in vTaskDelete(NULL) left a TCB in internal
+ * RAM and 12 KB of PSRAM behind for every photograph opened. */
+static TaskHandle_t s_match_task;
 static bool s_match_busy;
 static char s_match_dir[128];
 static char s_match_id[48];
@@ -4884,6 +4888,13 @@ typedef struct {
 } fm_t;
 static fm_t s_fm, s_fm_next;
 static volatile bool s_fm_busy, s_fm_done;
+/* The measuring task, parked when it has finished: finder_measure_poll()
+ * deletes it. See calib_task() for why it does not delete itself: a task
+ * made by xTaskCreateWithCaps() that ends in vTaskDelete(NULL) leaves its
+ * TCB in internal RAM and its stack in PSRAM, and this one runs twice a
+ * second. That was 0.3 KB of internal RAM a second in the one view and the
+ * live view until the card driver had none left (0.4.73 bench). */
+static TaskHandle_t s_fm_task;
 static bool s_fm_all; /* every lens, for the live view */
 static uint8_t *s_fm_luma[4];
 static void *s_fm_scratch;
@@ -4971,9 +4982,10 @@ static void finder_task(void *arg) {
   m->at_us = esp_timer_get_time();
   m->took_ms = (uint32_t)((m->at_us - t0) / 1000);
   s_fm_done = true;
-  s_fm_busy = false;
 #ifdef ESP_PLATFORM
-  vTaskDelete(NULL);
+  vTaskSuspend(NULL); /* parked; the UI task deletes it and clears busy */
+#else
+  s_fm_busy = false;
 #endif
 }
 
@@ -4982,6 +4994,14 @@ static void finder_task(void *arg) {
  * flight: the link is the capture's then, and the words can wait. */
 static bool capture_in_flight(void);
 static void finder_measure_poll(void) {
+  if (s_fm_task != NULL && s_fm_done) {
+    /* Done is written a few instructions before the park; until the task
+     * is suspended its stack is in use, and the next pass looks again. */
+    if (eTaskGetState(s_fm_task) != eSuspended) return;
+    vTaskDeleteWithCaps(s_fm_task);
+    s_fm_task = NULL;
+    s_fm_busy = false;
+  }
   if (s_fm_done) {
     s_fm_done = false;
     s_fm = s_fm_next;
@@ -5001,7 +5021,8 @@ static void finder_measure_poll(void) {
   s_fm_all = fv == FINDER_LIVE;
   s_fm_busy = true;
 #ifdef ESP_PLATFORM
-  if (xTaskCreateWithCaps(finder_task, "finder", 12288, NULL, 1, NULL, MALLOC_CAP_SPIRAM) != pdPASS) {
+  if (xTaskCreateWithCaps(finder_task, "finder", 12288, NULL, 1, &s_fm_task, MALLOC_CAP_SPIRAM) != pdPASS) {
+    s_fm_task = NULL;
     s_fm_busy = false;
     s_fm.at_us = now; /* try again a period on */
   }
@@ -6634,7 +6655,7 @@ static void match_task(void *arg) {
   s_match_pinned = pinned;
   s_match_result = 1;
 #ifdef ESP_PLATFORM
-  vTaskDelete(NULL);
+  vTaskSuspend(NULL);
 #endif
 }
 
@@ -6668,7 +6689,8 @@ static bool match_start(const char *id, bool has_prior, const pure_cam_offset_t 
   }
   s_match_busy = true;
 #ifdef ESP_PLATFORM
-  if (xTaskCreateWithCaps(match_task, "match", 12288, NULL, 3, NULL, MALLOC_CAP_SPIRAM) != pdPASS) {
+  if (xTaskCreateWithCaps(match_task, "match", 12288, NULL, 3, &s_match_task, MALLOC_CAP_SPIRAM) != pdPASS) {
+    s_match_task = NULL;
     s_match_busy = false;
     klog("P4", "wiggle %s: no task to measure on, playing as calibrated", id);
     return false;
@@ -6697,6 +6719,11 @@ static void wiggle_begin_frames(const pure_cam_offset_t *off) {
  */
 static void wiggle_match_poll(void) {
   if (s_match_result != 0) {
+    if (s_match_task != NULL) {
+      if (eTaskGetState(s_match_task) != eSuspended) return;
+      vTaskDeleteWithCaps(s_match_task);
+      s_match_task = NULL;
+    }
     s_match_result = 0;
     s_match_busy = false;
     /* This photograph's, and measured on the pin as it is now: a result from

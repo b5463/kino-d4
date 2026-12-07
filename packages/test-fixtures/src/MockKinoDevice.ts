@@ -1095,7 +1095,7 @@ export class MockKinoDevice implements MockDeviceLike {
   }
 
   /** Twin-side equivalent of SET_LINK_BAUD — drives simulated transfer durations. */
-  setUartBaud(baud: 921600 | 1500000 | 2000000 | 3000000): void {
+  setUartBaud(baud: 921600 | 1500000 | 2000000 | 3000000 | 4000000 | 5000000): void {
     this.uartBaud = baud;
     this.log('P4', `camera UART baud set to ${baud}`);
   }
@@ -3348,7 +3348,7 @@ export class MockKinoDevice implements MockDeviceLike {
           return;
         }
         const { baud } = decodeJson<{ baud: number }>(frame.payload);
-        if (![921600, 1500000, 2000000, 3000000].includes(baud)) {
+        if (![921600, 1500000, 2000000, 3000000, 4000000, 5000000].includes(baud)) {
           this.respondError(frame, 'BAD_BAUD', `Unsupported baud ${baud}`);
           return;
         }

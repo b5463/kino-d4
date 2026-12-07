@@ -80,8 +80,8 @@ KINO has no published release yet. Changes intended for the first release collec
   (`viewfinder_focus`): 640x480 instead of 320x240, at a quality that
   follows the frame's size so it stays under the 32 KB a preview may be;
   the body halves it into that lens's tile, so the measurement is
-  unchanged, and the other three lenses keep the setting. No node change:
-  the node already took 640x480 as a preview size. On the body: 10.8 KB a
+  unchanged, and the other three lenses keep the setting. The node
+  already took 640x480 as a preview size. On the body at 3 Mbaud: 10.8 KB a
   frame at 18 fps on the shown lens (period 56 ms: 9 ms for the node's
   frame, 38 on the link, 7 decoding). It was 10 fps until the four camera
   tasks came off core 1: they were pinned there in 0.4.28 by a fix that
@@ -90,7 +90,34 @@ KINO has no published release yet. Changes intended for the first release collec
   transfer measured 52 to 69 ms). They run on either core now; twelve
   photographs and 1669 preview frames after, every capture was 4/4 with no
   chunk retries and one lens had one short read in 605 frames. While one
-  lens is shown the other three rest 150 ms between frames. Quality 10 at 320x240 was tried first (4.6
+  lens is shown the other three rest 150 ms between frames. Three more
+  steps took the shown lens to 27.8 fps, and each exposed the next limit.
+  Its decode runs on its own task (`vf_decode`, stack in PSRAM) while the
+  next frame is on the link: that left the node with no frame ready, the
+  sensor's own 17.8 fps. The link runs at 5 Mbaud (`NL_BAUD_PREFERRED`; 4
+  and 5 Mbaud are new in the node's list, so this needs node firmware
+  0.4.73): the slowest link's 357 KB photograph crosses in 815 ms against
+  1302 at 3 Mbaud, 445 KB/s a link, no CRC failure, resync, timeout or retry
+  over six captures a rate, and the finder's 9.8 KB frame in 21 ms against
+  34. A body with an older node steps down to 3 Mbaud, not to 921600 as a
+  refused rate did before. And the shown lens's preview frames run the
+  sensor on a faster clock (`pll` in the node's CAPTURE request,
+  `camsensor_set_preview_pll`; the photograph always gets the driver's
+  clock back): 22.3 fps at a 40 MHz system clock, 27.8 at 50 MHz, which is
+  what the body asks for. Fifteen screens at 50 MHz showed no damaged
+  column, and over thirteen photographs the shown lens's exposure did not
+  move with the clock; the longest exposure a preview frame can have is 36
+  ms against 56, so in a dim room that lens's preview is darker than its
+  photograph. Final image, 1 LENS: 4488 frames at 27.8 fps with no link or
+  decode drop, then 4 short reads in 10318 frames across ten shutter
+  presses. This bench also found a leak: the finder's measuring task
+  (and, since 0.4.60, the photograph's) ended in `vTaskDelete(NULL)` on a
+  PSRAM stack, which leaves its TCB in internal RAM. In 1 LENS and LIVE
+  that was 0.3 KB a second, and after about 17 minutes the card driver had
+  no memory left and every photograph failed with a card error until a
+  restart. Both tasks now park and are deleted by the UI task, as the
+  calibration's is; internal RAM holds 167 KB free, 84 KB largest block,
+  through three minutes of both views. Quality 10 at 320x240 was tried first (4.6
   KB, 18.8 fps): no blocks, still soft. Asked for quality 38 the node sent
   8.15 KB frames whose header did not parse and the view froze; the quality
   is now held between 8 and the panes' 30 and an unparsable frame is

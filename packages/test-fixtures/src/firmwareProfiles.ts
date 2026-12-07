@@ -459,7 +459,7 @@ export const FIRMWARE_PROFILES: Record<FirmwareProfileId, FirmwareProfile> = {
     camFw: '0.4.73',
     camsOnline: [true, true, true, true],
     capabilities: null,
-    maxUartBaud: 3_000_000,
+    maxUartBaud: 5_000_000,
     implementedCommands: null,
   },
 };

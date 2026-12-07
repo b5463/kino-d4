@@ -30,6 +30,7 @@ static char s_max_res[16];
 #define CAMERA_DEFAULT_FRAMESIZE FRAMESIZE_UXGA
 
 static framesize_t s_framesize;
+static int s_preview_pll; /* camsensor_set_preview_pll(); 0 is the driver's clock */
 static int s_quality;
 
 /* What NL_CMD_SENSOR has actually got into the sensor since this node booted.
@@ -578,6 +579,7 @@ esp_err_t camsensor_set_resolution(const char *resolution) {
   if (size == s_framesize) return ESP_OK;
   if (sensor->set_framesize(sensor, size) != 0) return ESP_FAIL;
   s_encode_changed_us = esp_timer_get_time();
+  s_preview_pll = 0; /* set_framesize wrote the driver's clock */
   /*
    * What the sensor ACCEPTED, read back - not what was requested.
    *
@@ -628,6 +630,39 @@ esp_err_t camsensor_set_resolution(const char *resolution) {
     if (stale == NULL) break;
     esp_camera_fb_return(stale);
   }
+  return ESP_OK;
+}
+
+/*
+ * A faster sensor clock, for preview frames only.
+ *
+ * The driver clocks every JPEG size from one setting at 16 MHz XCLK:
+ * multiplier 24 over a divide by 3, a 32 MHz system clock. A binned frame
+ * is 2300 x 783 clocks, so the sensor makes 17.8 frames a second at
+ * 640x480 and below, and once the body stopped waiting on its own decode
+ * that was the finder's rate (P4 0.4.73, #272).
+ *
+ * `mul` over a divide by 2 instead: 20 is a 40 MHz system clock and 22
+ * frames a second, 25 is 50 MHz and 27.8. PCLK is held near 10 MHz. 50 MHz
+ * is the setting the driver uses at 20 MHz XCLK, where board_xiao_s3.h
+ * measured damaged JPEGs, so the body asks for it only where it has been
+ * measured clean.
+ *
+ * The photograph never runs on it: camsensor_set_resolution() puts the
+ * driver's clock back on every size change, and the capture handler passes
+ * 0 for any size a photograph is stored at.
+ */
+esp_err_t camsensor_set_preview_pll(int mul) {
+  sensor_t *sensor = esp_camera_sensor_get();
+  if (sensor == NULL || sensor->set_pll == NULL) return ESP_ERR_INVALID_STATE;
+  if (mul != 0 && (mul < 16 || mul > 25)) return ESP_ERR_INVALID_ARG;
+  if (mul == s_preview_pll) return ESP_OK;
+  /* bypass, multiplier, sys_div, root_2x, pre_div, seld5, pclk_manual, pclk_div */
+  const int err = mul == 0 ? sensor->set_pll(sensor, 0, 24, 1, 0, 3, 0, 1, 8)
+                           : sensor->set_pll(sensor, 0, mul, 1, 0, 2, 0, 1, (mul * 2 + 2) / 5);
+  if (err != 0) return ESP_FAIL;
+  s_preview_pll = mul;
+  s_encode_changed_us = esp_timer_get_time();
   return ESP_OK;
 }
 

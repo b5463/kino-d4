@@ -118,6 +118,12 @@ void camsensor_applied(camsensor_settings_t *out);
  * one of them.
  */
 esp_err_t camsensor_set_resolution(const char *resolution);
+/**
+ * The sensor clock for preview frames: `mul` is the PLL multiplier, 0 for
+ * the driver's own. Call after camsensor_set_resolution(), which puts the
+ * driver's clock back whenever the size changes. See camera.c.
+ */
+esp_err_t camsensor_set_preview_pll(int mul);
 
 /** True for the sizes that exist only to feed the viewfinder. */
 bool camsensor_is_preview_resolution(const char *resolution);
