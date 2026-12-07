@@ -699,4 +699,7 @@ export const PROFILE_FOR_VERSION: Record<string, FirmwareProfileId> = {
   // 0.4.71: every wigglegram measured on the camera, the face pinned, the
   // vertical axis held (#230). Player only, same profile.
   '0.4.71': 'd4-settings-0-4-9',
+  // 0.4.72: the measurement says in the log when it starts and when it could
+  // not (#230). Player only, same profile.
+  '0.4.72': 'd4-settings-0-4-9',
 };

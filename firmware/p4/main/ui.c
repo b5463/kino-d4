@@ -6212,7 +6212,15 @@ static int match_ref(void) {
 }
 
 static bool match_start(const char *id, bool has_prior, const pure_cam_offset_t *prior) {
-  if (s_match_busy || s_match_result != 0) return false;
+  if (s_match_busy || s_match_result != 0) {
+    klog("P4", "wiggle %s: a measurement is still running", id);
+    return false;
+  }
+  /* Said once per open, so the ring shows what the swing waited on: this
+   * line to `measured` is the measurement, `measured` to `playing` is the
+   * frames job. A swing that never came is readable from here too. */
+  klog("P4", "wiggle %s: measuring against cam%d%s", id, match_ref() + 1,
+       has_prior ? " from the calibration" : "");
   snprintf(s_match_dir, sizeof s_match_dir, "%s/%s", CAPTURES_DIR, id);
   snprintf(s_match_id, sizeof s_match_id, "%s", id);
   s_match_ref = match_ref();
@@ -6225,6 +6233,7 @@ static bool match_start(const char *id, bool has_prior, const pure_cam_offset_t 
 #ifdef ESP_PLATFORM
   if (xTaskCreateWithCaps(match_task, "match", 12288, NULL, 3, NULL, MALLOC_CAP_SPIRAM) != pdPASS) {
     s_match_busy = false;
+    klog("P4", "wiggle %s: no task to measure on, playing as calibrated", id);
     return false;
   }
 #else
@@ -6325,8 +6334,16 @@ static bool wiggle_tick(void) {
    * stopped to ask. The capture is the important one: the shutter owns the
    * camera for a second or two and this is a decoration. Both PAUSE - the
    * position and the deadline are kept - so dismissing a dialog carries on
-   * mid-swing rather than snapping back to frame one. */
-  if (s_dialog != DLG_NONE || capture_stage() != CAPTURE_IDLE) {
+   * mid-swing rather than snapping back to frame one.
+   *
+   * CAPTURE_DONE is not a running capture: it is the report waiting for its
+   * acknowledgement, which under AFTER SHOT = HOLD is a finger that may never
+   * come. The review after a shot IS this screen, opened on that report, so
+   * pausing on DONE held every review as a still until it was touched - on
+   * the bench, a shot measured and loaded in six seconds and swung only at a
+   * tap two minutes later. */
+  const capture_stage_t cstage = capture_stage();
+  if (s_dialog != DLG_NONE || (cstage != CAPTURE_IDLE && cstage != CAPTURE_DONE)) {
     s_wig_next_us = 0;
     return false;
   }

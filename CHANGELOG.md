@@ -40,6 +40,23 @@ KINO has no published release yet. Changes intended for the first release collec
   `?legacy=1` still open it); the customer shell never links to it. The
   review time offers 3 s and Until you tap because the firmware keeps 1–3 s
   or hold. Time zone is not a setting: Studio sets the clock on connect.
+- **Firmware 0.4.72: the review after a shot swings (#230).** The player
+  paused whenever the capture was not idle, and a finished capture is not
+  idle until its report is acknowledged: under AFTER SHOT = HOLD that is a
+  finger, so every review after a shot sat as a still until it was touched,
+  measured and loaded or not. The player now pauses only while a capture is
+  running (triggering, reading, writing), never on a waiting report. The
+  review's floor goes from 3 s to 7 s, because the measurement (about 3 s)
+  and the frame load (about 2 s) come before the first loop. The measurement
+  also says in the log when it starts (`wiggle <id>: measuring against camN
+  from the calibration`), when one is still running, and when no task could
+  be made for it, so with `measured` and `playing` the ring reads as a
+  timeline. On the D1 carrier running 0.4.71: a tap on the newest photograph
+  to its first swing took 6.1 s (1.1 s slide-in, 2.9 s measuring, 2.0 s
+  frames); nine photographs each measured 3 of 4 frames against cam2, every
+  one on the centre, there being no face in a desk shot. On 0.4.72 the
+  review after a shot swung untouched under HOLD: shutter to first swing
+  11.2 s (3.3 s capture, 3.6 s measuring, 3.6 s frames on a busy card).
 - **Firmware 0.4.71: every wigglegram measured on the camera, the face pinned,
   the vertical axis held (#230).** The camera has to do what Studio does: a
   wigglegram's smoothness is alignment per photograph, and the player had one

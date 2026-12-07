@@ -165,8 +165,12 @@ _Static_assert(MOTION_LAND_HOLD_MS + MOTION_LAND_BACK_MS == MOTION_LAND_MS,
                "LAND is one 300 ms event: hold plus return");
 
 /* The review that opens after a shot: at least one loop of the wiggle, and
- * this much after the loop so the last frame is seen. */
-#define MOTION_REVIEW_MIN_S 3
+ * this much after the loop so the last frame is seen. The loop comes after
+ * the measurement (about 3 s on the body, four frames decoded at 320x240
+ * and the face looked for at 480x360) and the frame load (about 2 s), so a
+ * review shorter than their sum would close on a still; measured on the D1
+ * carrier at 6.1 s from the tap to the first swing. */
+#define MOTION_REVIEW_MIN_S 7
 #define MOTION_REVIEW_TAIL_MS 800
 
 /* PULSE: the card pill on SHOOT answering a shutter that capture.c refused
