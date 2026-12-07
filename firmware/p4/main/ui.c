@@ -4765,9 +4765,9 @@ static void sh_blit(const uint16_t *tile, int px, int py) {
  * Each glass pixel is a blend of the four tile pixels round it, weights in
  * 32nds from the same tables. The preview is a 3 KB JPEG, so a plain
  * surface arrives as flat 8x8 blocks and at 2.5 times they are 20 px
- * squares. The blend takes the hard edge off them and no more; a finer
- * picture has to come from the node. Measured on the body: the finder
- * holds 20 fps on every lens with it. The four-pane view is 1.25 times
+ * squares. The blend takes the hard edge off them and no more; the finer
+ * picture comes from the node (viewfinder_focus). Measured on the body:
+ * the finder holds 20 fps on every lens with it. The four-pane view is 1.25 times
  * and keeps its copy.
  */
 #define SH_ONE_H SH_BAR_Y
@@ -4987,6 +4987,8 @@ static void finder_measure_poll(void) {
     }
   }
   const finder_view_t fv = finder_view();
+  /* One picture on the glass: that lens sends its finer preview. */
+  viewfinder_focus(s_screen == SCR_SHOOT && fv == FINDER_ONE ? match_ref() : -1);
   if (s_screen != SCR_SHOOT || fv == FINDER_FOUR || s_fm_busy || anim_active()) return;
   if (capture_in_flight() || !viewfinder_ready() || viewfinder_tile(match_ref()) == NULL) return;
   const int64_t now = esp_timer_get_time();

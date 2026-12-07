@@ -62,6 +62,11 @@ static const char *TAG = "viewfinder";
 #define VF_QUALITY_LOW 45
 #define VF_QUALITY_NORMAL VF_QUALITY
 #define VF_QUALITY_HIGH 18
+/* The lens the one-view finder shows (viewfinder_focus). Sensor scale, lower
+ * is finer; a photograph's default is 12. Measured on the body, a ceiling
+ * in room light: 4.6 KB a frame at 18.8 fps, against 3.0 KB at 19 to 26 fps
+ * on the three lenses left at 30. The blocks are gone at that price. */
+#define VF_QUALITY_FOCUS 10
 
 /*
  * A QVGA JPEG at this quality measures a few KB; this is generous headroom so
@@ -121,6 +126,9 @@ static volatile int64_t s_review_until_us;
 /* The sensor quality the four pump tasks ask for. Read from the config, not a
  * constant; see vf_read_quality(). */
 static volatile int s_quality = VF_QUALITY_NORMAL;
+static volatile int s_focus = -1;
+
+void viewfinder_focus(int cam) { s_focus = (cam >= 0 && cam < 4) ? cam : -1; }
 /* How many preview frames have written each camera's quality register.
  *
  * The finder passes s_quality in every NL_CMD_CAPTURE and the node's
@@ -349,7 +357,8 @@ static bool pump_camera(int cam) {
    * has still moved the register. Counting only successes would let exactly
    * that frame leave a preview quality standing that no capture re-sends. */
   atomic_fetch_add(&s_quality_writes[cam], 1u);
-  if (camlink_capture_ch(cam, VF_RESOLUTION, s_quality, VF_CAPTURE_TIMEOUT_MS, &res) !=
+  const int quality = cam == s_focus ? VF_QUALITY_FOCUS : s_quality;
+  if (camlink_capture_ch(cam, VF_RESOLUTION, quality, VF_CAPTURE_TIMEOUT_MS, &res) !=
       ESP_OK) {
     vf_drop(cam, VF_DROP_NO_LINK, 0);
     s_status[cam].state = VF_NO_LINK;

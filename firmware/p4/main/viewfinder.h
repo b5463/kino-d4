@@ -201,4 +201,15 @@ void viewfinder_status(int cam, vf_status_t *out);
 /** Smoothed frames per second times ten, 0 when the finder has never run. */
 uint32_t viewfinder_fps_x10(int cam);
 
+/**
+ * The one lens the finder is showing the width of the glass, or -1 (0.4.73).
+ *
+ * That lens's preview is asked for at VF_QUALITY_FOCUS instead of the
+ * setting's quality: at two and a half times its size the 3 KB frame the
+ * four panes share is a mosaic, and with one picture on the glass the link
+ * has the room. The other three keep the setting's quality; they are only
+ * measured against. Takes effect on that lens's next frame.
+ */
+void viewfinder_focus(int cam);
+
 #endif
