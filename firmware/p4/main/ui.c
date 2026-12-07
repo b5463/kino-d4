@@ -4793,14 +4793,17 @@ static void sh_build_one_maps(void) {
   s_sh1_map_built = true;
 }
 
-static void sh_blit_one(const uint16_t *tile, int dx, int dy) {
+static void sh_blit_one(const uint16_t *tile, int dx, int dy, bool hi) {
   if (s_dl.rec) {
     dl_cmd_t *k = dl_push(DL_SHBLIT1, 0, 0, UI_W, SH_ONE_H);
-    if (k) { k->p = tile; k->a = dx; k->b = dy; }
+    if (k) { k->p = tile; k->a = dx; k->b = dy; k->c = hi; }
     return;
   }
   if (!s_sh1_map_built) sh_build_one_maps();
   AUDIT_IMAGE(0, 0, UI_W, SH_ONE_H);
+  /* `hi`: the source is the focused lens's VF_HI frame, twice the tile each
+   * way, so every table entry is doubled and the shift with it. */
+  const int sw = hi ? VF_HI_W : VF_W, sh = hi ? VF_HI_H : VF_H, mul = hi ? 2 : 1;
   const gfx_target_t *t = TG;
   int y0 = t->y0 > 0 ? t->y0 : 0, y1 = SH_ONE_H;
   if (y1 > CV_Y1(t)) y1 = CV_Y1(t);
@@ -4809,22 +4812,24 @@ static void sh_blit_one(const uint16_t *tile, int dx, int dy) {
   if (y0 >= y1 || x0 >= x1) return;
   for (int y = y0; y < y1; y++) {
     uint16_t *dst = cv_ptr(t, x0, y);
-    const int sy = s_sh1_ymap[y] + dy;
-    if (sy < 0 || sy >= VF_H) {
+    const int fy = (((int)s_sh1_ymap[y] << 5) | s_sh1_yw[y]) * mul;
+    const int sy = (fy >> 5) + dy * mul;
+    if (sy < 0 || sy >= sh) {
       for (int x = x0; x < x1; x++) dst[x - x0] = K_GROUND;
       continue;
     }
-    const uint16_t *r0 = tile + (size_t)sy * VF_W;
-    const uint16_t *r1 = sy + 1 < VF_H ? r0 + VF_W : r0;
-    const uint32_t wy = s_sh1_yw[y];
+    const uint16_t *r0 = tile + (size_t)sy * sw;
+    const uint16_t *r1 = sy + 1 < sh ? r0 + sw : r0;
+    const uint32_t wy = (uint32_t)(fy & 31);
     for (int x = x0; x < x1; x++) {
-      const int sx = s_sh1_xmap[x] + dx;
-      if (sx < 0 || sx >= VF_W) {
+      const int fx = (((int)s_sh1_xmap[x] << 5) | s_sh1_xw[x]) * mul;
+      const int sx = (fx >> 5) + dx * mul;
+      if (sx < 0 || sx >= sw) {
         dst[x - x0] = K_GROUND;
         continue;
       }
-      const int sn = sx + 1 < VF_W ? sx + 1 : sx;
-      const uint32_t wx = s_sh1_xw[x];
+      const int sn = sx + 1 < sw ? sx + 1 : sx;
+      const uint32_t wx = (uint32_t)(fx & 31);
       uint32_t a = ((SH1_SPREAD(r0[sx]) * (32 - wx) + SH1_SPREAD(r0[sn]) * wx) >> 5) & 0x07E0F81Fu;
       if (wy) {
         const uint32_t b =
@@ -5067,7 +5072,11 @@ static void draw_finder_one(finder_view_t fv, bool starting, bool in_flight) {
     s_sh_dead |= (uint8_t)(1u << rc);
     return;
   }
-  sh_blit_one(tile, dx, dy);
+  /* The one view shows the focused lens's own 640x480 when it has one; the
+   * live view steps through all four and stays on tiles. */
+  const uint16_t *big = fv == FINDER_ONE && cam == rc ? viewfinder_tile_hi(cam) : NULL;
+  if (big != NULL) sh_blit_one(big, 0, 0, true);
+  else sh_blit_one(tile, dx, dy, false);
   if (!fresh) return;
 
   /* The pin's window, on the glass: twice the tile, less the crop. Ink
@@ -5175,7 +5184,7 @@ static void dl_exec(const dl_cmd_t *c) {
     case DL_SCRIM: scrim(c->a, c->b, c->c, c->d, c->col, c->e); break;
     case DL_TEXT: text((const ui_font_t *)c->p, c->a, c->b, s_dl.str + c->g, c->col); break;
     case DL_SHBLIT: sh_blit((const uint16_t *)c->p, c->a, c->b); break;
-    case DL_SHBLIT1: sh_blit_one((const uint16_t *)c->p, c->a, c->b); break;
+    case DL_SHBLIT1: sh_blit_one((const uint16_t *)c->p, c->a, c->b, c->c != 0); break;
     case DL_BLIT: blit_rows((const uint16_t *)c->p, c->a, c->b, c->c, c->d, c->e); break;
     case DL_BITS: draw_bits((const uint8_t *)c->p, c->a, c->b, c->c, c->d, c->e, c->g, c->col); break;
     case DL_FOCUS: focus_ring(c->a, c->b, c->c, c->d, c->e, c->col); break;

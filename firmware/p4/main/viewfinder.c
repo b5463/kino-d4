@@ -62,11 +62,31 @@ static const char *TAG = "viewfinder";
 #define VF_QUALITY_LOW 45
 #define VF_QUALITY_NORMAL VF_QUALITY
 #define VF_QUALITY_HIGH 18
-/* The lens the one-view finder shows (viewfinder_focus). Sensor scale, lower
- * is finer; a photograph's default is 12. Measured on the body, a ceiling
- * in room light: 4.6 KB a frame at 18.8 fps, against 3.0 KB at 19 to 26 fps
- * on the three lenses left at 30. The blocks are gone at that price. */
-#define VF_QUALITY_FOCUS 10
+/*
+ * The lens the one-view finder shows (viewfinder_focus): 640x480, which the
+ * node has always taken as a preview size. Quality 10 at 320x240 took the
+ * blocks away (4.6 KB, 18.8 fps on the body) and left a 320 px picture on
+ * an 800 px glass, which the owner called really bad, rightly.
+ *
+ * The quality follows the frame's size, because the node and this end both
+ * refuse a preview over NL_PREVIEW_MAX_BYTES (32 KB: it is taken for the
+ * photograph's stale frame), and a detailed scene at a fixed fine quality
+ * goes over. Sensor scale, lower is finer. Over VF_FOCUS_BIG the next
+ * frames are asked coarser, under VF_FOCUS_SMALL finer, one step at most
+ * every VF_FOCUS_STEP_MS: a quality write costs the node a frame.
+ *
+ * Measured on the body, a ceiling in room light: 14.2 KB a frame, 91 to 96
+ * ms on the link and 17 ms in the decoder, 8 fps on that lens; the other
+ * three unchanged at 3.0 KB and 17 to 19 fps. The picture is paid for in
+ * frame rate, and the band above is the lever.
+ */
+#define VF_RESOLUTION_HI "640x480"
+#define VF_QUALITY_FOCUS_START 14
+#define VF_QUALITY_FOCUS_MIN 8
+#define VF_QUALITY_FOCUS_MAX 30
+#define VF_FOCUS_BIG 24000u
+#define VF_FOCUS_SMALL 14000u
+#define VF_FOCUS_STEP_MS 600
 
 /*
  * A QVGA JPEG at this quality measures a few KB; this is generous headroom so
@@ -127,8 +147,47 @@ static volatile int64_t s_review_until_us;
  * constant; see vf_read_quality(). */
 static volatile int s_quality = VF_QUALITY_NORMAL;
 static volatile int s_focus = -1;
+static uint16_t *s_tile_hi;         /* VF_HI_W x VF_HI_H, the focused lens's */
+static volatile int s_hi_cam = -1;  /* whose frame is in it */
+static volatile int64_t s_hi_us;
+static volatile int s_focus_q = VF_QUALITY_FOCUS_START;
+static int64_t s_focus_step_us;
 
 void viewfinder_focus(int cam) { s_focus = (cam >= 0 && cam < 4) ? cam : -1; }
+
+const uint16_t *viewfinder_tile_hi(int cam) {
+  if (!s_ready || s_tile_hi == NULL || cam < 0 || cam != s_focus || cam != s_hi_cam) return NULL;
+  if (esp_timer_get_time() - s_hi_us > (int64_t)VF_STALE_MS * 1000) return NULL;
+  return s_tile_hi;
+}
+
+/* One step of the focused lens's quality, coarser (+) or finer (-). */
+static void focus_quality_step(int by) {
+  const int64_t now = esp_timer_get_time();
+  if (now - s_focus_step_us < (int64_t)VF_FOCUS_STEP_MS * 1000) return;
+  int q = s_focus_q + by;
+  if (q < VF_QUALITY_FOCUS_MIN) q = VF_QUALITY_FOCUS_MIN;
+  if (q > VF_QUALITY_FOCUS_MAX) q = VF_QUALITY_FOCUS_MAX;
+  if (q == s_focus_q) return;
+  s_focus_q = q;
+  s_focus_step_us = now;
+}
+
+/* The big frame halved into the lens's tile, each pixel the mean of four. */
+static void hi_to_tile(const uint16_t *hi, uint16_t *tile) {
+  for (int y = 0; y < VF_H; y++) {
+    const uint16_t *r0 = hi + (size_t)(2 * y) * VF_HI_W, *r1 = r0 + VF_HI_W;
+    uint16_t *dst = tile + (size_t)y * VF_W;
+    for (int x = 0; x < VF_W; x++) {
+      uint32_t sum = ((uint32_t)r0[2 * x] | ((uint32_t)r0[2 * x] << 16)) & 0x07E0F81Fu;
+      sum += ((uint32_t)r0[2 * x + 1] | ((uint32_t)r0[2 * x + 1] << 16)) & 0x07E0F81Fu;
+      sum += ((uint32_t)r1[2 * x] | ((uint32_t)r1[2 * x] << 16)) & 0x07E0F81Fu;
+      sum += ((uint32_t)r1[2 * x + 1] | ((uint32_t)r1[2 * x + 1] << 16)) & 0x07E0F81Fu;
+      sum = (sum >> 2) & 0x07E0F81Fu;
+      dst[x] = (uint16_t)(sum | (sum >> 16));
+    }
+  }
+}
 /* How many preview frames have written each camera's quality register.
  *
  * The finder passes s_quality in every NL_CMD_CAPTURE and the node's
@@ -357,9 +416,10 @@ static bool pump_camera(int cam) {
    * has still moved the register. Counting only successes would let exactly
    * that frame leave a preview quality standing that no capture re-sends. */
   atomic_fetch_add(&s_quality_writes[cam], 1u);
-  const int quality = cam == s_focus ? VF_QUALITY_FOCUS : s_quality;
-  if (camlink_capture_ch(cam, VF_RESOLUTION, quality, VF_CAPTURE_TIMEOUT_MS, &res) !=
-      ESP_OK) {
+  const bool focus = cam == s_focus && s_tile_hi != NULL;
+  const int quality = focus ? s_focus_q : s_quality;
+  if (camlink_capture_ch(cam, focus ? VF_RESOLUTION_HI : VF_RESOLUTION, quality,
+                         VF_CAPTURE_TIMEOUT_MS, &res) != ESP_OK) {
     vf_drop(cam, VF_DROP_NO_LINK, 0);
     s_status[cam].state = VF_NO_LINK;
     return false;
@@ -384,6 +444,8 @@ static bool pump_camera(int cam) {
      */
     camlink_release_ch(cam, res.frame_id);
     vf_drop(cam, VF_DROP_OVERSIZE, res.size);
+    /* The focused lens's own frame, too detailed at this quality. */
+    if (focus && res.size < 2u * VF_MAX_JPEG) focus_quality_step(+4);
     return true;
   }
 
@@ -428,6 +490,19 @@ static bool pump_camera(int cam) {
    * was wrong. */
       .rgb_order = JPEG_DEC_RGB_ELEMENT_ORDER_BGR,
   };
+  /* Which picture arrived, off its own header: the big one only for the
+   * focused lens, a tile for everyone, and anything else (the frame in
+   * flight when the focus moved) is skipped, the pane keeping its last. */
+  jpeg_decode_picture_info_t info = {0};
+  if (jpeg_decoder_get_info(s_jpeg[cam], (uint32_t)got_total, &info) != ESP_OK) {
+    vf_drop(cam, VF_DROP_DECODE, res.size);
+    s_status[cam].state = VF_ERROR;
+    return false;
+  }
+  const bool hi = info.width == VF_HI_W && info.height == VF_HI_H;
+  if (hi ? (cam != s_focus || s_tile_hi == NULL) : (info.width != VF_W || info.height != VF_H)) {
+    return true;
+  }
   uint32_t out_size = 0;
   /* One engine, four producers: the decode itself is serialised even though
    * the four transfers are not. That is the right way round - a QVGA decode
@@ -436,14 +511,28 @@ static bool pump_camera(int cam) {
   const int64_t dec_start_us = esp_timer_get_time();
   xSemaphoreTake(s_decode_lock, portMAX_DELAY);
   const esp_err_t err = jpeg_decoder_process(s_decoder, &cfg, s_jpeg[cam], got_total,
-                                             (uint8_t *)s_tile[cam],
-                                             (uint32_t)(VF_W * VF_H * sizeof(uint16_t)),
+                                             (uint8_t *)(hi ? s_tile_hi : s_tile[cam]),
+                                             (uint32_t)(hi ? VF_HI_W * VF_HI_H * sizeof(uint16_t)
+                                                           : VF_W * VF_H * sizeof(uint16_t)),
                                              &out_size);
+  if (err == ESP_OK && hi) {
+    /* Under the lock: the buffer is one, and a second lens given the focus
+     * must not decode into it while this one is being halved. */
+    hi_to_tile(s_tile_hi, s_tile[cam]);
+    s_hi_cam = cam;
+    s_hi_us = esp_timer_get_time();
+  } else if (err == ESP_OK && s_hi_cam == cam) {
+    s_hi_cam = -1;
+  }
   xSemaphoreGive(s_decode_lock);
   if (err != ESP_OK) {
     vf_drop(cam, VF_DROP_DECODE, res.size);
     s_status[cam].state = VF_ERROR;
     return false;
+  }
+  if (hi) {
+    if (res.size > VF_FOCUS_BIG) focus_quality_step(+2);
+    else if (res.size < VF_FOCUS_SMALL) focus_quality_step(-1);
   }
 
   const int64_t now = esp_timer_get_time();
@@ -625,6 +714,11 @@ esp_err_t viewfinder_init(void) {
     }
     s_status[i].state = VF_NO_LINK;
   }
+  /* The focused lens's big frame. Without it the one view is the tile, as
+   * it was: not a reason to have no finder. */
+  s_tile_hi = heap_caps_aligned_calloc(64, 1, (size_t)VF_HI_W * VF_HI_H * sizeof(uint16_t),
+                                       MALLOC_CAP_SPIRAM);
+  if (s_tile_hi == NULL) ESP_LOGW(TAG, "no room for the focused lens's frame");
   /* A staging buffer per camera, because four transfers are in flight at
    * once and they would otherwise write over each other. The JPEG engine
    * reads these by DMA, so they want the aligned, cache-friendly allocation

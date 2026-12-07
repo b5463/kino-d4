@@ -537,6 +537,7 @@ static unsigned g_vf_dead;
 esp_err_t viewfinder_init(void) { return ESP_OK; }
 bool viewfinder_ready(void) { return true; }
 void viewfinder_focus(int cam) { (void)cam; }
+const uint16_t *viewfinder_tile_hi(int cam) { (void)cam; return NULL; }
 void viewfinder_run(bool on) { (void)on; }
 const uint16_t *viewfinder_tile(int cam) {
   if (cam < 0 || cam >= 4) return NULL;

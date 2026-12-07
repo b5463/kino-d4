@@ -76,11 +76,15 @@ KINO has no published release yet. Changes intended for the first release collec
   well. Each loaded tile records its view (`thumb_view_of`), and the tap and
   the pin's square go through it, because neither the fitted still nor the
   cropped swing is the well corner to corner. The 1 LENS view blends
-  neighbouring tile pixels, and the lens it shows sends a finer preview
-  (`viewfinder_focus`, sensor quality 10 against the setting's 30; the other
-  three lenses keep the setting): 4.6 KB a frame at 18.8 fps on the body
-  against 3.0 KB, and the 20 px blocks a plain surface showed are gone. The
-  picture is still 320x240 stretched to 800. On the D1 carrier, a desk shot of a
+  neighbouring pixels, and the lens it shows sends its own stream
+  (`viewfinder_focus`): 640x480 instead of 320x240, at a quality that
+  follows the frame's size so it stays under the 32 KB a preview may be;
+  the body halves it into that lens's tile, so the measurement is
+  unchanged, and the other three lenses keep the setting. No node change:
+  the node already took 640x480 as a preview size. On the body: 14.2 KB a
+  frame at 8 fps on the shown lens (91 ms on the link, 17 ms decoding)
+  against 3.0 KB at 17 to 19 fps on the others. Quality 10 at 320x240 was
+  tried first (4.6 KB, 18.8 fps): no blocks, still soft. On the D1 carrier, a desk shot of a
   ceiling, no face: the finder pass took 305 to 390 ms on one lens and 600
   to 820 ms on all four, every lens held 20 to 24 fps in all three views,
   and internal RAM stood at 162 KB free, 84 KB largest block. One tap on the

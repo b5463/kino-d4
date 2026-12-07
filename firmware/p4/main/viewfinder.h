@@ -204,12 +204,25 @@ uint32_t viewfinder_fps_x10(int cam);
 /**
  * The one lens the finder is showing the width of the glass, or -1 (0.4.73).
  *
- * That lens's preview is asked for at VF_QUALITY_FOCUS instead of the
- * setting's quality: at two and a half times its size the 3 KB frame the
- * four panes share is a mosaic, and with one picture on the glass the link
- * has the room. The other three keep the setting's quality; they are only
+ * That lens's preview is asked for at 640x480 and a finer quality instead
+ * of 320x240 at the setting's: at two and a half times its size the 3 KB
+ * frame the four panes share is a mosaic, and with one picture on the glass
+ * the link has the room. The other three keep theirs; they are only
  * measured against. Takes effect on that lens's next frame.
  */
 void viewfinder_focus(int cam);
+
+/* The focused lens's own picture: the node's VGA preview, four times the
+ * pixels of a tile. */
+#define VF_HI_W 640
+#define VF_HI_H 480
+
+/**
+ * The focused lens's newest frame at VF_HI_W x VF_HI_H, RGB565, or NULL when
+ * `cam` is not the focused lens or has not sent one in the last two seconds.
+ * The same frame, halved, is that lens's viewfinder_tile(), so everything
+ * that measures on tiles is unchanged.
+ */
+const uint16_t *viewfinder_tile_hi(int cam);
 
 #endif
