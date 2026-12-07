@@ -7,6 +7,11 @@ Run with KiCad Python. This does not qualify power electronics or release CAM.
 import json, math, sys, re
 from functools import lru_cache
 from pathlib import Path
+import os,sys
+_WIN=Path('C:/Program Files/KiCad/10.0/share/kicad')
+_MAC=Path.home()/'Applications/KiCad/KiCad.app/Contents/SharedSupport'
+_KS=_WIN if _WIN.exists() else _MAC if _MAC.exists() else Path('/Applications/KiCad/KiCad.app/Contents/SharedSupport')
+STOCK_FP=_KS/'footprints'; STOCK_SYM=_KS/'symbols'   # stock KiCad libraries, Windows or macOS install
 import pcbnew as pcb
 from mechanical import WIDTH, HEIGHT, INSERT_CENTRES, CAMERA_CENTRES, LENS_OFFSET_Y
 
@@ -26,7 +31,7 @@ def restore_through_hole_mask(board):
     for f in board.GetFootprints():
         if not any(p.GetAttribute() in (pcb.PAD_ATTRIB_PTH,pcb.PAD_ATTRIB_NPTH) for p in f.Pads()):continue
         lib=str(f.GetFPID().GetLibNickname());name=str(f.GetFPID().GetLibItemName())
-        folder=ROOT/'KINO_A0.pretty' if lib=='KINO_A0' else Path('C:/Program Files/KiCad/10.0/share/kicad/footprints')/(lib+'.pretty')
+        folder=ROOT/'KINO_A0.pretty' if lib=='KINO_A0' else STOCK_FP/(lib+'.pretty')
         key=(lib,name)
         if key not in originals:originals[key]=pcb.FootprintLoad(str(folder),name)
         original=originals[key]
@@ -226,7 +231,7 @@ def setup_project(board):
     default=pro['net_settings']['classes'][0]
     default.update(clearance=.15,track_width=.2,via_diameter=.6,via_drill=.3)
     pro['net_settings']['classes']=[default]
-    power_nets=['USB_VBUS','CHG_VBUS','PD_COMMON_SOURCE','CHG_PMID','BAT_PROTECTED','PACK_PLUS','PACK_MINUS','SYS_RAW','BOOST_5V','MAIN_COMMON','SYS_5V','P4_5V_ISO','P4_5V']
+    power_nets=['USB_VBUS','CHG_VBUS','PD_COMMON_SOURCE','CHG_PMID','BAT_PROTECTED','PACK_PLUS','PACK_FUSED','SYS_RAW','BOOST_5V','MAIN_COMMON','SYS_5V','P4_5V_ISO','P4_5V']
     camera_nets=[f'CAM{i}_{n}' for i in range(1,5) for n in ['SHUNT_OUT','SW5V','5V_ISO','5V']]
     pro['net_settings']['netclass_patterns']=[]
     signal_nets=[n.GetNetname() for n in board.GetNetInfo().NetsByNetcode().values() if re.fullmatch(r'P4_(TX|RX)[1-4]|SYNC_MASTER|CAM[1-4]_(TX|RX|SYNC|RX_BUF|RX_RETURN|SYNC_BUF)',n.GetNetname())]

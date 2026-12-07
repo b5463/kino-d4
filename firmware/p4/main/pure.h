@@ -945,4 +945,191 @@ int pure_lid_update(pure_lid_t *st, const int *means, int n, uint32_t dt_ms);
 /** "unknown" | "open" | "closed". */
 const char *pure_lid_state_name(int state);
 
+/* ------------------------------------------------------------------ */
+/* The drawn dim on SHOOT                                              */
+/* ------------------------------------------------------------------ */
+
+/*
+ * The dim is a scrim the UI draws. The backlight is a GPIO with no PWM, so
+ * the dim saves no current; on SHOOT it only costs the finder its contrast
+ * while someone waits for the moment. There it arrives this long before the
+ * sleep, as the warning that the sleep is coming.
+ */
+#define PURE_SHOOT_DIM_LEAD_S 10
+
+/**
+ * Whether SHOOT draws the dim scrim after `idle_s` seconds idle, with
+ * `body.autoDimS` = `dim_s` and `body.sleepS` = `sleep_s`.
+ *
+ * True from max(dim_s, sleep_s - PURE_SHOOT_DIM_LEAD_S). Never with sleep off
+ * (sleep_s <= 0): nothing is coming to warn about. Never with dim off
+ * (dim_s <= 0). power.c still reports the DIM stage at dim_s; only the drawing
+ * waits.
+ */
+bool pure_shoot_dim_due(uint32_t idle_s, int dim_s, int sleep_s);
+
+/* ------------------------------------------------------------------ */
+/* Touch: what is a tap                                                */
+/* ------------------------------------------------------------------ */
+
+/*
+ * A press held longer than this is not a tap: a resting thumb, a water bead
+ * or a sleeve. It is released with nothing fired, the way a drift is. 2.5 s,
+ * not less: a slow, deliberate press from an older hand runs to 2 s and must
+ * still fire.
+ */
+#define PURE_TAP_MAX_MS 2500
+
+typedef enum {
+  PURE_TAP_OPEN = 0, /* still a tap: it fires on the lift */
+  PURE_TAP_DRIFTED,  /* travelled further than the drift radius */
+  PURE_TAP_HELD,     /* down longer than PURE_TAP_MAX_MS */
+} pure_tap_t;
+
+/**
+ * Whether a contact on a control is still a tap: `dx`, `dy` from where it
+ * landed, in px, against `drift_px`, and `held_ms` since it landed. Drift is
+ * judged first. Both limits are exclusive: exactly `drift_px` away, or
+ * exactly PURE_TAP_MAX_MS down, is still a tap.
+ */
+pure_tap_t pure_tap_check(int dx, int dy, int drift_px, int64_t held_ms);
+
+/*
+ * A horizontal swipe on PHOTO's well steps the photograph (#247). Judged once,
+ * on the lift, from where the contact landed to where it was last seen: at
+ * least PURE_SWIPE_TRAVEL_PX across, and under PURE_SWIPE_OFF_AXIS_PX up or
+ * down. 120 px is 14 mm on this glass, past any tap's rock; 60 px keeps a
+ * diagonal drag from reading as a step.
+ */
+#define PURE_SWIPE_TRAVEL_PX 120
+#define PURE_SWIPE_OFF_AXIS_PX 60
+
+/**
+ * Which way a contact swiped: -1 when it travelled left, +1 right, 0 when it
+ * is not a swipe. `dx`, `dy` in px from where it landed. The travel limit is
+ * inclusive (exactly `travel_px` swipes); the off-axis limit is exclusive
+ * (exactly `off_axis_px` does not).
+ */
+int pure_swipe_dir(int dx, int dy, int travel_px, int off_axis_px);
+
+/* ------------------------------------------------------------------ */
+/* Touch: what is activity                                             */
+/* ------------------------------------------------------------------ */
+
+/*
+ * A contact that stays within PURE_STILL_CONTACT_PX of where it last moved
+ * for PURE_STILL_CONTACT_S stops counting as activity until it moves or
+ * lifts. A water bead, a sleeve or a pocket must not hold the panel awake.
+ * Panel px: the GT911 reports in the panel's native space, the same scale
+ * both ways.
+ */
+#define PURE_STILL_CONTACT_S 10
+#define PURE_STILL_CONTACT_PX 40
+/* Where a resting contact is someone framing (SHOOT) it counts this long
+ * before it stops, so a camera left on SHOOT in a pocket still dims and
+ * sleeps: two minutes of a thumb that has not moved 40 px is not framing. */
+#define PURE_REST_CONTACT_S 120
+
+typedef enum {
+  PURE_CONTACT_UP = 0,     /* nothing on the glass */
+  PURE_CONTACT_ACTIVE,     /* a finger working the screen: counts as activity */
+  PURE_CONTACT_STILL,      /* a resting contact: does not count */
+  PURE_CONTACT_WENT_STILL, /* the sample it stopped counting; log it, once */
+} pure_contact_t;
+
+typedef struct {
+  int64_t since_us; /* when the contact last moved past PURE_STILL_CONTACT_PX */
+  uint16_t x, y;    /* where, panel px */
+  bool down;
+  bool still; /* already reported PURE_CONTACT_WENT_STILL */
+} pure_still_t;
+
+/**
+ * Fold one touch poll into the still-contact state. `down` with the point at
+ * (`x`, `y`), at `now_us`. `rest_counts` is true where a resting contact is
+ * someone at work (SHOOT, framing): it then counts for PURE_REST_CONTACT_S
+ * instead of PURE_STILL_CONTACT_S, and the clock still runs, so leaving SHOOT
+ * under a thumb that has rested 10 s stops it counting on the next poll. Zeroing the struct is a valid starting point; a NULL state
+ * counts every contact, as the camera did before the rule.
+ */
+pure_contact_t pure_still_step(pure_still_t *st, bool down, uint16_t x, uint16_t y, int64_t now_us,
+                               bool rest_counts);
+
+/*
+ * An update session no chunk has reached for this long is abandoned: the host
+ * crashed, the cable came out, or Studio was closed mid-update (#242). Before
+ * this only an explicit FW_ABORT ended a session, and an open session refuses
+ * the shutter. 60 s is far past one 8 KB chunk on USB (milliseconds) and past
+ * a node chunk (8 KB at 921600 baud is under 0.1 s per hop).
+ */
+#define PURE_FW_IDLE_MS 60000
+
+/** True when an open session has had no chunk for PURE_FW_IDLE_MS. `last_us`
+ * is when the session opened or last took a chunk. A clock that reads earlier
+ * than `last_us` is not idle. */
+bool pure_fw_session_idle(bool open, int64_t last_us, int64_t now_us);
+
+/** Whole percent of an image received, 0..100, rounded down: 100 only when
+ * every byte is in. 0 for an empty image. */
+int pure_fw_percent(uint32_t received, uint32_t size);
+
+/*
+ * Maintenance ends on its own this long after the last ENTER_MAINTENANCE or
+ * FW_* command (#242). Studio closed mid-update must not leave a body that
+ * refuses the shutter until someone power-cycles it. 600 s covers the
+ * longest quiet stretch of a real update: a node's 95 s give-up after FW_END,
+ * with the host polling FW_STATUS (which refreshes it) the whole time.
+ */
+#define PURE_MAINT_HOLD_MS 600000
+
+/** The deadline for maintenance entered or refreshed at `now_us`. */
+int64_t pure_maint_deadline(int64_t now_us);
+
+/** True when maintenance is held and `now_us` has reached its deadline. */
+bool pure_maint_expired(bool active, int64_t deadline_us, int64_t now_us);
+
+/* ------------------------------------------------------------------ */
+/* The screen over KDP (#246)                                          */
+/* ------------------------------------------------------------------ */
+
+/*
+ * GET_SCREEN reads one render of the screen out of the canvas a page at a
+ * time. The host names the render by `shot`, the canvas generation the render
+ * left behind (gfx_canvas_gen()); a page is answered only while the canvas
+ * still holds that generation. 3072 bytes a page keeps every reply under the
+ * 3.5 KB the USB link carries without a stall (a 4 KiB frame timed out on the
+ * bench), and makes a 800x480 RGB565 screen exactly 250 pages.
+ */
+#define PURE_SCREEN_CHUNK_MAX 3072
+
+typedef enum {
+  PURE_SCREEN_PAGE_OK = 0,
+  PURE_SCREEN_PAGE_STALE, /* no render, or the canvas was drawn again after it */
+  PURE_SCREEN_PAGE_RANGE, /* offset outside 0..total */
+} pure_screen_page_t;
+
+/**
+ * The bytes of render `shot` a page request gets.
+ *
+ * `held` is the canvas generation now, 0 before the first render; `shot` 0
+ * names no render. `length` <= 0 asks for a full page. On PURE_SCREEN_PAGE_OK,
+ * `*start` and `*len` say what to send: `len` is short at the end of the
+ * render and 0 at exactly `total`, which is how the host knows it has the
+ * whole picture and that the canvas did not change while it read it.
+ */
+pure_screen_page_t pure_screen_page(uint32_t shot, uint32_t held, uint32_t total, int64_t offset,
+                                    int64_t length, uint32_t *start, uint32_t *len);
+
+/** A finger's longest hold a host may ask UI_TAP for, and its default. */
+#define PURE_SCREEN_TAP_HOLD_MIN_MS 20
+#define PURE_SCREEN_TAP_HOLD_MAX_MS 4000
+#define PURE_SCREEN_TAP_HOLD_MS 80
+
+/**
+ * True when a UI_TAP asks for a point on the logical w x h screen and a hold
+ * a finger could make. The values arrive as JSON numbers: a fraction, a
+ * negative, NaN or anything past the edge is refused, not rounded.
+ */
+bool pure_screen_tap_ok(double x, double y, double hold_ms, int w, int h);
+
 #endif

@@ -1403,6 +1403,265 @@ static void test_match(void) {
   CHECK(!pure_match_search(a, b, MATCH_W, MATCH_H, &bad, &m), "a reach beyond the plane");
 }
 
+/* ------------------------------------------------------------------ */
+/* pure_shoot_dim_due                                                  */
+/* ------------------------------------------------------------------ */
+
+static void test_shoot_dim(void) {
+  /* The defaults: dim 30 s, sleep 120 s. SHOOT dims at 110 s, not 30 s. */
+  CHECK(!pure_shoot_dim_due(30, 30, 120), "SHOOT dimmed at autoDimS");
+  CHECK(!pure_shoot_dim_due(40, 30, 120), "SHOOT dimmed at 40 s with sleep at 120 s");
+  CHECK(!pure_shoot_dim_due(109, 30, 120), "SHOOT dimmed 11 s before the sleep");
+  CHECK(pure_shoot_dim_due(110, 30, 120), "SHOOT not dimmed 10 s before the sleep");
+  CHECK(pure_shoot_dim_due(119, 30, 120), "SHOOT not dimmed 1 s before the sleep");
+
+  /* A short sleep: sleep - 10 is before autoDimS, so autoDimS wins. */
+  CHECK(!pure_shoot_dim_due(29, 30, 35), "dimmed before autoDimS with a short sleep");
+  CHECK(pure_shoot_dim_due(30, 30, 35), "not dimmed at autoDimS with a short sleep");
+  CHECK(!pure_shoot_dim_due(4, 5, 10), "dimmed before autoDimS with sleep at 10 s");
+  CHECK(pure_shoot_dim_due(5, 5, 10), "not dimmed at autoDimS with sleep at 10 s");
+
+  /* Sleep off: nothing to warn about, never dims. */
+  CHECK(!pure_shoot_dim_due(300, 30, 0), "SHOOT dimmed with sleep off");
+  CHECK(!pure_shoot_dim_due(100000, 30, 0), "SHOOT dimmed with sleep off, a day idle");
+  CHECK(!pure_shoot_dim_due(300, 30, -1), "SHOOT dimmed with a negative sleep");
+
+  /* Dim off: never dims, whatever the sleep. */
+  CHECK(!pure_shoot_dim_due(119, 0, 120), "SHOOT dimmed with dim off");
+}
+
+/* ------------------------------------------------------------------ */
+/* pure_tap_check                                                      */
+/* ------------------------------------------------------------------ */
+
+static void test_tap(void) {
+  /* A quick tap, a slow deliberate press, and the limit itself all fire. */
+  CHECK(pure_tap_check(0, 0, 40, 80) == PURE_TAP_OPEN, "an 80 ms tap is not a tap");
+  CHECK(pure_tap_check(3, -2, 40, 2000) == PURE_TAP_OPEN, "a slow 2 s press is not a tap");
+  CHECK(pure_tap_check(0, 0, 40, PURE_TAP_MAX_MS) == PURE_TAP_OPEN,
+        "a press of exactly %d ms is not a tap", PURE_TAP_MAX_MS);
+  /* One millisecond past the limit is a rest, not a tap. */
+  CHECK(pure_tap_check(0, 0, 40, PURE_TAP_MAX_MS + 1) == PURE_TAP_HELD,
+        "a press of %d ms still fires", PURE_TAP_MAX_MS + 1);
+  CHECK(pure_tap_check(0, 0, 40, 600000) == PURE_TAP_HELD, "a 10 min contact still fires");
+
+  /* The drift rule is unchanged: exactly the radius is a tap, past it is not. */
+  CHECK(pure_tap_check(40, 0, 40, 100) == PURE_TAP_OPEN, "40 px of drift is not a tap");
+  CHECK(pure_tap_check(0, -41, 40, 100) == PURE_TAP_DRIFTED, "41 px of drift is a tap");
+  CHECK(pure_tap_check(29, 29, 40, 100) == PURE_TAP_DRIFTED, "41 px diagonal drift is a tap");
+  CHECK(pure_tap_check(28, 28, 40, 100) == PURE_TAP_OPEN, "39.6 px diagonal drift is not a tap");
+
+  /* Both at once reads as a drift: the finger moved before it rested. */
+  CHECK(pure_tap_check(60, 0, 40, 5000) == PURE_TAP_DRIFTED, "drift and hold together did not read as a drift");
+
+  /* No time at all is a tap, and a clock that steps back does not cancel. */
+  CHECK(pure_tap_check(0, 0, 40, 0) == PURE_TAP_OPEN, "a 0 ms press is not a tap");
+  CHECK(pure_tap_check(0, 0, 40, -5) == PURE_TAP_OPEN, "a negative hold cancelled the press");
+}
+
+/* ------------------------------------------------------------------ */
+/* pure_swipe_dir                                                      */
+/* ------------------------------------------------------------------ */
+
+static void test_swipe(void) {
+  const int T = PURE_SWIPE_TRAVEL_PX, O = PURE_SWIPE_OFF_AXIS_PX;
+  /* A tap, a rock and a short drag are not swipes. */
+  CHECK(pure_swipe_dir(0, 0, T, O) == 0, "a tap read as a swipe");
+  CHECK(pure_swipe_dir(40, 3, T, O) == 0, "a 40 px drag read as a swipe");
+  CHECK(pure_swipe_dir(T - 1, 0, T, O) == 0, "%d px read as a swipe", T - 1);
+  CHECK(pure_swipe_dir(-(T - 1), 0, T, O) == 0, "-%d px read as a swipe", T - 1);
+  /* The travel limit is inclusive, both ways. */
+  CHECK(pure_swipe_dir(T, 0, T, O) == 1, "exactly %d px right is not a swipe", T);
+  CHECK(pure_swipe_dir(-T, 0, T, O) == -1, "exactly %d px left is not a swipe", T);
+  CHECK(pure_swipe_dir(400, -20, T, O) == 1, "a long right swipe is not one");
+  CHECK(pure_swipe_dir(-400, 20, T, O) == -1, "a long left swipe is not one");
+  /* The off-axis limit is exclusive: a diagonal is not a step. */
+  CHECK(pure_swipe_dir(200, O - 1, T, O) == 1, "%d px off axis cancelled the swipe", O - 1);
+  CHECK(pure_swipe_dir(200, O, T, O) == 0, "%d px off axis still swiped", O);
+  CHECK(pure_swipe_dir(-200, -O, T, O) == 0, "-%d px off axis still swiped", O);
+  CHECK(pure_swipe_dir(0, 300, T, O) == 0, "a vertical drag swiped");
+}
+
+/* ------------------------------------------------------------------ */
+/* pure_still_step                                                     */
+/* ------------------------------------------------------------------ */
+
+#define S_US(s) ((int64_t)(s) * 1000000)
+
+static void test_still(void) {
+  pure_still_t st;
+  memset(&st, 0, sizeof st);
+  const int64_t t0 = S_US(100);
+
+  /* Nothing on the glass. */
+  CHECK(pure_still_step(&st, false, 0, 0, t0, false) == PURE_CONTACT_UP, "no contact is not UP");
+
+  /* A contact counts for PURE_STILL_CONTACT_S, then stops, logged once. */
+  CHECK(pure_still_step(&st, true, 200, 300, t0, false) == PURE_CONTACT_ACTIVE, "a new contact does not count");
+  CHECK(pure_still_step(&st, true, 200, 300, t0 + S_US(PURE_STILL_CONTACT_S) - 1, false) == PURE_CONTACT_ACTIVE,
+        "a contact stopped counting before %d s", PURE_STILL_CONTACT_S);
+  CHECK(pure_still_step(&st, true, 200, 300, t0 + S_US(PURE_STILL_CONTACT_S), false) == PURE_CONTACT_WENT_STILL,
+        "a contact still at %d s was not reported", PURE_STILL_CONTACT_S);
+  CHECK(pure_still_step(&st, true, 200, 300, t0 + S_US(11), false) == PURE_CONTACT_STILL,
+        "a still contact was reported twice");
+  CHECK(pure_still_step(&st, true, 200, 300, t0 + S_US(600), false) == PURE_CONTACT_STILL,
+        "a 10 min still contact counted");
+
+  /* Rocking inside the radius is still: a water bead shimmers. */
+  CHECK(pure_still_step(&st, true, 200 + 28, 300 - 28, t0 + S_US(601), false) == PURE_CONTACT_STILL,
+        "39.6 px of rocking counted as a move");
+  /* Past the radius from where it last moved, it is a finger again. */
+  CHECK(pure_still_step(&st, true, 200 + 41, 300, t0 + S_US(602), false) == PURE_CONTACT_ACTIVE,
+        "a 41 px move did not count");
+  CHECK(st.x == 241 && st.y == 300, "the anchor did not move with the finger (%u,%u)", st.x, st.y);
+  CHECK(pure_still_step(&st, true, 241, 300, t0 + S_US(602 + PURE_STILL_CONTACT_S), false) ==
+            PURE_CONTACT_WENT_STILL,
+        "the clock did not restart from the move");
+
+  /* A slow creep adds up: each poll is 5 px, the anchor is not dragged. */
+  memset(&st, 0, sizeof st);
+  pure_contact_t c = PURE_CONTACT_UP;
+  for (int i = 0; i <= 9; i++) c = pure_still_step(&st, true, (uint16_t)(100 + 5 * i), 100, t0 + S_US(i * 2), false);
+  CHECK(c == PURE_CONTACT_ACTIVE, "a 45 px creep over 18 s did not count as a move (%d)", (int)c);
+
+  /* A lift resets it: the next contact counts. */
+  CHECK(pure_still_step(&st, false, 0, 0, t0 + S_US(700), false) == PURE_CONTACT_UP, "the lift is not UP");
+  CHECK(!st.down && !st.still, "the lift left state behind");
+  CHECK(pure_still_step(&st, true, 145, 100, t0 + S_US(701), false) == PURE_CONTACT_ACTIVE,
+        "a fresh contact on the same spot did not count");
+
+  /* Where a rest counts (SHOOT) it counts for PURE_REST_CONTACT_S, and the
+   * clock runs. */
+  memset(&st, 0, sizeof st);
+  CHECK(pure_still_step(&st, true, 50, 60, t0, true) == PURE_CONTACT_ACTIVE, "a framing thumb did not count");
+  CHECK(pure_still_step(&st, true, 50, 60, t0 + S_US(60), true) == PURE_CONTACT_ACTIVE,
+        "a framing thumb at 60 s did not count");
+  CHECK(pure_still_step(&st, true, 50, 60, t0 + S_US(61), false) == PURE_CONTACT_WENT_STILL,
+        "leaving SHOOT under a 61 s rest did not stop it counting");
+
+  /* A pocket on SHOOT: the rest stops counting at PURE_REST_CONTACT_S. */
+  memset(&st, 0, sizeof st);
+  CHECK(pure_still_step(&st, true, 50, 60, t0, true) == PURE_CONTACT_ACTIVE, "a pocketed contact did not start");
+  CHECK(pure_still_step(&st, true, 50, 60, t0 + S_US(PURE_REST_CONTACT_S) - 1, true) == PURE_CONTACT_ACTIVE,
+        "a rest on SHOOT stopped counting before %d s", PURE_REST_CONTACT_S);
+  CHECK(pure_still_step(&st, true, 50, 60, t0 + S_US(PURE_REST_CONTACT_S), true) == PURE_CONTACT_WENT_STILL,
+        "a rest on SHOOT still counted at %d s", PURE_REST_CONTACT_S);
+  CHECK(pure_still_step(&st, true, 50, 60, t0 + S_US(3600), true) == PURE_CONTACT_STILL,
+        "a rest on SHOOT counted after an hour");
+  /* A thumb that moves while framing starts its own clock again. */
+  CHECK(pure_still_step(&st, true, 50 + 41, 60, t0 + S_US(3601), true) == PURE_CONTACT_ACTIVE,
+        "a framing thumb that moved 41 px did not count");
+
+  /* No state: every contact counts, as before the rule. */
+  CHECK(pure_still_step(NULL, true, 1, 1, t0, false) == PURE_CONTACT_ACTIVE, "NULL state did not count a contact");
+  CHECK(pure_still_step(NULL, false, 1, 1, t0, false) == PURE_CONTACT_UP, "NULL state with no contact is not UP");
+}
+
+/* #242: an abandoned update session ends; the glass reads whole percents. */
+static void test_fw_session(void) {
+  const int64_t t0 = S_US(500);
+  const int64_t idle = (int64_t)PURE_FW_IDLE_MS * 1000;
+  CHECK(!pure_fw_session_idle(false, t0, t0 + idle * 10), "a closed session went idle");
+  CHECK(!pure_fw_session_idle(true, t0, t0), "a session idle at its first chunk");
+  CHECK(!pure_fw_session_idle(true, t0, t0 + idle - 1), "a session idle before %d ms",
+        PURE_FW_IDLE_MS);
+  CHECK(pure_fw_session_idle(true, t0, t0 + idle), "a session not idle at %d ms", PURE_FW_IDLE_MS);
+  CHECK(!pure_fw_session_idle(true, t0, t0 - S_US(5)), "a clock behind the last chunk read as idle");
+
+  CHECK(pure_fw_percent(0, 0) == 0, "an empty image is not done");
+  CHECK(pure_fw_percent(0, 1000) == 0, "nothing in is not 0%%");
+  CHECK(pure_fw_percent(999, 1000) == 99, "one byte short read %d%%", pure_fw_percent(999, 1000));
+  CHECK(pure_fw_percent(1000, 1000) == 100, "every byte in is not 100%%");
+  CHECK(pure_fw_percent(1500, 1000) == 100, "more than the image is not 100%%");
+  /* A 3 MB image does not overflow the multiply. */
+  CHECK(pure_fw_percent(3000000u, 4000000u) == 75, "3 of 4 MB read %d%%",
+        pure_fw_percent(3000000u, 4000000u));
+  CHECK(pure_fw_percent(4294967295u, 4294967295u) == 100, "a 4 GiB edge");
+}
+
+/* #242: maintenance ends on its own PURE_MAINT_HOLD_MS after the last touch. */
+static void test_maint_deadline(void) {
+  const int64_t t0 = S_US(1000);
+  const int64_t d = pure_maint_deadline(t0);
+  CHECK(d == t0 + (int64_t)PURE_MAINT_HOLD_MS * 1000, "the deadline is not %d ms out", PURE_MAINT_HOLD_MS);
+  CHECK(PURE_MAINT_HOLD_MS == 600000, "the hold is %d ms, the issue says 600 s", PURE_MAINT_HOLD_MS);
+  CHECK(!pure_maint_expired(true, d, t0), "expired at entry");
+  CHECK(!pure_maint_expired(true, d, d - 1), "expired a microsecond early");
+  CHECK(pure_maint_expired(true, d, d), "not expired at the deadline");
+  CHECK(pure_maint_expired(true, d, d + S_US(3600)), "not expired an hour late");
+  CHECK(!pure_maint_expired(false, d, d + S_US(1)), "maintenance not held expired");
+  /* A refresh moves it: an FW_STATUS poll at 599 s holds it another 600 s. */
+  const int64_t d2 = pure_maint_deadline(t0 + S_US(599));
+  CHECK(!pure_maint_expired(true, d2, d + S_US(1)), "a refresh did not hold it past the first deadline");
+  CHECK(pure_maint_expired(true, d2, t0 + S_US(599 + 600)), "a refreshed deadline did not expire");
+  /* The idle session ends well before maintenance does. */
+  CHECK((int64_t)PURE_FW_IDLE_MS < (int64_t)PURE_MAINT_HOLD_MS, "the session idle is not shorter than the hold");
+}
+
+/* ------------------------------------------------------------------ */
+/* pure_screen_page, pure_screen_tap_ok (#246)                          */
+/* ------------------------------------------------------------------ */
+
+static void test_screen_page(void) {
+  const uint32_t total = 800u * 480u * 2u;
+  uint32_t s = 99, n = 99;
+  CHECK(PURE_SCREEN_CHUNK_MAX == 3072, "a page is %d bytes, the contract says 3072", PURE_SCREEN_CHUNK_MAX);
+  CHECK(total % PURE_SCREEN_CHUNK_MAX == 0 && total / PURE_SCREEN_CHUNK_MAX == 250,
+        "a screen is not 250 whole pages");
+
+  CHECK(pure_screen_page(7, 7, total, 0, 0, &s, &n) == PURE_SCREEN_PAGE_OK && s == 0 && n == 3072,
+        "a default page read %u at %u", n, s);
+  CHECK(pure_screen_page(7, 7, total, 3072, 9000, &s, &n) == PURE_SCREEN_PAGE_OK && s == 3072 && n == 3072,
+        "an oversized page was not clamped: %u", n);
+  CHECK(pure_screen_page(7, 7, total, 100, 2, &s, &n) == PURE_SCREEN_PAGE_OK && s == 100 && n == 2,
+        "a two-byte page read %u", n);
+  CHECK(pure_screen_page(7, 7, total, total - 10, 3072, &s, &n) == PURE_SCREEN_PAGE_OK && n == 10,
+        "the last page is not short: %u", n);
+  CHECK(pure_screen_page(7, 7, total, total, 3072, &s, &n) == PURE_SCREEN_PAGE_OK && s == total && n == 0,
+        "a page at the end is not empty: %u", n);
+  CHECK(pure_screen_page(7, 7, total, total + 1, 3072, &s, &n) == PURE_SCREEN_PAGE_RANGE && n == 0,
+        "a page past the end was answered");
+  CHECK(pure_screen_page(7, 7, total, -1, 3072, &s, &n) == PURE_SCREEN_PAGE_RANGE, "a negative offset was answered");
+
+  /* The refusal that keeps a picture whole: a page of a render the canvas no
+   * longer holds is refused, whatever its range. */
+  CHECK(pure_screen_page(7, 8, total, 0, 3072, &s, &n) == PURE_SCREEN_PAGE_STALE && n == 0,
+        "a page of a stale render was answered");
+  CHECK(pure_screen_page(7, 8, total, total, 3072, &s, &n) == PURE_SCREEN_PAGE_STALE,
+        "the end check of a stale render passed");
+  CHECK(pure_screen_page(0, 0, total, 0, 3072, &s, &n) == PURE_SCREEN_PAGE_STALE,
+        "shot 0 on a canvas never rendered was answered");
+  CHECK(pure_screen_page(0, 5, total, 0, 3072, &s, &n) == PURE_SCREEN_PAGE_STALE, "shot 0 was answered");
+  CHECK(pure_screen_page(7, 7, total, 0, 3072, NULL, NULL) == PURE_SCREEN_PAGE_OK, "NULL outputs refused");
+
+  /* Every page of one render, in order, covers it exactly once. */
+  uint32_t at = 0;
+  int pages = 0;
+  while (pure_screen_page(3, 3, total, at, 3072, &s, &n) == PURE_SCREEN_PAGE_OK && n > 0) {
+    if (s != at) break;
+    at += n;
+    pages++;
+  }
+  CHECK(at == total && pages == 250, "the pages covered %u bytes in %d pages", at, pages);
+}
+
+static void test_screen_tap(void) {
+  CHECK(pure_screen_tap_ok(0, 0, 80, 800, 480), "the top-left corner refused");
+  CHECK(pure_screen_tap_ok(799, 479, 80, 800, 480), "the bottom-right corner refused");
+  CHECK(pure_screen_tap_ok(400, 240, PURE_SCREEN_TAP_HOLD_MIN_MS, 800, 480), "the shortest hold refused");
+  CHECK(pure_screen_tap_ok(400, 240, PURE_SCREEN_TAP_HOLD_MAX_MS, 800, 480), "the longest hold refused");
+  CHECK(!pure_screen_tap_ok(800, 10, 80, 800, 480), "x 800 accepted");
+  CHECK(!pure_screen_tap_ok(10, 480, 80, 800, 480), "y 480 accepted");
+  CHECK(!pure_screen_tap_ok(-1, 10, 80, 800, 480), "x -1 accepted");
+  CHECK(!pure_screen_tap_ok(10.5, 10, 80, 800, 480), "a fractional x accepted");
+  CHECK(!pure_screen_tap_ok(10, 10, 19, 800, 480), "a 19 ms hold accepted");
+  CHECK(!pure_screen_tap_ok(10, 10, 4001, 800, 480), "a 4001 ms hold accepted");
+  const double nan = 0.0 / 0.0;
+  CHECK(!pure_screen_tap_ok(nan, 10, 80, 800, 480), "NaN accepted");
+  CHECK(!pure_screen_tap_ok(1e300, 10, 80, 800, 480), "1e300 accepted");
+  CHECK(PURE_SCREEN_TAP_HOLD_MS < PURE_TAP_MAX_MS, "the default hold is not a tap");
+}
+
 int main(void) {
   test_sync_classify();
   test_quality();
@@ -1430,6 +1689,14 @@ int main(void) {
   test_match();
   test_json_depth();
   test_lid();
+  test_shoot_dim();
+  test_tap();
+  test_swipe();
+  test_still();
+  test_fw_session();
+  test_maint_deadline();
+  test_screen_page();
+  test_screen_tap();
 
   if (failures != 0) {
     printf("p4 host tests: %d of %d checks FAILED\n", failures, checks);

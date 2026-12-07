@@ -785,3 +785,89 @@ const char *pure_lid_state_name(int state) {
     default: return "unknown";
   }
 }
+
+bool pure_shoot_dim_due(uint32_t idle_s, int dim_s, int sleep_s) {
+  if (dim_s <= 0 || sleep_s <= 0) return false;
+  int from = sleep_s - PURE_SHOOT_DIM_LEAD_S;
+  if (from < dim_s) from = dim_s;
+  return idle_s >= (uint32_t)from;
+}
+
+pure_tap_t pure_tap_check(int dx, int dy, int drift_px, int64_t held_ms) {
+  if (dx * dx + dy * dy > drift_px * drift_px) return PURE_TAP_DRIFTED;
+  if (held_ms > PURE_TAP_MAX_MS) return PURE_TAP_HELD;
+  return PURE_TAP_OPEN;
+}
+
+int pure_swipe_dir(int dx, int dy, int travel_px, int off_axis_px) {
+  if (dy <= -off_axis_px || dy >= off_axis_px) return 0;
+  if (dx <= -travel_px) return -1;
+  if (dx >= travel_px) return 1;
+  return 0;
+}
+
+pure_contact_t pure_still_step(pure_still_t *st, bool down, uint16_t x, uint16_t y, int64_t now_us,
+                               bool rest_counts) {
+  if (st == NULL) return down ? PURE_CONTACT_ACTIVE : PURE_CONTACT_UP;
+  if (!down) {
+    memset(st, 0, sizeof *st);
+    return PURE_CONTACT_UP;
+  }
+  /* Measured from where it last moved, not from the previous poll, so a
+   * slow creep still adds up to a move. */
+  const int dx = (int)x - (int)st->x, dy = (int)y - (int)st->y;
+  if (!st->down || dx * dx + dy * dy > PURE_STILL_CONTACT_PX * PURE_STILL_CONTACT_PX) {
+    st->down = true;
+    st->x = x;
+    st->y = y;
+    st->since_us = now_us;
+    st->still = false;
+  }
+  const int64_t limit_s = rest_counts ? PURE_REST_CONTACT_S : PURE_STILL_CONTACT_S;
+  if (now_us - st->since_us < limit_s * 1000000) {
+    return PURE_CONTACT_ACTIVE;
+  }
+  if (st->still) return PURE_CONTACT_STILL;
+  st->still = true;
+  return PURE_CONTACT_WENT_STILL;
+}
+
+bool pure_fw_session_idle(bool open, int64_t last_us, int64_t now_us) {
+  if (!open || now_us < last_us) return false;
+  return (now_us - last_us) / 1000 >= PURE_FW_IDLE_MS;
+}
+
+int pure_fw_percent(uint32_t received, uint32_t size) {
+  if (size == 0) return 0;
+  if (received >= size) return 100;
+  return (int)(((uint64_t)received * 100u) / size);
+}
+
+int64_t pure_maint_deadline(int64_t now_us) { return now_us + (int64_t)PURE_MAINT_HOLD_MS * 1000; }
+
+bool pure_maint_expired(bool active, int64_t deadline_us, int64_t now_us) {
+  return active && now_us >= deadline_us;
+}
+
+pure_screen_page_t pure_screen_page(uint32_t shot, uint32_t held, uint32_t total, int64_t offset,
+                                    int64_t length, uint32_t *start, uint32_t *len) {
+  if (start != NULL) *start = 0;
+  if (len != NULL) *len = 0;
+  if (shot == 0 || held != shot) return PURE_SCREEN_PAGE_STALE;
+  if (offset < 0 || offset > (int64_t)total) return PURE_SCREEN_PAGE_RANGE;
+  int64_t n = length <= 0 || length > PURE_SCREEN_CHUNK_MAX ? PURE_SCREEN_CHUNK_MAX : length;
+  if (n > (int64_t)total - offset) n = (int64_t)total - offset;
+  if (start != NULL) *start = (uint32_t)offset;
+  if (len != NULL) *len = (uint32_t)n;
+  return PURE_SCREEN_PAGE_OK;
+}
+
+/* A whole number in [lo, hi]. `v == v` is false for NaN. */
+static bool whole_in(double v, double lo, double hi) {
+  return v == v && v >= lo && v <= hi && v == (double)(int64_t)v;
+}
+
+bool pure_screen_tap_ok(double x, double y, double hold_ms, int w, int h) {
+  return whole_in(x, 0, (double)w - 1) && whole_in(y, 0, (double)h - 1) &&
+         whole_in(hold_ms, PURE_SCREEN_TAP_HOLD_MIN_MS, PURE_SCREEN_TAP_HOLD_MAX_MS);
+}

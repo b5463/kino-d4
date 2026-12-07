@@ -6,14 +6,19 @@
 #include "capture.h"
 #include "esp_ota_ops.h"
 #include "esp_partition.h"
+#include "esp_private/system_internal.h"
 #include "esp_system.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
+#include "freertos/task.h"
 #include "klog.h"
+#include "maint.h"
 #include "mbedtls/sha256.h"
 #include "node_link/node_link.h"
 #include "power.h"
+#include "pure.h"
+#include "viewfinder.h"
 
 static const char *TAG_P4 = "FW";
 
@@ -46,6 +51,7 @@ static struct {
   uint32_t id;
   uint32_t size;
   uint32_t received;
+  int64_t last_us; /* BEGIN or the last chunk taken, for fw_update_poll() */
   uint8_t want[32];
   char version[24];
   mbedtls_sha256_context sha;
@@ -53,6 +59,9 @@ static struct {
   esp_ota_handle_t handle;
   const esp_partition_t *part;
   esp_timer_handle_t restart;
+  /* Node only: the viewfinder is held for the whole session (below). */
+  bool vf_held;
+  bool vf_was_running;
 } s;
 
 static target_t s_t[FW_T_COUNT];
@@ -113,6 +122,14 @@ static bool hex_to_bytes(const char *hex, uint8_t *out, size_t n) {
   return true;
 }
 
+/* Give the cameras back to the viewfinder, once, if a node session took
+ * them. Caller holds the lock. */
+static void vf_give_back(void) {
+  if (!s.vf_held) return;
+  s.vf_held = false;
+  viewfinder_release(s.vf_was_running);
+}
+
 /* Close the session without applying anything. Caller holds the lock. */
 static void drop_session(void) {
   if (!s.open) return;
@@ -123,6 +140,42 @@ static void drop_session(void) {
   }
   mbedtls_sha256_free(&s.sha);
   s.open = false;
+  vf_give_back();
+}
+
+/*
+ * The camera bank may be dark: power.c cuts the rail after
+ * body.camIdleTimeoutS of idle, and a capture wakes it through
+ * cams_powered() while an update did not - FW_BEGIN to a node on a dark
+ * bank came back CAM_UNREACHABLE every time the body had sat for five
+ * minutes, and worked every time it had just restarted (2026-12-01, a
+ * whole afternoon of it). Wake the bank the same way and wait for the
+ * sweep's ladder to bring the node back, bounded.
+ */
+static bool node_awake(int cam, uint32_t wait_ms) {
+  power_state_t p;
+  power_get(&p);
+  if (!p.cam_bank_on) {
+    klog(TAG_P4, "waking the camera bank for the update");
+    power_activity();
+  }
+  const int64_t t0 = esp_timer_get_time();
+  for (;;) {
+    camlink_info_t info;
+    camlink_get_info_ch(cam, &info);
+    power_get(&p);
+    if (info.online && p.cam_bank_on) return true;
+    /* Ask the channel itself: the sweep searches a silent socket only every
+     * fifth pass, which left a node booted at 1 s unfound for 11 (0.4.69
+     * bench). It listens at the default rate after a dark bank; lift it. */
+    if (p.cam_bank_on && camlink_hello_ch_timeout(cam, 300) == ESP_OK) {
+      const uint32_t want = camlink_wanted_baud();
+      if (camlink_baud_ch(cam) != want) (void)camlink_set_baud_ch(cam, want);
+      return true;
+    }
+    if ((esp_timer_get_time() - t0) / 1000 >= (int64_t)wait_ms) return false;
+    vTaskDelay(pdMS_TO_TICKS(100));
+  }
 }
 
 esp_err_t fw_update_begin(fw_target_t t, uint32_t size, const char *sha256_hex,
@@ -148,7 +201,9 @@ esp_err_t fw_update_begin(fw_target_t t, uint32_t size, const char *sha256_hex,
     refuse(why, "BUSY", "An update session is already open");
     return ESP_ERR_INVALID_STATE;
   }
-  if (capture_busy()) {
+  /* In maintenance the capture lock is maintenance's own (maint.c), and no
+   * capture can be running behind it. */
+  if (!maint_active() && capture_busy()) {
     xSemaphoreGive(s.lock);
     refuse(why, "INVALID_STATE", "A capture is running");
     return ESP_ERR_INVALID_STATE;
@@ -167,9 +222,12 @@ esp_err_t fw_update_begin(fw_target_t t, uint32_t size, const char *sha256_hex,
       refuse(why, "BAD_SIZE", "Image is larger than the OTA slot");
       return ESP_ERR_INVALID_SIZE;
     }
-    /* Erases the slot: seconds on 3 MB, which is why the contract gives BEGIN
-     * an 8 s timeout. */
-    err = esp_ota_begin(next, size, &s.handle);
+    /* The slot is erased as the chunks arrive (OTA_WITH_SEQUENTIAL_WRITES),
+     * not here: erasing 3 MB up front held the KDP task for seconds, past
+     * the host's 8 s BEGIN timeout once, and on 2026-12-01 the P4 never
+     * answered again until a reset over the serial lines. Each chunk now
+     * pays its own 64 KB erase inside its own write. */
+    err = esp_ota_begin(next, OTA_WITH_SEQUENTIAL_WRITES, &s.handle);
     if (err != ESP_OK) {
       xSemaphoreGive(s.lock);
       klog(TAG_P4, "esp_ota_begin: %s", esp_err_to_name(err));
@@ -180,9 +238,32 @@ esp_err_t fw_update_begin(fw_target_t t, uint32_t size, const char *sha256_hex,
   } else {
     char code[24] = "";
     uint32_t node_chunk = 0;
+    /*
+     * The viewfinder off the nodes first, and for the whole session.
+     *
+     * A node holds one frame between the finder's CAPTURE and its RELEASE,
+     * and answers FW_BEGIN with BUSY while it does. With the finder pumping
+     * at 8 fps that was most of the time: on the first stacked bench
+     * (2026-12-01) two of four nodes refused the first knock and later all
+     * four refused five tries each. viewfinder_hold() stops the pump and
+     * waits for the one in flight, so the node has released its frame by
+     * the time BEGIN reaches it; keeping it held until the session closes
+     * keeps a preview CAPTURE from landing on a node mid-flash. Given back
+     * in drop_session() and after FW_END, which are the only exits.
+     */
+    if (!node_awake((int)t - 1, 8000)) {
+      xSemaphoreGive(s.lock);
+      static char dark[72];
+      snprintf(dark, sizeof dark, "%s did not answer in 8 s after the camera bank was woken", NAMES[t]);
+      refuse(why, "CAM_UNREACHABLE", dark);
+      return ESP_ERR_TIMEOUT;
+    }
+    s.vf_was_running = viewfinder_hold(1500);
+    s.vf_held = true;
     err = camlink_fw_begin_ch((int)t - 1, size, sha256_hex, version != NULL ? version : "",
                               &node_chunk, code, sizeof code);
     if (err != ESP_OK) {
+      vf_give_back();
       xSemaphoreGive(s.lock);
       if (err == ESP_ERR_INVALID_RESPONSE && code[0] != '\0') {
         /* The node's own reason, in its own words: BAD_SIZE, FLASH_WRITE,
@@ -202,6 +283,7 @@ esp_err_t fw_update_begin(fw_target_t t, uint32_t size, const char *sha256_hex,
   s.id = s_next_id++;
   s.size = size;
   s.received = 0;
+  s.last_us = esp_timer_get_time();
   memcpy(s.want, want, sizeof want);
   strlcpy(s.version, version != NULL ? version : "", sizeof s.version);
   mbedtls_sha256_init(&s.sha);
@@ -275,13 +357,47 @@ esp_err_t fw_update_chunk(uint32_t session_id, uint32_t offset, const uint8_t *d
   }
   mbedtls_sha256_update(&s.sha, data, len);
   s.received += (uint32_t)len;
+  s.last_us = esp_timer_get_time();
   xSemaphoreGive(s.lock);
   return ESP_OK;
 }
 
+/*
+ * The restart after a verified P4 update, in two stages.
+ *
+ * The orderly esp_restart() runs every registered shutdown handler, the
+ * radio's among them, and on 2026-12-01 one verified update was followed by
+ * no restart at all: the unit sat at the old image with its uptime running
+ * (859 s at the next look) and the host reading the old version back as if
+ * nothing had happened. A restart that never comes is worse than a rough
+ * one, so a second timer forces the reset if the first is still alive 3 s
+ * later. The orderly restart runs on its own task rather than in the timer
+ * task, so a handler that hangs cannot also hang the timer that backs it.
+ */
+static void restart_task(void *arg) {
+  (void)arg;
+  klog(TAG_P4, "restarting into the new image");
+  esp_restart();
+  vTaskDelete(NULL);
+}
+
+static void restart_force_cb(void *arg) {
+  (void)arg;
+  klog(TAG_P4, "the orderly restart did not come; forcing the reset");
+  esp_restart_noos();
+}
+
 static void restart_cb(void *arg) {
   (void)arg;
-  esp_restart();
+  static esp_timer_handle_t force;
+  if (force == NULL) {
+    const esp_timer_create_args_t args = {.callback = restart_force_cb, .name = "fw-force"};
+    esp_timer_create(&args, &force);
+  }
+  if (force != NULL) esp_timer_start_once(force, 3000000);
+  if (xTaskCreate(restart_task, "fw-restart", 4096, NULL, configMAX_PRIORITIES - 2, NULL) != pdPASS) {
+    esp_restart();
+  }
 }
 
 esp_err_t fw_update_end(bool *verified, fw_refusal_t *why) {
@@ -359,6 +475,7 @@ esp_err_t fw_update_end(bool *verified, fw_refusal_t *why) {
   esp_err_t err = camlink_fw_end_ch((int)t - 1, &node_ok, code, sizeof code);
   mbedtls_sha256_free(&s.sha);
   s.open = false;
+  vf_give_back();
   if (err != ESP_OK || !node_ok) {
     set_error(t, code[0] ? code : "The camera node did not confirm the image");
     xSemaphoreGive(s.lock);
@@ -389,6 +506,33 @@ void fw_update_abort(void) {
 
 bool fw_update_busy(void) { return s.open; }
 
+void fw_update_poll(void) {
+  /* Unlocked first look: the 100 ms loop asks every pass and nearly every
+   * pass the answer is no. The decision is taken again under the lock. */
+  if (!s.open || s.lock == NULL) return;
+  xSemaphoreTake(s.lock, portMAX_DELAY);
+  if (pure_fw_session_idle(s.open, s.last_us, esp_timer_get_time())) {
+    const fw_target_t t = s.target;
+    klog(TAG_P4, "%s update abandoned: no chunk for %d s at %lu of %lu B", NAMES[t],
+         PURE_FW_IDLE_MS / 1000, (unsigned long)s.received, (unsigned long)s.size);
+    /* FW_ABORT's teardown; the state says why, for a host that comes back
+     * and asks FW_STATUS. */
+    drop_session();
+    set_error(t, "No data for 60 s. Update abandoned");
+  }
+  xSemaphoreGive(s.lock);
+}
+
+bool fw_update_progress(fw_target_t *target, int *percent) {
+  /* Plain reads of words the KDP task writes, for the glass: true at the
+   * instant they are read. The UI task must not wait on s.lock, which is held
+   * across a flash write. */
+  if (!s.open) return false;
+  if (target != NULL) *target = s.target;
+  if (percent != NULL) *percent = pure_fw_percent(s.received, s.size);
+  return true;
+}
+
 /* A node's way back: HELLO answered with the version we sent. Called from
  * FW_STATUS, so the host's polling is what advances it. */
 static void watch_node(fw_target_t t) {
@@ -397,7 +541,21 @@ static void watch_node(fw_target_t t) {
   const int64_t elapsed_ms = (esp_timer_get_time() - tt->end_us) / 1000;
   if (elapsed_ms < 3000) return; /* still writing otadata and resetting */
   const int cam = (int)t - 1;
-  if (camlink_hello_ch_timeout(cam, 400) == ESP_OK) {
+  /* Through the node scheduler like every background HELLO (cam_sched.h): a
+   * capture owns the link while it runs, and this asks again on the next
+   * FW_STATUS poll. A bare HELLO here could land between two chunk reads of a
+   * live capture. In maintenance the capture lock is held by maintenance, so
+   * the scheduler defers every probe, and no capture can run: the HELLO goes
+   * straight out. */
+  const bool gated = !maint_active();
+  if (gated && !capture_probe_begin(cam)) return;
+  /* Wherever it comes up: a rebooted node is at the default rate and this
+   * channel may be at 3 Mbaud; the recovery finds it and lifts it, and a
+   * plain HELLO at the old rate was the "did not come back" of the first
+   * stacked bench. */
+  const esp_err_t hello = camlink_recover_ch(cam);
+  if (gated) capture_probe_end(cam);
+  if (hello == ESP_OK) {
     camlink_info_t info;
     camlink_get_info_ch(cam, &info);
     if (tt->pending_version[0] == '\0' || strcmp(info.firmware, tt->pending_version) == 0) {

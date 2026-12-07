@@ -57,6 +57,8 @@ import { sha256Hex } from './sha256';
 import type { ScenarioFlags, CamFault } from './scenarios';
 import { DEFAULT_SCENARIOS } from './scenarios';
 import { MockMediaStore, renderPreviewFrame } from './MockMediaStore';
+import { MockScreen } from './MockScreen';
+import type { ScreenReply } from './MockScreen';
 import type { TwinTelemetry, TwinSnapshot } from './telemetry';
 import { FIRMWARE_PROFILES, PROFILE_FOR_VERSION } from './firmwareProfiles';
 import type { FirmwareProfileId } from './firmwareProfiles';
@@ -287,6 +289,9 @@ const UPLOAD_TICK_MS = 1200;
  * enough to overlap, which is when that showed up.
  */
 const FRAME_SOURCE_TIMEOUT_MS = 1500;
+/** Maintenance ends by itself this long after the last ENTER_MAINTENANCE or
+ * FW_* command, as on the D4-V1 (firmware 0.4.62, PURE_MAINT_HOLD_MS). */
+const MAINT_HOLD_MS = 600_000;
 
 /**
  * Resolves to null when `produce` throws, rejects, or takes longer than
@@ -466,6 +471,8 @@ export class MockKinoDevice implements MockDeviceLike {
   private bootBlockedUntil = 0;
   private resetReason = 'power-on';
   private maintenance = false;
+  /** When maintenance ends by itself; refreshed by ENTER and every FW_*. */
+  private maintenanceUntil = 0;
   /**
    * The pack, as the Twin's own POWER tab models it. Twin-only: on D4-V1 no
    * sense divider or gauge bus reaches the P4 (contract D10), so this figure
@@ -514,6 +521,9 @@ export class MockKinoDevice implements MockDeviceLike {
   private sdErrors = 0;
   private captureCounter = 137;
   private readonly media = new MockMediaStore();
+  /** The body's own screen, for the Screen group (#246). Built in the
+   * constructor: it reads the device clock. */
+  private readonly screenUi: MockScreen;
   private configRevision = 3;
   private uartBaud = 921600;
   /** KINO Twin §20 batterySag: end of the transient dip a capture just triggered. */
@@ -613,6 +623,14 @@ export class MockKinoDevice implements MockDeviceLike {
     this.bootedAt = this.now();
     this.lastActivityAt = this.now();
     this.cams = this.freshCams('0.4.56');
+    /* A condition the body's SETTINGS would list under STATUS: the card
+     * missing or full, or a lens not answering (conditions.h). */
+    this.screenUi = new MockScreen(
+      this.now,
+      (msg) => this.log('P4', msg),
+      () =>
+        this.scenarios.sdMissing || this.scenarios.sdFull || CAM_IDS.some((id) => !this.cameraInfo(id).online),
+    );
     this.networks = [
       { ssid: 'kino-bench', password: 'benchwifi2026', security: 'wpa2', autoJoin: true, lastSeen: this.now() - 40_000 },
       { ssid: 'loft-guest', password: 'partytime', security: 'wpa2', autoJoin: false, lastSeen: null },
@@ -708,6 +726,9 @@ export class MockKinoDevice implements MockDeviceLike {
     this.stopAmbient();
     for (const t of this.timers) clearTimeout(t);
     this.timers = [];
+    // A soak run is scheduled on those timers, so it ends with them; left
+    // set, the capture lock would read busy for the life of the mock.
+    this.soakRunning = false;
     if (this.coalesceTimer) clearTimeout(this.coalesceTimer);
     this.coalesceTimer = null;
     this.coalesceBuffer = [];
@@ -799,6 +820,9 @@ export class MockKinoDevice implements MockDeviceLike {
     this.sessionId = `boot-${this.bootCount}`;
     if (this.clockSource === 'host') this.clockSource = 'persisted';
     this.jobs.clear();
+    // The soak's completion callback finds its job gone and returns early,
+    // so the flag is cleared here or never.
+    this.soakRunning = false;
     this.resetReason = reason;
     this.emitTelemetry({ t: 'reboot', sessionId: this.sessionId, reason });
   }
@@ -1707,6 +1731,7 @@ export class MockKinoDevice implements MockDeviceLike {
     this.stopAmbient();
     for (const t of this.timers) clearTimeout(t);
     this.timers = [];
+    this.soakRunning = false; // its timers are gone, see detach()
     // Same teardown as detach(): the device state survives, but nothing
     // scheduled by this connection may outlive it.
     if (this.coalesceTimer) clearTimeout(this.coalesceTimer);
@@ -1856,6 +1881,24 @@ export class MockKinoDevice implements MockDeviceLike {
   /** Milestone 1B bench diagnostics — same rule: the flag and the gate agree. */
   private supportsBench(): boolean {
     return !this.scenarios.legacyFirmware && !this.scenarios.unsupportedCommands;
+  }
+
+  /** The Screen group (#246) — same rule: `screenControl` and the gate agree. */
+  private supportsScreen(): boolean {
+    return !this.scenarios.legacyFirmware && !this.scenarios.unsupportedCommands;
+  }
+
+  private static readonly SCREEN_COMMANDS: number[] = [Cmd.GET_SCREEN, Cmd.SCREEN_PLATE, Cmd.UI_TAP, Cmd.UI_KEY];
+
+  /** What the screen is showing, for tests and the Twin. */
+  screenState(): { screen: string; plate: boolean } {
+    return this.screenUi.current;
+  }
+
+  private respondScreen(frame: Frame, reply: ScreenReply) {
+    if (reply.kind === 'json') this.respond(frame, reply.body);
+    else if (reply.kind === 'bytes') this.respondBytes(frame, reply.bytes);
+    else this.respondError(frame, reply.code, reply.message);
   }
 
   private static readonly BENCH_COMMANDS: number[] = [
@@ -2445,6 +2488,9 @@ export class MockKinoDevice implements MockDeviceLike {
       // STORAGE_SELF_TEST / CAMERA_LINK_STATS(_RESET) / CAMERA_SOAK_TEST /
       // GET_HW_VALIDATION below.
       benchDiagnostics: this.supportsBench(),
+      // The Screen group (#246): same predicate as the gate on GET_SCREEN,
+      // SCREEN_PLATE, UI_TAP and UI_KEY below.
+      screenControl: this.supportsScreen(),
       // True for the demo device, which is a body whose backlight is on a
       // PWM channel — `body.brightness` is stored and echoed and there is
       // no panel here to darken, so nothing dims either way. It reports
@@ -2551,7 +2597,8 @@ export class MockKinoDevice implements MockDeviceLike {
       (!this.supportsNetworkRoll() &&
         MockKinoDevice.NETWORK_ROLL_COMMANDS.includes(frame.type)) ||
       (!this.supportsBench() && MockKinoDevice.BENCH_COMMANDS.includes(frame.type)) ||
-      (!this.supportsBench() && frame.type === Cmd.SYNC_BENCH);
+      (!this.supportsBench() && frame.type === Cmd.SYNC_BENCH) ||
+      (!this.supportsScreen() && MockKinoDevice.SCREEN_COMMANDS.includes(frame.type));
     if (gated) {
       this.respondError(
         frame,
@@ -2559,6 +2606,17 @@ export class MockKinoDevice implements MockDeviceLike {
         `Command ${Cmd[cmd] ?? '0x' + frame.type.toString(16)} not implemented in firmware ${this.p4Fw}`,
       );
       return;
+    }
+
+    // Maintenance's own deadline, checked on the next command as the body
+    // checks it on its read loop; every FW_* command pushes it out.
+    if (this.maintenance && this.now() >= this.maintenanceUntil) {
+      this.maintenance = false;
+      this.startAmbient();
+      this.log('P4', 'maintenance ended: no command for 600 s');
+    }
+    if (this.maintenance && frame.type >= Cmd.FW_QUERY && frame.type <= Cmd.FW_STATUS) {
+      this.maintenanceUntil = this.now() + MAINT_HOLD_MS;
     }
 
     switch (cmd) {
@@ -2628,6 +2686,21 @@ export class MockKinoDevice implements MockDeviceLike {
         this.respond(frame, { ok: true, retried, queue: this.uploadQueueReport() });
         return;
       }
+      case Cmd.GET_SCREEN:
+        this.respondScreen(frame, this.screenUi.getScreen(decodeJson(frame.payload)));
+        return;
+      case Cmd.SCREEN_PLATE:
+        this.lastActivityAt = this.now();
+        this.respondScreen(frame, this.screenUi.screenPlate(decodeJson(frame.payload)));
+        return;
+      case Cmd.UI_TAP:
+        this.lastActivityAt = this.now();
+        this.respondScreen(frame, this.screenUi.uiTap(decodeJson(frame.payload)));
+        return;
+      case Cmd.UI_KEY:
+        this.lastActivityAt = this.now();
+        this.respondScreen(frame, this.screenUi.uiKey(decodeJson(frame.payload)));
+        return;
       case Cmd.UPLOAD_ENQUEUE: {
         const { captureId } = decodeJson<{ captureId?: string }>(frame.payload);
         if (typeof captureId !== 'string' || captureId.length === 0) {
@@ -3071,16 +3144,40 @@ export class MockKinoDevice implements MockDeviceLike {
         this.respond(frame, stats);
         return;
       }
-      case Cmd.ENTER_MAINTENANCE:
-        this.maintenance = true;
-        this.stopAmbient();
-        this.log('P4', 'maintenance mode — capture disabled');
-        this.respond(frame, { ok: true });
+      case Cmd.ENTER_MAINTENANCE: {
+        // The D4-V1 takes the capture lock to enter and waits up to 2 s for
+        // it: a capture that ends inside that is waited out, one that does
+        // not (or a soak run) is INVALID_STATE. Entering again refreshes the
+        // deadline.
+        const enter = () => {
+          this.maintenanceUntil = this.now() + MAINT_HOLD_MS;
+          if (!this.maintenance) {
+            this.maintenance = true;
+            this.stopAmbient();
+            this.log('P4', 'maintenance mode — capture disabled');
+          }
+          this.respond(frame, { ok: true });
+        };
+        if (this.maintenance || !this.captureBusy()) {
+          enter();
+          return;
+        }
+        const waitMs = this.captureBusyUntil - this.now();
+        if (this.soakRunning || waitMs > 2000) {
+          this.respondError(frame, 'INVALID_STATE', 'A capture is running');
+          return;
+        }
+        this.after(waitMs, enter);
         return;
+      }
       case Cmd.EXIT_MAINTENANCE:
-        this.maintenance = false;
-        this.startAmbient();
-        this.log('P4', 'maintenance mode exited');
+        // Ok while out, too: the updater exits after a halted run without
+        // knowing whether the deadline already ended it.
+        if (this.maintenance) {
+          this.maintenance = false;
+          this.startAmbient();
+          this.log('P4', 'maintenance mode exited');
+        }
         this.respond(frame, { ok: true });
         return;
       case Cmd.REBOOT:
@@ -3208,6 +3305,12 @@ export class MockKinoDevice implements MockDeviceLike {
         // this is the one condition allowed to actually refuse a shot.
         if (this.scenarios.sdFull) {
           this.respondError(frame, 'SD_FULL', 'SD card full — 0 MB free');
+          return;
+        }
+        // Maintenance holds the capture lock on the D4-V1: CAMERA_CAPTURE is
+        // BUSY until it ends.
+        if (this.maintenance) {
+          this.respondError(frame, 'BUSY', 'In maintenance: the camera is set aside for an update');
           return;
         }
         // KINO Twin §5: a host-triggered capture runs the same pipeline as
@@ -4542,6 +4645,7 @@ export class MockKinoDevice implements MockDeviceLike {
     this.lastActivityAt = this.bootedAt;
     this.captureBusyUntil = 0;
     this.selfTestRunning = false;
+    this.soakRunning = false;
     this.bootBlockedUntil = this.now() + 2500;
     this.maintenance = false;
     this.fwStates.p4 = { state: 'idle' };

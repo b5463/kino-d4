@@ -1,5 +1,7 @@
 #include "power.h"
 
+#include "cam_link.h"
+
 #include "board_d4v1.h"
 #include "config_store.h"
 #include "display.h"
@@ -11,6 +13,7 @@
 #include "hardware_validation.h"
 #include "klog.h"
 #include "taskmon.h"
+#include "ui_motion.h" /* SLEEP_SHOW_WAIT_MS, SLEEP_WIND_MS: the hand-over ui.c draws inside */
 #include "usb_link.h"
 
 static const char *TAG = "power";
@@ -150,11 +153,26 @@ static void cam_bank(bool on) {
   klog("P4", "cam bank %s", on ? "on" : "off");
 }
 
+/* How long the bank stays off in a cycle. 400 ms left all four nodes hung
+ * on the D1 carrier (2026-12-01): each node sits behind its switch's 22 uF
+ * and its own regulator's capacitance, and the XIAO's 3.3 V does not fall
+ * far enough in 400 ms for the ESP32-S3 to reset, so the chip came back
+ * from a brown-out half-reset with the camera and the PSRAM dead and the
+ * UART silent, on all four at once, until the carrier's supply was pulled.
+ * 1500 ms is long enough for the rail to reach the brown-out floor and stay
+ * there; a cycle is a recovery, so its cost is nothing in the normal run. */
+#define CAM_BANK_OFF_MS 1500
+
 void power_cam_bank_cycle(void) {
-  klog("P4", "cam bank power cycle");
+  klog("P4", "cam bank power cycle, %d ms off", CAM_BANK_OFF_MS);
+  /* The link drivers down first: a node's dead TX line is a continuous
+   * break on the P4's RX for the whole off time, and a port that lived
+   * through one read nothing afterwards (cam_link.c, channel_install). */
+  camlink_bank_off();
   cam_bank(false);
-  vTaskDelay(pdMS_TO_TICKS(400));
+  vTaskDelay(pdMS_TO_TICKS(CAM_BANK_OFF_MS));
   cam_bank(true);
+  camlink_bank_on();
   power_activity();
 }
 
@@ -212,26 +230,30 @@ static void power_task(void *arg) {
          * own mark on the way out (ui.c, power_down_anim); sleep is the
          * third way the screen goes dark and it said nothing. So this asks
          * the UI to put the mark up, waits for it (bounded: a UI that does
-         * not answer in 900 ms does not get to keep the backlight on), holds
-         * it for 600 ms, and only then cuts the light. A touch anywhere in
-         * that window is activity, and activity calls the sleep off through
-         * the same race check the rest of this branch already has.
+         * not answer in SLEEP_SHOW_WAIT_MS does not get to keep the backlight
+         * on), gives it SLEEP_WIND_MS to wind down, and only then cuts the
+         * light. A touch anywhere in that window is activity, and activity
+         * calls the sleep off through the same race check the rest of this
+         * branch already has.
          */
         s_sleep_shown = false;
         s_sleep_pending = true;
-        for (int i = 0; i < 45 && !s_sleep_shown && s_activity_seq == seq_before; i++) {
-          vTaskDelay(pdMS_TO_TICKS(20));
+        for (int waited = 0; waited < SLEEP_SHOW_WAIT_MS && !s_sleep_shown && s_activity_seq == seq_before;
+             waited += SLEEP_POLL_MS) {
+          vTaskDelay(pdMS_TO_TICKS(SLEEP_POLL_MS));
         }
         const bool shown = s_sleep_shown;
-        /* The screen winds down for two seconds before the light goes -
+        /* The screen winds down for SLEEP_WIND_MS before the light goes -
          * long enough to read, and to look like a thing the camera is doing
-         * rather than a thing that happened to it. Pending stays true for the
-         * whole of it: it went false here, and the UI, seeing neither pending
-         * nor asleep, redrew the screen under the mark in the last half
-         * second - the flash back to the finder before the dark, which read
-         * as a crash. */
-        for (int i = 0; shown && i < 100 && s_activity_seq == seq_before; i++) {
-          vTaskDelay(pdMS_TO_TICKS(20));
+         * rather than a thing that happened to it. ui.c's timeline
+         * (MOTION_SLEEP_*) fits inside it; ui_motion.h asserts that. Pending
+         * stays true for the whole of it: it went false here, and the UI,
+         * seeing neither pending nor asleep, redrew the screen under the mark
+         * in the last half second - the flash back to the finder before the
+         * dark, which read as a crash. */
+        for (int waited = 0; shown && waited < SLEEP_WIND_MS && s_activity_seq == seq_before;
+             waited += SLEEP_POLL_MS) {
+          vTaskDelay(pdMS_TO_TICKS(SLEEP_POLL_MS));
         }
         if (s_activity_seq != seq_before) {
           s_sleep_pending = false;
@@ -279,8 +301,31 @@ static void power_task(void *arg) {
      * then pays what is left of the nodes' boot settle before the first frame
      * (capture.c:529-559). So the cost of an idle cut is a slower first press,
      * not a failed capture. */
-    if (cam_s > 0) cam_bank(idle < (uint32_t)cam_s);
-    else cam_bank(true);
+    /*
+     * Through the link layer, the way the recovery cycle goes, not the pin
+     * alone. The idle cut drove the pin and told nobody: the four UART
+     * drivers stayed up through the off time, every probe became a 300 ms
+     * timeout (the ring was all TIMEOUT lines, a hundred a minute), the
+     * self-heal put drivers back against nodes with no power, and a port
+     * that lived through a node's dead TX line came back deaf when the
+     * rail did - a lens that "never came back" for minutes after a wake
+     * (2026-12-01, the first stacked bench). camlink_bank_off() takes the
+     * drivers down first, so a request on a dark bank is refused at once
+     * instead of timing out; camlink_bank_on() waits the rail's settle and
+     * puts them back, and the sweep's ladder finds the nodes at 921600.
+     */
+    const bool want_bank = cam_s <= 0 || idle < (uint32_t)cam_s;
+    if (want_bank != s_cam_bank) {
+      if (want_bank) {
+        cam_bank(true);
+        camlink_bank_on();
+      } else {
+        klog("P4", "cam bank off after %lus idle (body.camIdleTimeoutS %d)", (unsigned long)idle,
+             cam_s);
+        camlink_bank_off();
+        cam_bank(false);
+      }
+    }
 
     vTaskDelay(pdMS_TO_TICKS(500));
   }
@@ -325,7 +370,7 @@ esp_err_t power_init(void) {
   /* 4096, up from 3072 - the smallest stack in the system, running config_int()
    * (a cJSON walk) three times a pass plus klog's vsnprintf. The canary abort is
    * an instant reboot; 1 KB of headroom is cheaper than that. */
-  if (xTaskCreate(power_task, "power", 4096, NULL, 2, &h) != pdPASS) {
+  if (xTaskCreate(power_task, "power", TASK_STACK_POWER, NULL, 2, &h) != pdPASS) {
     ESP_LOGE(TAG, "power task would not start: no heap; nothing will dim or sleep");
     klog("P4", "power task failed to start");
     /* s_ready was set above; clear it so a later retry actually retries
@@ -333,6 +378,6 @@ esp_err_t power_init(void) {
     s_ready = false;
     return ESP_ERR_NO_MEM;
   }
-  taskmon_register("power", h);
+  taskmon_register_sized("power", h, TASK_STACK_POWER);
   return ESP_OK;
 }

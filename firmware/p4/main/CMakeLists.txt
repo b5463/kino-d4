@@ -4,18 +4,19 @@
 set(kino_srcs
   "main.c" "usb_link.c" "storage.c" "cam_link.c" "kdp_server.c" "hardware_validation.c"
     "hwv_rules.c"
-  # mesh3d.c is NOT here: 493 lines that no translation unit calls. ui.c
-  # includes mesh3d.h and nothing else references a symbol from it, so the
-  # object was compiled, linked and then dropped by --gc-sections at best.
-  # The source stays on disk; it is just not in the image.
+  # mesh3d.c is NOT here: 493 lines that no translation unit calls. Nothing
+  # includes mesh3d.h any more (ui.c's include went in #234) and nothing
+  # references a symbol from it, so the object was compiled, linked and then
+  # dropped by --gc-sections at best. The source stays on disk; it is not in
+  # the image, the host renderer or the Twin.
   "klog.c" "display.c" "touch.c" "ui.c" "gfx.c" "board_i2c.c"
   "audio.c" "config_store.c" "power.c" "lid.c" "viewfinder.c" "buttons.c" "clock.c" "capture.c"
   "pure.c" "faces.c" "taskmon.c" "meta.c" "thumb.c" "gallery.c" "gallery_index.c" "net_link.c"
     "wifi_creds.c"
   "roll_queue.c" "upload_queue.c" "upload_store.c" "roll_state.c" "kdp_net.c" "qr.c"
   "roll_api.c" "roll_client.c" "bench_c6.c" "radio_recovery.c" "cam_sched.c"
-  "kdp_recipes.c" "kdp_sounds.c" "recipe_rules.c" "wav_probe.c" "isr_watch.c"
-  "fw_update.c" "safe_mode.c" "factory_reset.c" "storage_watch.c")
+  "kdp_recipes.c" "kdp_sounds.c" "kdp_ui.c" "recipe_rules.c" "wav_probe.c" "isr_watch.c"
+  "fw_update.c" "maint.c" "safe_mode.c" "factory_reset.c" "storage_watch.c")
 
 set(kino_reqs kdp_core node_link json nvs_flash fatfs sdmmc esp_driver_sdmmc
               esp_driver_uart esp_driver_usb_serial_jtag esp_driver_tsens esp_timer
@@ -93,6 +94,27 @@ if(NOT CONFIG_PARTITION_TABLE_CUSTOM)
           "ESP-IDF's built-in table instead of firmware/p4/partitions.csv. An "
           "sdkconfig from before issue #143 is the usual cause: delete "
           "firmware/p4/sdkconfig and build again so sdkconfig.defaults is read.")
+endif()
+
+# App rollback, same failure mode (#242). sdkconfig.defaults sets it, a stale
+# sdkconfig can still have it off, and an image built that way boots an update
+# straight to VALID: a bad image written over KDP can no longer be rolled
+# back. 16 of 21 local build dirs were in that state when the audit counted.
+if(NOT CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE)
+  message(FATAL_ERROR
+          "CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE is not set, so an update "
+          "written over KDP could not be rolled back. Delete the build's "
+          "sdkconfig and build again so sdkconfig.defaults is read.")
+endif()
+
+# The coredump partition is written only when the panic handler is told to.
+# Off, a crash after an update leaves nothing to read back (main.c reads the
+# last dump at boot).
+if(NOT CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH)
+  message(FATAL_ERROR
+          "CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH is not set, so a panic is not "
+          "recorded. Delete the build's sdkconfig and build again so "
+          "sdkconfig.defaults is read.")
 endif()
 
 if(KINO_RADIO_BUILD)
@@ -199,11 +221,22 @@ if(KINO_ISR_WATCH)
   target_compile_definitions(${COMPONENT_LIB} PRIVATE KINO_ISR_WATCH=1)
 endif()
 
-# Bench switch: `idf.py -DKINO_UI_FRAME_DUMP=1 build` makes the UI print its
-# composed screens over the console so they can be decoded into pictures.
-# Off by default - it costs several seconds of boot and floods the log.
-if(KINO_UI_FRAME_DUMP)
-  target_compile_definitions(${COMPONENT_LIB} PRIVATE KINO_UI_FRAME_DUMP=1)
+# Bench switches: what the UI costs to draw, in the log ring at boot (#177).
+#
+#   idf.py -DUI_BOOT_BENCH=1 ... build      record and tile-replay time of each
+#                                           menu destination and an open move
+#   idf.py -DUI_DRAW_PROFILE=1 ... build    the same, plus the time per display-
+#                                           list op type (dl_profile in ui.c)
+#
+# UI_DRAW_PROFILE turns UI_BOOT_BENCH on: the profile lines are printed from
+# the boot bench and nowhere else. Both were #ifndef defaults in ui.c with no
+# forward here, so neither could be set from idf.py. Off, not one instruction
+# of either is compiled.
+if(UI_BOOT_BENCH OR UI_DRAW_PROFILE)
+  target_compile_definitions(${COMPONENT_LIB} PRIVATE UI_BOOT_BENCH=1)
+endif()
+if(UI_DRAW_PROFILE)
+  target_compile_definitions(${COMPONENT_LIB} PRIVATE UI_DRAW_PROFILE=1)
 endif()
 
 file(READ "${CMAKE_CURRENT_LIST_DIR}/../../VERSION" KINO_FW_VERSION)

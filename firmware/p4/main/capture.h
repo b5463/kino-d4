@@ -221,6 +221,12 @@ typedef struct {
   uint32_t internal_free_kb;   /* MALLOC_CAP_INTERNAL free at the shutter */
   uint32_t largest_dma_kb;     /* largest INTERNAL|DMA block at the shutter */
   uint32_t worker_stack_min;   /* smallest high-water mark of the workers that ran, bytes */
+
+  /* The loops (#263): which camera metered the frame (-1: none, each on its
+   * own), which cameras took its loops, and the loops themselves. */
+  int loop_from;
+  uint32_t loop_locked;
+  camlink_loop_t loop;
 } capture_report_t;
 
 /** Progress, so a UI can say something true while three seconds pass. */
@@ -248,7 +254,9 @@ esp_err_t capture_fire(const char *source, capture_report_t *out);
 /** Queue a capture and return immediately. The UI and the physical button use
  * this; watch capture_stage() and read capture_last() when it reaches DONE.
  * Returns false when one is already running, so a double-press is ignored
- * rather than queued — nobody wants their second press two shots later. */
+ * rather than queued — nobody wants their second press two shots later.
+ * Also false while a firmware update session is open (fw_update_busy()),
+ * and capture_fire() answers ESP_ERR_INVALID_STATE then too (#242). */
 bool capture_request(const char *source);
 
 /**
@@ -366,6 +374,16 @@ void capture_last(capture_report_t *out);
 
 /** Captures committed since boot, for the status screen. */
 uint32_t capture_count(void);
+
+/**
+ * Whether this body has a flash to fire: BOARD_FLASH_EN names a pin.
+ *
+ * False on D4-V1. ECN-0003 gave GPIO28 to the shutter and dropped the built-in
+ * flash; the external module that replaces it has no P4 pin and no interface
+ * yet, so nothing listens. The UI draws no flash control while this is false
+ * (#247). A compile-time fact, so it answers before the first capture.
+ */
+bool capture_has_flash(void);
 
 /**
  * Convert the host-facing quality percentage to the sensor's scale.

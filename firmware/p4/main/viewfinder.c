@@ -678,7 +678,7 @@ esp_err_t viewfinder_init(void) {
      * are gone - which is what a shortRead with crcErrors 0 is. Same fault,
      * same fix and same core as ui_task's compositor (ui.c).
      */
-    if (xTaskCreatePinnedToCore(camera_task, name, 8192, (void *)(intptr_t)i, 3, &vh, 1) !=
+    if (xTaskCreatePinnedToCore(camera_task, name, TASK_STACK_VF_CAM, (void *)(intptr_t)i, 3, &vh, 1) !=
         pdPASS) {
       /* Said, not swallowed: a pane whose task never started would otherwise
        * report NO LINK for a camera that is wired and answering, and the real
@@ -687,7 +687,7 @@ esp_err_t viewfinder_init(void) {
       ESP_LOGE(TAG, "no room for the %s task", name);
       return ESP_ERR_NO_MEM;
     }
-    taskmon_register(name, vh);
+    taskmon_register_sized(name, vh, TASK_STACK_VF_CAM);
   }
   return ESP_OK;
 }

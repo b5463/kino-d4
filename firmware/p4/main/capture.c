@@ -25,6 +25,7 @@
 #include "freertos/queue.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
+#include "fw_update.h"
 #include "hardware_validation.h"
 #include "kdp/crc32.h"
 #include "kdp_recipes.h"
@@ -818,6 +819,17 @@ void capture_meta_json(const capture_report_t *r, void *cjson_object) {
  * clock. 0 means it has never seen the transition. */
 static int64_t s_bank_up_us;
 
+/* One lens, at the rate its channel listens on after a dark bank (the
+ * default), lifted to the wanted rate when it answers: what the sweep's
+ * ladder does, done here because the sweep's probes yield to a capture in
+ * progress (cam_sched) and would wait for this very capture to end. */
+static bool wake_lens(int i, uint32_t probe_ms) {
+  if (camlink_hello_ch_timeout(i, probe_ms) != ESP_OK) return false;
+  const uint32_t want = camlink_wanted_baud();
+  if (camlink_baud_ch(i) != want) (void)camlink_set_baud_ch(i, want);
+  return true;
+}
+
 /** Make sure the cameras have power and have finished booting. */
 static bool cams_powered(void) {
   power_activity();
@@ -838,6 +850,32 @@ static bool cams_powered(void) {
     if (p.cam_bank_on) s_bank_up_us = esp_timer_get_time();
   }
   if (!p.cam_bank_on) return false;
+
+  /* The rail is up; the nodes boot (about a second on the D1 stack) and
+   * come up at 921600. Ask each silent channel itself, every 150 ms, until
+   * all four answer, or 2 s after the first did, or 8 s have gone: a flat
+   * 0.9 s settle asked before they were up, and waiting on the sweep
+   * waited on a sweep that was waiting on this capture (0.4.69 bench). */
+  {
+    const int64_t t0 = esp_timer_get_time();
+    int64_t first_us = 0;
+    uint8_t up = camlink_online_mask() & 0xFu;
+    while (up != 0xFu) {
+      for (int i = 0; i < CAPTURE_CAMS; i++) {
+        if ((up & (1u << i)) == 0 && wake_lens(i, 300)) up |= 1u << i;
+      }
+      const int64_t now = esp_timer_get_time();
+      if (up != 0 && first_us == 0) first_us = now;
+      if (up == 0xFu || now - t0 >= 8000000LL || (first_us != 0 && now - first_us >= 2000000LL)) break;
+      vTaskDelay(pdMS_TO_TICKS(150));
+    }
+    if (up == 0) {
+      klog("P4", "no lens answered within 8 s of the rail");
+      return false;
+    }
+    klog("P4", "%d lens(es) back %lu ms after the rail", __builtin_popcount(up),
+         (unsigned long)ms_since(t0));
+  }
 
   /* Only what is left of the settle.
    *
@@ -1284,7 +1322,81 @@ static void apply_sensor_settings(uint32_t ask, capture_report_t *r) {
   }
 }
 
+/*
+ * One exposure, one white balance, four lenses (#263).
+ *
+ * Each node runs its own AEC/AGC and AWB, and four lenses of one scene
+ * settled 15 luma points apart (40 a minute after a boot) and balanced
+ * apart with it, which a wiggle plays back as flicker between lenses. So
+ * before the trigger the body reads the loops of the camera the operator
+ * framed with (the thumbnail camera: the viewfinder's, else the lowest
+ * online) and writes them into every camera it is about to ask, the
+ * metering one included so it holds still too; after the frames are in,
+ * every locked camera is let go. A node that cannot be read or will not
+ * take the lock shoots on its own loops and says so in the log; the
+ * photograph is never withheld for it.
+ *
+ * Wiggle only: a quad shot gives each slot its own look, and a look's
+ * exposure bias is a loop setting. `wiggle.lockLoops` turns it on; OFF by
+ * default, measured: with the registers identical the four frames of one
+ * flat scene spread 5 to 8 luma points and 7 to 9 in balance (five
+ * captures, 2026-12-01), while the auto loops converge to within 1 point
+ * on the same scene. The modules differ in sensitivity and colour and the
+ * loops hide it. The lock earns its default once a per-lens trim (#263)
+ * scales what it writes to each module.
+ */
+static bool lock_loops(uint32_t ask, int meter, capture_report_t *r) {
+  if (meter < 0 || meter >= CAPTURE_CAMS || (ask & (1u << meter)) == 0) return false;
+  camlink_loop_t loop;
+  bool locked = false;
+  const esp_err_t rd = camlink_read_loop_ch(meter, &loop, &locked, SENSOR_APPLY_TIMEOUT_MS);
+  if (rd != ESP_OK) {
+    klog("P4", "loops not locked: cam%d did not report its loops (%s)", meter + 1,
+         esp_err_to_name(rd));
+    return false;
+  }
+  camlink_sensor_t want;
+  memset(&want, 0, sizeof want);
+  want.has_loop = true;
+  want.loop_lock = true;
+  want.loop = loop;
+  uint32_t done = 0;
+  for (int i = 0; i < CAPTURE_CAMS; i++) {
+    if ((ask & (1u << i)) == 0) continue;
+    const esp_err_t err = camlink_set_sensor_ch(i, &want, NULL, SENSOR_APPLY_TIMEOUT_MS);
+    if (err == ESP_OK) {
+      done |= 1u << i;
+    } else {
+      klog(cam_tag(i), "loop lock refused (%s); shooting on its own loops", esp_err_to_name(err));
+    }
+  }
+  r->loop_from = meter;
+  r->loop_locked = done;
+  r->loop = loop;
+  klog("P4", "loops from cam%d on %d cam(s): exposure %lu gain %lu awb %lu/%lu/%lu", meter + 1,
+       __builtin_popcount(done), (unsigned long)loop.exposure, (unsigned long)loop.gain,
+       (unsigned long)loop.awb_r, (unsigned long)loop.awb_g, (unsigned long)loop.awb_b);
+  return done != 0;
+}
+
+static void unlock_loops(uint32_t mask) {
+  camlink_sensor_t want;
+  memset(&want, 0, sizeof want);
+  want.has_loop = true;
+  want.loop_lock = false;
+  for (int i = 0; i < CAPTURE_CAMS; i++) {
+    if ((mask & (1u << i)) == 0) continue;
+    if (camlink_set_sensor_ch(i, &want, NULL, SENSOR_APPLY_TIMEOUT_MS) != ESP_OK) {
+      klog(cam_tag(i), "loops not released; the next lock or a reboot will");
+    }
+  }
+}
+
 esp_err_t capture_fire(const char *source, capture_report_t *out) {
+  /* An update owns the links and the flash until its session closes (#242):
+   * a node mid-update cannot take a picture, and the P4's own update is
+   * erasing and writing the flash this would log to. BUSY to the host. */
+  if (fw_update_busy()) return ESP_ERR_INVALID_STATE;
   if (!capture_lock(0)) return ESP_ERR_INVALID_STATE;
   /* Admitted. Photography wins from here; a probe already on a wire gets its
    * one bounded transaction and the capture starts the instant it returns. */
@@ -1467,6 +1579,11 @@ esp_err_t capture_fire(const char *source, capture_report_t *out) {
     fail(&r, "CAMERA_OFFLINE", "No lens answered. Try a restart.");
     goto finish;
   }
+  /* Published as soon as the probe and the worker check have settled it, not
+   * at READING: the room check, the folder and the sensor settings below can
+   * take 500 ms a node, and the strip draws a lens left out as an outline
+   * from SHOOTING on. 0 until here means every lens counts as asked. */
+  s_asked_mask = ask;
 
   /*
    * Check the card has room BEFORE creating anything.
@@ -1559,6 +1676,14 @@ esp_err_t capture_fire(const char *source, capture_report_t *out) {
    */
   apply_sensor_settings(ask, &r);
 
+  /* The loops, after the knobs and before the flash: the lock writes land
+   * on the next frame, and the node waits that frame out before it exposes
+   * (ENCODE_SETTLE_US on its side), so the trigger pays at most one frame. */
+  r.loop_from = -1;
+  if (strcmp(r.mode, "quad") != 0 && config_bool("wiggle.lockLoops", false)) {
+    lock_loops(ask, s_thumb_cam, &r);
+  }
+
   flash = flash_wanted(r.mode);
   xEventGroupClearBits(s_exposed, ALL_CAMS_MASK);
   xEventGroupClearBits(s_done, ALL_CAMS_MASK);
@@ -1592,7 +1717,6 @@ esp_err_t capture_fire(const char *source, capture_report_t *out) {
   /* Every worker sets its bit exactly once per capture, including on every
    * failure path, so this cannot hang on a camera that misbehaves — only on
    * one whose own timeouts have not expired yet, which they always do. */
-  s_asked_mask = ask;
   s_stage = CAPTURE_READING;
   xEventGroupWaitBits(s_done, ask, pdFALSE, pdTRUE, portMAX_DELAY);
   s_stage = CAPTURE_WRITING;
@@ -1755,6 +1879,10 @@ esp_err_t capture_fire(const char *source, capture_report_t *out) {
     }
   }
 
+  /* The loops go back to the nodes' own control once every frame is on the
+   * card: four short round trips, outside the window the trigger timed. */
+  if (r.loop_locked != 0) unlock_loops(r.loop_locked);
+
   r.ok = true;
   r.status = r.stored == r.online ? "complete" : "partial";
   r.total_ms = ms_since(t_start);
@@ -1771,7 +1899,7 @@ esp_err_t capture_fire(const char *source, capture_report_t *out) {
   text = cJSON_PrintUnformatted(meta);
   cJSON_Delete(meta);
   if (text == NULL) {
-    fail(&r, "OUT_OF_MEMORY", "Could not build META.JSON");
+    fail(&r, "OUT_OF_MEMORY", "Out of memory. Photo not saved.");
     goto finish;
   }
   const int64_t meta0 = esp_timer_get_time();
@@ -1871,7 +1999,7 @@ static void publish_busy(const char *source) {
   r.clock_source = clock_source_str();
   clock_iso8601(r.captured_at, sizeof r.captured_at);
   r.captured_at_ms = clock_now_ms();
-  fail(&r, "BUSY", "The camera was already busy");
+  fail(&r, "BUSY", "Camera busy. Press again.");
   klog("P4", "press dropped: %s", r.err_msg);
   s_last = r;
   s_stage = CAPTURE_DONE;
@@ -1897,6 +2025,9 @@ bool capture_request(const char *source) {
    * task to drain it, and queuing into that is how the shutter went quiet
    * with nothing said (#210). */
   if (!s_ready || s_requests == NULL || capture_busy()) return false;
+  /* Refused while an update session is open (#242); the UI asks
+   * fw_update_busy() to say why. */
+  if (fw_update_busy()) return false;
   char slot[16];
   snprintf(slot, sizeof slot, "%s", source != NULL ? source : "shutter");
   return xQueueSend(s_requests, slot, 0) == pdTRUE;
@@ -1938,6 +2069,8 @@ void capture_last(capture_report_t *out) {
 }
 
 uint32_t capture_count(void) { return s_count; }
+
+bool capture_has_flash(void) { return BOARD_FLASH_EN != BOARD_GPIO_NONE; }
 
 void capture_on_done(capture_done_cb_t cb) {
   if (cb == NULL || s_listeners >= CAPTURE_MAX_LISTENERS) return;
@@ -2018,11 +2151,11 @@ esp_err_t capture_init(const char *device_id) {
      * viewfinder (viewfinder.c).
      */
     TaskHandle_t wh = NULL;
-    if (xTaskCreatePinnedToCore(worker_task, name, 8192, &s_worker[i], 5, &wh, 1) != pdPASS) {
+    if (xTaskCreatePinnedToCore(worker_task, name, TASK_STACK_CAP_WORKER, &s_worker[i], 5, &wh, 1) != pdPASS) {
       klog("P4", "no room for capture worker %d - the shutter will refuse", i + 1);
       return ESP_ERR_NO_MEM;
     }
-    taskmon_register(name, wh);
+    taskmon_register_sized(name, wh, TASK_STACK_CAP_WORKER);
     s_workers_ready |= 1u << i; /* only a task that exists can set its done bit */
   }
   /* 10 KB, not 6. The physical shutter runs the whole capture on THIS task,
@@ -2040,11 +2173,11 @@ esp_err_t capture_init(const char *device_id) {
   /* CPU1 as well: capture_fire runs thumb_write() - a full-frame hardware
    * decode with cache maintenance over megabytes - the moment the transfers
    * end, which is also the moment the viewfinder resumes pulling frames. */
-  if (xTaskCreatePinnedToCore(capture_task, "capture", 10240, NULL, 5, &s_task, 1) != pdPASS) {
+  if (xTaskCreatePinnedToCore(capture_task, "capture", TASK_STACK_CAPTURE, NULL, 5, &s_task, 1) != pdPASS) {
     klog("P4", "no room for the capture task - the shutter will refuse");
     return ESP_ERR_NO_MEM;
   }
-  taskmon_register("capture", s_task);
+  taskmon_register_sized("capture", s_task, TASK_STACK_CAPTURE);
 
   gpio_setup();
   /* Last, and only here: every return above this line leaves a pipeline that

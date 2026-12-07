@@ -9,6 +9,7 @@ Start with the question you need answered. The repository contains working contr
 | What is KINO? | [Project README](../README.md) |
 | What hardware is in D4 V1? | [Hardware reference](HARDWARE.md) |
 | How do I wire, assemble, and accept a physical unit? | [Hardware build package](../hardware/README.md) |
+| What did the hardware go through to get here (every board and body revision, with pictures)? | [Making of](MAKING_OF.md) |
 | How do the applications and packages fit together? | [Architecture](ARCHITECTURE.md) |
 | How do I install, run, test, or change it? | [Development guide](DEVELOPMENT.md) |
 | Something failed. Where do I start? | [Troubleshooting](TROUBLESHOOTING.md) |
@@ -24,6 +25,7 @@ Start with the question you need answered. The repository contains working contr
 | What must camera firmware implement? | [Firmware contract](../firmware-contract/README.md) |
 | How is the D4 firmware built and what exists? | [Firmware tree](../firmware/README.md) and [start plan](../firmware/FIRMWARE_START_PLAN.md) |
 | What does the camera say on its own screen, and when? | [Device copy](DEVICE_COPY.md) |
+| How is the camera's own screen laid out, coloured and animated, and how is a change to it checked? | [On-device UI spec](../firmware/UI_DIRECTION.md) |
 | How do Studio, Twin and the firmware work as one system? | [Integration audit](audit/STUDIO_TWIN_FIRMWARE_INTEGRATION_AUDIT.md), [device integration](STUDIO_DEVICE_INTEGRATION.md), [acceptance tests](STUDIO_TWIN_ACCEPTANCE_TESTS.md) |
 | How does Studio build and flash firmware? | [Firmware builder](FIRMWARE_BUILDER.md) |
 | How does Twin model firmware and photograph a scene? | [Twin firmware model](TWIN_FIRMWARE_MODEL.md), [Twin virtual camera](TWIN_VIRTUAL_CAMERA.md) |
@@ -82,6 +84,7 @@ When two documents disagree, use this order:
 - `LICENSE`, `LICENSES/*`, `REUSE.toml`, and `TRADEMARKS.md`
 - `firmware-contract/*`
 - `firmware/README.md`
+- `firmware/UI_DIRECTION.md`
 - `apps/api/README.md`
 - `docs/roll/*`
 - `infra/README.md` and `docs/runbooks/*`

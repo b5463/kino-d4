@@ -42,11 +42,14 @@ These workspaces do not need Docker. The test line is the one `.github/workflows
 npm run lint
 npm run version:check
 npm run license:check
+npm run palette:check
 npm run test -w @kino/studio -w @kino/kdp -w @kino/schemas -w @kino/test-fixtures -w @kino/hardware-profiles -w @kino/simulator-engine -w @kino/three-assets -w @kino/twin -w @kino/design-system -w @kino/media -w @kino/roll-web
 npm run build
 ```
 
 Root `npm run build` uses `--if-present`. Only browser applications currently produce a bundle.
+
+The camera's on-glass colours live in `packages/design-system/kino-device-palette.json`. `npm run palette:gen` writes `firmware/p4/main/ui_palette.h` from it, and `palette:check` fails when the committed header is stale. `firmware/p4/main/ui_theme.h` includes that header and holds the type roles and the contrast pairs. `ui.c` names colours by role only.
 
 ## API stack
 
@@ -202,7 +205,7 @@ Firmware behavior implements [`firmware-contract/`](../firmware-contract/README.
 
 ## Bench tools
 
-Six tools under `scripts/`, each with a root npm script. Most talk KDP over a serial port from a terminal, on the framing and protocol client `packages/kdp` gives Studio — no browser, no Web Serial, no clicking. `KINO_PORT` is the fallback for `--port`.
+Seven tools under `scripts/`, each with a root npm script. Most talk KDP over a serial port from a terminal, on the framing and protocol client `packages/kdp` gives Studio — no browser, no Web Serial, no clicking. `KINO_PORT` is the fallback for `--port`.
 
 | Script | Tool | What it is for |
 |---|---|---|
@@ -210,6 +213,7 @@ Six tools under `scripts/`, each with a root npm script. Most talk KDP over a se
 | `npm run bench:conformance` | `scripts/kino-conformance.mjs` | The 32-case protocol conformance suite against real hardware |
 | `npm run bench:console` | `scripts/kino-console.mjs` | Plain serial console for a camera node's ESP_LOG boot text (nodes do not speak KDP) |
 | `npm run bench:pull` | `scripts/kino-pull.mjs` | Pull one file out of a capture over `MEDIA_READ` so you can look at the pixels |
+| `npm run bench:ui` | `scripts/kino-ui-walk.mjs` | See and drive the body's screen over `GET_SCREEN`, `UI_TAP`, `UI_KEY`: one PNG after an optional tap or key, or `--walk` through every main screen (and `--mock` for the reference device) |
 | `npm run bench:sound` | `scripts/kino-sound-bench.mjs` | Custom-sound upload/read/delete — `SOUND_CHUNK` has a binary body `bench` cannot send |
 | `npm run bench:skew` | `scripts/skew-stats.mjs` | Inter-camera **exposure**-skew statistics from hand-entered CSV (M2 measurement) |
 

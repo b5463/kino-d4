@@ -23,6 +23,7 @@
 #include "hwv_rules.h"
 #include "capture.h"
 #include "klog.h"
+#include "maint.h"
 #include "net_link.h"
 #include "roll_api.h"
 /* For ROLL_HTTP_CARD_YIELD_DETAIL only. The header declares no radio types
@@ -248,8 +249,12 @@ static int trim_parked(void) {
  * One acquire for the whole pass, because opendir/readdir touch the card too,
  * and a yield check between entries. A pass abandoned halfway costs nothing: it
  * re-arms s_rescan, and every action it takes is idempotent.
+ *
+ * `*admitted` is how many jobs the pass put in the RAM list: the worker sleeps
+ * after a pass that admitted none (rq_scan_run_on(), #248).
  */
-static bool queue_scan(void) {
+static bool queue_scan(uint32_t *admitted) {
+  *admitted = 0;
   lock();
   if (s_parked_off_list == 0) s_revive_parked = false;
   unlock();
@@ -428,11 +433,13 @@ static bool queue_scan(void) {
   closedir(d);
   card_give();
 
+  *admitted = (uint32_t)added;
   lock();
   rq_scan_pass_done(&s_scan, (uint32_t)looked_at, (uint32_t)unadmitted, reached_end);
-  /* Another pass is owed while the cycle is unfinished or the last complete
-   * cycle found work the window refused. */
-  if (rq_scan_more(&s_scan)) s_rescan = true;
+  /* Another pass is owed while the cycle is unfinished, or while the last
+   * complete cycle found work the window refused and the window has a slot
+   * for it. A full window owes nothing until a job leaves it (#248). */
+  if (rq_scan_more(&s_scan, s_count < UPLOAD_QUEUE_MAX)) s_rescan = true;
   if (reached_end) {
     /* The card is the authority on how many captures are parked. Only a pass
      * that reached the end may replace the count: a partial walk counts a
@@ -844,10 +851,12 @@ static void worker_task(void *arg) {
   (void)arg;
   for (;;) {
     uint32_t ignored;
-    if (storage_capture_active()) {
+    if (storage_capture_active() || maint_active()) {
       /* Photography wins. The lock's own state, not a boolean this module keeps,
        * so there is nothing to get out of step with. Only an optimisation:
-       * correctness is the lock's job, not this check's. */
+       * correctness is the lock's job, not this check's. Maintenance (#242)
+       * stops new work the same way while an image crosses the links; a step
+       * already running finishes. */
       xTaskNotifyWait(0, 0, &ignored, PAUSED_TICKS);
       continue;
     }
@@ -885,10 +894,29 @@ static void worker_task(void *arg) {
 
     if (run_one_step()) continue;
     if (!s_rescan && maybe_probe_parked()) continue;
+    if (!s_rescan) {
+      /* A job left a full window by a path that did not ask for a pass: work
+       * the last cycle could not admit is owed again now there is a slot. */
+      lock();
+      if (rq_scan_more(&s_scan, s_count < UPLOAD_QUEUE_MAX)) s_rescan = true;
+      unlock();
+    }
     if (s_rescan) {
-      /* Clears both flags, and re-arms s_rescan when it could not finish.
-       * Sleeping on a refusal is what keeps that from being a spin. */
-      if (queue_scan()) continue;
+      /*
+       * Clears both flags, and re-arms s_rescan when it could not finish.
+       *
+       * Straight round the loop only when the pass admitted work. A pass that
+       * admitted nothing - the window full, every job parked or backing off -
+       * sleeps until a wake (enqueue, retry, network back) or IDLE_TICKS. It
+       * used to `continue` after every pass that had the card: with no Roll
+       * API base every step failed in 0 ms and the worker ran passes back to
+       * back - 12 in one 468 ms move, about 37 ms each, holding the FatFs
+       * volume lock - and the screen's moves fell to 4-47 fps (#248). A
+       * refusal sleeps as it always did.
+       */
+      uint32_t admitted = 0;
+      const bool got = queue_scan(&admitted);
+      if (rq_scan_run_on(got, admitted)) continue;
       xTaskNotifyWait(0, 0, &ignored, IDLE_TICKS);
       continue;
     }
@@ -920,7 +948,14 @@ static void on_capture_done(const capture_report_t *r) {
     if (r->cam[i].ok) slots[n++] = (uint8_t)(i + 1);
   }
   const esp_err_t err = upload_queue_enqueue_slots(r->uuid, r->roll_id, slots, n, thumb);
-  if (err != ESP_OK) {
+  if (err == ESP_ERR_NO_MEM) {
+    /* Not memory: the record is on the card and the RAM window is full of
+     * jobs that are waiting on the server, so the next pass picks it up.
+     * The line said "not queued (ESP_ERR_NO_MEM); reconciliation will retry
+     * at boot" for every capture of a bench day while 73 KB stood free,
+     * and read as a leak. */
+    klog("P4", "upload: %s saved, the window is full; the next pass takes it", r->id);
+  } else if (err != ESP_OK) {
     klog("P4", "upload: %s not queued (%s); reconciliation will retry at boot", r->id,
          esp_err_to_name(err));
   }
@@ -934,7 +969,8 @@ esp_err_t upload_queue_start(void) {
 
   /* A refusal here is not a failure: s_rescan is re-armed and the worker picks
    * the pass up as soon as the card is free. */
-  (void)queue_scan();
+  uint32_t admitted = 0;
+  (void)queue_scan(&admitted);
 
   /* Priority 2, below ui (4) and the capture workers (5), deliberately. Gate F
    * in firmware/FIRMWARE_ROADMAP.md asks for capture timing and CRC error rates
@@ -962,12 +998,12 @@ esp_err_t upload_queue_start(void) {
    * trusting this number.
    */
   TaskHandle_t h = NULL;
-  if (xTaskCreate(worker_task, "upqueue", 8192, NULL, 2, &h) != pdPASS) {
+  if (xTaskCreate(worker_task, "upqueue", TASK_STACK_UPQUEUE, NULL, 2, &h) != pdPASS) {
     ESP_LOGE(TAG, "worker task create failed");
     return ESP_ERR_NO_MEM;
   }
   s_task = h;
-  taskmon_register("upqueue", h);
+  taskmon_register_sized("upqueue", h, TASK_STACK_UPQUEUE);
   return ESP_OK;
 }
 
@@ -1100,7 +1136,9 @@ void upload_queue_status(upload_queue_report_t *out) {
    * what make "pending 0" mean "nothing left" rather than "nothing loaded"
    * (#167). */
   out->card_pending = (int)s_scan.card_pending;
-  out->scan_complete = s_scan.cycle_complete && !rq_scan_more(&s_scan);
+  /* room=true: the reporting question is whether durable work is owed at
+   * all, not whether the worker can take it now. */
+  out->scan_complete = s_scan.cycle_complete && !rq_scan_more(&s_scan, true);
   out->uploading = s_active >= 0 ? 1 : 0;
   out->uploaded = s_uploaded;
   out->halted = s_halted;
@@ -1110,7 +1148,7 @@ void upload_queue_status(upload_queue_report_t *out) {
   if (out->pending + out->card_pending == 0 && s_active < 0) s_burst_done = 0;
   out->burst_done = s_burst_done;
   out->last_upload_ms = s_last_upload_ms;
-  out->draining = !storage_capture_active() && s_net_ready && !s_halted &&
+  out->draining = !storage_capture_active() && !maint_active() && s_net_ready && !s_halted &&
                   (out->pending > 0 || s_active >= 0);
   memcpy(out->last_error, s_last_error, sizeof out->last_error);
   unlock();

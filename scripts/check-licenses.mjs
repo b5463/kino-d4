@@ -91,6 +91,10 @@ for (const marker of [
   // MIT under our name; losing this line would claim his file as ours.
   '"packages/media/assets/facefinder"',
   'SPDX-FileCopyrightText = "2013 Nenad Markus"',
+  // The marks the camera draws are coverage tables of the reserved artwork.
+  // firmware/** is MIT; losing these lines would relicense the marks.
+  '"firmware/p4/main/logo_kino_d4.h"',
+  '"firmware/p4/main/ui_mark_odd_jobs.h"',
 ]) check(reuse.includes(marker), `REUSE.toml is missing ${marker}`);
 
 // LICENSE is what a human reads; REUSE.toml is what the tooling reads. They
@@ -104,6 +108,8 @@ for (const marker of [
   'apps/roll-web/src/assets/**',
   'apps/studio/public/icon-*.png',
   'firmware/p4/main/ui_font.h',
+  'firmware/p4/main/logo_kino_d4.h',
+  'firmware/p4/main/ui_mark_odd_jobs.h',
   'firmware/c6/partitions_eh_cp_ota_4m.csv',
   'packages/media/assets/facefinder',
   'THIRD_PARTY_NOTICES.md',

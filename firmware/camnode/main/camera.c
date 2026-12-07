@@ -217,6 +217,46 @@ esp_err_t camsensor_init(void) {
            sensor->status.gainceiling, sensor->status.awb, sensor->status.awb_gain,
            sensor->status.wb_mode);
 
+  /*
+   * The mounting flip (BOARD_CAM_VFLIP, board_xiao_s3.h): the vertical axis
+   * only, in the sensor, with the mirror written off explicitly so the
+   * result does not depend on what the driver's reset table left. Set once
+   * here, before any frame is handed out, and never touched again, so there
+   * is no cache and nothing for NL_CMD_SENSOR to report. A refusal is logged
+   * and the image comes out as mounted; it is not an init failure.
+   */
+  if (BOARD_CAM_VFLIP) {
+    const int v = sensor->set_vflip != NULL ? sensor->set_vflip(sensor, 1) : -1;
+    const int h = sensor->set_hmirror != NULL ? sensor->set_hmirror(sensor, 0) : -1;
+    if (v == 0 && h == 0) {
+      ESP_LOGI(TAG, "sensor flipped for the carrier mount");
+    } else {
+      ESP_LOGW(TAG, "sensor flip refused: vflip %d hmirror %d", v, h);
+    }
+  }
+
+  /*
+   * The picture (0.4.67). The driver's OV3660 reset table leaves contrast
+   * and saturation at their flat middle, and the first D1 frames read
+   * washed out (#127). Contrast and saturation one step up, the DSP's lens
+   * shading and gamma on explicitly. Measured on the D1 stack, 2026-12-01,
+   * one node with this beside untouched nodes in the same captures: once
+   * AE and AWB had settled (a minute after a boot), the same neutral
+   * balance (g-r 0 against 0) and about 10 % more luma spread (sd 65
+   * against 57 to 61). The washed-out and green first frames were the
+   * loops still settling, on every node alike, not this.
+   */
+  {
+    const int c = sensor->set_contrast != NULL ? sensor->set_contrast(sensor, 1) : -1;
+    const int s = sensor->set_saturation != NULL ? sensor->set_saturation(sensor, 1) : -1;
+    const int l = sensor->set_lenc != NULL ? sensor->set_lenc(sensor, 1) : -1;
+    const int g = sensor->set_raw_gma != NULL ? sensor->set_raw_gma(sensor, 1) : -1;
+    /* Not set_awb_gain(): in this driver it re-applies set_wb_mode() from the
+     * status field, and the node that had it came out green beside two
+     * untouched nodes in the same capture (experiment 1, 2026-12-01). */
+    ESP_LOGI(TAG, "picture: contrast %d saturation %d lenc %d gamma %d", c, s, l, g);
+  }
+
   /* Drop from the allocation size to the working default. Registers only; the
    * buffers stay cut for whatever init allocated, which is why this is safe in
    * this direction and would not be in the other. Guarded on the read-back
@@ -258,6 +298,73 @@ const char *camsensor_max_resolution(void) { return s_max_res[0] ? s_max_res : N
 static int64_t s_encode_changed_us;
 
 int64_t camsensor_encoding_changed_us(void) { return s_encode_changed_us; }
+
+/* ---- The loops (#263) ----------------------------------------------------
+ * Four lenses of one scene exposed 15 luma points apart settled and 40 after
+ * a boot, and balanced apart with it (bench 2026-12-01), which a wiggle
+ * plays as flicker. The body reads one node's loops and writes them into
+ * all four for the frame, then lets them go. Raw registers both ways. */
+static bool s_loop_locked;
+static int64_t s_loop_changed_us;
+
+static int rd(sensor_t *s, int reg) { return s->get_reg != NULL ? s->get_reg(s, reg, 0xff) : -1; }
+static bool wr(sensor_t *s, int reg, int v) {
+  return s->set_reg != NULL && s->set_reg(s, reg, 0xff, v & 0xff) == 0;
+}
+
+esp_err_t camsensor_read_loop(camsensor_loop_t *out) {
+  sensor_t *s = esp_camera_sensor_get();
+  if (s == NULL || out == NULL) return ESP_ERR_INVALID_STATE;
+  const int e0 = rd(s, 0x3500), e1 = rd(s, 0x3501), e2 = rd(s, 0x3502);
+  const int g0 = rd(s, 0x350a), g1 = rd(s, 0x350b);
+  const int r0 = rd(s, 0x3400), r1 = rd(s, 0x3401), gg0 = rd(s, 0x3402), gg1 = rd(s, 0x3403);
+  const int b0 = rd(s, 0x3404), b1 = rd(s, 0x3405);
+  if ((e0 | e1 | e2 | g0 | g1 | r0 | r1 | gg0 | gg1 | b0 | b1) < 0) return ESP_FAIL;
+  out->exposure = ((uint32_t)(e0 & 0x0f) << 16) | ((uint32_t)e1 << 8) | (uint32_t)e2;
+  out->gain = ((uint32_t)(g0 & 0x03) << 8) | (uint32_t)g1;
+  out->awb_r = ((uint32_t)(r0 & 0x0f) << 8) | (uint32_t)r1;
+  out->awb_g = ((uint32_t)(gg0 & 0x0f) << 8) | (uint32_t)gg1;
+  out->awb_b = ((uint32_t)(b0 & 0x0f) << 8) | (uint32_t)b1;
+  out->locked = s_loop_locked;
+  return ESP_OK;
+}
+
+esp_err_t camsensor_lock_loop(const camsensor_loop_t *in) {
+  sensor_t *s = esp_camera_sensor_get();
+  if (s == NULL || in == NULL) return ESP_ERR_INVALID_STATE;
+  bool ok = true;
+  /* 0x3503: bit 0 AEC manual, bit 1 AGC manual. Manual first, so the loop
+   * cannot overwrite the values as they land. 0x3406 bit 0: AWB manual. */
+  ok &= wr(s, 0x3503, 0x03);
+  ok &= wr(s, 0x3500, (in->exposure >> 16) & 0x0f);
+  ok &= wr(s, 0x3501, (in->exposure >> 8) & 0xff);
+  ok &= wr(s, 0x3502, in->exposure & 0xff);
+  ok &= wr(s, 0x350a, (in->gain >> 8) & 0x03);
+  ok &= wr(s, 0x350b, in->gain & 0xff);
+  ok &= wr(s, 0x3406, 0x01);
+  ok &= wr(s, 0x3400, (in->awb_r >> 8) & 0x0f);
+  ok &= wr(s, 0x3401, in->awb_r & 0xff);
+  ok &= wr(s, 0x3402, (in->awb_g >> 8) & 0x0f);
+  ok &= wr(s, 0x3403, in->awb_g & 0xff);
+  ok &= wr(s, 0x3404, (in->awb_b >> 8) & 0x0f);
+  ok &= wr(s, 0x3405, in->awb_b & 0xff);
+  s_loop_locked = true;
+  s_loop_changed_us = esp_timer_get_time();
+  if (!ok) ESP_LOGW(TAG, "loop lock: a register write did not answer");
+  return ok ? ESP_OK : ESP_FAIL;
+}
+
+esp_err_t camsensor_unlock_loop(void) {
+  sensor_t *s = esp_camera_sensor_get();
+  if (s == NULL) return ESP_ERR_INVALID_STATE;
+  bool ok = wr(s, 0x3503, 0x00);
+  ok &= wr(s, 0x3406, 0x00);
+  s_loop_locked = false;
+  s_loop_changed_us = esp_timer_get_time();
+  return ok ? ESP_OK : ESP_FAIL;
+}
+
+int64_t camsensor_loop_changed_us(void) { return s_loop_changed_us; }
 
 esp_err_t camsensor_set_quality(int quality) {
   sensor_t *sensor = esp_camera_sensor_get();

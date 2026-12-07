@@ -25,7 +25,7 @@ View the carrier from its component side with the P4 behind it. The origin is th
 | H3 | 18.255 | 62.105 |
 | H4 | 80.155 | 62.105 |
 
-Each hole is **2.2 mm NPTH for an M2 screw**, with a 7 mm diameter fastener allowance. Placement also excludes the enclosing 7 mm square. The four sockets have centres at X 24.5, 46.5, 68.5, 90.5 mm, Y 34.705 mm; these are board centres, not verified optical centres. Each socket's two rows are 15.24 mm apart, with 2.54 mm pin pitch.
+Each hole is **2.2 mm NPTH for an M2 screw**, with a 7 mm diameter fastener allowance. Placement also excludes the enclosing 7 mm square. The four sockets have centres at X 25.505, 47.505, 69.505, 91.505 mm, Y 34.705 mm (`mechanical.py` CAMERA_CENTRES: 22 mm pitch about the board centre); these are board centres, not verified optical centres. Each socket's two rows are 15.24 mm apart, with 2.54 mm pin pitch.
 
 The [1:1 template](outputs/P4-MOUNTING-TEMPLATE-1TO1.pdf) includes the outline, insert holes and a 100 mm scale bar. Its role is to check the drawing-derived offset and orientation against the purchased P4 before committing the board.
 
@@ -42,4 +42,13 @@ Battery retention must be an insulated supported tray within the allowed assembl
 J1100 (JST B3P-VH, vertical, through-hole) moved to the bottom edge, front face, pins at X 86.19 / 90.15 / 94.15 mm, Y 63.0 mm in the coordinates above; pin 1 (PACK+) is the rightmost. Its courtyard runs X 83.74-96.65 mm, 0.08 mm outside the H4 7 mm fastener exclusion. The battery cable exits the front face upward from the connector; the cell location and harness route are still to be set in the enclosure.
 
 Tallest carrier parts for the stack-height map (manufacturer maximums): L1200 Coilcraft XAL7070 7.0 mm on the back face (facing the P4), L1100 TDK SPM6530 3.0 mm on the back, J1100 JST VH on the front, XIAO sockets Wurth 61300711821 8.5 mm insulator on the front plus the XIAO header body.
+
+## Face assignment (2 October 2026)
+
+The socketed XIAOs must be the tallest parts on the front so the cameras seat firmly in the case. Every cable connector and pin header is therefore on the back, the P4 side: J100 (26-way IDC to the P4), J101 (C6 service), J201-J501 (camera GPIO breakouts), J102, J601, J800, J900-J904 and J1300 (JST GH). The JP power links are 0 ohm links on the front instead of 2.54 mm headers. The front keeps the XIAO sockets, the J600 pogo field, J1100, J1000 and low SMD parts.
+
+Consequences for the stack, still to be checked in CAD:
+- The carrier-to-P4 spacers must clear the IDC box header and its ribbon bend, the 2.54 mm headers (Wurth WR-PHD, 6.0 mm pins above the insulator) and the JST GH housings with their plugged cables, as well as L1200 (7.0 mm).
+- J101 and the camera GPIO headers are reachable only with the carrier off the P4 (bring-up and development use).
+- J1100 (JST VH) and J1000 (USB-C) stay on the front; confirm J1100 plus its plug stays below the installed XIAO stack.
 

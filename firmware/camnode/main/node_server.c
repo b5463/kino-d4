@@ -31,6 +31,10 @@
 static const char *TAG = "node_server";
 
 #define LINK_RX_BUF 4096
+/* A photograph must start this long after the last encoding change: one
+ * frame period at the slowest photograph size, with margin. See the
+ * freshness gate in handle_capture(). */
+#define ENCODE_SETTLE_US 130000
 #define LINK_TX_BUF 0 /* blocking writes */
 
 /*
@@ -396,6 +400,21 @@ static void add_sensor_object(cJSON *parent, const char *key) {
   if (s.has_quality) cJSON_AddNumberToObject(o, "quality", s.quality);
 }
 
+/** The loops' registers, for the body to copy across the four (#263). Left
+ * out when the bus did not answer, so the body locks nothing on a guess. */
+static void add_loop_object(cJSON *parent) {
+  camsensor_loop_t l;
+  if (camsensor_read_loop(&l) != ESP_OK) return;
+  cJSON *o = cJSON_AddObjectToObject(parent, "loop");
+  if (o == NULL) return;
+  cJSON_AddNumberToObject(o, "exposure", (double)l.exposure);
+  cJSON_AddNumberToObject(o, "gain", (double)l.gain);
+  cJSON_AddNumberToObject(o, "awbR", (double)l.awb_r);
+  cJSON_AddNumberToObject(o, "awbG", (double)l.awb_g);
+  cJSON_AddNumberToObject(o, "awbB", (double)l.awb_b);
+  cJSON_AddBoolToObject(o, "locked", l.locked);
+}
+
 static void handle_status(uint32_t seq) {
   cJSON *json = cJSON_CreateObject();
   cJSON_AddStringToObject(json, "state", s_state);
@@ -420,6 +439,7 @@ static void handle_status(uint32_t seq) {
    * when nothing has, which is how the P4 sees that a node reset underneath
    * its change-only cache and re-sends. */
   add_sensor_object(json, "sensor");
+  add_loop_object(json);
   send_json(NL_CMD_STATUS, seq, json);
 }
 
@@ -464,6 +484,26 @@ static void handle_sensor(uint32_t seq, cJSON *req) {
     send_nack(NL_CMD_SENSOR, seq, "HARDWARE_ERROR", "Sensor did not answer");
     return;
   }
+  /* `loop`: an object freezes both loops on its registers, null lets them
+   * go, absent leaves them. The body sends one node's loops to all four
+   * before the trigger (#263). */
+  v = cJSON_GetObjectItem(req, "loop");
+  if (cJSON_IsObject(v)) {
+    camsensor_loop_t l;
+    memset(&l, 0, sizeof l);
+    const cJSON *f;
+    f = cJSON_GetObjectItem(v, "exposure"); l.exposure = cJSON_IsNumber(f) ? (uint32_t)f->valuedouble : 0;
+    f = cJSON_GetObjectItem(v, "gain"); l.gain = cJSON_IsNumber(f) ? (uint32_t)f->valuedouble : 0;
+    f = cJSON_GetObjectItem(v, "awbR"); l.awb_r = cJSON_IsNumber(f) ? (uint32_t)f->valuedouble : 0x400;
+    f = cJSON_GetObjectItem(v, "awbG"); l.awb_g = cJSON_IsNumber(f) ? (uint32_t)f->valuedouble : 0x400;
+    f = cJSON_GetObjectItem(v, "awbB"); l.awb_b = cJSON_IsNumber(f) ? (uint32_t)f->valuedouble : 0x400;
+    if (l.exposure == 0 || l.gain == 0 || camsensor_lock_loop(&l) != ESP_OK) {
+      send_nack(NL_CMD_SENSOR, seq, "INVALID_ARGUMENT", "loop needs exposure and gain the sensor took");
+      return;
+    }
+  } else if (cJSON_IsNull(v)) {
+    (void)camsensor_unlock_loop();
+  }
 
   cJSON *json = cJSON_CreateObject();
   cJSON_AddBoolToObject(json, "ok", true);
@@ -471,6 +511,7 @@ static void handle_sensor(uint32_t seq, cJSON *req) {
    * echo of the request. The P4 writes this into META.JSON, so a photograph
    * says what the sensor was told rather than what someone asked for. */
   add_sensor_object(json, "applied");
+  add_loop_object(json);
   send_json(NL_CMD_SENSOR, seq, json);
 }
 
@@ -589,8 +630,35 @@ static void handle_capture(uint32_t seq, cJSON *req) {
   bool frame_fresh = true;
   uint32_t freshness_retries = 0;
   if (!preview) {
+    /*
+     * One full frame period after the encoding change, not merely after it.
+     *
+     * "Armed after the write" was the gate, and it let through the frame
+     * whose DMA armed in the same frame period as the resolution and quality
+     * writes: the sensor latches a mode at a frame boundary, and the frame
+     * that starts at the first boundary after the writes is produced under
+     * settings that are only partly in. Bench KD4-D121BC, 2026-12-01,
+     * CAP_001647 with the finder at 320x240 between 1600x1200 captures: the
+     * two frames armed 40 ms after the command came back a third the size,
+     * the scan ended early under a correct header, half the picture blank
+     * and the colours shifted; the two armed 250 ms after were whole.
+     * Whether a capture lands on the near or the far side of the boundary
+     * is the sensor's frame phase, so it was a coin toss per camera (3 of
+     * 8, 2 of 4, 1 of 4, then 0 of 20 while nothing changed size).
+     *
+     * ENCODE_SETTLE_US is one period at the slowest photograph size this
+     * node is asked for, with margin: 112 ms measured at 1600x1200, so a
+     * frame that starts 130 ms or more after the change had a whole frame
+     * boundary pass between the writes and its own start. Paid only when
+     * the capture changed size or quality (every capture with the finder
+     * running, none without it), and at most one extra frame period.
+     */
     const int64_t encoding_us = camsensor_encoding_changed_us();
-    const int64_t must_start_after = encoding_us > cmd_us ? encoding_us : cmd_us;
+    /* A loop lock or release lands on the next frame the same way (#263). */
+    const int64_t loop_us = camsensor_loop_changed_us();
+    const int64_t changed_us = loop_us > encoding_us ? loop_us : encoding_us;
+    const int64_t settled_us = changed_us + ENCODE_SETTLE_US;
+    const int64_t must_start_after = settled_us > cmd_us ? settled_us : cmd_us;
     /*
      * Bounded by the CLOCK, not only by a retry count.
      *

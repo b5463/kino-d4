@@ -283,6 +283,10 @@ void gfx_render(gfx_draw_fn draw, void *ctx) {
   draw(ctx);
   gfx_present();
 }
+/* GET_SCREEN's canvas generation (#246). The Twin has no KDP task reading
+ * the canvas behind the UI's back, so the pass count stands in: it moves
+ * whenever anything is drawn. Never 0. */
+uint32_t gfx_canvas_gen(void) { return s_pass + 1; }
 
 void gfx_stash_blit(int dx, int dy, int sx, int sy, int w, int h) {
   if (dx < 0) { w += dx; sx -= dx; dx = 0; }
@@ -335,10 +339,25 @@ void gfx_pass_split(uint64_t *d, uint64_t *x, uint64_t *v) {
   if (x) *x = 0;
   if (v) *v = 0;
 }
+/* No panel, no refreshes: a move's cadence line reads "no second frame". */
+void gfx_cadence_begin(void) {}
+/* The virtual clock: a frame goes up when it is drawn. */
+int64_t gfx_due_us(void) { return kui_now_us; }
+void gfx_cadence(gfx_cadence_t *out) {
+  if (out != NULL) memset(out, 0, sizeof *out);
+}
 
 void taskmon_register(const char *name, void *handle) {
   (void)name;
   (void)handle;
+}
+/* The sized variant ui.c uses since 0.4.66 (#259). A call ui.c makes that this
+ * file does not define becomes a WASI import the Twin cannot satisfy, and the
+ * module never instantiates. */
+void taskmon_register_sized(const char *name, void *handle, uint32_t stack_bytes) {
+  (void)name;
+  (void)handle;
+  (void)stack_bytes;
 }
 
 /* ---- a real queue for the physical keys --------------------------------- */
@@ -402,6 +421,8 @@ bool touch_get(uint16_t *x, uint16_t *y) {
   return true;
 }
 uint32_t touch_count(void) { return s_touch_count; }
+/* The still-contact rule is touch.c's; the Twin has no idle clock to keep. */
+void touch_rest_counts(bool on) { (void)on; }
 
 /* ---- the config store ---------------------------------------------------- */
 
@@ -588,6 +609,12 @@ bool kdp_recipes_capture_block(const char *id, recipe_capture_t *out) {
   out->has_sharpness = true;
   return true;
 }
+/* No card in the Twin: every look is answered without one, so LOOK draws its
+ * numbers on the first frame (#248). */
+bool kdp_recipes_capture_block_ram(const char *id, recipe_capture_t *out, bool *known) {
+  if (known != NULL) *known = true;
+  return kdp_recipes_capture_block(id, out);
+}
 
 static named_t s_clips[8] = {{"snd-air-horn", "Air horn"}, {"snd-polaroid", "Polaroid"}};
 static int s_clips_n = 2;
@@ -722,6 +749,24 @@ void capture_last(capture_report_t *out) {
   if (out) *out = g_report;
 }
 uint32_t capture_count(void) { return g_capture_count; }
+/* The Twin is a D4-V1: no flash since ECN-0003, so no flash control (#247). */
+bool capture_has_flash(void) { return false; }
+
+/* ---- firmware update ------------------------------------------------------ */
+
+/* The Twin has no update path: no session is ever open, so the shutter is
+ * never refused for one and no update banner is drawn (#242). */
+#include "fw_update.h"
+bool fw_update_busy(void) { return false; }
+bool fw_update_progress(fw_target_t *target, int *percent) {
+  (void)target;
+  (void)percent;
+  return false;
+}
+/* Nor maintenance: nothing on the page enters it. */
+#include "maint.h"
+bool maint_active(void) { return false; }
+void maint_poll(void) {}
 
 KUI_EXPORT("kui_set_capture_stage") void kui_set_capture_stage(int stage) { g_stage = (capture_stage_t)stage; }
 KUI_EXPORT("kui_set_capture_count") void kui_set_capture_count(unsigned n) { g_capture_count = n; }
@@ -736,13 +781,24 @@ void kui_set_capture_report(int ok, const char *id, int stored, int online, unsi
   g_report.bytes = bytes;
   g_report.total_ms = total_ms;
   COPY(g_report.err_code, err_code);
+  /* The strip's cells are lenses (r.cam[i]). The page reports which lenses it
+   * asked and which delivered through kui_set_capture_frames() before the
+   * report; without those, the first `online` asked and the first `stored`
+   * on the card. */
+  for (int i = 0; i < CAPTURE_CAMS; i++) {
+    const unsigned b = 1u << i;
+    g_report.cam[i].attempted = g_asked_mask != 0 ? (g_asked_mask & b) != 0 : i < online;
+    g_report.cam[i].ok = g_report.ok && (g_asked_mask != 0 ? (g_frames_in & b) != 0 : i < stored);
+  }
 }
 
 /* ---- gallery ------------------------------------------------------------- */
 
 static uint16_t g_tile[GALLERY_PAGE][GALLERY_TILE_W * GALLERY_TILE_H];
 static gallery_item_t g_slot[GALLERY_PAGE];
-static int g_total, g_page = 1, g_pages = 1;
+/* g_page is 0-based, as gallery.c's s_page and everything in ui.c that reads
+ * gallery_page(); the page script counts from 1 (kui_gallery_set()). */
+static int g_total, g_page = 0, g_pages = 1;
 static bool g_loading, g_deleting;
 static int g_delete_done, g_delete_total;
 
@@ -807,7 +863,7 @@ void gallery_delete_progress(int *done, int *total) {
 
 KUI_EXPORT("kui_gallery_set") void kui_gallery_set(int total, int page, int pages, int loading) {
   g_total = total;
-  g_page = page;
+  g_page = page - 1;
   g_pages = pages;
   g_loading = loading != 0;
 }
@@ -829,6 +885,9 @@ void kui_gallery_slot(int i, const char *id, const char *label, const char *mode
   COPY(it->mode, mode);
   it->frames = frames;
   it->partial = partial != 0;
+  /* The page says how many files and not which: the first `frames` lenses,
+   * which is what the simulator's captures hold. gallery.c reads the card. */
+  it->have = (uint8_t)((1u << (frames < 0 ? 0 : frames > 4 ? 4 : frames)) - 1u);
   it->favorite = favorite != 0;
   it->state = (tile_state_t)state;
   it->pixels = state == TILE_READY ? g_tile[i] : NULL;
@@ -976,6 +1035,13 @@ void camlink_get_info_ch(int cam, camlink_info_t *out) {
   }
   *out = g_cam[cam];
 }
+/* What kui_set_cam() said, as cam_link's byte (#245). */
+uint8_t camlink_online_mask(void) {
+  uint8_t m = 0;
+  for (int i = 0; i < 4; i++)
+    if (g_cam[i].online) m |= (uint8_t)(1u << i);
+  return m;
+}
 KUI_EXPORT("kui_set_cam")
 void kui_set_cam(int cam, int online, const char *fw, const char *sensor, int temp_c, unsigned latency_ms) {
   if (cam < 0 || cam >= 4) return;
@@ -998,6 +1064,8 @@ static char g_storage_error[32];
 void storage_get_status(storage_status_t *out) {
   if (out) *out = g_storage;
 }
+/* The screen's copy (#248): no card to wait on here, so the same record. */
+void storage_get_status_cached(storage_status_t *out) { storage_get_status(out); }
 KUI_EXPORT("kui_set_storage")
 void kui_set_storage(int present, int mounted, double capacity_bytes, double free_bytes, const char *last_error) {
   memset(&g_storage, 0, sizeof g_storage);
@@ -1159,6 +1227,9 @@ KUI_EXPORT("kui_init") int kui_init(void) {
     g_rgba = calloc((size_t)UI_W * UI_H, 4);
     if (!g_canvas || !g_snapshot || !g_blend || !g_rgba) return -1;
     cam_defaults();
+    /* Row 0, the MAO pink. The camera picks boot_count % 8; the Twin has no
+     * boot count, and a fixed shade keeps its frames comparable. */
+    ui_set_launch_index(0);
     s_ready = true;
   }
   /* What ui_start() does before it creates the task. */

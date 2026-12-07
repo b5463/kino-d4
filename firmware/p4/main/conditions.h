@@ -96,21 +96,33 @@ static inline bool conditions_has(cond_id_t id) {
  * is any good; a card past this is worth a word before it costs a photograph. */
 #define COND_CARD_SLOW_MS 600
 
+/* Under this many photographs left the card is a WARN, and the header and the
+ * SHOOT bar show the count; at or above it they say nothing about the card.
+ * One number, so STATUS and the bars cannot disagree. Six MB a photograph. */
+#define COND_CARD_LOW_SHOTS 50
+#define COND_SHOT_BYTES (6ull * 1024 * 1024)
+
 /**
  * Take a reading. `cams` is camlink's four, already fetched by the caller so
- * this never reaches for the channel itself.
+ * this never reaches for the channel itself. `lens_grace` is the start's own
+ * wait, still running (ui.c lens_grace()): a lens that has not answered yet
+ * is not called down, because it may still be booting. A start cut short by
+ * a finger lands the menu before the lenses are all up, and the card said
+ * PROBLEM on a working body.
  *
  * Ordered worst first, and inside a severity in the order of the enumeration,
  * so the list is stable between scans - a list that reshuffles while someone
  * reads it is worse than one that is out of date.
  */
-static void conditions_scan(const camlink_info_t *cams) {
+static void conditions_scan(const camlink_info_t *cams, bool lens_grace) {
   cond_t found[COND_MAX];
   memset(found, 0, sizeof found);
   int n = 0;
 
+  /* The cached figures: this runs on the ui task, which must not wait on the
+   * FatFs volume lock (#248). */
   storage_status_t sd;
-  storage_get_status(&sd);
+  storage_get_status_cached(&sd);
 
   if (!sd.mounted) {
     cond_t *c = &found[n++];
@@ -143,14 +155,14 @@ static void conditions_scan(const camlink_info_t *cams) {
       c->title = "This card is slow";
       snprintf(c->detail, sizeof c->detail, "Photos take longer to save. A faster card helps.");
     }
-    const int shots = (int)(sd.free_bytes / (6ull * 1024 * 1024));
+    const int shots = (int)(sd.free_bytes / COND_SHOT_BYTES);
     if (shots <= 0) {
       cond_t *c = &found[n++];
       c->id = COND_CARD_LOW;
       c->sev = COND_FAULT;
       c->title = "The card is full";
       snprintf(c->detail, sizeof c->detail, "Delete photos or change the card.");
-    } else if (shots < 50) {
+    } else if (shots < COND_CARD_LOW_SHOTS) {
       cond_t *c = &found[n++];
       c->id = COND_CARD_LOW;
       c->sev = COND_WARN;
@@ -166,7 +178,7 @@ static void conditions_scan(const camlink_info_t *cams) {
     static const char *const POS[4] = {"first", "second", "third", "fourth"};
     uint8_t mask = 0;
     int ndown = 0, last = 0;
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 4 && !lens_grace; i++) {
       if (cams[i].online) continue;
       mask |= (uint8_t)(1u << i);
       ndown++;

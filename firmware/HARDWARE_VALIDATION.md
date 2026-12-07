@@ -17,6 +17,86 @@ Rules:
 - Do not rewrite history. A failed assumption keeps its row, marked `FAILED`,
   with the replacement in a new row.
 
+## Status — updated 2026-12-01 (evening), firmware 0.4.65 to 0.4.68: the same stack, the body's memory and the picture
+
+Later the same day on the same unit, each flashed over the link and measured:
+
+- 0.4.65: a node that answers with no sensor reports `error` (#157).
+- 0.4.66: audio and gallery stacks in PSRAM, kdp_server 14 KB, ui 10 KB, c6link
+  6 KB (#259). Raising all four in internal SRAM had cut the largest internal
+  DMA block from 23 KB to 7 KB, the range where the links starve; the shipped
+  image reads 76 KB free, 69 KB min, 23 to 31 KB largest DMA, every task 2 KB
+  or more of stack headroom. The #244 gate (210 Hz GET_CONFIG for 60 s, a
+  capture, the overview mix) did not move the low-water mark.
+- 0.4.67: the nodes' picture, contrast and saturation one step up, lens
+  shading and gamma on. A/B against untouched nodes in the same capture: the
+  same neutral balance once the loops had settled, about 10 % more luma
+  spread. The first frames after any node boot are green and off in exposure
+  for about a minute: the loops converging, on every node alike.
+- 0.4.68: the loops can be locked across the four from the metering lens.
+  The registers land every capture (exposure 12544, gain 212, AWB
+  1199/1024/1834 under the bench lamp); the four frames then spread 5 to 8
+  luma points and 7 to 9 in green-minus-red, against within 1 and 2 to 4
+  with the loops on their own. The modules differ in sensitivity and colour;
+  the lock is off by default until a per-lens trim scales it (#263).
+- 0.4.69: the idle camera cut (`body.camIdleTimeoutS`, 300 s) had bypassed the
+  link layer. On the dark bank every probe timed out (the ring was all
+  TIMEOUT lines), ports came back deaf after a wake (a lone lens dead for
+  minutes), and a node update was refused CAM_UNREACHABLE: every update
+  right after a P4 restart worked, every one after five idle minutes did
+  not. `GET_POWER_STATUS` showed `cameraBankPowered: false`, `displayStage:
+  asleep`, `idleSeconds: 2031`. The cut now goes through camlink_bank_off/on
+  and FW_BEGIN wakes the bank; a P4 restart power-cycles the bank (GPIO31),
+  which is why a restart had cured it every time. Bench with the timeout at
+  60 s: the cut logged with its idle time and no TIMEOUT line after it; a
+  node update from the dark bank woke it and finished (the node back 3.0 s
+  after the wake); a capture from the dark bank completed in 3.4 s with four
+  frames. The capture and the update ask the booting lenses themselves: the
+  sweep's probes yield to a capture, and its rate search visits a silent
+  socket only every fifth pass (11 s for one lens, measured).
+- 0.4.70 (2026-12-03, bench KD4-D121BC, the carrier out and the nodes unpowered): the finder's soft SHOOT button, tapped at (732, 244) through KDP, took the key's path: `host tap 732,244 held 80 ms`, `vf held in 596ms`, then `capture failed - CAMERA_OFFLINE: No lens answered. Try a restart.` with the PROBLEM strip on the glass. The refusal is the nodes' absence; the button is wired to the same path as the switch.
+- The unit shoots 2048x1536 at q95 since this day; a four-camera capture
+  completes in 1.5 to 1.9 s, 165 to 195 KB a frame.
+
+## Status — updated 2026-12-01, firmware 0.4.64: the first stacked bench on the D1 carrier
+
+The four nodes on the D1 dev carrier (#250), the carrier on the P4's JP1, the
+first time the whole stack has run as one unit (KD4-D121BC, nodes at the
+socketed height). Every row below was measured on it.
+
+- Power: the carrier's rail from its own USB-C; the P4 from its own USB-C, the
+  two kept apart by U1001 as designed. A node's 5 V passes through its LINK
+  header: four empty LINK footprints were four dead nodes with PWR and CAM lit.
+- Links: all four nodes answer, lifted to 3 Mbaud by the boot ladder, a
+  four-camera 1600x1200 capture complete in 1.52 s. The dead-link mechanism
+  that cost the day: a node that reboots (its own update, or the camera bank
+  pulse) comes up at 921600 while its channel stayed at 3 Mbaud, and
+  CAMERA_LINK_STATS reported the default rate as a constant. Fixed in 0.4.64
+  by a resync wherever a node goes silent; the stats report the real rate.
+  Verified: three nodes rebooted in turn through link updates, each back and
+  lifted within the first sample, no bank pulse fired.
+- Camera bank pulse: GPIO31 low does cut the nodes' power (every node reports
+  a power-on boot after it). 1500 ms off now; 400 ms left nodes hung.
+- Nodes on the carrier: the OV3660 image is upside down and NOT mirrored
+  (vflip alone); CAM 1 sits at the shooter's right (the P4 maps positions to
+  sockets). Short frames after a reboot (a third the size, the right half
+  blank) were the frame armed inside the frame period of the resolution and
+  quality writes; with the 130 ms settle gate, 36 of 36 frames whole across
+  three node reboots.
+- P4 memory: an image from main booted with 59 KB internal free, 45 KB minimum
+  and a 15 KB largest DMA block, and at 7 KB (with 2048x1536 configured) the
+  links starved and uploads were refused ESP_ERR_NO_MEM; the ui/next-245
+  head built the same way boots with 73, 69 and 31 (#257). 0.4.64 is built on
+  the UI branch for that reason.
+- P4 update over the link: FW_BEGIN erasing the 3 MB slot at once held the
+  KDP task past the host's timeout and twice the unit answered nothing until a
+  reset over the serial lines; the erase is per chunk now, and the restart
+  after a verified update is forced 3 s behind the orderly one (one verified
+  update was followed by no restart).
+- Still PROVISIONAL: `camHeadScatter`, `combSetFloat` (the body); the 3 Mbaud
+  link's margin through the carrier's 2.2k series resistors is measured only
+  by a day of clean captures, not by an eye diagram.
+
 ## Status — updated 2026-09-02, firmware 0.4.28
 
 One D4 shutter produces a truthful, durable four-frame set: 20 of 20 grouped
@@ -1577,7 +1657,9 @@ to read the build's own `overlay` lines rather than to trust the intent.
 and a 3 s budget - and reports `capture sweep left 541 dirs for the next boot`,
 so it reaches about 247 directories per boot and successive boots reach further
 in. That is housekeeping and not a photograph at risk, and it is not changed
-here.
+here. (0.4.63, #245: the budget is 800 ms, so a boot reaches fewer directories
+and the cursor carries the rest. The boot logs `orphan sweep N ms` and `first
+frame lit N ms after start`; neither is measured on this card yet.)
 
 **The backlog, uploaded.** With the reader fixed the same card drained without
 an operator touching anything: 32 captures admitted per pass, the RAM window
