@@ -81,11 +81,16 @@ KINO has no published release yet. Changes intended for the first release collec
   follows the frame's size so it stays under the 32 KB a preview may be;
   the body halves it into that lens's tile, so the measurement is
   unchanged, and the other three lenses keep the setting. No node change:
-  the node already took 640x480 as a preview size. On the body: 9.8 KB a
-  frame at 9 to 10 fps on the shown lens (240 frames in 26.5 s, no drops)
-  against 3.0 KB at 17 to 27 fps on the others; 14 KB frames gave 8 fps. The
-  ceiling is the sensor's own 640x480 rate in room light, so a smoother
-  sharp finder is a node change. Quality 10 at 320x240 was tried first (4.6
+  the node already took 640x480 as a preview size. On the body: 10.8 KB a
+  frame at 18 fps on the shown lens (period 56 ms: 9 ms for the node's
+  frame, 38 on the link, 7 decoding). It was 10 fps until the four camera
+  tasks came off core 1: they were pinned there in 0.4.28 by a fix that
+  commit records as changing nothing, beside the UI task at a higher
+  priority, and every redraw of the one view stalled the stream (the 34 ms
+  transfer measured 52 to 69 ms). They run on either core now; twelve
+  photographs and 1669 preview frames after, every capture was 4/4 with no
+  chunk retries and one lens had one short read in 605 frames. While one
+  lens is shown the other three rest 150 ms between frames. Quality 10 at 320x240 was tried first (4.6
   KB, 18.8 fps): no blocks, still soft. Asked for quality 38 the node sent
   8.15 KB frames whose header did not parse and the view froze; the quality
   is now held between 8 and the panes' 30 and an unparsable frame is

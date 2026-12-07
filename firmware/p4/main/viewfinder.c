@@ -75,11 +75,9 @@ static const char *TAG = "viewfinder";
  * frames are asked coarser, under VF_FOCUS_SMALL finer, one step at most
  * every VF_FOCUS_STEP_MS: a quality write costs the node a frame.
  *
- * Measured on the body, a ceiling in room light: 9.8 KB a frame, 240 frames
- * in 26.5 s (9 to 10 fps), no drops; the other three unchanged at 3.0 KB
- * and 17 to 27 fps. At 14 KB it was 8 fps. The ceiling is the sensor's own
- * 640x480 rate in that light, not the link: a request often waits 50 to 90
- * ms for the next frame.
+ * Measured on the body, a ceiling in room light: 10.8 KB a frame, a period
+ * of 56 ms (18 fps): 9 ms for the node's frame, 38 on the link, 7 decoding.
+ * It was 100 ms until the camera tasks came off the UI's core.
  */
 #define VF_RESOLUTION_HI "640x480"
 #define VF_QUALITY_FOCUS_START 16
@@ -88,10 +86,9 @@ static const char *TAG = "viewfinder";
  * node sent 8.15 KB frames whose header did not parse (62867x62967) and the
  * view froze on the last good one; why is not known, so it is not asked. */
 #define VF_QUALITY_FOCUS_MAX VF_QUALITY
-/* The sensor makes about ten 640x480 frames a second in room light: a frame
- * that is moved and decoded inside that period (9.6 KB: 40 ms and 21 ms)
- * shows at 10 to 11 fps, and a 14 KB one misses every other at 8. A smaller
- * frame than this band buys nothing. */
+/* The frame's size is its time on the link: 3 Mbaud moves a 10.8 KB frame
+ * in 38 ms, and that is two thirds of the period (see the camera tasks'
+ * core, below). */
 #define VF_FOCUS_BIG 13000u
 #define VF_FOCUS_SMALL 9500u
 #define VF_FOCUS_STEP_MS 600
@@ -99,6 +96,11 @@ static const char *TAG = "viewfinder";
  * in the one view only the measurement reads that tile, twice a second, and
  * the halving is 300 000 pixels read out of PSRAM. */
 #define VF_HI_TILE_MS 250
+/* While one lens is shown, the other three rest this long after a frame.
+ * Nobody looks at them: the measurement reads one of them twice a second.
+ * It bought 5 ms of a 100 ms period on its own; it stays because three
+ * streams nobody watches are still three transfers a frame. */
+#define VF_UNFOCUS_REST_MS 150
 
 /*
  * A QVGA JPEG at this quality measures a few KB; this is generous headroom so
@@ -560,6 +562,21 @@ static bool pump_camera(int cam) {
   }
 
   const int64_t now = esp_timer_get_time();
+  if (hi) {
+    /* Where the focused lens's period goes, on the telemetry channel. */
+    static int64_t w_start, w_cap, w_xfer, w_dec, w_capmax; static int w_n, w_fast;
+    if (w_start == 0) w_start = now;
+    w_cap += cap_us; w_xfer += xfer_us; w_dec += now - dec_start_us; w_n++;
+    if (cap_us > w_capmax) w_capmax = cap_us;
+    if (cap_us < 15000) w_fast++;
+    if (now - w_start > 5000000) {
+      klog_tel("P4", "focus %d frames %lld ms: period %lld cap %lld (max %lld, %d ready) xfer %lld dec %lld q%d %uB",
+           w_n, (now - w_start) / 1000, (now - w_start) / 1000 / w_n, w_cap / 1000 / w_n,
+           w_capmax / 1000, w_fast, w_xfer / 1000 / w_n, w_dec / 1000 / w_n, s_focus_q,
+           (unsigned)res.size);
+      w_start = now; w_cap = w_xfer = w_dec = w_capmax = 0; w_n = w_fast = 0;
+    }
+  }
   if (s_status[cam].frames > 0) {
     const int64_t dt = now - s_last_frame_us[cam];
     if (dt > 0) {
@@ -721,7 +738,11 @@ static void camera_task(void *arg) {
        * fast as the link allows - just a guaranteed yield, so a fast camera can
        * never monopolise the core against the UI task that feeds the panel.
        * Throttled (the warm condition), it is a rest instead. */
-      vTaskDelay(atomic_load(&s_throttle) ? pdMS_TO_TICKS(VF_THROTTLE_MS) : 1);
+      const int focus = s_focus;
+      if (atomic_load(&s_throttle)) vTaskDelay(pdMS_TO_TICKS(VF_THROTTLE_MS));
+      else if (focus == cam) taskYIELD();
+      else if (focus >= 0) vTaskDelay(pdMS_TO_TICKS(VF_UNFOCUS_REST_MS));
+      else vTaskDelay(1);
     }
   }
 }
@@ -774,7 +795,18 @@ esp_err_t viewfinder_init(void) {
     char name[12];
     snprintf(name, sizeof name, "vf_cam%d", i + 1);
     TaskHandle_t vh = NULL;
-    /* 8 KB, not 4.
+    /* On either core (0.4.73). They were pinned to core 1 in 0.4.28 while
+     * the lost chunk tails were being chased, by a fix that commit itself
+     * records as changing nothing (21 retries before, 21 after); what fixed
+     * the tails was the UART's FIFO threshold. Core 1 is the UI's, at a
+     * higher priority, and the one-view finder redraws 800x446 blended
+     * pixels a pass: pinned beside it the shown lens's 34 ms transfer
+     * measured 52 to 69 ms and its 4 ms decode 24 to 31, a 100 ms period.
+     * Unpinned it is 56 ms. Twelve photographs and 1669 preview frames
+     * after: every capture 4/4, no chunk retries, one short read on one
+     * lens in 605 frames.
+     *
+     * 8 KB, not 4.
      *
      * At 4096 this overflowed and reset the board, reliably, within seconds
      * of the shoot screen appearing - reported as "going to shoot restarts
@@ -805,7 +837,7 @@ esp_err_t viewfinder_init(void) {
      * are gone - which is what a shortRead with crcErrors 0 is. Same fault,
      * same fix and same core as ui_task's compositor (ui.c).
      */
-    if (xTaskCreatePinnedToCore(camera_task, name, TASK_STACK_VF_CAM, (void *)(intptr_t)i, 3, &vh, 1) !=
+    if (xTaskCreatePinnedToCore(camera_task, name, TASK_STACK_VF_CAM, (void *)(intptr_t)i, 3, &vh, tskNO_AFFINITY) !=
         pdPASS) {
       /* Said, not swallowed: a pane whose task never started would otherwise
        * report NO LINK for a camera that is wired and answering, and the real
