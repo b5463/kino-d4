@@ -67,7 +67,10 @@ KINO has no published release yet. Changes intended for the first release collec
   whole frame answers `FRAME_DISCARDED` and stays ready. Also from the node
   audit (#211): `frameId` in READ and RELEASE is range-checked before the
   cast, the capture reply takes `syncRawEdges` from the same snapshot as its
-  sequence, and `heapKB` is internal RAM only. On the body, with
+  sequence, `heapKB` is internal RAM only, and an update session with no
+  chunk for 60 s is dropped on the node as it is on the body (built and
+  running on four nodes; the timeout itself was not provoked on the bench:
+  a transfer takes 4.4 s). On the body, with
   `body.log.telemetry` on, each capture logs every lens's exposure, gain and
   white balance gains before the trigger and after the frames (#275). No
   KDP change.

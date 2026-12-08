@@ -1044,6 +1044,26 @@ static void fw_drop(void) {
 }
 
 /*
+ * An update the body walked away from ends here (#211).
+ *
+ * The body drops its side of a session on the first chunk that fails and
+ * does not always get an FW_ABORT through, so after a link glitch this node
+ * held an open OTA handle and a live SHA context until it restarted. 60 s
+ * with no BEGIN and no chunk is the same figure the body gives its own
+ * session (fw_update.c); a chunk is a few milliseconds apart on a live one.
+ */
+#define FW_IDLE_ABANDON_US (60 * 1000000LL)
+static int64_t s_fw_touch_us;
+
+static void fw_idle_poll(void) {
+  if (!s_fw.open) return;
+  if (esp_timer_get_time() - s_fw_touch_us < FW_IDLE_ABANDON_US) return;
+  ESP_LOGW(TAG, "update abandoned: no chunk for 60 s at %lu of %lu B",
+           (unsigned long)s_fw.received, (unsigned long)s_fw.size);
+  fw_drop();
+}
+
+/*
  * The running image is good once the P4 has spoken to it. With rollback on,
  * a new image boots in PENDING_VERIFY and is rolled back on the next reset
  * unless something confirms it; the first HELLO answered is that something,
@@ -1100,6 +1120,7 @@ static void handle_fw_begin(uint32_t seq, cJSON *req) {
   s_fw.part = next;
   s_fw.size = bytes;
   s_fw.received = 0;
+  s_fw_touch_us = esp_timer_get_time();
   memcpy(s_fw.want, want, sizeof want);
   mbedtls_sha256_init(&s_fw.sha);
   mbedtls_sha256_starts(&s_fw.sha, 0);
@@ -1142,6 +1163,7 @@ static void handle_fw_chunk(uint32_t seq, const uint8_t *payload, size_t len) {
   }
   mbedtls_sha256_update(&s_fw.sha, data, n);
   s_fw.received += (uint32_t)n;
+  s_fw_touch_us = esp_timer_get_time();
   cJSON *json = cJSON_CreateObject();
   cJSON_AddBoolToObject(json, "ok", true);
   cJSON_AddNumberToObject(json, "received", (double)n);
@@ -1360,6 +1382,7 @@ static void server_task(void *arg) {
      * genuinely sleeps instead of burning the core.
      */
     baud_revert_if_unconfirmed();
+    fw_idle_poll();
     int n = uart_read_bytes(BOARD_LINK_UART_NUM, rx, 1, pdMS_TO_TICKS(10));
     if (n > 0) {
       size_t avail = 0;
