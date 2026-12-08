@@ -935,6 +935,7 @@ static uint32_t g_idle_s = 12;
  * paths (a host tap, key or plate) call it from ui.c. */
 void power_activity(void) { g_power_stage = POWER_AWAKE; }
 void power_wake(void) {}
+void power_sleep_force(void) {}
 bool power_sleep_pending(void) { return false; }
 void power_sleep_shown(void) {}
 /* Counted, so the harness can check a restart that must not cycle. */

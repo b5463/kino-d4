@@ -1874,7 +1874,7 @@ static void text(const ui_font_t *f, int x, int y, const char *s, uint16_t ink) 
    * text_fit(), not a crash on the bench. */
   /* Once per string, at the recording call: a replay is the same string
    * again, after the chrome flag has moved on. */
-  if (!s_dl.play) {
+  if (!s_dl.play && sc == 1) {
     /* The bound is the page margin, not the canvas edge. Clipping is the
      * obvious fault and the audit was built for it, but a sentence that ends
      * 2 px from the bezel is the fault the interface actually has - it does
@@ -2558,8 +2558,10 @@ static uint16_t ctl_face(int x, int y, int w, int h, int r, ctl_t st, uint16_t g
   (void)r;
   (void)ground;
   switch (st) {
-    case CTL_DOWN:
     case CTL_ON:
+      fill(x, y, w, h, K_SEL);
+      return K_SEL_INK;
+    case CTL_DOWN:
       fill(x, y, w, h, K_ON);
       return K_ON_INK;
     case CTL_DANGER_DOWN:
@@ -3937,6 +3939,8 @@ static void draw_header(screen_t s) {
 
   const char *name = SCREEN_NAME[s];
   if (name != NULL) {
+    /* At 1. Twice the face is 62 px of capital in a 60 px bar: the glass
+     * cut the tops, and that read as a fault, not as a decision (#280). */
     text(K_TYPE_TITLE, cap_x + 2, HD_CAP_Y + (HD_CAP_H - K_TYPE_TITLE->line_h) / 2, name, K_TITLE);
   }
   chrome_state(
@@ -4041,7 +4045,8 @@ static void draw_row_face(int x, int w, int y, int h, int idx, bool numbered, bo
   const uint16_t lit_ink = K_GROUND;
   const bool lit = pressed;
   fill(x, y, w, h, face);
-  fill(x, y + h, w, 2, tone == ROW_DANGER ? K_FAULT_INK : K_INK);
+  if (w >= UI_W - 2 * PAGE_M) fill(0, y + h, UI_W, 2, tone == ROW_DANGER ? K_FAULT_INK : K_INK);
+  else fill(x, y + h, w, 2, tone == ROW_DANGER ? K_FAULT_INK : K_INK);
 
   /* The second voice, measured against the row's OWN tone rather than set to
    * a fixed grey. A row can be K_ROW or K_OFF at rest, and one grey cannot be
@@ -4065,10 +4070,12 @@ static void draw_row_face(int x, int w, int y, int h, int idx, bool numbered, bo
    * their numbers for that reason (draw_segments); the lists kept theirs, in
    * a dim ink that failed contrast on four rows of six. Same gate, same day
    * they come back. */
-  if (numbered && UI_FOCUS_VISIBLE) {
+  if (numbered) {
     char n[8];
     snprintf(n, sizeof n, "%02d", idx + 1);
-    text(K_TYPE_CAPTION, tx, y + 12, n, dim);
+    const bool two = h >= 50 && value != NULL && value[0] != '\0';
+    const int ly = two ? y + 6 : y + (h - K_TYPE_LABEL->line_h) / 2;
+    text(K_TYPE_CAPTION, tx, ly + K_TYPE_LABEL->ascent - K_TYPE_CAPTION->ascent, n, dim);
     tx += 34;
   }
 
@@ -4182,10 +4189,10 @@ static void draw_list_frame(void) {
 static void draw_toggle(int x, int y, bool on, bool focused, uint16_t ground) {
   const int w = 52, h = 28;
   (void)ground;
-  fill(x, y, w, h, on ? K_ON : K_GROUND);
+  fill(x, y, w, h, on ? K_SEL : K_GROUND);
   if (!on) frame(x, y, w, h, 1, K_EDGE);
   text_mid(K_TYPE_CAPTION, x + w / 2, y + (h - K_TYPE_CAPTION->line_h) / 2, on ? "ON" : "OFF",
-           on ? K_ON_INK : K_INK);
+           on ? K_SEL_INK : K_INK);
   if (focused) focus_ring(x - 3, y - 3, w + 6, h + 6, 0, K_INK);
 }
 
@@ -4223,10 +4230,10 @@ static void draw_segments(int x, int y, int w, int h, const char *const *names, 
   for (int i = 0; i < count; i++) {
     const int bx = x + i * cw;
     const bool on = i == selected;
-    if (on) fill(bx, y, cw, h, K_ON);
+    if (on) fill(bx, y, cw, h, K_SEL);
     else if (pressed_idx == i) fill(bx, y, cw, h, K_OFF);
     if (i > 0) fill(bx, y, 2, h, K_INK);
-    const uint16_t ink = on ? K_ON_INK : K_INK;
+    const uint16_t ink = on ? K_SEL_INK : K_INK;
     text_mid(K_TYPE_LABEL, bx + cw / 2, y + (h - K_TYPE_LABEL->line_h) / 2, names[i], ink);
     /*
      * The position number, for the keypad that would jump to it.
@@ -4240,7 +4247,7 @@ static void draw_segments(int x, int y, int w, int h, const char *const *names, 
     if (UI_FOCUS_VISIBLE) {
       char idx[16];
       snprintf(idx, sizeof idx, "%d", i + 1);
-      text(K_TYPE_BODY, bx + 10, y + 5, idx, on ? K_ON_INK : K_INK_QUIET);
+      text(K_TYPE_BODY, bx + 10, y + 5, idx, on ? K_SEL_INK : K_INK_QUIET);
     }
     if (focus_idx == i) focus_inset(bx, y, cw - 2, h, K_INK);
   }
@@ -4507,7 +4514,12 @@ static void menu_words(int i, int x, int y, int w, int h, uint16_t ink, bool wit
     AUDIT_ALIGN(0);
   }
   /* A pixel high of centre: POWER's line then ends on the page margin. */
-  else text_ink(K_TYPE_TITLE, lx, y + MZ_RULE + (MZ_ROW_H - MZ_RULE - K_TYPE_TITLE->line_h) / 2 - 1, MENU_LABEL[i], ink);
+  else {
+    char n[4];
+    snprintf(n, sizeof n, "%02d", i);
+    text(K_TYPE_CAPTION, lx, y + MZ_RULE + (MZ_ROW_H - MZ_RULE - K_TYPE_TITLE->line_h) / 2 - 1 + K_TYPE_TITLE->ascent - K_TYPE_CAPTION->ascent, n, ink);
+    text_ink(K_TYPE_TITLE, lx + 40, y + MZ_RULE + (MZ_ROW_H - MZ_RULE - K_TYPE_TITLE->line_h) / 2 - 1, MENU_LABEL[i], ink);
+  }
 }
 
 /** The ink an item's words are set in, on its face, pressed or not. */
@@ -6110,6 +6122,15 @@ static void draw_look(void) {
 
   /* With no looks the pair is dead: no edge, the quietest ink that reads. */
   const bool have = kdp_recipes_count() > 0;
+  if (have) {
+    /* #280: the position, three times the title face, in the card's
+     * corner. */
+    char big[4];
+    snprintf(big, sizeof big, "%02d", atoi(pos) % 100);
+    /* At 2 on QUAD's shorter card, where 3 ran into the picker. */
+    const int bs = hh >= 220 ? 3 : 2;
+    text_big(K_TYPE_TITLE, PAGE_M + LK_W - 16 - bs * text_w(K_TYPE_TITLE, big), hy + 6, big, K_ACCENT, bs);
+  }
 
   /* The two picker buttons at the card's foot on the hand's side, and the
    * name filling the rest of it - the name is the subject, so it takes the
@@ -6181,8 +6202,8 @@ static void draw_look(void) {
       const int lens = lk_target_of_seg(seg) - 1;
       if (lens < 0) continue;
       const bool on = seg == sel;
-      const uint16_t bg = on ? K_ON : seg == pr ? K_OFF : K_SURFACE;
-      lens_glyph(PAGE_M + seg * cw + cw / 2, gy + LK_CAP_H + LK_CTL_H / 2, lens, on ? K_ON_INK : K_INK, bg);
+      const uint16_t bg = on ? K_SEL : seg == pr ? K_OFF : K_GROUND;
+      lens_glyph(PAGE_M + seg * cw + cw / 2, gy + LK_CAP_H + LK_CTL_H / 2, lens, on ? K_SEL_INK : K_INK, bg);
     }
   }
 }
@@ -8495,6 +8516,12 @@ static void draw_sound(void) {
   draw_segments(SN_VOL_X, sn_vol_band_y(), SN_VOL_W, SN_VOL_H, VOL_NAMES, 3,
                 nearest_idx(config_int("shoot.volume", 6), VOL_LEVEL), band_rel(s_pressed, SN_IT_VOL, 3),
                 band_rel(s_focus_shown ? s_focus[SCR_SOUND] : -1, SN_IT_VOL, 3));
+  {
+    /* #280: the step itself, 0..10, at twice the title face. */
+    char v[8];
+    snprintf(v, sizeof v, "%d/10", config_int("shoot.volume", 6));
+    text_big(K_TYPE_TITLE, UI_W - PAGE_M - 2 * text_w(K_TYPE_TITLE, v), y + 24 + SN_VOL_H + 6 + 14, v, K_INK, 2);
+  }
 
   /*
    * The 155 px below the volume band.
@@ -9323,7 +9350,7 @@ static bool dlg_count(int *n) {
 #define DLG_W 460
 /* Centred, like every other device's confirm. It sat on the hand's side for
  * a while and read as a panel that had slid in, not a question. */
-static int dlg_x(void) { return (UI_W - DLG_W) / 2; }
+static int dlg_x(void) { return (UI_W - DLG_W) / 2 - 3 * GRID; }
 #define DLG_PAD (3 * GRID)
 #define DLG_ROW_H (ROW_H - ROW_GAP)
 #define DLG_ROW_GAP 8
@@ -9371,6 +9398,7 @@ static void draw_dialog(void) {
   const int y0 = DLG_Y(sub);
 
   const int dx = dlg_x();
+  fill(dx + 12, y0 + 12, DLG_W, DLG_H(sub), K_ACCENT);
   fill(dx, y0, DLG_W, DLG_H(sub), K_GROUND);
   frame(dx, y0, DLG_W, DLG_H(sub), 2, K_INK);
 
@@ -11475,6 +11503,33 @@ static void on_button(button_id_t id, bool long_press) {
  * a shot, while its clock runs, it captures and the finder slides back in.
  *
  * Called only from ui_task, via the queue above, through handle_button(). */
+/* #282: the shutter held SHUTTER_OFF_MS sleeps the body. Armed on a down
+ * edge that did not take a photograph; a press on the finder has spent itself
+ * on one, and a hold after it is somebody holding the camera still. */
+#define SHUTTER_OFF_MS 2000
+static bool s_off_armed;
+static int64_t s_off_down_us;
+static volatile bool s_off_host; /* UI_KEY shutter long, from the bench */
+
+static void shutter_off_check(void) {
+  if (!s_off_armed) {
+    s_off_host = false;
+    return;
+  }
+  const bool held = button_held(BTN_SHUTTER);
+  if (!held && !s_off_host) {
+    /* Let go, unless the down edge is still inside the debounce of a real
+     * key: a host press has no key under it at all. */
+    if (esp_timer_get_time() - s_off_down_us > 100000) s_off_armed = false;
+    return;
+  }
+  if (s_off_host || esp_timer_get_time() - s_off_down_us >= (int64_t)SHUTTER_OFF_MS * 1000) {
+    s_off_armed = false;
+    s_off_host = false;
+    power_sleep_force();
+  }
+}
+
 static void key_acts(const btn_event_t *ev) {
   /* A long press does nothing. Every key acts on its down edge, so by the
    * time buttons.c reports the hold at 600 ms the press has been spent.
@@ -11482,6 +11537,10 @@ static void key_acts(const btn_event_t *ev) {
    * opened SHOOT and then armed it there, cleared a held report and then
    * armed it, or stepped the flash twice. */
   if (ev->long_press) return;
+  if (ev->id == BTN_SHUTTER) {
+    s_off_armed = s_screen != SCR_SHOOT && s_screen != SCR_PHOTO;
+    s_off_down_us = esp_timer_get_time();
+  }
   /* A physical key was used: from here on the focus ring is drawn. This is
    * the only place that flips it, matching the contract at s_focus_shown. */
   s_focus_shown = true;
@@ -12094,6 +12153,7 @@ bool ui_key_post(bool shutter, bool long_press) {
   if (long_press) {
     const btn_event_t hold = {.id = down.id, .long_press = true};
     (void)xQueueSend(s_btn_q, &hold, 0);
+    if (shutter) s_off_host = true;
   }
   klog("P4", "host key %s%s", shutter ? "SHUTTER" : "FN", long_press ? " held" : "");
   return true;
@@ -12287,6 +12347,7 @@ static uint32_t ui_pass(void) {
     /* Physical keys first: they were recorded on the buttons task and this
      * is the task that owns the canvas and the compositor. */
     drain_buttons();
+    shutter_off_check();
 
     /*
      * The conditions, on a slow schedule of their own.

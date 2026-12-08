@@ -68,6 +68,24 @@ KINO has no published release yet. Changes intended for the first release collec
   the dialog checks read the ground, the menu plate is off the hand-side
   list, and the lift-carry tolerance is 0.20 G6 (an inverted press is 0.11
   off by itself).
+- **Firmware 0.4.74: the shutter held 2 s puts the body to sleep (#282).**
+  The body cannot cut its own power; the slide does that. A shutter held
+  2 s now sleeps at once and cuts the lens bank, whatever `body.sleepS` and
+  `body.camIdleTimeoutS` say (`power_sleep_force()`); the next key or touch
+  ends it. Not from the finder or a review: a press there has taken a
+  photograph on its down edge. `UI_KEY shutter` with a long press does the
+  same over KDP.
+- **Firmware 0.4.74: a second pass on the square interface (#280).** What is
+  selected is set in one clashing colour, `K_SEL` (0xd4ff00): a switch that
+  is on, the live cell of a segment row, the LOOK target. A press stays the
+  inverted face. Menu rows and every numbered list row carry their index
+  (`01`..), and a page-wide row's rule runs to both bezels. LOOK shows the
+  look's position at three times the title face in the card's corner, SOUND
+  the volume step as `6/10` at twice. A dialog sits 24 px off centre on a
+  block of the launch shade. Tried and taken out because they read as
+  faults: screen titles at twice the face (62 px of capital in a 60 px bar,
+  cut by the glass) and SHOOT cut by the left bezel. Type set at a multiple
+  is outside the page-margin audit.
 - **Firmware 0.4.74: the soft shutter is off the finder (#279).** The SHOOT
   button of 0.4.70 stood in for a shutter switch that is now fitted. The
   button, its hit test and `ui.softShutter` are removed; the key and

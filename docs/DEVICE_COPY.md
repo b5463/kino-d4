@@ -210,7 +210,10 @@ calls and fails when one of them is not in this table.
 | `SHOOT` / `LOOK` / `GALLERY` / `ROLL` / `SETTINGS` / `POWER` | The six items. SHOOT is the plate across the top, set at 150 px; the other five are full-width rows under it. |
 | `PARTY NEG` / `14` / `0.4.74` | The right edge of the LOOK, GALLERY and SETTINGS rows: the look in use, the photo count, the firmware version. ROLL and POWER carry nothing. |
 | `<-` / `<` / `>` / `*` / `F` | The marks on every screen since #280: back, previous, next, favourite, flash. Characters in the label face, not drawings. |
-| `ON` / `OFF` | A switch, as a word in a box: filled when on, outlined when off. |
+| `ON` / `OFF` | A switch, as a word in a box: filled in the selection colour when on, outlined when off. |
+| `01` .. `05` | The index before each menu row's word, and before every numbered list row on the other screens. |
+| `07` | LOOK: the look's position, in the card's corner at three times the title face (twice on QUAD's shorter card). |
+| `6/10` | SOUND: the volume step under the LOW / MEDIUM / HIGH band. |
 | `CAMERA  4571 LEFT` | The plate's top line when nothing is wrong: the card in the header's words. The worst condition's title takes its place when there is one, over two lines when one is too short. |
 
 ### LOOK

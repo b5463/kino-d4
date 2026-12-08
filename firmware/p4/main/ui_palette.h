@@ -70,6 +70,10 @@
  * that is set. Ink, not colour; colour is for a press.
  */
 #define K_ON K_INK
+/* #280: the one clashing colour, for what is selected and nothing else: a
+ * switch that is on, the live cell of a segment row. A press stays K_ON. */
+#define K_SEL RGB(0xd4, 0xff, 0x00)
+#define K_SEL_INK K_GROUND
 /* The label or knob on K_ON: 17.4:1. */
 #define K_ON_INK K_GROUND
 /* A screen's or a dialog's title. Monochrome at rest. */
