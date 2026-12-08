@@ -79,13 +79,14 @@ KINO has no published release yet. Changes intended for the first release collec
   selected is set in one clashing colour, `K_SEL` (0xd4ff00): a switch that
   is on, the live cell of a segment row, the LOOK target. A press stays the
   inverted face. Menu rows and every numbered list row carry their index
-  (`01`..), and a page-wide row's rule runs to both bezels. LOOK shows the
-  look's position at three times the title face in the card's corner, SOUND
-  the volume step as `6/10` at twice. A dialog sits 24 px off centre on a
+  (`01`..), and a page-wide row's rule runs to both bezels. A dialog sits 24 px off centre on a
   block of the launch shade. Tried and taken out because they read as
   faults: screen titles at twice the face (62 px of capital in a 60 px bar,
-  cut by the glass) and SHOOT cut by the left bezel. Type set at a multiple
-  is outside the page-margin audit.
+  cut by the glass), SHOOT cut by the left bezel, and LOOK's position and
+  the volume step as large numbers (the owner was not sold on them). SHOOT
+  at twice its face showed stairs on the glass with each sample repeated
+  as a block; the coverage is now interpolated and steepened. Type set at
+  a multiple is outside the page-margin audit.
 - **Firmware 0.4.74: the soft shutter is off the finder (#279).** The SHOOT
   button of 0.4.70 stood in for a shutter switch that is now fitted. The
   button, its hit test and `ui.softShutter` are removed; the key and

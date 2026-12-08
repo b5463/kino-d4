@@ -1833,9 +1833,11 @@ static void glyph_blend(const ui_glyph_t *g, int pen, int baseline, uint16_t ink
   }
 }
 
-/* #280: type set at a whole multiple of its face, each coverage sample a
- * block. The menu's SHOOT is the 75 px face at 2: 150 px of line on a 192 px
- * plate, with no larger face baked for it. */
+/* #280: type set at a whole multiple of its face. The menu's SHOOT is the
+ * 75 px face at 2: 150 px of line on a 192 px plate. A 150 px face would be
+ * about 38 KB of flash the radio image does not have, so the coverage is
+ * interpolated between samples and then steepened: repeating each sample as
+ * a block showed as stairs on the glass. */
 static int s_text_scale = 1;
 static void glyph_blend_x(const ui_glyph_t *g, int pen, int baseline, uint16_t ink, int sc) {
   if (g->cov == NULL) return;
@@ -1850,11 +1852,24 @@ static void glyph_blend_x(const ui_glyph_t *g, int pen, int baseline, uint16_t i
   for (int r = 0; r < gh; r++) {
     const int py = gy + r;
     if (py < t->y0 || py >= CV_Y1(t)) continue;
-    const uint8_t *src = g->cov + (size_t)(r / sc) * g->w;
+    /* Source position of this row's centre, in 1/256 px. */
+    const int v = ((2 * r + 1) * 128) / sc - 128;
+    const int y0 = v >> 8, fy = v & 255;
+    const uint8_t *r0 = y0 >= 0 && y0 < g->h ? g->cov + (size_t)y0 * g->w : NULL;
+    const uint8_t *r1 = y0 + 1 >= 0 && y0 + 1 < g->h ? g->cov + (size_t)(y0 + 1) * g->w : NULL;
     uint16_t *dst = cv_ptr(t, gx, py);
     for (int c = c0; c < c1; c++) {
-      const int a = src[c / sc];
-      if (a == 0) continue;
+      const int uu = ((2 * c + 1) * 128) / sc - 128;
+      const int x0 = uu >> 8, fx = uu & 255;
+      const bool in0 = x0 >= 0 && x0 < g->w, in1 = x0 + 1 >= 0 && x0 + 1 < g->w;
+      const int p00 = r0 && in0 ? r0[x0] : 0, p01 = r0 && in1 ? r0[x0 + 1] : 0;
+      const int p10 = r1 && in0 ? r1[x0] : 0, p11 = r1 && in1 ? r1[x0 + 1] : 0;
+      const int top = p00 * (256 - fx) + p01 * fx, bot = p10 * (256 - fx) + p11 * fx;
+      int a = (top * (256 - fy) + bot * fy) >> 16;
+      /* Twice as steep about the half: the edge is one output pixel wide
+       * again instead of sc of them. */
+      a = (a - 128) * sc + 128;
+      if (a <= 0) continue;
       dst[c] = a >= 254 ? ink : mix(dst[c], ink, a);
     }
   }
@@ -6122,16 +6137,6 @@ static void draw_look(void) {
 
   /* With no looks the pair is dead: no edge, the quietest ink that reads. */
   const bool have = kdp_recipes_count() > 0;
-  if (have) {
-    /* #280: the position, three times the title face, in the card's
-     * corner. */
-    char big[4];
-    snprintf(big, sizeof big, "%02d", atoi(pos) % 100);
-    /* At 2 on QUAD's shorter card, where 3 ran into the picker. */
-    const int bs = hh >= 220 ? 3 : 2;
-    text_big(K_TYPE_TITLE, PAGE_M + LK_W - 16 - bs * text_w(K_TYPE_TITLE, big), hy + 6, big, K_ACCENT, bs);
-  }
-
   /* The two picker buttons at the card's foot on the hand's side, and the
    * name filling the rest of it - the name is the subject, so it takes the
    * room. */
@@ -8516,12 +8521,6 @@ static void draw_sound(void) {
   draw_segments(SN_VOL_X, sn_vol_band_y(), SN_VOL_W, SN_VOL_H, VOL_NAMES, 3,
                 nearest_idx(config_int("shoot.volume", 6), VOL_LEVEL), band_rel(s_pressed, SN_IT_VOL, 3),
                 band_rel(s_focus_shown ? s_focus[SCR_SOUND] : -1, SN_IT_VOL, 3));
-  {
-    /* #280: the step itself, 0..10, at twice the title face. */
-    char v[8];
-    snprintf(v, sizeof v, "%d/10", config_int("shoot.volume", 6));
-    text_big(K_TYPE_TITLE, UI_W - PAGE_M - 2 * text_w(K_TYPE_TITLE, v), y + 24 + SN_VOL_H + 6 + 14, v, K_INK, 2);
-  }
 
   /*
    * The 155 px below the volume band.
