@@ -41,10 +41,13 @@ KINO has no published release yet. Changes intended for the first release collec
   review time offers 3 s and Until you tap because the firmware keeps 1–3 s
   or hold. Time zone is not a setting: Studio sets the clock on connect.
 - **Firmware 0.4.74: louder, for a speaker closed in the body (#278).**
-  `shoot.volume` 1..10 now spans codec volume 42..84, -29 dB to -8 dB; it was
-  42..60, -29 dB to -20 dB, set with the speaker in free air. Step 1 is where
-  it was; step 9 is 10.5 dB up and the default step 6 is 5.5 dB up. Whether
-  the amplifier clips a full-scale tick at step 10 has not been measured.
+  `shoot.volume` 1..10 now spans codec volume 42..100, -29 dB to 0 dB; it
+  was 42..60, -29 dB to -20 dB, set with the speaker in free air. The sounds
+  themselves are rendered hotter too: the shutter sounds at about half of
+  full scale (they were a quarter), the tick at 0.90 (0.60), the warning at
+  0.80 (0.45), the sync and done sounds at 0.55 (0.30). Together the shutter
+  is 24 dB up at step 9 and the tick 21.5 dB up; step 1 moves only by the
+  levels. Whether the amplifier clips at step 10 has not been measured.
 - **Firmware 0.4.74: the soft shutter is off the finder (#279).** The SHOOT
   button of 0.4.70 stood in for a shutter switch that is now fitted. The
   button, its hit test and `ui.softShutter` are removed; the key and
