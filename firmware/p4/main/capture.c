@@ -1345,6 +1345,35 @@ static void apply_sensor_settings(uint32_t ask, capture_report_t *r) {
  * loops hide it. The lock earns its default once a per-lens trim (#263)
  * scales what it writes to each module.
  */
+/*
+ * Bench telemetry: each lens's own exposure and gain, in the sensor's
+ * registers, before the trigger and after the frames are in (#275). Four
+ * STATUS round trips a call, so it runs only with body.log.telemetry on.
+ */
+static void tel_loops(const char *when, uint32_t ask) {
+  if (!klog_telemetry()) return;
+  char line[160];
+  size_t at = 0;
+  for (int i = 0; i < CAPTURE_CAMS; i++) {
+    if ((ask & (1u << i)) == 0) continue;
+    camlink_loop_t loop;
+    bool locked = false;
+    int n;
+    if (camlink_read_loop_ch(i, &loop, &locked, SENSOR_APPLY_TIMEOUT_MS) == ESP_OK) {
+      /* Short on purpose: a log line holds about 100 characters, and the
+       * green gain is 1024 on every lens. */
+      n = snprintf(line + at, sizeof line - at, " %lu/%lu %lu:%lu%s",
+                   (unsigned long)loop.exposure, (unsigned long)loop.gain,
+                   (unsigned long)loop.awb_r, (unsigned long)loop.awb_b, locked ? "L" : "");
+    } else {
+      n = snprintf(line + at, sizeof line - at, " -");
+    }
+    if (n < 0 || (size_t)n >= sizeof line - at) break;
+    at += (size_t)n;
+  }
+  klog_tel("P4", "loops %s exp/gain r:b%s", when, line);
+}
+
 static bool lock_loops(uint32_t ask, int meter, capture_report_t *r) {
   if (meter < 0 || meter >= CAPTURE_CAMS || (ask & (1u << meter)) == 0) return false;
   camlink_loop_t loop;
@@ -1680,6 +1709,7 @@ esp_err_t capture_fire(const char *source, capture_report_t *out) {
    * on the next frame, and the node waits that frame out before it exposes
    * (ENCODE_SETTLE_US on its side), so the trigger pays at most one frame. */
   r.loop_from = -1;
+  tel_loops("before", ask);
   if (strcmp(r.mode, "quad") != 0 && config_bool("wiggle.lockLoops", false)) {
     lock_loops(ask, s_thumb_cam, &r);
   }
@@ -1930,6 +1960,7 @@ esp_err_t capture_fire(const char *source, capture_report_t *out) {
   klog("P4", "%s %d/%d frames, %lu KB, %lu ms, spread %lu us", r.id, r.stored, r.online,
        (unsigned long)(r.bytes / 1024), (unsigned long)r.total_ms,
        (unsigned long)r.spread_us);
+  tel_loops("after", ask);
 
 finish:
   flash_set(0);

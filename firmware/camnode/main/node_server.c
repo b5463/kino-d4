@@ -60,6 +60,26 @@ static const char *TAG = "node_server";
 #define FRESHNESS_RETRIES_MAX 3
 
 /*
+ * How much coarser than asked a photograph is taken, in the sensor's quality
+ * units (larger is coarser), and the steps it moves in. 0 until a scene's
+ * frames grow towards the size that stops arriving; see handle_capture()
+ * (#274).
+ *
+ * The sizes: on the bench (2026-12-08, 2048x1536, sensor quality 10, a dim
+ * room) the largest frame that ever arrived was 636,645 B, with a 1 MiB
+ * buffer, and captures failed while frames sat at 580 to 636 KB. A lit room
+ * gives about 350 KB. So a photograph over 512 KB is one noisy frame away
+ * from not arriving, and 384 KB is back in ordinary territory.
+ */
+#define PHOTO_BYTES_HIGH (512u * 1024u)
+#define PHOTO_BYTES_LOW (384u * 1024u)
+#define PHOTO_FETCH_SLICE_US 450000 /* four frame periods at 2048x1536 */
+#define QUALITY_STEP_NEAR 2
+#define QUALITY_STEP_OVERFLOW 6
+#define QUALITY_STEP_MAX 20
+static int s_quality_step;
+
+/*
  * Largest offset or length a READ may name.
  *
  * The node holds exactly one JPEG in PSRAM and the biggest this sensor makes
@@ -153,7 +173,12 @@ static const char *reset_reason_str(void) {
   }
 }
 
-static uint32_t heap_kb(void) { return (uint32_t)(esp_get_free_heap_size() / 1024); }
+/* Internal SRAM only. esp_get_free_heap_size() counts PSRAM too under
+ * CONFIG_SPIRAM_USE_MALLOC, so heapKB tracked psramKB and an exhausted
+ * internal pool could not be seen from the body (#211). */
+static uint32_t heap_kb(void) {
+  return (uint32_t)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024);
+}
 static uint32_t psram_kb(void) {
   return (uint32_t)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024);
 }
@@ -549,6 +574,10 @@ static void handle_capture(uint32_t seq, cJSON *req) {
     return;
   }
   const cJSON *quality = cJSON_GetObjectItem(req, "quality");
+  /* A photograph, as against a finder frame: the sizes the quality step
+   * below applies to (#274). */
+  const bool photograph = !(cJSON_IsString(res) && res->valuestring != NULL &&
+                            camsensor_is_preview_resolution(res->valuestring));
   if (cJSON_IsNumber(quality) && camsensor_set_quality(quality->valueint) != ESP_OK) {
     send_nack(NL_CMD_CAPTURE, seq, "INVALID_ARGUMENT", "Quality not accepted");
     return;
@@ -588,9 +617,37 @@ static void handle_capture(uint32_t seq, cJSON *req) {
    * cannot be booked against this frame. */
   uint32_t sync_seq;
   int64_t sync_edge_us;
-  sync_snapshot(&sync_seq, &sync_edge_us, NULL, NULL);
+  uint32_t sync_raw;
+  sync_snapshot(&sync_seq, &sync_edge_us, &sync_raw, NULL);
   const int64_t cmd_us = esp_timer_get_time();
-  camera_fb_t *fb = camsensor_capture_by(budget_end_us, &duration_ms, &timing);
+  const uint32_t discards_before = camsensor_fetch_discards();
+  /*
+   * A photograph is fetched in slices of a few frame periods, not in one
+   * wait to the end of the budget (#274). When a slice ends with frames
+   * queued and none whole, the scene's frames are too large to arrive, and
+   * the answer is to go coarser now and fetch again while the press can
+   * still be saved - not to refuse it and be ready for the next one. The
+   * freshness loop below already waits out the frame the quality write
+   * lands on.
+   */
+  camera_fb_t *fb = NULL;
+  for (;;) {
+    int64_t slice_end_us = budget_end_us;
+    if (photograph) {
+      slice_end_us = esp_timer_get_time() + PHOTO_FETCH_SLICE_US;
+      if (slice_end_us > budget_end_us) slice_end_us = budget_end_us;
+    }
+    const uint32_t discards_at = camsensor_fetch_discards();
+    fb = camsensor_capture_by(slice_end_us, &duration_ms, &timing);
+    if (fb != NULL || !photograph || esp_timer_get_time() >= budget_end_us) break;
+    if (camsensor_fetch_discards() != discards_at && s_quality_step < QUALITY_STEP_MAX) {
+      s_quality_step += QUALITY_STEP_OVERFLOW;
+      if (s_quality_step > QUALITY_STEP_MAX) s_quality_step = QUALITY_STEP_MAX;
+      camsensor_set_quality_coarser(s_quality_step);
+      ESP_LOGW(TAG, "no whole frame in %d ms: this photograph is %d coarser",
+               (int)(PHOTO_FETCH_SLICE_US / 1000), s_quality_step);
+    }
+  }
   /*
    * A preview that comes back photograph-sized is the frame the sensor was
    * exposing when the mode changed: camsensor_set_resolution drains the
@@ -722,6 +779,19 @@ static void handle_capture(uint32_t seq, cJSON *req) {
     }
   }
   if (fb == NULL) {
+    /*
+     * Frames were there and the driver kept every one: none had its end
+     * marker inside the budget (#274). That is what a JPEG too large to
+     * arrive whole looks like. The sensor is healthy, so the node stays
+     * READY, says so inside the body's timeout, and takes the next
+     * photograph coarser.
+     */
+    if (photograph && camsensor_fetch_discards() != discards_before) {
+      ESP_LOGW(TAG, "no whole frame in the budget, %d coarser", s_quality_step);
+      s_state = NL_STATE_READY;
+      send_nack(NL_CMD_CAPTURE, seq, "FRAME_DISCARDED", "No whole frame from the sensor");
+      return;
+    }
     s_state = NL_STATE_ERROR;
     send_nack(NL_CMD_CAPTURE, seq, "HARDWARE_ERROR", "Capture failed");
     return;
@@ -746,6 +816,27 @@ static void handle_capture(uint32_t seq, cJSON *req) {
     s_state = camsensor_detected() ? NL_STATE_READY : NL_STATE_ERROR;
     send_nack(NL_CMD_CAPTURE, seq, "JPEG_INVALID", bad != NULL ? bad : "not a whole JPEG");
     return;
+  }
+  /*
+   * Keep the photograph inside the buffer before it gets out (#274).
+   *
+   * A frame that does not arrive whole cannot be mended when it happens, so
+   * the size of each photograph steers the next. Over PHOTO_BYTES_HIGH the
+   * quality goes two steps coarser; under PHOTO_BYTES_LOW, with a step in
+   * hand, it comes one step back. The band between is the hysteresis. The
+   * reply's sensor block goes on naming the quality asked for (camera.c says
+   * why); the step itself is only in this node's log.
+   */
+  if (photograph) {
+    if (fb->len > PHOTO_BYTES_HIGH) {
+      s_quality_step += QUALITY_STEP_NEAR;
+      if (s_quality_step > QUALITY_STEP_MAX) s_quality_step = QUALITY_STEP_MAX;
+      camsensor_set_quality_coarser(s_quality_step);
+      ESP_LOGW(TAG, "photograph %u B: the next is %d coarser", (unsigned)fb->len, s_quality_step);
+    } else if (fb->len < PHOTO_BYTES_LOW && s_quality_step > 0) {
+      s_quality_step--;
+      camsensor_set_quality_coarser(s_quality_step);
+    }
   }
   s_fb = fb;
   s_frame_id++;
@@ -801,7 +892,7 @@ static void handle_capture(uint32_t seq, cJSON *req) {
    * None of these is exposure time.
    */
   cJSON_AddNumberToObject(json, "syncSeq", (double)sync_seq);
-  cJSON_AddNumberToObject(json, "syncRawEdges", (double)s_sync_raw);
+  cJSON_AddNumberToObject(json, "syncRawEdges", (double)sync_raw);
   if (sync_seq > 0) {
     cJSON_AddNumberToObject(json, "syncEdgeUs", (double)sync_edge_us);
     cJSON_AddNumberToObject(json, "syncToCmdUs", (double)(cmd_us - sync_edge_us));
@@ -817,6 +908,22 @@ static void handle_capture(uint32_t seq, cJSON *req) {
   send_json(NL_CMD_CAPTURE, seq, json);
 }
 
+/*
+ * A frameId off the wire, as an id. False for anything that is not a whole
+ * number a uint32_t holds: casting such a double is undefined, and on a link
+ * where corruption is routine a wrong match frees a frame the body still
+ * needs (#211). The offset and length beside it are guarded the same way.
+ */
+static bool wire_frame_id(const cJSON *item, uint32_t *out) {
+  if (!cJSON_IsNumber(item)) return false;
+  const double v = item->valuedouble;
+  if (!(v >= 0.0 && v <= 4294967295.0)) return false;
+  const uint32_t id = (uint32_t)v;
+  if ((double)id != v) return false;
+  *out = id;
+  return true;
+}
+
 static void handle_read(uint32_t seq, cJSON *req) {
   const cJSON *frame_id = cJSON_GetObjectItem(req, "frameId");
   const cJSON *offset = cJSON_GetObjectItem(req, "offset");
@@ -825,7 +932,8 @@ static void handle_read(uint32_t seq, cJSON *req) {
     send_nack(NL_CMD_READ, seq, "INVALID_ARGUMENT", "frameId, offset, length required");
     return;
   }
-  if (s_fb == NULL || (uint32_t)frame_id->valuedouble != s_frame_id) {
+  uint32_t read_id = 0;
+  if (s_fb == NULL || !wire_frame_id(frame_id, &read_id) || read_id != s_frame_id) {
     send_nack(NL_CMD_READ, seq, "BAD_ID", "No such frame held");
     return;
   }
@@ -881,7 +989,9 @@ static void handle_release(uint32_t seq, cJSON *req) {
    * the idempotent case, not an error. A request that names no frameId at all
    * keeps the old unconditional behaviour. */
   const cJSON *frame_id = cJSON_GetObjectItem(req, "frameId");
-  if (cJSON_IsNumber(frame_id) && (uint32_t)frame_id->valuedouble != s_frame_id) {
+  uint32_t release_id = 0;
+  if (cJSON_IsNumber(frame_id) &&
+      (!wire_frame_id(frame_id, &release_id) || release_id != s_frame_id)) {
     send_nack(NL_CMD_RELEASE, seq, "BAD_ID", "No such frame held");
     return;
   }

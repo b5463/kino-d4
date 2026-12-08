@@ -139,6 +139,11 @@ typedef enum {
   //      the node's own esp_timer; syncSeq counts SYNC_IN rising edges since boot and is
   //      the generation id; syncToFrameUs = frameStartUs - syncEdgeUs is the cross-node
   //      comparable figure; none of it is exposure time)
+  //   NACK FRAME_DISCARDED (0.4.74+, #274): frames came from the sensor and none
+  //      was whole inside the node's budget, which is what a JPEG too large to
+  //      arrive looks like. The node is still READY and has gone coarser; a
+  //      second CAPTURE is worth sending. NACK HARDWARE_ERROR "Capture failed"
+  //      is the case where no frame came at all.
   NL_CMD_CAPTURE = 0x10,
   NL_CMD_READ = 0x11,    // -> {frameId,offset,length} <- BINARY slice (short past EOF)
   NL_CMD_RELEASE = 0x12, // -> {frameId} <- {ok}

@@ -40,6 +40,37 @@ KINO has no published release yet. Changes intended for the first release collec
   `?legacy=1` still open it); the customer shell never links to it. The
   review time offers 3 s and Until you tap because the firmware keeps 1–3 s
   or hold. Time zone is not a setting: Studio sets the clock on connect.
+- **Firmware 0.4.74: four frames in a dark room (#274).** A shutter press in
+  a dim scene saved 2/4 or 3/4, or nothing, and took 5 s. Three causes on the
+  node, found on the bench on 2026-12-08:
+  - The JPEG frame buffer was width x height / 5, 629,145 B at 2048x1536,
+    and a dim scene at the photograph's quality made frames of 560 to 620 KB.
+    It is a fixed 1 MiB now (`sdkconfig.defaults`); `camera.c` refuses to
+    build against a smaller one, which is what a stale `sdkconfig` gives.
+  - The driver does not return a queued frame that has no end marker: it
+    waits for the next one inside its own 4000 ms. The node's 3 s budget
+    could not see that wait, so its refusal reached the body after the
+    body's 4 s timeout. The node now calls the driver's `cam_take()` with
+    its own remaining time, at all three fetches.
+  - With the larger buffer, frames past about 640 KB still arrived without
+    their end, up to thirteen in a row. A photograph over 512 KB makes the
+    next one two quality steps coarser; under 384 KB a step comes back; and
+    a 450 ms slice with frames queued and none whole makes this one six
+    steps coarser and fetches again inside the same press. The step is held
+    in the node's sensor layer, applies to photograph sizes only, and the
+    reply goes on naming the quality asked for, so the body does not write
+    it back.
+  Measured in the same dim scene (mean luma 44 to 57 of 255): 0.4.73 lost a
+  lens or the whole capture in 2 of 6 presses, at 2.6 to 5.0 s; 0.4.74
+  saved 4/4 in 28 of 28, at 2.2 to 3.0 s, the first press after a node
+  restart included, with frames of 400 to 515 KB. A node that still has no
+  whole frame answers `FRAME_DISCARDED` and stays ready. Also from the node
+  audit (#211): `frameId` in READ and RELEASE is range-checked before the
+  cast, the capture reply takes `syncRawEdges` from the same snapshot as its
+  sequence, and `heapKB` is internal RAM only. On the body, with
+  `body.log.telemetry` on, each capture logs every lens's exposure, gain and
+  white balance gains before the trigger and after the frames (#275). No
+  KDP change.
 - **Studio 0.10.4: no power source where the camera does not measure one
   (#239).** On a body without `capabilities.powerTelemetry` the camera fills
   `PowerStatus.state` from link traffic, so a connected Studio always read

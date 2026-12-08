@@ -211,4 +211,17 @@ void camsensor_release(camera_fb_t *fb);
  * SYNC_FEASIBILITY.md, "Stale frames". */
 uint32_t camsensor_discard_queued(void);
 
+/** Take photographs `steps` coarser than the quality asked for, in the
+ * sensor's units; 0 for as asked. The finder's sizes are not affected and
+ * the applied block goes on reporting what was asked (#274). */
+esp_err_t camsensor_set_quality_coarser(int steps);
+
+/** Fetches that found a frame queued and came back with none: the driver
+ * discarded it, which for a JPEG means it outgrew the buffer (#274). A
+ * running count; compare it across a capture. */
+uint32_t camsensor_fetch_discards(void);
+
+/** Bytes one frame buffer holds. A JPEG larger than this is lost. */
+size_t camsensor_frame_capacity(void);
+
 #endif
