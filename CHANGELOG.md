@@ -87,6 +87,20 @@ KINO has no published release yet. Changes intended for the first release collec
   at twice its face showed stairs on the glass with each sample repeated
   as a block; the coverage is now interpolated and steepened. Type set at
   a multiple is outside the page-margin audit.
+- **Firmware 0.4.74: a blue page, and the SHOOT plate changes colour each
+  start (#280).** The page is blue, `K_GROUND` 0x1a22e0, with cream type; the
+  greys of the fields, rules and dead controls are blues of the same hue. The
+  pink is out. `K_LAUNCH` holds four plate colours and the boot count picks
+  one, so each start wears the next: acid 0xd4ff00, mint 0x2ff3d0, cream
+  0xf1ece2, black 0x08080a. Each row carries its own ink (`K_LAUNCH_INK`),
+  its selection colour (`K_LAUNCH_SEL`: cream on the acid start, acid on
+  the other three, so the selection never matches the plate) and the colour
+  it lends to marks on the page (`K_LAUNCH_MARK`: the landing, the dialog's
+  offset block, a pressed tile's surround), because cream and black plates
+  would vanish or go dull there. Fault type and fills moved to a pale
+  salmon (0xffc0b0, 0xffa893) to keep 4.5:1 on blue. The start mark fades
+  on a straight mix from the page. The theme test checks each launch row
+  for its ink at 4.5:1 rest and pressed, and its mark at 3:1 on the page.
 - **Firmware 0.4.74: the soft shutter is off the finder (#279).** The SHOOT
   button of 0.4.70 stood in for a shutter switch that is now fitted. The
   button, its hit test and `ui.softShutter` are removed; the key and

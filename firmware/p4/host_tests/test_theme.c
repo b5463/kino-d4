@@ -25,7 +25,7 @@
 
 /* ui_theme.h reads the launch shade from these two, as ui.c does. The test
  * sets them to each row of K_LAUNCH / K_LAUNCH_DOWN in turn. */
-static uint16_t s_accent, s_accent_down;
+static uint16_t s_accent, s_accent_down, s_accent_ink, s_sel, s_accent_mark;
 
 #include "ui_theme.h"
 
@@ -83,6 +83,9 @@ typedef struct {
 static void pairs_for_shade(int row) {
   s_accent = K_LAUNCH[row];
   s_accent_down = K_LAUNCH_DOWN[row];
+  s_accent_ink = K_LAUNCH_INK[row];
+  s_sel = K_LAUNCH_SEL[row];
+  s_accent_mark = K_LAUNCH_MARK[row];
 #define X(ink, fill, min10, where) {ink, fill, min10, #ink " on " #fill, where},
   const pair_t pairs[] = {K_PAIRS(X)};
 #undef X
@@ -100,19 +103,23 @@ static void test_pairs(void) {
 }
 
 static void test_arc(void) {
+  /* #280: four shades that share nothing but the plate they fill (acid, mint,
+   * cream, black), each with its own ink. So: the ink reads on the shade and
+   * on its pressed variant, the pressed variant is another code, and the
+   * shade's mark stands off the ground. The 7:1 floors and "pressed is
+   * darker" were for eight pinks under one ink. */
   char what[160];
   for (int i = 0; i < K_LAUNCH_N; i++) {
-    const uint16_t s = K_LAUNCH[i], d = K_LAUNCH_DOWN[i];
-    snprintf(what, sizeof what, "shade %d %04X: accent ink on it %.2f < 7", i, s,
-             (double)contrast(K_ACCENT_INK, s));
-    check(contrast(K_ACCENT_INK, s) >= 7.0f, what);
-    snprintf(what, sizeof what, "shade %d %04X: on the ground %.2f < 7", i, s, (double)contrast(s, K_GROUND));
-    check(contrast(s, K_GROUND) >= 7.0f, what);
-    snprintf(what, sizeof what, "shade %d pressed %04X: accent ink on it %.2f < 4.5", i, d,
-             (double)contrast(K_ACCENT_INK, d));
-    check(contrast(K_ACCENT_INK, d) >= 4.5f, what);
-    snprintf(what, sizeof what, "shade %d: pressed %04X is not darker than %04X", i, d, s);
-    check(rel_lum(d) < rel_lum(s), what);
+    const uint16_t s = K_LAUNCH[i], d = K_LAUNCH_DOWN[i], ink = K_LAUNCH_INK[i];
+    snprintf(what, sizeof what, "shade %d %04X: its ink on it %.2f < 4.5", i, s, (double)contrast(ink, s));
+    check(contrast(ink, s) >= 4.5f, what);
+    snprintf(what, sizeof what, "shade %d pressed %04X: its ink on it %.2f < 4.5", i, d, (double)contrast(ink, d));
+    check(contrast(ink, d) >= 4.5f, what);
+    snprintf(what, sizeof what, "shade %d: pressed %04X is the shade", i, d);
+    check(d != s, what);
+    snprintf(what, sizeof what, "shade %d: its mark %04X on the ground %.2f < 3", i, K_LAUNCH_MARK[i],
+             (double)contrast(K_LAUNCH_MARK[i], K_GROUND));
+    check(contrast(K_LAUNCH_MARK[i], K_GROUND) >= 3.0f, what);
     for (int j = 0; j < i; j++) {
       snprintf(what, sizeof what, "shades %d and %d share code %04X", j, i, s);
       check(K_LAUNCH[j] != s, what);
@@ -127,12 +134,7 @@ static void test_no_yellow(void) {
   check(!yellow(name), what);
   K_COLOURS(X)
 #undef X
-  for (int i = 0; i < K_LAUNCH_N; i++) {
-    snprintf(what, sizeof what, "K_LAUNCH[%d] %04X is yellow", i, K_LAUNCH[i]);
-    check(!yellow(K_LAUNCH[i]), what);
-    snprintf(what, sizeof what, "K_LAUNCH_DOWN[%d] %04X is yellow", i, K_LAUNCH_DOWN[i]);
-    check(!yellow(K_LAUNCH_DOWN[i]), what);
-  }
+  /* The base palette only. Since #280 one launch shade is acid by decision. */
 }
 
 static void test_greys(void) {
@@ -142,8 +144,8 @@ static void test_greys(void) {
     uint16_t c;
     const char *name;
   } GREYS[] = {
-      {K_GROUND, "K_GROUND"}, {K_SCRIM, "K_SCRIM"}, {K_SURFACE, "K_SURFACE"},
-      {K_ROW, "K_ROW"},       {K_RULE, "K_RULE"},   {K_OFF, "K_OFF"},
+      /* The scrim alone. The ground and its steps are blue since #280. */
+      {K_SCRIM, "K_SCRIM"},
   };
   char what[120];
   for (size_t i = 0; i < sizeof GREYS / sizeof GREYS[0]; i++) {
@@ -163,12 +165,8 @@ static void test_distinct(void) {
   };
   char what[120];
   for (size_t c = 0; c < sizeof COLOURS / sizeof COLOURS[0]; c++) {
-    for (int i = 0; i < K_LAUNCH_N; i++) {
-      snprintf(what, sizeof what, "K_LAUNCH[%d] packs to palette colour %04X", i, COLOURS[c]);
-      check(K_LAUNCH[i] != COLOURS[c], what);
-      snprintf(what, sizeof what, "K_LAUNCH_DOWN[%d] packs to palette colour %04X", i, COLOURS[c]);
-      check(K_LAUNCH_DOWN[i] != COLOURS[c], what);
-    }
+    /* A launch shade may be a palette colour since #280: the cream plate is
+     * the ink. */
     for (size_t d = 0; d < c; d++) {
       snprintf(what, sizeof what, "two palette colours share %04X", COLOURS[c]);
       check(COLOURS[c] != COLOURS[d], what);

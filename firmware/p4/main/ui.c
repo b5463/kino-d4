@@ -75,16 +75,21 @@ static const char *TAG = "ui";
  * table: every draw reads them, and the table is in flash. Zero until set;
  * ui_start() sets row 0 if main.c did not.
  */
-static uint16_t s_accent, s_accent_down;
+static uint16_t s_accent, s_accent_down, s_accent_ink, s_sel, s_accent_mark;
 static bool s_launch_set;
 
 void ui_set_launch_index(uint32_t boot_count) {
   const uint32_t i = boot_count % K_LAUNCH_N;
   s_accent = K_LAUNCH[i];
   s_accent_down = K_LAUNCH_DOWN[i];
+  s_accent_ink = K_LAUNCH_INK[i];
+  s_sel = K_LAUNCH_SEL[i];
+  s_accent_mark = K_LAUNCH_MARK[i];
   s_launch_set = true;
 }
-_Static_assert(K_LAUNCH_N == K_LAUNCH_DOWN_N, "one pressed shade per launch shade");
+_Static_assert(K_LAUNCH_N == K_LAUNCH_DOWN_N && K_LAUNCH_N == K_LAUNCH_INK_N && K_LAUNCH_N == K_LAUNCH_SEL_N &&
+                   K_LAUNCH_N == K_LAUNCH_MARK_N,
+               "one row of every launch table per launch shade");
 
 
 /* ------------------------------------------------------------------ */
@@ -2822,12 +2827,11 @@ static uint16_t mix_even(uint16_t a, uint16_t b, int k) {
 static uint16_t fade_in(uint16_t ink, int k) {
   if (k <= 0) return K_GROUND;
   if (k >= 255) return ink;
-  const uint16_t base = mix_even(K_GROUND, ink, k);
-  const int r = (base >> 11) & 0x1F, g = (base >> 5) & 0x3F, b = base & 0x1F;
-  const int y6 = (2 * r * 30 + g * 59 + 2 * b * 11 + 50) / 100; /* lightness, in green's 6 bits */
-  const int y5 = (y6 + 1) / 2;
-  const uint16_t grey = (uint16_t)((y5 << 11) | ((2 * y5) << 5) | y5);
-  return mix_even(grey, base, k);
+  /* #280: a straight line from the ground. On the near-black ground the dark
+   * half was pulled to grey so green's sixth bit could not tint it; the
+   * ground is blue now, and a fade that starts grey leaves the ground on its
+   * first step. */
+  return mix_even(K_GROUND, ink, k);
 }
 
 /** The ODD JOBS mark at its place, `dy` px down, in `ink`. Coverage, never
@@ -6373,7 +6377,7 @@ static void draw_gallery(void) {
      * The selection plate moves out with it and reads 2 px wide now rather
      * than 1, which is the only other visible difference. */
     fill(x - 6, y - 6, G_TILE_W + 12, G_TILE_H + 12, selected && !down ? K_ON : K_FACE);
-    if (down) round_rect(x - 6, y - 6, G_TILE_W + 12, G_TILE_H + 12, UI_R, K_PRESS);
+    if (down) round_rect(x - 6, y - 6, G_TILE_W + 12, G_TILE_H + 12, UI_R, K_ACCENT_MARK);
     else well(x - 4, y - 4, G_TILE_W + 8, G_TILE_H + 8);
     if (slots[i].state == TILE_READY && slots[i].pixels) {
       gal_blit(slots[i].pixels, x, y);
@@ -9397,7 +9401,7 @@ static void draw_dialog(void) {
   const int y0 = DLG_Y(sub);
 
   const int dx = dlg_x();
-  fill(dx + 12, y0 + 12, DLG_W, DLG_H(sub), K_ACCENT);
+  fill(dx + 12, y0 + 12, DLG_W, DLG_H(sub), K_ACCENT_MARK);
   fill(dx, y0, DLG_W, DLG_H(sub), K_GROUND);
   frame(dx, y0, DLG_W, DLG_H(sub), 2, K_INK);
 
@@ -9777,10 +9781,10 @@ static bool update_line(char *out, size_t cap) {
  */
 static uint16_t land_ink(int64_t t_us) {
   const int64_t t_ms = t_us / 1000;
-  if (t_ms < MOTION_LAND_HOLD_MS) return K_ACCENT;
+  if (t_ms < MOTION_LAND_HOLD_MS) return K_ACCENT_MARK;
   if (t_ms >= MOTION_LAND_MS) return K_INK;
   const float k = ease_ui((float)(t_ms - MOTION_LAND_HOLD_MS) / (float)MOTION_LAND_BACK_MS);
-  return mix(K_ACCENT, K_INK, (int)(k * 255.0f + 0.5f));
+  return mix(K_ACCENT_MARK, K_INK, (int)(k * 255.0f + 0.5f));
 }
 
 /*
@@ -9818,7 +9822,7 @@ static int close_gap(int32_t t_ms) {
 static void land_start(void) {
   s_shot_seen_us = esp_timer_get_time();
   s_land_us = 0;
-  s_land_ink = K_ACCENT;
+  s_land_ink = K_ACCENT_MARK;
   s_strip_gap = FM_GAP;
 }
 

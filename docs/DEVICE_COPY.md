@@ -208,7 +208,7 @@ calls and fails when one of them is not in this table.
 | Text | When |
 |---|---|
 | `SHOOT` / `LOOK` / `GALLERY` / `ROLL` / `SETTINGS` / `POWER` | The six items. SHOOT is the plate across the top, set at 150 px; the other five are full-width rows under it. |
-| `PARTY NEG` / `14` / `0.4.74` | The right edge of the LOOK, GALLERY and SETTINGS rows: the look in use, the photo count, the firmware version. ROLL and POWER carry nothing. |
+| The look's name in capitals / `14` / `0.4.74` | The right edge of the LOOK, GALLERY and SETTINGS rows: the look in use, the photo count, the firmware version. ROLL and POWER carry nothing. |
 | `<-` / `<` / `>` / `*` / `F` | The marks on every screen since #280: back, previous, next, favourite, flash. Characters in the label face, not drawings. |
 | `ON` / `OFF` | A switch, as a word in a box: filled in the selection colour when on, outlined when off. |
 | `01` .. `05` | The index before each menu row's word, and before every numbered list row on the other screens. |

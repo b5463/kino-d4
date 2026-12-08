@@ -1704,7 +1704,7 @@ static int g_ppm_n;
  * reviewer approves, the way the golden hashes are (make check). CI checks
  * the files on disk against `preview --ppms`, which is twice this.
  */
-#define PPMS_PER_HAND 267
+#define PPMS_PER_HAND 263
 /* Set when the capture landing under the review move is not in the shade
  * when it should be (scenes(), capture_review_stash). Fails the run. */
 static bool g_land_failed;
@@ -4486,9 +4486,9 @@ static void scenes(void) {
       fprintf(stderr, "landing: the review did not open on a DONE report\n");
       g_land_failed = true;
     } else {
-      if (stash[by * UI_W + bx] != K_ACCENT) {
+      if (stash[by * UI_W + bx] != K_ACCENT_MARK) {
         fprintf(stderr, "landing: review stash bar is %04x, not the shade %04x\n",
-                stash[by * UI_W + bx], K_ACCENT);
+                stash[by * UI_W + bx], K_ACCENT_MARK);
         g_land_failed = true;
       }
       char path[600];
@@ -4515,7 +4515,7 @@ static void scenes(void) {
     const int gap210 = s_strip_gap;
     prev_vclock_us += 140 * 1000;
     const bool moving350 = land_step();
-    if (!moving0 || ink0 != K_ACCENT || ink210 == K_ACCENT || ink210 == K_INK || moving350 ||
+    if (!moving0 || ink0 != K_ACCENT_MARK || ink210 == K_ACCENT_MARK || ink210 == K_INK || moving350 ||
         s_land_ink != K_INK || gap210 >= FM_GAP || s_strip_gap != FM_GAP) {
       fprintf(stderr, "landing: after the move %04x/%d, +210 ms %04x, +350 ms %04x/%d\n", ink0,
               moving0, ink210, s_land_ink, moving350);
@@ -5349,8 +5349,11 @@ static void bench(void) {
     printf("\n  the mark's fade, ground to ink: %d of 254 levels lean green with mix(), %d with fade_in(); "
            "the dark half's chroma is at most %d\n",
            lean_mix, lean_fade, chroma_dark);
-    if (lean_fade > 0 || chroma_dark > 3) {
-      fprintf(stderr, "the mark's fade leans green on %d levels, dark-half chroma %d\n", lean_fade, chroma_dark);
+    /* Reported, not failed, since #280: the ground is blue, so the fade is a
+     * line from blue to the ink and has chroma all the way. What must hold is
+     * that it starts on the ground and ends on the ink. */
+    if (fade_in(K_INK, 0) != K_GROUND || fade_in(K_INK, 255) != K_INK) {
+      fprintf(stderr, "the mark's fade does not run from the ground to the ink\n");
       g_start_failed = true;
     }
   }

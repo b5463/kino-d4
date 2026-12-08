@@ -95,23 +95,22 @@ Retired with the MAO base: terracotta E8734A, the peach card E8A183, mint 86D6B4
 
 ### The base
 
-From MAO's colour header, mao_ui_type.h in the MAO tree: ground 08080A, ink F1ECE2. The values live in `packages/design-system/kino-device-palette.json`; `npm run palette:gen` writes `ui_palette.h` and `npm run palette:check` fails when it is stale. Contrast is WCAG, computed the way `rel_lum()` in `ui.c` computes it: on the RGB565 code, each channel expanded as `x*255/31` or `x*255/63`.
+Since #280 the ground is blue, 1A22E0, and the ink is MAO's F1ECE2. The camera no longer shares MAO's near-black ground or its pink. The values live in `packages/design-system/kino-device-palette.json`; `npm run palette:gen` writes `ui_palette.h` and `npm run palette:check` fails when the header is stale.
 
 <!-- ui-doc:palette -->
 | Colour | sRGB | RGB565 | On `K_GROUND` | Use |
 |---|---|---|---|---|
-| `K_GROUND` | 08080A | 0x0841 | 1.00 | Every screen's face, the finder, the photograph, the start, sleep. |
-| `K_SCRIM` | 000000 | 0x0000 | 1.05 | The scrim over a screen, the panel going dark. |
-| `K_SURFACE` | 101010 | 0x1082 | 1.05 | A window or list ground, a status panel, the toast plate, a button at rest on the page. Found by its edge or its content. |
-| `K_ROW` | 181818 | 0x18C3 | 1.13 | Every row you can press, and a disabled one. |
-| `K_RULE` | 282828 | 0x2945 | 1.36 | The hairline between facts, under a header; the track under a bar. |
-| `K_OFF` | 303030 | 0x3186 | 1.52 | A toggle that is off, Cancel, a neutral press, an empty four-mark cell. Only `K_INK` goes on it. |
-| `K_EDGE` | 82807B | 0x840F | 5.14 | The edge of a thing you can press. 3.37 on `K_OFF`. |
-| `K_INK` | F1ECE2 | 0xF77C | 17.44 | Every word on the dark grounds, the marks, the star, SENT, a selected segment's fill. |
-| `K_INK_QUIET` | 8F8B85 | 0x8C50 | 5.73 | Captions, readings, a second line. Never on `K_OFF`. |
-| `K_ACCENT_INK` | 2A0E1C | 0x2863 | 1.11 | Type on the launch shade: the SHOOT card, a pressed control. |
-| `K_FAULT` | E5484D | 0xE249 | 5.14 | Red as a mark or a fill: a lost camera, a destructive press, the card pill and the lens hint. |
-| `K_FAULT_INK` | F26A60 | 0xF34C | 6.79 | Red as type on the dark grounds. |
+| `K_GROUND` | 1A22E0 | 0x191C | 1.00 | Every screen's face, the finder, the photograph, the start, sleep. |
+| `K_SCRIM` | 000000 | 0x0000 | 2.39 | The scrim over a screen, the panel going dark. |
+| `K_SURFACE` | 2028E6 | 0x215C | 1.05 | A window or list ground, a status panel, the toast plate, a button at rest on the page. Found by its edge or its content. |
+| `K_ROW` | 2831F0 | 0x299E | 1.19 | Every row you can press, and a disabled one. |
+| `K_RULE` | 4B53FF | 0x4A9F | 1.63 | The hairline between facts, under a header; the track under a bar. |
+| `K_OFF` | 3038C8 | 0x31D9 | 1.08 | A toggle that is off, Cancel, a neutral press, an empty four-mark cell. Only `K_INK` goes on it. |
+| `K_EDGE` | B9BCFF | 0xBDFF | 5.01 | The edge of a thing you can press. 3.37 on `K_OFF`. |
+| `K_INK` | F1ECE2 | 0xF77C | 7.66 | Every word on the dark grounds, the marks, the star, SENT, a selected segment's fill. |
+| `K_INK_QUIET` | CDD0FF | 0xCE9F | 5.97 | Captions, readings, a second line. Never on `K_OFF`. |
+| `K_FAULT` | FFA893 | 0xFD52 | 4.79 | Red as a mark or a fill: a lost camera, a destructive press, the card pill and the lens hint. |
+| `K_FAULT_INK` | FFC0B0 | 0xFE16 | 5.71 | Red as type on the dark grounds. |
 
 Roles point at a colour; a role changes meaning by pointing somewhere else.
 
@@ -125,27 +124,26 @@ Roles point at a colour; a role changes meaning by pointing somewhere else.
 | `K_TOAST` | `K_SURFACE` | The toast's plate, with a `K_EDGE` outline and `K_INK` words. |
 | `K_ACCENT` | the launch shade | The SHOOT card, a landed four-mark cell, the card growing out of the cells at the start. |
 | `K_ACCENT_DOWN` | the shade, pressed | The SHOOT card under a finger. |
-| `K_PRESS` | `K_ACCENT` | Any control under a finger, with `K_PRESS_INK` (`K_ACCENT_INK`) on it. |
+| `K_PRESS` | `K_ACCENT` | Kept for the name. Since #280 a control under a finger is `K_ON` with `K_ON_INK`. |
+| `K_ACCENT_INK` | the row's `K_LAUNCH_INK` | Type on the launch shade: the SHOOT plate's status line and SHOOT. |
+| `K_SEL` | the row's `K_LAUNCH_SEL` | What is selected: a switch that is on, the live cell of a segment row. `K_SEL_INK` (`K_GROUND`) on it. |
+| `K_ACCENT_MARK` | the row's `K_LAUNCH_MARK` | The shade as a mark on the ground: a landed four-mark cell, a dialog's offset block, a pressed tile's surround. |
 
 ### The launch shade
 
-The pink shifts slightly on each start. `K_LAUNCH` holds eight shades: MAO pink F3A2C4 and seven steps toward lavender C7A6F7, computed offline in OKLCH with the lightness and chroma of F3A2C4 kept and the hue moved by at most 40 % of the gap, 20 degrees in all. It never moves toward orange, peach or yellow. Each shade is a distinct RGB565 code. `K_LAUNCH_DOWN` is the same hue at 84 % of its OKLCH lightness, for a press.
+The SHOOT plate changes colour on each start. `K_LAUNCH` holds four shades: acid D4FF00, mint 2FF3D0, cream F1ECE2 and black 08080A. Each row carries its own ink (`K_LAUNCH_INK`), its selection colour (`K_LAUNCH_SEL`: acid, but the ink on the start whose plate is acid) and its mark on the ground (`K_LAUNCH_MARK`: the shade, or acid where the shade is the ink or does not stand off the ground).
 
 `main.c` owns the boot count and passes it once through `ui_set_launch_index()`; `ui.c` keeps row `boot_count % K_LAUNCH_N` in two halfwords and never reads NVS. `host_preview` and the Twin pass 0, so every render and every Twin picture is row 0. The launch shade colours the SHOOT card, a press, the capture landing and the card at the start.
 
-`K_LAUNCH_N` is 8. Contrast is `K_ACCENT_INK` on the shade, the shade on `K_GROUND`, and `K_ACCENT_INK` on the pressed shade. The floors are 7.0, 7.0 and 4.5.
+`K_LAUNCH_N` is 4. Contrast is the row's ink on the shade, the row's mark on `K_GROUND`, and the row's ink on the pressed shade. The floors are 4.5, 3.0 and 4.5 (`firmware/p4/host_tests/test_theme.c`).
 
 <!-- ui-doc:launch -->
-| Row | Shade | Pressed | Ink on shade | Shade on ground | Ink on pressed |
+| Row | Shade | Pressed | Ink on shade | Mark on ground | Ink on pressed |
 |---|---|---|---|---|---|
-| 0 | F3A2C4 | C67D9C | 9.33 | 10.32 | 5.85 |
-| 1 | EFA2C6 | C6799C | 9.09 | 10.05 | 5.68 |
-| 2 | EFA6CE | C67DA5 | 9.40 | 10.39 | 5.90 |
-| 3 | EFA2CE | C679A5 | 9.15 | 10.12 | 5.73 |
-| 4 | EFA2D6 | C67DAD | 9.22 | 10.20 | 5.95 |
-| 5 | E7A6D6 | BD7DAD | 9.23 | 10.21 | 5.77 |
-| 6 | E7A2D6 | BD79AD | 8.99 | 9.94 | 5.60 |
-| 7 | E7A6DE | BD7DB5 | 9.31 | 10.30 | 5.82 |
+| 0 | D4FF00 | A8CC00 | 17.29 | 7.59 | 11.05 |
+| 1 | 2FF3D0 | 25C2A6 | 14.07 | 6.18 | 8.88 |
+| 2 | F1ECE2 | C9C4BA | 7.66 | 7.59 | 5.20 |
+| 3 | 08080A | 2A2A30 | 17.44 | 7.59 | 12.68 |
 
 ### What colour means
 
@@ -223,9 +221,9 @@ One set of numbers for every screen. A stack of rows is checked against the page
 | `ROW_H` | 64 | A list row's pitch on a detail screen. |
 | `ROW_GAP` | 8 | Between list rows. Rows are separate cards. |
 | `LIST_TOP_DEFAULT` | 79 | Where a list starts when it fills the body. A shorter body is centred by `body_top()`. |
-| `MZ_CARD_W` | 400 | The menu card. |
-| `MZ_ROW_W` | 352 | A menu row. |
-| `MZ_ROW_H` | 83 | A menu row's height. The card is five rows and four gaps tall. |
+| `MZ_CARD_W` | 800 | The SHOOT plate: the panel's full width, `MZ_CARD_H` tall. |
+| `MZ_ROW_W` | 800 | A menu row: the panel's full width. |
+| `MZ_ROW_H` | 56 | A menu row's height. Five rows hang under the plate. |
 | `SH_BAR_H` | 34 | The status bar along the finder's foot. |
 | `PH_W` | 600 | The photograph's well, 4:3 with `PH_H`. |
 | `PH_H` | 450 | |

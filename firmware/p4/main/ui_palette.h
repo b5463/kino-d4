@@ -14,54 +14,46 @@
 
 /* Colours. */
 /* The ground: every screen's face, the shoot and photograph views, the start,
- * sleep.
+ * sleep. Blue since #280.
  */
-#define K_GROUND RGB(0x08, 0x08, 0x0a) /* 0x0841 */
+#define K_GROUND RGB(0x1a, 0x22, 0xe0) /* 0x191C */
 /* Black: the scrim over a screen and the panel going dark. */
 #define K_SCRIM RGB(0x00, 0x00, 0x00) /* 0x0000 */
-/* A window or list ground, a status panel, the toast plate, the pane behind a
- * photograph. 1.05:1 on the ground, so it is found by its edge or its content.
+/* A tile still loading, the pane behind a photograph, a capture strip. One step
+ * off the ground.
  */
-#define K_SURFACE RGB(0x10, 0x10, 0x10) /* 0x1082 */
-/* A row you can press, and a disabled one: one flat tone for every row of every
- * list. K_INK on it is 15.5:1.
+#define K_SURFACE RGB(0x20, 0x28, 0xe6) /* 0x215C */
+/* A row face where one is still filled. K_INK on it is 4.5:1 or more. */
+#define K_ROW RGB(0x28, 0x31, 0xf0) /* 0x299E */
+/* A hairline round a dead control, round a four-mark cell, and the track under
+ * a bar.
  */
-#define K_ROW RGB(0x18, 0x18, 0x18) /* 0x18C3 */
-/* The hairline between two facts, under a header, round a four-mark cell, and
- * the track under a bar.
+#define K_RULE RGB(0x4b, 0x53, 0xff) /* 0x4A9F */
+/* A neutral press, an empty four-mark cell, a tile still loading. Only K_INK
+ * goes on it.
  */
-#define K_RULE RGB(0x28, 0x28, 0x28) /* 0x2945 */
-/* A toggle that is off, a neutral press, Cancel, an empty four-mark cell, a
- * tile still loading. Only K_INK goes on it (11.5:1).
+#define K_OFF RGB(0x30, 0x38, 0xc8) /* 0x31D9 */
+/* The 1 px frame of a panel or a switch that is off: 3:1 or more on the ground.
  */
-#define K_OFF RGB(0x30, 0x30, 0x30) /* 0x3186 */
-/* The edge of a thing you can press: 5.1:1 on the ground, 4.6:1 on a row, 3.4:1
- * on K_OFF (WCAG 1.4.11 asks 3:1).
- */
-#define K_EDGE RGB(0x82, 0x80, 0x7b) /* 0x840F */
+#define K_EDGE RGB(0xb9, 0xbc, 0xff) /* 0xBDFF */
 /* The light ink: every word on the dark grounds, the marks, the star, SENT, a
  * selected segment's fill.
  */
 #define K_INK RGB(0xf1, 0xec, 0xe2) /* 0xF77C */
-/* The quiet ink: 5.7:1 on the ground, 5.4:1 on a window, 5.1:1 on a row. Never
- * on K_OFF (3.8:1).
+/* The quiet ink: captions and second lines, 4.5:1 or more on the ground and on
+ * a row.
  */
-#define K_INK_QUIET RGB(0x8f, 0x8b, 0x85) /* 0x8C50 */
-/* The dark ink set on the launch shade: the SHOOT card, a pressed control. 9:1
- * or more on every shade, 5.6:1 or more pressed.
+#define K_INK_QUIET RGB(0xcd, 0xd0, 0xff) /* 0xCE9F */
+/* Red as a mark or a fill: a lost camera, a destructive press. Ink on it is
+ * K_GROUND.
  */
-#define K_ACCENT_INK RGB(0x2a, 0x0e, 0x1c) /* 0x2863 */
-/* Red as a mark or a fill: a lost camera, a destructive press, the lens hint.
- * Ink on it is K_GROUND (5.1:1), never K_INK (3.4:1).
- */
-#define K_FAULT RGB(0xe5, 0x48, 0x4d) /* 0xE249 */
-/* Red as type on the dark grounds: 6.8:1 on the ground, 6.0:1 on a row. */
-#define K_FAULT_INK RGB(0xf2, 0x6a, 0x60) /* 0xF34C */
+#define K_FAULT RGB(0xff, 0xa8, 0x93) /* 0xFD52 */
+/* Red as type on the ground and on a row. */
+#define K_FAULT_INK RGB(0xff, 0xc0, 0xb0) /* 0xFE16 */
 
 /* Every colour above, for host_tests/test_theme.c. */
 #define K_COLOURS(X) X(K_GROUND) X(K_SCRIM) X(K_SURFACE) X(K_ROW) X(K_RULE) \
-  X(K_OFF) X(K_EDGE) X(K_INK) X(K_INK_QUIET) X(K_ACCENT_INK) X(K_FAULT) \
-  X(K_FAULT_INK)
+  X(K_OFF) X(K_EDGE) X(K_INK) X(K_INK_QUIET) X(K_FAULT) X(K_FAULT_INK)
 
 /* Roles: what a colour is used for. Each is one of the colours above. */
 /* The face of the menu and every detail screen: the ground, as on MAO. */
@@ -70,10 +62,6 @@
  * that is set. Ink, not colour; colour is for a press.
  */
 #define K_ON K_INK
-/* #280: the one clashing colour, for what is selected and nothing else: a
- * switch that is on, the live cell of a segment row. A press stays K_ON. */
-#define K_SEL RGB(0xd4, 0xff, 0x00)
-#define K_SEL_INK K_GROUND
 /* The label or knob on K_ON: 17.4:1. */
 #define K_ON_INK K_GROUND
 /* A screen's or a dialog's title. Monochrome at rest. */
@@ -87,23 +75,42 @@
  */
 #define K_TOAST K_SURFACE
 
-/* The launch shade: MAO pink F3A2C4 and seven steps toward lavender C7A6F7, at
- * most 40 % of the hue gap (OKLCH, L and C of F3A2C4 kept, 20 degrees in all).
- * ui.c takes row boot_count % 8 once at start (ui_set_launch_index). Each is a
- * distinct RGB565 code; K_ACCENT_INK on each is 9.0:1 or more, each on the
- * ground 9.9:1 or more.
+/* The launch shade: the SHOOT plate. Four since #280: acid, mint, cream, black.
+ * ui.c takes row boot_count % 4 once at start (ui_set_launch_index), and the
+ * same row of every K_LAUNCH_* table with it.
  */
-#define K_LAUNCH_N 8
+#define K_LAUNCH_N 4
 static const uint16_t K_LAUNCH[K_LAUNCH_N] = {
-    RGB(0xf3, 0xa2, 0xc4), RGB(0xef, 0xa2, 0xc6), RGB(0xef, 0xa6, 0xce), RGB(0xef, 0xa2, 0xce),
-    RGB(0xef, 0xa2, 0xd6), RGB(0xe7, 0xa6, 0xd6), RGB(0xe7, 0xa2, 0xd6), RGB(0xe7, 0xa6, 0xde),
+    RGB(0xd4, 0xff, 0x00), RGB(0x2f, 0xf3, 0xd0), RGB(0xf1, 0xec, 0xe2), RGB(0x08, 0x08, 0x0a),
 };
 
-/* The launch shade, pressed: the same hue at 84 % of its OKLCH lightness.
- * K_ACCENT_INK on each is 5.6:1 or more.
- */
-#define K_LAUNCH_DOWN_N 8
+/* The launch shade, pressed. */
+#define K_LAUNCH_DOWN_N 4
 static const uint16_t K_LAUNCH_DOWN[K_LAUNCH_DOWN_N] = {
-    RGB(0xc6, 0x7d, 0x9c), RGB(0xc6, 0x79, 0x9c), RGB(0xc6, 0x7d, 0xa5), RGB(0xc6, 0x79, 0xa5),
-    RGB(0xc6, 0x7d, 0xad), RGB(0xbd, 0x7d, 0xad), RGB(0xbd, 0x79, 0xad), RGB(0xbd, 0x7d, 0xb5),
+    RGB(0xa8, 0xcc, 0x00), RGB(0x25, 0xc2, 0xa6), RGB(0xc9, 0xc4, 0xba), RGB(0x2a, 0x2a, 0x30),
+};
+
+/* The ink set on each launch shade: the plate's status line and SHOOT. 4.5:1 or
+ * more on the shade and on its pressed variant.
+ */
+#define K_LAUNCH_INK_N 4
+static const uint16_t K_LAUNCH_INK[K_LAUNCH_INK_N] = {
+    RGB(0x08, 0x08, 0x0a), RGB(0x08, 0x08, 0x0a), RGB(0x1a, 0x22, 0xe0), RGB(0xf1, 0xec, 0xe2),
+};
+
+/* What is selected, per launch shade: a switch that is on, the live cell of a
+ * segment row. Acid, but ink on the start whose plate is acid.
+ */
+#define K_LAUNCH_SEL_N 4
+static const uint16_t K_LAUNCH_SEL[K_LAUNCH_SEL_N] = {
+    RGB(0xf1, 0xec, 0xe2), RGB(0xd4, 0xff, 0x00), RGB(0xd4, 0xff, 0x00), RGB(0xd4, 0xff, 0x00),
+};
+
+/* The shade as a mark on the ground: a landed four-mark cell, a dialog's offset
+ * block, a pressed tile's surround. The shade itself where it stands off the
+ * ground and off the ink, acid where it does not (cream, black).
+ */
+#define K_LAUNCH_MARK_N 4
+static const uint16_t K_LAUNCH_MARK[K_LAUNCH_MARK_N] = {
+    RGB(0xd4, 0xff, 0x00), RGB(0x2f, 0xf3, 0xd0), RGB(0xd4, 0xff, 0x00), RGB(0xd4, 0xff, 0x00),
 };
