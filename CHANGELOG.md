@@ -40,6 +40,12 @@ KINO has no published release yet. Changes intended for the first release collec
   `?legacy=1` still open it); the customer shell never links to it. The
   review time offers 3 s and Until you tap because the firmware keeps 1–3 s
   or hold. Time zone is not a setting: Studio sets the clock on connect.
+- **Studio 0.10.4: no power source where the camera does not measure one
+  (#239).** On a body without `capabilities.powerTelemetry` the camera fills
+  `PowerStatus.state` from link traffic, so a connected Studio always read
+  USB POWER. The Overview battery row now ends at NOT MEASURED and the Device
+  page's State lamp reads NOT MEASURED; a body that senses its power path
+  keeps the labels. CHARGING is unchanged. No KDP or schema change.
 - **Firmware 0.4.73: the pivot is a choice, and the finder shows it (#272).**
   Measured on six K4MERA reels: the subject is pinned to a few pixels, the
   vertical residual is under a pixel, the far plane steps 4 to 6 % of the
