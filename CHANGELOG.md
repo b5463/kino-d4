@@ -40,6 +40,15 @@ KINO has no published release yet. Changes intended for the first release collec
   `?legacy=1` still open it); the customer shell never links to it. The
   review time offers 3 s and Until you tap because the firmware keeps 1–3 s
   or hold. Time zone is not a setting: Studio sets the clock on connect.
+- **Firmware 0.4.74: louder, for a speaker closed in the body (#278).**
+  `shoot.volume` 1..10 now spans codec volume 42..84, -29 dB to -8 dB; it was
+  42..60, -29 dB to -20 dB, set with the speaker in free air. Step 1 is where
+  it was; step 9 is 10.5 dB up and the default step 6 is 5.5 dB up. Whether
+  the amplifier clips a full-scale tick at step 10 has not been measured.
+- **Firmware 0.4.74: the soft shutter is off the finder (#279).** The SHOOT
+  button of 0.4.70 stood in for a shutter switch that is now fitted. The
+  button, its hit test and `ui.softShutter` are removed; the key and
+  `UI_KEY shutter` are the ways to take a photograph.
 - **Firmware 0.4.74: the four lenses of a wigglegram shoot on one exposure
   (#275).** `wiggle.lockLoops` is on by default. Each sensor's exposure loop
   stops once its own average is inside 59..70, so a lens that climbs from

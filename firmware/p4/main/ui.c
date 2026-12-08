@@ -4506,7 +4506,6 @@ static void draw_menu(void) {
 #define SH_IT_LOOK 1
 #define SH_IT_TIMER 2
 #define SH_IT_PANE0 3
-#define SH_IT_SHOOT 7   /* the soft shutter, temporary (0.4.70): a button on the glass while the body's switch is not fitted */
 /* The panes whose button the last draw put up, one bit each. Set by the draw
  * and read by the hit test, the same rule as s_sh_set_x0. */
 static uint8_t s_sh_dead;
@@ -4596,18 +4595,6 @@ static int64_t s_review_span_us;
 #define SH_BACK_W 116
 #define SH_BACK_H HD_BTN
 static int sh_back_x(void) { return from_hand(PAGE_M, SH_BACK_W); }
-/*
- * The soft shutter, TEMPORARY. The dev carrier's shutter switch is not in its
- * pod yet (the fifty-third cut is on the bench), so the finder carries a SHOOT
- * button at the hand's edge, mid-height, over the picture: the thumb's own
- * place. It does exactly what the key does (fire_shutter), and it goes with
- * `ui.softShutter` false once the switch is in; the key path stays.
- */
-#define SH_SHOOT_W 104
-#define SH_SHOOT_H 72
-#define SH_SHOOT_Y (((SH_BACK_Y + SH_BACK_H) + (UI_H - SH_LOOK_HIT_H)) / 2 - SH_SHOOT_H / 2)
-static int sh_shoot_x(void) { return from_hand(PAGE_M, SH_SHOOT_W); }
-static bool soft_shutter_on(void) { return config_bool("ui.softShutter", true); }
 #define SH_BAR_H 34    /* the status bar along the finder's foot */
 #define SH_BAR_Y (UI_H - SH_BAR_H)
 #define SH_PN_Y (SH_BAR_Y + 3)
@@ -5476,11 +5463,6 @@ static void draw_shoot(void) {
            K_GROUND, "MENU", ICON_BACK);
   if (foc(SCR_SHOOT, SH_IT_BACK)) focus_inset(sbx, SH_BACK_Y, SH_BACK_W, SH_BACK_H, K_INK);
 
-  /* The soft shutter, while the body has no switch (temporary). */
-  if (soft_shutter_on()) {
-    btn_text(sh_shoot_x(), SH_SHOOT_Y, SH_SHOOT_W, SH_SHOOT_H,
-             s_pressed == SH_IT_SHOOT ? CTL_DOWN : CTL_REST, K_GROUND, "SHOOT", ICON_N);
-  }
   /* The view, at the far top corner: its words are the view that is up. */
   btn_text(sh_view_x(), SH_VIEW_Y, SH_VIEW_W, SH_VIEW_H,
            s_pressed == SH_IT_VIEW ? CTL_DOWN : CTL_REST, K_GROUND, FINDER_NAMES[fv], ICON_N);
@@ -10818,8 +10800,6 @@ static int hit_test(int x, int y) {
        * every part of that looks pressable because it is, and the picture
        * under it is the one part of the finder nobody frames with. */
       if (hit_hand_button(x, y, sh_back_x(), SH_BACK_Y, SH_BACK_W, SH_BACK_H)) return SH_IT_BACK;
-      /* The soft shutter, with its slop out to the hand's edge (temporary). */
-      if (soft_shutter_on() && hit_hand_button(x, y, sh_shoot_x(), SH_SHOOT_Y, SH_SHOOT_W, SH_SHOOT_H)) return SH_IT_SHOOT;
       /* The view button, at the far top corner. */
       if (in(x, y, sh_view_x(), SH_VIEW_Y, SH_VIEW_W, SH_VIEW_H)) return SH_IT_VIEW;
       /* The decisions group on the bar, as one control. Its extent was set
@@ -11111,12 +11091,6 @@ static void activate(int item) {
 
     case SCR_SHOOT:
       if (item == SH_IT_BACK) { go_back(); return; }
-      if (item == SH_IT_SHOOT) {
-        /* The key's own path: the timer, the queue, the refusals and their
-         * sounds, all as a press on the switch would have them. */
-        fire_shutter();
-        break;
-      }
       if (item == SH_IT_LOOK) {
         s_look_from_shoot = true;
         go(SCR_LOOK, MOTION_OPEN_MS);

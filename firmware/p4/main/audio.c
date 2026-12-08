@@ -437,14 +437,18 @@ static void play_click(const int16_t *pcm, size_t bytes) {
     return;
   }
 
-  /* shoot.volume is 0..10 in the contract. Map it around the stock working
-   * point rather than across the codec's whole range: 0 is silence, and the
-   * rest spans -30 dB to -10 dB, which brackets the -20 dB that Espressif's
-   * own example uses for this codec and amp. Handing a 0..100 codec scale
-   * straight to a 0..10 setting would make step 10 painfully loud and steps
-   * 1-3 inaudible. */
+  /* shoot.volume is 0..10 in the contract. 0 is silence; 1..10 span codec
+   * volume 42..84, which is -29 dB to -8 dB (dB = -50 + vol/2).
+   *
+   * It was 42..60 (-29 to -20 dB), bracketing the -20 dB of Espressif's own
+   * example for this codec and amp. That was set with the speaker in free
+   * air. Closed in the printed body it was too quiet at step 9 (owner,
+   * 2026-12-08), so the top of the range moved up 12 dB and the bottom
+   * stayed: step 9 went from -21 dB to -10.5 dB, the default step 6 from
+   * -23 dB to -17.5 dB. Whether the NS4150 clips a full-scale tick at step
+   * 10 has not been measured (audio_calibrate() is the tool). */
   const int want = config_int("shoot.volume", 6);
-  const int vol = want <= 0 ? 0 : 40 + want * 2;
+  const int vol = want <= 0 ? 0 : 38 + (want * 46) / 10;
   esp_codec_dev_set_out_vol(s_dev, vol);
   if (want <= 0) {
     /* Muted: still open and close so the amp state machine stays identical,
