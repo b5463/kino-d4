@@ -112,6 +112,16 @@ KINO has no published release yet. Changes intended for the first release collec
   as live. `firmware/UI_DIRECTION.md` describes the square design, and the
   mock screen in `packages/test-fixtures` paints the blue palette, the
   four launch shades and the full-width menu.
+- **Firmware 0.4.74: a move back to the menu holds 60 fps again (#280).**
+  SHOOT at twice its face cost a divide per pixel in every tile the plate
+  crosses. Measured on the body, eight moves each: before #280 a back move
+  drew in 6 to 7 ms a frame, 61 to 64 fps, no gap over 20 ms; with the
+  large SHOOT 10 to 12 ms, 55 to 57 fps, two 32.8 ms gaps a move. The
+  column positions are now worked out once a glyph, and a sample that is
+  all ink or all page skips the blend: 9 to 10 ms, 60 to 63 fps, no gap
+  over 20 ms. The menu's pixels are unchanged. Opens were 56 to 63 fps
+  with a 49.2 ms gap on three of eight before #280 and are 60 to 62 fps
+  with none.
 - **Firmware 0.4.74: the soft shutter is off the finder (#279).** The SHOOT
   button of 0.4.70 stood in for a shutter switch that is now fitted. The
   button, its hit test and `ui.softShutter` are removed; the key and

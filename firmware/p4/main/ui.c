@@ -1853,7 +1853,15 @@ static void glyph_blend_x(const ui_glyph_t *g, int pen, int baseline, uint16_t i
   const gfx_target_t *t = TG;
   if (gx + gw <= t->x0 || gy + gh <= t->y0 || gx >= CV_X1(t) || gy >= CV_Y1(t)) return;
   const int c0 = gx < t->x0 ? t->x0 - gx : 0;
-  const int c1 = gx + gw > CV_X1(t) ? CV_X1(t) - gx : gw;
+  int c1 = gx + gw > CV_X1(t) ? CV_X1(t) - gx : gw;
+  /* Each column's source position, worked out once a glyph and not once a
+   * pixel: the divide per pixel, in every tile the plate crosses, put 4 ms on
+   * each frame of a move back to the menu (#280; 7 ms a frame before SHOOT
+   * was set at twice its face, 11 after). */
+  enum { GLYPH_X_MAX = 320 };
+  int16_t us[GLYPH_X_MAX];
+  if (c1 > GLYPH_X_MAX) c1 = GLYPH_X_MAX;
+  for (int c = c0; c < c1; c++) us[c] = (int16_t)(((2 * c + 1) * 128) / sc - 128);
   for (int r = 0; r < gh; r++) {
     const int py = gy + r;
     if (py < t->y0 || py >= CV_Y1(t)) continue;
@@ -1864,11 +1872,18 @@ static void glyph_blend_x(const ui_glyph_t *g, int pen, int baseline, uint16_t i
     const uint8_t *r1 = y0 + 1 >= 0 && y0 + 1 < g->h ? g->cov + (size_t)(y0 + 1) * g->w : NULL;
     uint16_t *dst = cv_ptr(t, gx, py);
     for (int c = c0; c < c1; c++) {
-      const int uu = ((2 * c + 1) * 128) / sc - 128;
+      const int uu = us[c];
       const int x0 = uu >> 8, fx = uu & 255;
       const bool in0 = x0 >= 0 && x0 < g->w, in1 = x0 + 1 >= 0 && x0 + 1 < g->w;
       const int p00 = r0 && in0 ? r0[x0] : 0, p01 = r0 && in1 ? r0[x0 + 1] : 0;
       const int p10 = r1 && in0 ? r1[x0] : 0, p11 = r1 && in1 ? r1[x0 + 1] : 0;
+      /* Most of a letter this size is all ink or all page. */
+      const int sum = p00 + p01 + p10 + p11;
+      if (sum == 0) continue;
+      if (sum == 4 * 255) {
+        dst[c] = ink;
+        continue;
+      }
       const int top = p00 * (256 - fx) + p01 * fx, bot = p10 * (256 - fx) + p11 * fx;
       int a = (top * (256 - fy) + bot * fy) >> 16;
       /* Twice as steep about the half: the edge is one output pixel wide
