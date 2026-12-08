@@ -74,10 +74,10 @@
   },
   "arrays": {
     "K_LAUNCH": {
-      "note": "The launch shade: the SHOOT plate. Four since #280: acid, mint, cream, black. ui.c takes row boot_count % 4 once at start (ui_set_launch_index), and the same row of every K_LAUNCH_* table with it.",
+      "note": "The launch shade: the SHOOT plate. Four since #280: acid, red, cream, black. ui.c takes row boot_count % 4 once at start (ui_set_launch_index), and the same row of every K_LAUNCH_* table with it.",
       "values": [
         "d4ff00",
-        "2ff3d0",
+        "ff2d2d",
         "f1ece2",
         "08080a"
       ]
@@ -86,7 +86,7 @@
       "note": "The launch shade, pressed.",
       "values": [
         "a8cc00",
-        "25c2a6",
+        "ff6666",
         "c9c4ba",
         "2a2a30"
       ]
@@ -113,7 +113,7 @@
       "note": "The shade as a mark on the ground: a landed four-mark cell, a dialog's offset block, a pressed tile's surround. The shade itself where it stands off the ground and off the ink, acid where it does not (cream, black).",
       "values": [
         "d4ff00",
-        "2ff3d0",
+        "d4ff00",
         "d4ff00",
         "d4ff00"
       ]

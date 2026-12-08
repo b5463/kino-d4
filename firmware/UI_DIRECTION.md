@@ -131,7 +131,7 @@ Roles point at a colour; a role changes meaning by pointing somewhere else.
 
 ### The launch shade
 
-The SHOOT plate changes colour on each start. `K_LAUNCH` holds four shades: acid D4FF00, mint 2FF3D0, cream F1ECE2 and black 08080A. Each row carries its own ink (`K_LAUNCH_INK`), its selection colour (`K_LAUNCH_SEL`: acid, but the ink on the start whose plate is acid) and its mark on the ground (`K_LAUNCH_MARK`: the shade, or acid where the shade is the ink or does not stand off the ground).
+The SHOOT plate changes colour on each start. `K_LAUNCH` holds four shades: acid D4FF00, red FF2D2D, cream F1ECE2 and black 08080A. Each row carries its own ink (`K_LAUNCH_INK`), its selection colour (`K_LAUNCH_SEL`: acid, but the ink on the start whose plate is acid) and its mark on the ground (`K_LAUNCH_MARK`: the shade, or acid where the shade is the ink or does not stand off the ground).
 
 `main.c` owns the boot count and passes it once through `ui_set_launch_index()`; `ui.c` keeps row `boot_count % K_LAUNCH_N` in two halfwords and never reads NVS. `host_preview` and the Twin pass 0, so every render and every Twin picture is row 0. The launch shade colours the SHOOT card, a press, the capture landing and the card at the start.
 
@@ -141,7 +141,7 @@ The SHOOT plate changes colour on each start. `K_LAUNCH` holds four shades: acid
 | Row | Shade | Pressed | Ink on shade | Mark on ground | Ink on pressed |
 |---|---|---|---|---|---|
 | 0 | D4FF00 | A8CC00 | 17.29 | 7.59 | 11.05 |
-| 1 | 2FF3D0 | 25C2A6 | 14.07 | 6.18 | 8.88 |
+| 1 | FF2D2D | FF6666 | 5.38 | 7.59 | 6.95 |
 | 2 | F1ECE2 | C9C4BA | 7.66 | 7.59 | 5.20 |
 | 3 | 08080A | 2A2A30 | 17.44 | 7.59 | 12.68 |
 

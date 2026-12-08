@@ -103,7 +103,7 @@ static void test_pairs(void) {
 }
 
 static void test_arc(void) {
-  /* #280: four shades that share nothing but the plate they fill (acid, mint,
+  /* #280: four shades that share nothing but the plate they fill (acid, red,
    * cream, black), each with its own ink. So: the ink reads on the shade and
    * on its pressed variant, the pressed variant is another code, and the
    * shade's mark stands off the ground. The 7:1 floors and "pressed is
