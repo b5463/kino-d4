@@ -3521,10 +3521,19 @@ static void check_photo_steps(void) {
   review_expect(photo_is("preview-1"), "a 100 px drag stepped the photograph");
   pass_swipe(wx + 100, wy, wx - 100, wy + 80);
   review_expect(photo_is("preview-1"), "a diagonal drag stepped the photograph");
+  /* A tap on the well is the pin (0.4.73, #272): it stays on the
+   * photograph and presses nothing; a second tap on the pin removes it. */
   s_toast[0] = '\0';
   pass_tap(wx, wy);
-  review_expect(photo_is("preview-1") && s_toast[0] == '\0' && s_pressed == -1,
-                "a tap on the well did something");
+  review_expect(photo_is("preview-1") && s_pressed == -1 && s_wig_pin &&
+                    strcmp(s_toast, "Pinned here") == 0,
+                "a tap on the well did not pin, or did more than pin");
+  s_toast[0] = '\0';
+  pass_tap(wx, wy);
+  review_expect(photo_is("preview-1") && s_pressed == -1 && !s_wig_pin &&
+                    strcmp(s_toast, "Pin removed") == 0,
+                "a second tap on the pin did not remove it");
+  s_toast[0] = '\0';
 
   /* From the well's edge onto DELETE: a swipe, and never the button. */
   const int cx = ph_col_x() + PH_BTN_W / 2, dy = PH_BTN_Y(0) + PH_BTN_H / 2;
