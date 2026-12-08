@@ -1272,6 +1272,12 @@ under the relieved face, from 0.5) and from 4.0 to 4.4 beside each window
 A02 unchanged, byte for byte. Where the printed part broke is not
 recorded; if the new one breaks, photograph the break before the next cut.
 
+Sixty-fourth cut (2026-12-08): the owner, "clean up the bracket a bit so
+there is no 90 degree angles and make it nicer looking". Every outer edge
+is broken, a round in plan and a chamfer in Z; the feet are round-cornered
+pads; each rail widens into its block over a shoulder. No fit changed.
+A01 and A02 unchanged, byte for byte.
+
 ## Files changed
 
 - `hardware/cad/KINO_CARRIER_BODY/` (new; `print/` and `coupons/`)

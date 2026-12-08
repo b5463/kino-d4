@@ -1,6 +1,6 @@
 {
   "package": "KINO_CARRIER_BODY",
-  "generated": "2026-12-08T12:17:56.041Z",
+  "generated": "2026-12-08T12:30:10.724Z",
   "body": {
     "width": 131.4,
     "height": 83.8,
@@ -325,8 +325,8 @@
       ]
     },
     "B03-KINO_CARRIER_HEAD_BRACKET.stl": {
-      "triangles": 3514,
-      "volumeCm3": 6.29,
+      "triangles": 6764,
+      "volumeCm3": 6.03,
       "size": [
         82.9,
         62.8,
@@ -478,8 +478,8 @@
       ]
     },
     "KINO_CARRIER_ASSEMBLED_PREVIEW.stl": {
-      "triangles": 27650,
-      "volumeCm3": 305.95,
+      "triangles": 30712,
+      "volumeCm3": 305.69,
       "size": [
         131.4,
         83.8,
@@ -487,8 +487,8 @@
       ]
     },
     "KINO_CARRIER_OPEN_PREVIEW.stl": {
-      "triangles": 27582,
-      "volumeCm3": 305.95,
+      "triangles": 30644,
+      "volumeCm3": 305.69,
       "size": [
         131.4,
         83.8,
@@ -1599,7 +1599,7 @@
     {
       "name": "B03-KINO_CARRIER_HEAD_BRACKET.stl overhangs only where a support's scar would hide",
       "pass": true,
-      "details": "0 mm^2 facing down past 45 degrees outside the named places (allowed 2), 1171.82 inside them: the plate's back (the hidden face against the module PCBs: a bridge between the two blocks, supports under its two ends) and the two rails' and tails' undersides (3 mm wide, over the XIAO row, on supports from the bed); the part stands feet down on its four feet, the legs climbing at 45 degrees or more, the bosses narrowing upward, the windows, the bores and the driver ways vertical holes"
+      "details": "0 mm^2 facing down past 45 degrees outside the named places (allowed 2), 1055.49 inside them: the plate's back (the hidden face against the module PCBs: a bridge between the two blocks, supports under its two ends) and the two rails' and tails' undersides (3 mm wide, over the XIAO row, on supports from the bed); the part stands feet down on its four feet, the legs climbing at 45 degrees or more, the bosses narrowing upward, the windows, the bores and the driver ways vertical holes"
     },
     {
       "name": "B03-KINO_CARRIER_HEAD_BRACKET.stl fits the bed",

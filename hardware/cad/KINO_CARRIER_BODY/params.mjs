@@ -242,6 +242,11 @@ export const P = Object.freeze({
   bracketTopAir: 0.5,        // the rails' and the blocks' fronts this short of the plate's inner face outside the relief, the plate's front has its own figure, bracketPlateAir, since the sixty-third cut
   bracketPlateAir: 0.2,      // the plate's front this short of the relieved face (sixty-third cut, 2026-12-08; bracketTopAir, 0.5, until then): the owner's sixty-second print snapped along the windows as the heads went in, so the plate is 2.0 thick, from 1.7. The bosses' flanks, bracketSeatAir (0.1) off the funnels', were already the nearer of the two in Z
   bracketPlateGrow: 0.4,     // the plate this much wider than the comb's outline, a side, into combReliefClr (0.35 of it stays): 4.4 of plate beside a window, from 4.0. The relief in the shell is drawn from the comb's outline, as printed, and does not move
+  bracketEdge: 0.5,          // every outer edge of the bracket is broken this much (sixty-fourth cut, 2026-12-08, the owner: no 90 degree angles, nicer looking): a chamfer in Z, a face in print; a round in plan (bracketRound); the plate's edges bracketPlateEdge
+  bracketRound: 1.0,         // the plan round of the legs, the rails and the blocks; the feet bracketFootRound
+  bracketPlateEdge: 0.4,     // the plate's front and back edges, all round
+  bracketFootRound: 2.5,     // a foot's plan corners (1.5 until the sixty-fourth cut)
+  bracketShoulder: 2.0,      // a rail widens into its block over this length, where it stepped square
   bracketBlockClr: 0.4,      // a block off the module PCBs' edges, a side; the rails' top ends twice that off their lower edges
   bracketTailY1: 55.0,       // the blocks run past the plate to here (over nothing: JP300 to JP500 end at y 51.9, the module PCBs at 51.3): the legs' landings (fifty-eighth cut)
   bracketLegLand: 3.3,       // a leg lands on this much of its tail's end
