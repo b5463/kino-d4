@@ -1,6 +1,6 @@
 {
   "package": "KINO_CARRIER_BODY",
-  "generated": "2026-12-04T01:01:40.544Z",
+  "generated": "2026-12-08T12:17:56.041Z",
   "body": {
     "width": 131.4,
     "height": 83.8,
@@ -127,26 +127,26 @@
   },
   "bracket": {
     "plate": [
-      9.15,
-      34.3,
-      91.24,
-      50.4
+      8.74,
+      33.9,
+      91.65,
+      50.8
     ],
     "plateZ": [
       35.7,
-      37.4
+      37.7
     ],
     "window": 8.1,
     "chamfer": 0.5,
-    "grip": 1.2,
+    "grip": 1.3,
     "headFaceZ": 37.5,
     "boss": {
       "w": [
-        12.2,
+        11.6,
         9.4
       ],
       "z": [
-        37.4,
+        37.7,
         38.8
       ],
       "seat": 0.9,
@@ -325,10 +325,10 @@
       ]
     },
     "B03-KINO_CARRIER_HEAD_BRACKET.stl": {
-      "triangles": 3528,
-      "volumeCm3": 5.91,
+      "triangles": 3514,
+      "volumeCm3": 6.29,
       "size": [
-        82.1,
+        82.9,
         62.8,
         25.9
       ]
@@ -478,8 +478,8 @@
       ]
     },
     "KINO_CARRIER_ASSEMBLED_PREVIEW.stl": {
-      "triangles": 27664,
-      "volumeCm3": 305.57,
+      "triangles": 27650,
+      "volumeCm3": 305.95,
       "size": [
         131.4,
         83.8,
@@ -487,8 +487,8 @@
       ]
     },
     "KINO_CARRIER_OPEN_PREVIEW.stl": {
-      "triangles": 27596,
-      "volumeCm3": 305.57,
+      "triangles": 27582,
+      "volumeCm3": 305.95,
       "size": [
         131.4,
         83.8,
@@ -699,12 +699,12 @@
     {
       "name": "B03's ribs bite the heads and nothing else of the bracket touches the stack",
       "pass": true,
-      "details": "1.187 mm^3 of rib inside the four nominal heads (4 ribs a window, 1 at the base, 0.3 proud, 1.2 tall under the 0.5 chamfer); -0.0000 mm^3 of electronics in the bracket's body: the rails 1 over the Sense boards, the plate 0.2 off the module PCBs, the blocks 0.4 off their edges"
+      "details": "1.301 mm^3 of rib inside the four nominal heads (4 ribs a window, 1 at the base, 0.3 proud, 1.3 tall under the 0.5 chamfer); -0.0000 mm^3 of electronics in the bracket's body: the rails 1 over the Sense boards, the plate 0.2 off the module PCBs, the blocks 0.4 off their edges"
     },
     {
       "name": "B03 lifts off the shell by nothing: the plate in its relief under the relieved face, the rails and the blocks under the inner face",
       "pass": true,
-      "details": "0.0000 mm^3 of shell in the bracket; the plate's front at Z 37.4, 0.5 under the relieved face at 37.9; the rails' front at 36, 0.5 under the inner face at 36.5"
+      "details": "0.0000 mm^3 of shell in the bracket; the plate's front at Z 37.7, 0.2 under the relieved face at 37.9; the rails' front at 36, 0.5 under the inner face at 36.5"
     },
     {
       "name": "B03's feet lie on the carrier at all four of its holes with the keep-out kept, the screws reach the spacers, the driver reaches the screws",
@@ -719,17 +719,17 @@
     {
       "name": "B03's windows are as tall as the head allows and grip its body, not the barrel",
       "pass": true,
-      "details": "1.2 mm of straight ribbed window under the 0.5 chamfer on the 2 head (the owner's caliper, 2026-12-03); the plate's back 0.2 off the module PCB, its front at Z 37.4, 0.1 under the head's face at 37.5 where the barrel begins. The printed comb's window stood 1.3 of its 2.8 round the barrel"
+      "details": "1.3 mm of straight ribbed window under the 0.5 chamfer on the 2 head (the owner's caliper, 2026-12-03); the plate's back 0.2 off the module PCB, its front at Z 37.7, the ribs' tops at Z 37.5, the head's face at 37.5 where the barrel begins (the plate stands 0.2 past the ribs round the barrel, plain). The printed comb's window stood 1.3 of its 2.8 round the barrel"
     },
     {
       "name": "B03's bosses stand in the pockets' funnels: the lead-in, with air to the flanks",
       "pass": true,
-      "details": "a 45 degree square boss round each window, 12.2 at the plate's front (Z 37.4) to 9.4 at its top (Z 38.8, 0.9 into the 1.2 funnel of the 9 pocket), 0.1 inside the funnel's flank a side, the wall at the top 0.65 (the printed comb's was 0.75); slid 0.2 in X or Y it meets the shell (5.809 mm^3): the funnels lead it, the carrier on the ledge stays the datum"
+      "details": "a 45 degree square boss round each window, 11.6 at the plate's front (Z 37.7) to 9.4 at its top (Z 38.8, 0.9 into the 1.2 funnel of the 9 pocket), 0.1 inside the funnel's flank a side, the wall at the top 0.65 (the printed comb's was 0.75); slid 0.2 in X or Y it meets the shell (5.471 mm^3): the funnels lead it, the carrier on the ledge stays the datum"
     },
     {
       "name": "B03's plate rides in its relief, clear of the walls",
       "pass": true,
-      "details": "the plate 9.65 and 27.66 from the end walls, 34.8 and 20.9 from the long walls, 0.75 a side in the relief (the relief is the forty-eighth cut's: the plate's outline did not change)"
+      "details": "the plate 2 thick, 4.4 beside a window (sixty-third cut), 9.24 and 27.26 from the end walls, 34.4 and 20.5 from the long walls, 0.35 a side in the relief (the relief is the forty-eighth cut's: the plate's outline did not change)"
     },
     {
       "name": "B03's windows have their entry chamfers",
@@ -1599,12 +1599,12 @@
     {
       "name": "B03-KINO_CARRIER_HEAD_BRACKET.stl overhangs only where a support's scar would hide",
       "pass": true,
-      "details": "0 mm^2 facing down past 45 degrees outside the named places (allowed 2), 1103.27 inside them: the plate's back (the hidden face against the module PCBs: a bridge between the two blocks, supports under its two ends) and the two rails' and tails' undersides (3 mm wide, over the XIAO row, on supports from the bed); the part stands feet down on its four feet, the legs climbing at 45 degrees or more, the bosses narrowing upward, the windows, the bores and the driver ways vertical holes"
+      "details": "0 mm^2 facing down past 45 degrees outside the named places (allowed 2), 1171.82 inside them: the plate's back (the hidden face against the module PCBs: a bridge between the two blocks, supports under its two ends) and the two rails' and tails' undersides (3 mm wide, over the XIAO row, on supports from the bed); the part stands feet down on its four feet, the legs climbing at 45 degrees or more, the bosses narrowing upward, the windows, the bores and the driver ways vertical holes"
     },
     {
       "name": "B03-KINO_CARRIER_HEAD_BRACKET.stl fits the bed",
       "pass": true,
-      "details": "82.1 x 62.8 x 25.9"
+      "details": "82.9 x 62.8 x 25.9"
     },
     {
       "name": "J01-KINO_JIG_FACE.stl overhangs only where a support's scar would hide",

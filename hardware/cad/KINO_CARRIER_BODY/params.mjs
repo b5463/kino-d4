@@ -239,7 +239,9 @@ export const P = Object.freeze({
   bracketSeat: 0.9,          // the boss's top this deep in the pocket's 1.2 funnel (camPocketLeadIn): a 45 degree square frustum round each window, its flank along the funnel's, leads the head into its pocket (sixty-second cut; the fifty-fifth cut's combSeat). 0.3 of funnel left over the boss's top
   bracketSeatAir: 0.1,       // the boss's flank this far inside the funnel's flank, a side: the bracket is on the carrier's screws and the carrier is on the ledge; the bosses lead, they do not seat
   bracketOverXiao: 1.0,      // the rails' backs this far off the Sense boards' tops (xiaoHeaderInsulator is PROVISIONAL: the air for it)
-  bracketTopAir: 0.5,        // the rails' and the blocks' fronts this short of the plate's inner face outside the relief, the plate's front this short of the relieved face inside it
+  bracketTopAir: 0.5,        // the rails' and the blocks' fronts this short of the plate's inner face outside the relief, the plate's front has its own figure, bracketPlateAir, since the sixty-third cut
+  bracketPlateAir: 0.2,      // the plate's front this short of the relieved face (sixty-third cut, 2026-12-08; bracketTopAir, 0.5, until then): the owner's sixty-second print snapped along the windows as the heads went in, so the plate is 2.0 thick, from 1.7. The bosses' flanks, bracketSeatAir (0.1) off the funnels', were already the nearer of the two in Z
+  bracketPlateGrow: 0.4,     // the plate this much wider than the comb's outline, a side, into combReliefClr (0.35 of it stays): 4.4 of plate beside a window, from 4.0. The relief in the shell is drawn from the comb's outline, as printed, and does not move
   bracketBlockClr: 0.4,      // a block off the module PCBs' edges, a side; the rails' top ends twice that off their lower edges
   bracketTailY1: 55.0,       // the blocks run past the plate to here (over nothing: JP300 to JP500 end at y 51.9, the module PCBs at 51.3): the legs' landings (fifty-eighth cut)
   bracketLegLand: 3.3,       // a leg lands on this much of its tail's end

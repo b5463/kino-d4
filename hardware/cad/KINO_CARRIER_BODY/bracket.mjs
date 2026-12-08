@@ -52,6 +52,14 @@
 // The heads are held in plan by the ribs and in Z by the ribs' friction,
 // as the printed comb held them; the leaves that pressed them are gone at
 // the owner's word.
+// Sixty-third cut (2026-12-08), the owner, with the sixty-second printed:
+// make the bracket a bit thicker so it does not snap along the camera
+// inserts as the heads go in. The plate was 1.7 thick with 4.0 beside each
+// window. Its back is on the module PCBs and its outline is in the shell's
+// relief, so it takes what is free: 0.3 of the 0.5 of air under the
+// relieved face (2.0 thick) and 0.4 a side of the relief's 0.75 (4.4 beside
+// a window). 29 % more section through a window. The ribs still end at the
+// head's face; the windows, the bosses' tops and the shell are unchanged.
 // The shell did not change. The plate rides in the forty-eighth cut's
 // relief. The bosses do not seat the bracket on the shell as they seated
 // the comb: a part screwed to the carrier and seated on the shell would
@@ -71,8 +79,11 @@ export const BRACKET = (() => {
   const y0 = ly - w / 2 - m, y1 = ly + w / 2 + m;
   const faceZ = Z.modulePcbFront + P.camHeadH;                 // the head's square front face, nominal; the barrel stands on it
   const plateZ0 = Z.modulePcbFront + P.bracketBackAir;         // the plate's back, off the module PCBs
-  const plateZ1 = Z.lensFaceZ - P.bracketTopAir;               // its front, under the relieved inner face
-  const grip = plateZ1 - plateZ0 - P.combChamfer;              // the straight ribbed window, on the head's body
+  const plateZ1 = Z.lensFaceZ - P.bracketPlateAir;             // its front, under the relieved inner face (2.0 thick since the sixty-third cut)
+  const ribZ1 = Math.min(plateZ1, faceZ);                      // the ribs end at the head's face: the plate stands past it round the barrel, the ribs do not
+  const grip = ribZ1 - plateZ0 - P.combChamfer;                // the straight ribbed window, on the head's body
+  const g = P.bracketPlateGrow;                                // the plate itself is this much wider than the comb's outline, inside the relief's clearance
+  const px0 = x0 - g, px1 = x1 + g, py0 = y0 - g, py1 = y1 + g, plateClr = P.combReliefClr - g;
   const seatZ = Z.lensFaceZ + P.bracketSeat;                   // the boss's top, this deep in the pocket's funnel
   const pocket = P.camBody + 2 * (P.camHeadScatter + P.camCarrierLocate);   // the shell's pocket (S.headPocket; gated equal)
   const seatW = pocket + 2 * (P.camPocketLeadIn - P.bracketSeat) - 2 * P.bracketSeatAir;   // the boss's top: the funnel's width there, less the air
@@ -117,14 +128,14 @@ export const BRACKET = (() => {
     return Math.atan2(dz, Math.hypot(dx, dy)) * 180 / Math.PI;
   };
   const legAngles = legs.map((l) => ({ name: l.name, deg: angle(l) }));
-  return Object.freeze({ x0, x1, y0, y1, faceZ, plateZ0, plateZ1, grip, seatZ, pocket, seatW, bossW, railZ0, railZ1, railY0, railY1, holes, feet, screwLen, screwEngage, footZ1, blocks, reliefY0, tailY1, legs, legAngles,
+  return Object.freeze({ x0, x1, y0, y1, px0, px1, py0, py1, plateClr, ribZ1, faceZ, plateZ0, plateZ1, grip, seatZ, pocket, seatW, bossW, railZ0, railZ1, railY0, railY1, holes, feet, screwLen, screwEngage, footZ1, blocks, reliefY0, tailY1, legs, legAngles,
     w: x1 - x0, h: y1 - y0, windows: xs.map((x) => [x, ly]) });
 })();
 
 /** The crush ribs: two on the X- wall and two on the Y- wall of each window, the plain X+ and Y+ walls the datum. */
 export function bracketRibs() {
   const B = BRACKET, w = P.combWindow, b = P.combRibBase, p = P.combRibProud;
-  const zb = B.plateZ0 + P.combChamfer, zt = B.plateZ1;
+  const zb = B.plateZ0 + P.combChamfer, zt = B.ribZ1;
   const ribs = [];
   for (const [x, y] of B.windows) {
     for (const f of P.combRibAt) {
@@ -144,13 +155,13 @@ export function bracketRibs() {
 
 export function buildBracket(withRibs = true) {
   const B = BRACKET, w = P.combWindow, r = P.camPocketCornerRelief, c = P.combChamfer;
-  const adds = [rbox(B.x0, B.y0, B.plateZ0, B.x1, B.y1, B.plateZ1, P.combCornerR)];
+  const adds = [rbox(B.px0, B.py0, B.plateZ0, B.px1, B.py1, B.plateZ1, P.combCornerR + P.bracketPlateGrow)];
   // the two outer blocks: from the rails' end, up into the plate between the module PCBs; only inside the relief's band do they rise past the rails' front
   for (const [bx0, bx1] of B.blocks) {
     adds.push(box(bx0, B.railY1 - 0.01, B.railZ0, bx1, B.tailY1, B.railZ1));   // past the plate to the tail's end, where a top leg lands
     // inside the relief's band it rises to the plate's front, its step a 45 degree ramp (a face in print)
     const yr = B.reliefY0 + P.bracketTopAir / 2;
-    adds.push(Manifold.hull([box(bx0, yr, B.railZ0, bx1, yr + 0.01, B.railZ1), box(bx0, yr + (B.plateZ1 - B.railZ1), B.railZ0, bx1, B.y1, B.plateZ1)]));
+    adds.push(Manifold.hull([box(bx0, yr, B.railZ0, bx1, yr + 0.01, B.railZ1), box(bx0, yr + (B.plateZ1 - B.railZ1), B.railZ0, bx1, B.py1, B.plateZ1)]));
   }
   // the bosses: a square frustum round each window, from bossW at the plate's front to seatW at the seat, its flank along the funnel's
   for (const [x, y] of B.windows) adds.push(Manifold.hull([

@@ -1264,6 +1264,14 @@ fifty-fifth cut's funnel bosses return round the windows as the lead-in,
 0.1 off the funnels' flanks so the carrier on the ledge stays the datum.
 A01 and A02 unchanged, byte for byte.
 
+Sixty-third cut (2026-12-08): the owner, with the sixty-second printed,
+"make the actual bracket a bit thicker so it doesnt snap along the camera
+inserts during inserting". The plate goes from 1.7 to 2.0 thick (0.2
+under the relieved face, from 0.5) and from 4.0 to 4.4 beside each window
+(0.35 left in the relief, from 0.75). The shell is not reprinted: A01 and
+A02 unchanged, byte for byte. Where the printed part broke is not
+recorded; if the new one breaks, photograph the break before the next cut.
+
 ## Files changed
 
 - `hardware/cad/KINO_CARRIER_BODY/` (new; `print/` and `coupons/`)
