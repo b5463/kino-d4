@@ -102,6 +102,16 @@ KINO has no published release yet. Changes intended for the first release collec
   salmon (0xffc0b0, 0xffa893) to keep 4.5:1 on blue. The start mark fades
   on a straight mix from the page. The theme test checks each launch row
   for its ink at 4.5:1 rest and pressed, and its mark at 3:1 on the page.
+- **Firmware 0.4.74: the last filled fields are the page in a frame
+  (#280).** A gallery tile with no picture yet, a tile's facts strip, the
+  star's plate, a missing quarter of a quad and the photograph's letterbox
+  are `K_GROUND`. The Roll's QR panel, the capture strip and the storage
+  bar are `K_GROUND` in a 2 px `K_INK` frame; the strip's accent is a 6 px
+  bar down its edge. A dead control's mark is `dim_ink(K_INK_QUIET,
+  K_GROUND)`: at `K_INK_QUIET` it sat one step under a live one and read
+  as live. `firmware/UI_DIRECTION.md` describes the square design, and the
+  mock screen in `packages/test-fixtures` paints the blue palette, the
+  four launch shades and the full-width menu.
 - **Firmware 0.4.74: the soft shutter is off the finder (#279).** The SHOOT
   button of 0.4.70 stood in for a shutter switch that is now fitted. The
   button, its hit test and `ui.softShutter` are removed; the key and

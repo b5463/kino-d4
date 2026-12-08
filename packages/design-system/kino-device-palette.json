@@ -11,7 +11,7 @@
     },
     "K_SURFACE": {
       "hex": "2028e6",
-      "note": "A tile still loading, the pane behind a photograph, a capture strip. One step off the ground."
+      "note": "One step off the ground. Little is filled with it since #280; K_TOAST still points at it."
     },
     "K_ROW": {
       "hex": "2831f0",
@@ -23,7 +23,7 @@
     },
     "K_OFF": {
       "hex": "3038c8",
-      "note": "A neutral press, an empty four-mark cell, a tile still loading. Only K_INK goes on it."
+      "note": "An empty four-mark cell, a segment under a finger, a dialog's photograph not in memory. Only K_INK goes on it."
     },
     "K_EDGE": {
       "hex": "b9bcff",
@@ -39,29 +39,29 @@
     },
     "K_FAULT": {
       "hex": "ffa893",
-      "note": "Red as a mark or a fill: a lost camera, a destructive press. Ink on it is K_GROUND."
+      "note": "The fault colour as a mark or a fill, a pale salmon on the blue page: a lost camera, a destructive press. Ink on it is K_GROUND."
     },
     "K_FAULT_INK": {
       "hex": "ffc0b0",
-      "note": "Red as type on the ground and on a row."
+      "note": "The fault colour as type on the ground and on a row."
     }
   },
   "roles": {
     "K_FACE": {
       "is": "K_GROUND",
-      "note": "The face of the menu and every detail screen: the ground, as on MAO."
+      "note": "The face of the menu and every detail screen: the ground."
     },
     "K_ON": {
       "is": "K_INK",
-      "note": "A selection that stays: the live segment, a toggle that is on, a favourite that is set. Ink, not colour; colour is for a press."
+      "note": "A control under a finger and the toast: the page inverted. What is selected and stays is K_SEL."
     },
     "K_ON_INK": {
       "is": "K_GROUND",
-      "note": "The label or knob on K_ON: 17.4:1."
+      "note": "The label on K_ON."
     },
     "K_TITLE": {
       "is": "K_INK",
-      "note": "A screen's or a dialog's title. Monochrome at rest."
+      "note": "A screen's or a dialog's title."
     },
     "K_MARK": {
       "is": "K_INK",
@@ -69,7 +69,7 @@
     },
     "K_TOAST": {
       "is": "K_SURFACE",
-      "note": "The toast's plate, with a K_EDGE outline and K_INK words. A remark is not an event and carries no colour."
+      "note": "Kept for the name: the toast is drawn K_ON with K_ON_INK words."
     }
   },
   "arrays": {

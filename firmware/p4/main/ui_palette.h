@@ -19,8 +19,8 @@
 #define K_GROUND RGB(0x1a, 0x22, 0xe0) /* 0x191C */
 /* Black: the scrim over a screen and the panel going dark. */
 #define K_SCRIM RGB(0x00, 0x00, 0x00) /* 0x0000 */
-/* A tile still loading, the pane behind a photograph, a capture strip. One step
- * off the ground.
+/* One step off the ground. Little is filled with it since #280; K_TOAST still
+ * points at it.
  */
 #define K_SURFACE RGB(0x20, 0x28, 0xe6) /* 0x215C */
 /* A row face where one is still filled. K_INK on it is 4.5:1 or more. */
@@ -29,8 +29,8 @@
  * a bar.
  */
 #define K_RULE RGB(0x4b, 0x53, 0xff) /* 0x4A9F */
-/* A neutral press, an empty four-mark cell, a tile still loading. Only K_INK
- * goes on it.
+/* An empty four-mark cell, a segment under a finger, a dialog's photograph not
+ * in memory. Only K_INK goes on it.
  */
 #define K_OFF RGB(0x30, 0x38, 0xc8) /* 0x31D9 */
 /* The 1 px frame of a panel or a switch that is off: 3:1 or more on the ground.
@@ -44,11 +44,11 @@
  * a row.
  */
 #define K_INK_QUIET RGB(0xcd, 0xd0, 0xff) /* 0xCE9F */
-/* Red as a mark or a fill: a lost camera, a destructive press. Ink on it is
- * K_GROUND.
+/* The fault colour as a mark or a fill, a pale salmon on the blue page: a lost
+ * camera, a destructive press. Ink on it is K_GROUND.
  */
 #define K_FAULT RGB(0xff, 0xa8, 0x93) /* 0xFD52 */
-/* Red as type on the ground and on a row. */
+/* The fault colour as type on the ground and on a row. */
 #define K_FAULT_INK RGB(0xff, 0xc0, 0xb0) /* 0xFE16 */
 
 /* Every colour above, for host_tests/test_theme.c. */
@@ -56,23 +56,21 @@
   X(K_OFF) X(K_EDGE) X(K_INK) X(K_INK_QUIET) X(K_FAULT) X(K_FAULT_INK)
 
 /* Roles: what a colour is used for. Each is one of the colours above. */
-/* The face of the menu and every detail screen: the ground, as on MAO. */
+/* The face of the menu and every detail screen: the ground. */
 #define K_FACE K_GROUND
-/* A selection that stays: the live segment, a toggle that is on, a favourite
- * that is set. Ink, not colour; colour is for a press.
+/* A control under a finger and the toast: the page inverted. What is selected
+ * and stays is K_SEL.
  */
 #define K_ON K_INK
-/* The label or knob on K_ON: 17.4:1. */
+/* The label on K_ON. */
 #define K_ON_INK K_GROUND
-/* A screen's or a dialog's title. Monochrome at rest. */
+/* A screen's or a dialog's title. */
 #define K_TITLE K_INK
 /* The ODD JOBS mark at the start, at sleep and at power-down. Marks are ink,
  * never colour.
  */
 #define K_MARK K_INK
-/* The toast's plate, with a K_EDGE outline and K_INK words. A remark is not an
- * event and carries no colour.
- */
+/* Kept for the name: the toast is drawn K_ON with K_ON_INK words. */
 #define K_TOAST K_SURFACE
 
 /* The launch shade: the SHOOT plate. Four since #280: acid, red, cream, black.

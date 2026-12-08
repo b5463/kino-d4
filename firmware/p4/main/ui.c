@@ -2590,7 +2590,10 @@ static uint16_t ctl_face(int x, int y, int w, int h, int r, ctl_t st, uint16_t g
     case CTL_DEAD:
       fill(x, y, w, h, K_GROUND);
       frame(x, y, w, h, 1, K_RULE);
-      return K_INK_QUIET;
+      /* The quietest ink that still clears the floor: a dead control's mark
+       * was K_INK_QUIET, which on the blue page sat one step under a live
+       * one and read as live. */
+      return dim_ink(K_INK_QUIET, K_GROUND);
     default:
       fill(x, y, w, h, K_GROUND);
       frame(x, y, w, h, 2, st == CTL_DANGER ? K_FAULT_INK : K_INK);
@@ -6401,9 +6404,10 @@ static void draw_gallery(void) {
        * is the loudest thing on the screen - which is the opposite of what a
        * tile that has nothing to show yet should be. Seen on a contact sheet
        * of the whole product, where it read as a hole in the grid. */
-      fill(x, y, G_TILE_W, G_TILE_H, K_OFF);
+      /* #280: the page itself inside the tile's frame, not a lighter field. */
+      fill(x, y, G_TILE_W, G_TILE_H, K_GROUND);
     } else {
-      fill(x, y, G_TILE_W, G_TILE_H, K_SURFACE);
+      fill(x, y, G_TILE_W, G_TILE_H, K_GROUND);
       text_mid(K_TYPE_CAPTION, x + G_TILE_W / 2, y + G_TILE_H / 2 - 9, "NO IMAGE", K_INK_QUIET);
     }
     /* The facts, on a plate along the picture's bottom edge rather than in a
@@ -6433,7 +6437,7 @@ static void draw_gallery(void) {
       st[k] = (slots[i].have & (1u << k)) ? FM_ON : (slots[i].partial ? FM_LOST : FM_ABSENT);
     }
     const int sy0 = y + G_TILE_H - G_STRIP;
-    fill(x, sy0, G_TILE_W, G_STRIP, K_SURFACE);
+    fill(x, sy0, G_TILE_W, G_STRIP, K_GROUND);
     /* The mark is 8 px in a 20 px strip and the type is 18, so each sits in
      * the strip's middle on its own terms: 6 above the cells, 1 above the
      * line. Dark-ground cells, which is the variant the capture banner uses. */
@@ -6465,7 +6469,7 @@ static void draw_gallery(void) {
      * white star on a bright sky is not a mark. */
     if (slots[i].favorite) {
       const int sx = x + G_TILE_W - GRID - STAR_PLATE, sy = y + GRID;
-      round_rect(sx, sy, STAR_PLATE, STAR_PLATE, R_PILL(STAR_PLATE), K_SURFACE);
+      round_rect(sx, sy, STAR_PLATE, STAR_PLATE, R_PILL(STAR_PLATE), K_GROUND);
       icon(ICON_STAR, sx + STAR_PLATE / 2, sy + STAR_PLATE / 2, K_INK);
     }
   }
@@ -6611,7 +6615,7 @@ static bool photo_open(const gallery_item_t *it) {
   for (int i = 0; i < 3; i++) {
     char path[128];
     snprintf(path, sizeof path, "%s/%s/%s", CAPTURES_DIR, it->id, TRY[i]);
-    if (thumb_load(path, s_photo, PH_W, PH_H, K_SURFACE) == ESP_OK) {
+    if (thumb_load(path, s_photo, PH_W, PH_H, K_GROUND) == ESP_OK) {
       s_photo_ok = true;
       break;
     }
@@ -6689,7 +6693,7 @@ static bool photo_open(const gallery_item_t *it) {
       s_wig_pin_x = it->pivot_x;
       s_wig_pin_y = it->pivot_y;
       s_wig_wait = true;
-    } else if (gallery_frames_begin(it->id, fw, fh, K_SURFACE, off, &gen) == ESP_OK) {
+    } else if (gallery_frames_begin(it->id, fw, fh, K_GROUND, off, &gen) == ESP_OK) {
       s_wig_gen = gen;
     }
   }
@@ -6762,7 +6766,7 @@ static bool match_start(const char *id, bool has_prior, const pure_cam_offset_t 
 static void wiggle_begin_frames(const pure_cam_offset_t *off) {
   uint32_t gen = 0;
   s_wig_wait = false;
-  if (gallery_frames_begin(s_photo_id, s_wig_fw, s_wig_fh, K_SURFACE, off, &gen) == ESP_OK) {
+  if (gallery_frames_begin(s_photo_id, s_wig_fw, s_wig_fh, K_GROUND, off, &gen) == ESP_OK) {
     s_wig_gen = gen;
   }
 }
@@ -7311,7 +7315,7 @@ static void draw_photo(void) {
       if (fp != NULL) {
         blit_rows(fp, qw, qx, qy, qw, qh);
       } else {
-        fill(qx, qy, qw, qh, K_SURFACE);
+        fill(qx, qy, qw, qh, K_GROUND);
         fm_cell_t gst[4];
         for (int k = 0; k < 4; k++) gst[k] = (s_wig_have & (1u << k)) ? FM_ON : FM_OFF;
         /* Red when the lens was asked; an outline when it was never asked. */
@@ -7333,7 +7337,7 @@ static void draw_photo(void) {
   } else if (src != NULL) {
     blit_rows(src, PH_W, px, py, PH_W, PH_H);
   } else {
-    fill(px, py, PH_W, PH_H, K_SURFACE);
+    fill(px, py, PH_W, PH_H, K_GROUND);
     text_mid(K_TYPE_LABEL, px + PH_W / 2, py + PH_H / 2 - 12, "NO IMAGE", K_INK_QUIET);
   }
   /* The picture in a well, in the dark chrome's own tones. It was a 1 px
@@ -7781,7 +7785,8 @@ static void draw_roll(void) {
     /* The QR on its own rounded card, with what it is for under it: the
      * guests see this half from across a table, the owner reads the other.
      * The quiet zone is inside draw_qr_centred's box; the card is outside it. */
-    round_rect(RL_M, RL_TOP, RL_QR_COL_W, UI_H - RL_TOP - PAGE_M, UI_R, K_ROW);
+    fill(RL_M, RL_TOP, RL_QR_COL_W, UI_H - RL_TOP - PAGE_M, K_GROUND);
+    frame(RL_M, RL_TOP, RL_QR_COL_W, UI_H - RL_TOP - PAGE_M, 2, K_INK);
     const int side = draw_qr_centred(&s_qr, RL_QR_CX, RL_TOP + 12, RL_QR_BOX - 40);
     if (side > 0) {
       const char *addr = roll.guest_url;
@@ -7792,7 +7797,7 @@ static void draw_roll(void) {
         /* The quiet voice measured on the card it sits on, not a fixed grey:
          * K_INK_QUIET on the old row was 4.41:1 (#176). */
         text_mid(K_TYPE_BODY, RL_QR_CX, RL_TOP + 12 + side + 10 + K_TYPE_CAPTION->line_h + 2, addr,
-                 dim_ink(K_INK, K_ROW));
+                 dim_ink(K_INK, K_GROUND));
       }
     }
   } else {
@@ -8923,7 +8928,8 @@ static void draw_storage(void) {
   const int bx = PAGE_M, bw = UI_W - 2 * PAGE_M, bh = ST_GAUGE_H;
   const uint64_t total_b = sd.capacity_bytes;
   const uint64_t used = total_b > sd.free_bytes ? total_b - sd.free_bytes : 0;
-  round_rect(bx, by, bw, bh, R_PILL(bh), K_RULE);
+  fill(bx, by, bw, bh, K_GROUND);
+  frame(bx, by, bw, bh, 2, K_INK);
   if (total_b > 0) {
     /* 64-bit before the divide: a 32 GB card times bw overflows 32 bits. */
     int fw = (int)((used * (uint64_t)(bw - 6)) / total_b);
@@ -9517,9 +9523,10 @@ static void draw_strip(const fm_cell_t *st, const char *line, uint16_t accent, i
     w = PH_W - 2 * GRID;
     y = PH_STRIP_Y;
   }
-  round_rect(x, y, w, h, UI_R, K_SURFACE);
-  round_rect(x, y, 6 + UI_R, h, UI_R, accent);
-  fill(x + 6, y, UI_R, h, K_SURFACE);
+  /* #280: the page with an ink frame; the accent is a bar down its edge. */
+  fill(x, y, w, h, K_GROUND);
+  frame(x, y, w, h, 2, K_INK);
+  fill(x, y, 6, h, accent);
 
   const int cell = 12;
   const int mx = x + 18;
