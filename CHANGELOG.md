@@ -40,6 +40,22 @@ KINO has no published release yet. Changes intended for the first release collec
   `?legacy=1` still open it); the customer shell never links to it. The
   review time offers 3 s and Until you tap because the firmware keeps 1–3 s
   or hold. Time zone is not a setting: Studio sets the clock on connect.
+- **Firmware 0.4.74: the four lenses of a wigglegram shoot on one exposure
+  (#275).** `wiggle.lockLoops` is on by default. Each sensor's exposure loop
+  stops once its own average is inside 59..70, so a lens that climbs from
+  below stops at the bottom of that band and one that comes down stops at
+  the top, and exposure moves a whole 50 Hz band (98 lines) at a time. On
+  the bench on 2026-12-08, facing a lamp, after the camera bank woke from
+  its idle power-down: lenses 1, 3 and 4 stayed on one band of exposure and
+  lens 2 landed on two, three or five from one wake to the next, 30 % apart
+  in mean luma, and none of them moved again in ten minutes. With the lock
+  the body reads the finder lens's exposure, gain and white balance before
+  the trigger and writes them into all four; the same scene came out 8 %
+  apart across the lenses. A press takes about 0.5 s longer (2.2 s against
+  1.4 to 1.8 s). The modules' own sensitivity differences now show (5 to 8
+  luma points on a flat scene, 2026-12-01); the per-lens trim of #263 is
+  what removes them. Quad is unchanged: each slot keeps its own loops. Set
+  `wiggle.lockLoops` to false to shoot on the sensors' own loops.
 - **Firmware 0.4.74: four frames in a dark room (#274).** A shutter press in
   a dim scene saved 2/4 or 3/4, or nothing, and took 5 s. Three causes on the
   node, found on the bench on 2026-12-08:

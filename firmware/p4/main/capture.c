@@ -1337,13 +1337,24 @@ static void apply_sensor_settings(uint32_t ask, capture_report_t *r) {
  * photograph is never withheld for it.
  *
  * Wiggle only: a quad shot gives each slot its own look, and a look's
- * exposure bias is a loop setting. `wiggle.lockLoops` turns it on; OFF by
- * default, measured: with the registers identical the four frames of one
- * flat scene spread 5 to 8 luma points and 7 to 9 in balance (five
+ * exposure bias is a loop setting. `wiggle.lockLoops` is ON by default
+ * since #275 (owner's decision, 2026-12-08); false turns it off.
+ *
+ * What it costs, measured: with the registers identical the four frames of
+ * one flat scene spread 5 to 8 luma points and 7 to 9 in balance (five
  * captures, 2026-12-01), while the auto loops converge to within 1 point
- * on the same scene. The modules differ in sensitivity and colour and the
- * loops hide it. The lock earns its default once a per-lens trim (#263)
- * scales what it writes to each module.
+ * on the same scene when they have all arrived from the same side. The
+ * modules differ in sensitivity and colour and the loops hide it; a
+ * per-lens trim (#263) is what removes that.
+ *
+ * What the auto loops cost, measured (#275, 2026-12-08): each sensor stops
+ * moving once its average is inside 59..70 (0x3A0F/0x3A10, and 0x3A1B/
+ * 0x3A1E the same), so a lens that arrives from below stops at 59 and one
+ * from above at 70, and exposure moves a whole 50 Hz band at a time. After
+ * a wake of the camera bank three lenses sat on 1568/25..30 and the fourth
+ * on 3136, 4704 or 7840 from one wake to the next, 30 % apart in a scene
+ * with a clipped lamp, and stayed there. The lock on the same scene: four
+ * lenses on one exposure and gain, 8 % apart, 0.5 s longer per press.
  */
 /*
  * Bench telemetry: each lens's own exposure and gain, in the sensor's
@@ -1710,7 +1721,7 @@ esp_err_t capture_fire(const char *source, capture_report_t *out) {
    * (ENCODE_SETTLE_US on its side), so the trigger pays at most one frame. */
   r.loop_from = -1;
   tel_loops("before", ask);
-  if (strcmp(r.mode, "quad") != 0 && config_bool("wiggle.lockLoops", false)) {
+  if (strcmp(r.mode, "quad") != 0 && config_bool("wiggle.lockLoops", true)) {
     lock_loops(ask, s_thumb_cam, &r);
   }
 
