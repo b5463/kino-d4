@@ -1183,7 +1183,16 @@ static const uint8_t *corner_cov(int r) {
   return cache[slot];
 }
 
+/** A hard frame `t` px thick, inside the rectangle (#280). */
+static void frame(int x, int y, int w, int h, int t, uint16_t c) {
+  fill(x, y, w, t, c);
+  fill(x, y + h - t, w, t, c);
+  fill(x, y + t, t, h - 2 * t, c);
+  fill(x + w - t, y + t, t, h - 2 * t, c);
+}
+
 static void round_rect(int x, int y, int w, int h, int r, uint16_t c) {
+  r = 0; /* #280: no round corner anywhere */
   if (r * 2 > w) r = w / 2;
   if (r * 2 > h) r = h / 2;
   if (r < 1) {
@@ -1253,6 +1262,7 @@ static void round_rect(int x, int y, int w, int h, int r, uint16_t c) {
 
 /** A one-pixel rounded outline, on the shape round_rect() would fill. */
 static void round_outline(int x, int y, int w, int h, int r, uint16_t c) {
+  r = 0; /* #280 */
   if (s_dl.rec) {
     dl_cmd_t *k = dl_push(DL_ROUTLINE, x, y, x + w, y + h);
     if (k) { k->a = x; k->b = y; k->c = w; k->d = h; k->e = r; k->col = c; }
@@ -1309,6 +1319,7 @@ static void round_outline(int x, int y, int w, int h, int r, uint16_t c) {
  * flickers along its edge.
  */
 static void cut_corners(int x, int y, int w, int h, float rad, uint16_t behind) {
+  rad = 0.0f; /* #280: pictures keep their corners */
   if (rad < 0.4f) return;
   if (s_dl.rec) {
     dl_cmd_t *k = dl_push(DL_CUT, x, y, x + w, y + h);
@@ -1431,7 +1442,8 @@ static uint16_t edge_ink(uint16_t ground) {
 
 /** A thing you read. Flat, and no edge - it is not going anywhere. */
 static void well(int x, int y, int w, int h) {
-  round_rect(x, y, w, h, UI_R, K_SURFACE);
+  fill(x, y, w, h, K_GROUND);
+  frame(x, y, w, h, 1, K_EDGE);
 }
 
 /**
@@ -1821,7 +1833,35 @@ static void glyph_blend(const ui_glyph_t *g, int pen, int baseline, uint16_t ink
   }
 }
 
+/* #280: type set at a whole multiple of its face, each coverage sample a
+ * block. The menu's SHOOT is the 75 px face at 2: 150 px of line on a 192 px
+ * plate, with no larger face baked for it. */
+static int s_text_scale = 1;
+static void glyph_blend_x(const ui_glyph_t *g, int pen, int baseline, uint16_t ink, int sc) {
+  if (g->cov == NULL) return;
+  const int gw = g->w * sc, gh = g->h * sc;
+  PX_BLEND((size_t)gw * gh);
+  const int gx = pen + g->bx * sc;
+  const int gy = baseline - g->by * sc;
+  const gfx_target_t *t = TG;
+  if (gx + gw <= t->x0 || gy + gh <= t->y0 || gx >= CV_X1(t) || gy >= CV_Y1(t)) return;
+  const int c0 = gx < t->x0 ? t->x0 - gx : 0;
+  const int c1 = gx + gw > CV_X1(t) ? CV_X1(t) - gx : gw;
+  for (int r = 0; r < gh; r++) {
+    const int py = gy + r;
+    if (py < t->y0 || py >= CV_Y1(t)) continue;
+    const uint8_t *src = g->cov + (size_t)(r / sc) * g->w;
+    uint16_t *dst = cv_ptr(t, gx, py);
+    for (int c = c0; c < c1; c++) {
+      const int a = src[c / sc];
+      if (a == 0) continue;
+      dst[c] = a >= 254 ? ink : mix(dst[c], ink, a);
+    }
+  }
+}
+
 static void text(const ui_font_t *f, int x, int y, const char *s, uint16_t ink) {
+  const int sc = s_text_scale;
 #if KINO_UI_AUDIT
   /* Every string this shell sets is either a literal broken by hand or a
    * snprintf of somebody's data, and both run out of room silently:
@@ -1842,19 +1882,19 @@ static void text(const ui_font_t *f, int x, int y, const char *s, uint16_t ink) 
      * a missing word. Everything on these screens sits inside PAGE_M except
      * the header plate and the viewfinder's own status bar, and both of those
      * are chrome that draws its own ground to the edge. */
-    const int w = text_w(f, s);
+    const int w = text_w(f, s) * sc;
     const bool over_side = x < PAGE_M || x + w > UI_W - PAGE_M;
     const bool over_end =
-        !s_audit_chrome && (y < BODY_Y - HEAD_H || y + f->line_h > UI_H - PAGE_M);
+        !s_audit_chrome && (y < BODY_Y - HEAD_H || y + f->line_h * sc > UI_H - PAGE_M);
     if (over_side || over_end) {
-      ui_audit_text(x, y, w, f->line_h, s);
+      ui_audit_text(x, y, w, f->line_h * sc, s);
     }
     /* Chrome - the finder's bar, the capture strip, a banner - is a row of
      * chips, each its own surface; it has no column to line up with. */
     if (s_audit_align == 0 && !s_audit_chrome) ui_audit_edge(s_audit_ink_x >= 0 ? s_audit_ink_x : x);
   }
 #endif
-  const int baseline = y + f->ascent;
+  const int baseline = y + f->ascent * sc;
   if (s_dl.rec) {
     /* The exact box of the set glyphs, so a string in another tile costs
      * that tile nothing at all. */
@@ -1864,20 +1904,20 @@ static void text(const ui_font_t *f, int x, int y, const char *s, uint16_t ink) 
       if (i < 0 || i >= f->count) continue;
       const ui_glyph_t *g = &f->glyphs[i];
       if (g->cov != NULL) {
-        const int gx = pen + g->bx, gy = baseline - g->by;
+        const int gx = pen + g->bx * sc, gy = baseline - g->by * sc;
         if (gx < bx0) bx0 = gx;
         if (gy < by0) by0 = gy;
-        if (gx + g->w > bx1) bx1 = gx + g->w;
-        if (gy + g->h > by1) by1 = gy + g->h;
+        if (gx + g->w * sc > bx1) bx1 = gx + g->w * sc;
+        if (gy + g->h * sc > by1) by1 = gy + g->h * sc;
       }
-      pen += g->adv;
+      pen += g->adv * sc;
     }
     if (bx0 >= bx1 || by0 >= by1) return;
     dl_cmd_t *k = dl_push(DL_TEXT, bx0, by0, bx1, by1);
     if (k) {
       const int at = dl_str(s);
       if (at < 0) { s_dl.n--; return; }
-      k->p = f; k->a = x; k->b = y; k->g = at; k->col = ink;
+      k->p = f; k->a = x; k->b = y; k->e = sc; k->g = at; k->col = ink;
     }
     return;
   }
@@ -1888,9 +1928,16 @@ static void text(const ui_font_t *f, int x, int y, const char *s, uint16_t ink) 
     const int i = (unsigned char)*s - f->first;
     if (i < 0 || i >= f->count) continue;
     const ui_glyph_t *g = &f->glyphs[i];
-    glyph_blend(g, x, baseline, ink);
-    x += g->adv;
+    if (sc == 1) glyph_blend(g, x, baseline, ink);
+    else glyph_blend_x(g, x, baseline, ink, sc);
+    x += g->adv * sc;
   }
+}
+
+static void text_big(const ui_font_t *f, int x, int y, const char *s, uint16_t ink, int sc) {
+  s_text_scale = sc;
+  text(f, x, y, s, ink);
+  s_text_scale = 1;
 }
 
 static void text_right(const ui_font_t *f, int x, int y, const char *s, uint16_t ink) {
@@ -2463,10 +2510,12 @@ static const icon_mask_t *icon_mask(icon_t id) {
 
 /** Mark `id` centred on (cx, cy), in `ink`. */
 static void icon(icon_t id, int cx, int cy, uint16_t ink) {
-  const icon_mask_t *m = icon_mask(id);
-  if (m->x1 <= m->x0) return;
-  mask_blit(m->cov + (size_t)m->y0 * ICON_PX + m->x0, m->x1 - m->x0, m->y1 - m->y0, ICON_PX,
-            cx - ICON_PX / 2 + m->x0, cy - ICON_PX / 2 + m->y0, ink);
+  /* #280: a mark is a character in the label face, or nothing. */
+  (void)icon_mask;
+  const char *s = id == ICON_BACK ? "<-" : id == ICON_PREV ? "<" : id == ICON_NEXT ? ">"
+                : id == ICON_BOLT ? "F" : id == ICON_STAR ? "*" : NULL;
+  if (s == NULL) return;
+  text_mid(K_TYPE_LABEL, cx, cy - K_TYPE_LABEL->line_h / 2, s, ink);
 }
 
 /* ------------------------------------------------------------------ */
@@ -2506,26 +2555,24 @@ typedef enum {
 static uint16_t ctl_rest_face(uint16_t ground) { return ground == K_GROUND ? K_SURFACE : K_OFF; }
 
 static uint16_t ctl_face(int x, int y, int w, int h, int r, ctl_t st, uint16_t ground) {
+  (void)r;
+  (void)ground;
   switch (st) {
     case CTL_DOWN:
-      round_rect(x, y, w, h, r, K_PRESS);
-      return K_PRESS_INK;
     case CTL_ON:
-      round_rect(x, y, w, h, r, K_ON);
+      fill(x, y, w, h, K_ON);
       return K_ON_INK;
     case CTL_DANGER_DOWN:
-      round_rect(x, y, w, h, r, K_FAULT);
+      fill(x, y, w, h, K_FAULT);
       return K_GROUND;
-    case CTL_DEAD: {
-      const uint16_t face = ctl_rest_face(ground);
-      round_rect(x, y, w, h, r, face);
-      return contrast(K_INK_QUIET, face) >= 4.5f ? K_INK_QUIET : dim_ink(K_INK, face);
-    }
-    default: {
-      round_rect(x, y, w, h, r, ctl_rest_face(ground));
-      round_outline(x, y, w, h, r, edge_ink(ground));
+    case CTL_DEAD:
+      fill(x, y, w, h, K_GROUND);
+      frame(x, y, w, h, 1, K_RULE);
+      return K_INK_QUIET;
+    default:
+      fill(x, y, w, h, K_GROUND);
+      frame(x, y, w, h, 2, st == CTL_DANGER ? K_FAULT_INK : K_INK);
       return st == CTL_DANGER ? K_FAULT_INK : K_INK;
-    }
   }
 }
 
@@ -2981,6 +3028,7 @@ static void render_restarting(void *ctx) {
  * other length the screen moves for.
  */
 static bool look_current_id(char *out, size_t cap);
+static const char *shoot_look_name(void);
 
 /*
  * The four cameras, as ui_pass() last read them.
@@ -3874,7 +3922,7 @@ static void draw_header(screen_t s) {
    * the whole band separates the header from the page. The plate was the
    * brightest object on every screen and it carried one word. */
   const int cap_x = hd_plate_x(s);
-  fill(PAGE_M, HEAD_H - 2, UI_W - 2 * PAGE_M, 1, K_RULE);
+  fill(0, HEAD_H - 2, UI_W, 2, K_INK);
 
   /* Back, as a system button on the hand's side. The mark is ICON_BACK, an
    * arrow: the pager's chevrons are the item before and after, and the way
@@ -3900,7 +3948,8 @@ static void draw_header(screen_t s) {
 /** A reading, set into the page. Flat: a recess is a darker field now, not a
  *  groove, because there are no grooves left anywhere else. */
 static void status_panel(int x, int y, int w, int h) {
-  round_rect(x, y, w, h, UI_R, K_SURFACE);
+  fill(x, y, w, h, K_GROUND);
+  frame(x, y, w, h, 1, K_EDGE);
 }
 
 /**
@@ -3926,7 +3975,8 @@ static void status_panel(int x, int y, int w, int h) {
 static void group_box(int x, int y, int w, int h, const char *legend, uint16_t ink,
                       const char *note) {
   const int cap_h = (legend != NULL || note != NULL) ? K_TYPE_CAPTION->line_h + 4 : 0;
-  round_rect(x, y + cap_h, w, h - cap_h, UI_R, K_SURFACE);
+  fill(x, y + cap_h, w, h - cap_h, K_GROUND);
+  frame(x, y + cap_h, w, h - cap_h, 1, K_EDGE);
   /* The legend on the inset its contents are set at, so a box and what is
    * in it share one left edge. */
   if (legend != NULL) text(K_TYPE_CAPTION, x + INSET_TEXT, y, legend, ink);
@@ -3987,11 +4037,11 @@ static void draw_row_face(int x, int w, int y, int h, int idx, bool numbered, bo
    * merely where the keyboard is must not look like the row that is about to
    * happen, and on a destructive question that is not a style point.
    */
-  const uint16_t rest = tone == ROW_CANCEL ? K_OFF : K_ROW;
-  const uint16_t face = !pressed ? rest : tone == ROW_DANGER ? K_FAULT : K_PRESS;
-  const uint16_t lit_ink = tone == ROW_DANGER ? K_GROUND : K_PRESS_INK;
+  const uint16_t face = !pressed ? K_GROUND : tone == ROW_DANGER ? K_FAULT : K_ON;
+  const uint16_t lit_ink = K_GROUND;
   const bool lit = pressed;
-  round_rect(x, y, w, h, UI_R, face);
+  fill(x, y, w, h, face);
+  fill(x, y + h, w, 2, tone == ROW_DANGER ? K_FAULT_INK : K_INK);
 
   /* The second voice, measured against the row's OWN tone rather than set to
    * a fixed grey. A row can be K_ROW or K_OFF at rest, and one grey cannot be
@@ -4057,7 +4107,6 @@ static void draw_row_face(int x, int w, int y, int h, int idx, bool numbered, bo
     }
   }
 
-  if (arrow && enabled) icon(ICON_NEXT, x + w - INSET_TEXT - 5, y + h / 2, ink);
   if (focused) focus_inset(x, y, w, h, lit ? lit_ink : K_INK);
 }
 
@@ -4131,14 +4180,13 @@ static void draw_list_frame(void) {
  * away first.
  */
 static void draw_toggle(int x, int y, bool on, bool focused, uint16_t ground) {
-  const int w = 52, h = 28, r = h / 2;
-  round_rect(x, y, w, h, r, on ? K_ON : K_OFF);
-  /* Off is a dark track on a dark row: 1.4:1 without an edge. The edge is
-   * what makes it a control rather than a shadow, in whichever ink the row
-   * it sits on can show. */
-  if (!on) round_outline(x, y, w, h, r, edge_ink(ground));
-  disc(on ? x + w - r : x + r, y + r, (float)r - 4.0f, on ? K_ON_INK : K_INK);
-  if (focused) focus_ring(x - 3, y - 3, w + 6, h + 6, (h + 6) / 2, K_INK);
+  const int w = 52, h = 28;
+  (void)ground;
+  fill(x, y, w, h, on ? K_ON : K_GROUND);
+  if (!on) frame(x, y, w, h, 1, K_EDGE);
+  text_mid(K_TYPE_CAPTION, x + w / 2, y + (h - K_TYPE_CAPTION->line_h) / 2, on ? "ON" : "OFF",
+           on ? K_ON_INK : K_INK);
+  if (focused) focus_ring(x - 3, y - 3, w + 6, h + 6, 0, K_INK);
 }
 
 /* A segmented selector: every option visible, the live one filled. */
@@ -4169,18 +4217,15 @@ static void draw_segments(int x, int y, int w, int h, const char *const *names, 
    * Three buttons side by side is three things to choose between; a track
    * with one filled position is one setting with three values, which is what
    * every one of these actually is. */
-  round_rect(x, y, w, h, UI_R, K_SURFACE);
-  /* The track's edge, at the contrast a control's boundary needs: K_SURFACE
-   * on K_FACE is 1.07:1, so without it the unselected positions were words
-   * floating on the page. */
-  round_outline(x, y, w, h, UI_R, K_EDGE);
+  fill(x, y, w, h, K_GROUND);
 
   const int cw = w / count;
   for (int i = 0; i < count; i++) {
     const int bx = x + i * cw;
     const bool on = i == selected;
-    if (on) round_rect(bx + 2, y + 2, cw - 4, h - 4, UI_R - 2, K_ON);
-    else if (pressed_idx == i) round_rect(bx + 2, y + 2, cw - 4, h - 4, UI_R - 2, K_OFF);
+    if (on) fill(bx, y, cw, h, K_ON);
+    else if (pressed_idx == i) fill(bx, y, cw, h, K_OFF);
+    if (i > 0) fill(bx, y, 2, h, K_INK);
     const uint16_t ink = on ? K_ON_INK : K_INK;
     text_mid(K_TYPE_LABEL, bx + cw / 2, y + (h - K_TYPE_LABEL->line_h) / 2, names[i], ink);
     /*
@@ -4199,6 +4244,7 @@ static void draw_segments(int x, int y, int w, int h, const char *const *names, 
     }
     if (focus_idx == i) focus_inset(bx, y, cw - 2, h, K_INK);
   }
+  frame(x, y, w, h, 2, K_INK);
 }
 
 /* Where an item index sits inside a band of `count` items starting at `base`,
@@ -4250,36 +4296,38 @@ static void human_bytes(char *out, size_t n, uint64_t bytes) {
  * 83 px rows and four gaps are 447 px, so the stack and the card end 1 px
  * above the bottom margin rather than a row being a pixel taller.
  */
-#define MZ_M PAGE_M                 /* the margin round the stack */
-#define MZ_PAD 24                   /* the one left rule, and the right one */
-#define MZ_GAP GRID
-#define MZ_COL_GAP (2 * GRID)
-#define MZ_ROW_W 352
-#define MZ_W (UI_W - 2 * MZ_M)
-#define MZ_CARD_W (MZ_W - MZ_ROW_W - MZ_COL_GAP)   /* 400 */
-#define MZ_ROW_H ((UI_H - 2 * MZ_M - 4 * MZ_GAP) / 5) /* 83 */
-#define MZ_CARD_H (5 * MZ_ROW_H + 4 * MZ_GAP)          /* 447 */
-#define MZ_ROW_Y(i) (MZ_M + ((i) - 1) * (MZ_ROW_H + MZ_GAP))
-_Static_assert(MZ_M + MZ_CARD_H <= UI_H - MZ_M && MZ_M + MZ_CARD_H >= UI_H - MZ_M - 4,
-               "the menu stack does not fill the page between its margins");
+/*
+ * #280: one plate and five ruled rows, edge to edge. SHOOT is the top 192 px
+ * of the panel in the launch shade; under it LOOK, GALLERY, ROLL, SETTINGS
+ * and POWER are 56 px rows (6.6 mm) the panel's full width, each under a 2 px
+ * ink rule, and 8 px of ink closes the page. Nothing is on one hand's side:
+ * every target runs from bezel to bezel.
+ */
+#define MZ_M PAGE_M                 /* the one left edge, and the right one */
+#define MZ_PAD 24
+#define MZ_CARD_W UI_W
+#define MZ_CARD_H 192
+#define MZ_ROW_W UI_W
+#define MZ_ROW_H 56
+#define MZ_RULE 2
+#define MZ_FOOT (UI_H - MZ_CARD_H - 5 * MZ_ROW_H) /* 8 */
+#define MZ_ROW_Y(i) (MZ_CARD_H + ((i) - 1) * MZ_ROW_H)
+_Static_assert(MZ_FOOT >= 0 && MZ_FOOT <= GRID, "the menu does not fill the page");
 _Static_assert(MZ_ROW_H >= 52, "a menu row is under the 52 px floor");
-
-static int mz_card_x(void) { return from_hand(MZ_M, MZ_CARD_W); }
-static int mz_rows_x(void) { return s_right_hand ? MZ_M : UI_W - MZ_M - MZ_ROW_W; }
 
 /** Where item `i` of the menu is. One function, so the drawing and the finger
  *  cannot disagree - which they did, the last time this screen moved. */
 static void menu_rect(int i, int *x, int *y, int *w, int *h) {
+  *x = 0;
+  *w = UI_W;
   if (i <= 0) {
-    *x = mz_card_x();
-    *y = MZ_M;
-    *w = MZ_CARD_W;
+    *y = 0;
     *h = MZ_CARD_H;
   } else {
-    *x = mz_rows_x();
     *y = MZ_ROW_Y(i);
-    *w = MZ_ROW_W;
-    *h = MZ_ROW_H;
+    /* POWER takes the foot with it, so a slice of the last row is the whole
+     * of what is under it. */
+    *h = MZ_ROW_H + (i == 5 ? MZ_FOOT : 0);
   }
 }
 
@@ -4314,7 +4362,8 @@ static uint16_t menu_face(int i, bool down) {
    * other control does.
    */
   if (i == 0) return down ? K_ACCENT_DOWN : K_ACCENT;
-  return down ? K_PRESS : K_ROW;
+  /* #280: a row is the ground between two rules, and a press inverts it. */
+  return down ? K_ON : K_GROUND;
 }
 
 /* What the camera has, in the place the reference puts its status. */
@@ -4350,24 +4399,17 @@ static void menu_card_line(char *out, size_t cap) {
  * knobs at different positions, which is what every screen behind that row
  * actually looks like; POWER is the power mark.
  */
-#define MZ_ICON ICON_BOX
-
-static void menu_icon(int i, int cx, int cy, uint16_t ink) {
-  /* Row i of the menu; 0 is the card, which has the four-mark instead. */
-  static const icon_t ROW_ICON[6] = {ICON_LOOK, ICON_LOOK, ICON_GALLERY, ICON_ROLL, ICON_SETTINGS,
-                                     ICON_POWER};
-  icon(ROW_ICON[i >= 0 && i < 6 ? i : 5], cx, cy, ink);
-}
-
 /* The card's four-mark: four MZ_MARK_CELL cells MZ_MARK_GAP apart in the
  * card's upper middle, an offline camera an MZ_MARK_KEY outline. One place,
  * because the start's cells land on it (#245). */
 #define MZ_MARK_CELL 56
 #define MZ_MARK_GAP 12
 #define MZ_MARK_KEY 3
+#define MZ_MARK_BOX (2 * MZ_MARK_CELL + MZ_MARK_GAP)
 static void card_mark_at(int x, int y, int w, int *mx, int *my) {
-  *mx = x + (w - (2 * MZ_MARK_CELL + MZ_MARK_GAP)) / 2;
-  *my = y + 18 + K_TYPE_CAPTION->line_h + 52;
+  /* #280: hard against the plate's right margin, centred on its height. */
+  *mx = x + w - MZ_PAD - MZ_MARK_BOX;
+  *my = y + (MZ_CARD_H - MZ_MARK_BOX) / 2;
 }
 /**
  * Everything on a menu item but its face, in one ink.
@@ -4398,13 +4440,13 @@ static void menu_words(int i, int x, int y, int w, int h, uint16_t ink, bool wit
     int tx = lx;
     if (worst != NULL) {
       const char *sw = sev_word(worst->sev);
-      text(K_TYPE_CAPTION, tx, y + 18, sw, ink);
+      text(K_TYPE_CAPTION, tx, y + 12, sw, ink);
       tx += text_w(K_TYPE_CAPTION, sw) + 14;
     }
     /* Over two lines, both on the title's own left edge, and cut only on the
      * second. A condition title is written for a full-width row and the card
      * is half the panel: on one line LENSES ARE NOT ANSWERING lost its verb. */
-    text_two_lines(K_TYPE_CAPTION, tx, y + 18, rx - tx, K_TYPE_CAPTION->line_h + 2, line, ink);
+    text_two_lines(K_TYPE_CAPTION, tx, y + 12, rx - MZ_MARK_BOX - MZ_PAD - tx, K_TYPE_CAPTION->line_h + 2, line, ink);
 
     /* The four, large, in the card's upper middle: the card is the panel's
      * full height now and the mark is the one thing on it that can carry
@@ -4434,25 +4476,20 @@ static void menu_words(int i, int x, int y, int w, int h, uint16_t ink, bool wit
       }
     }
 
-    text(K_TYPE_CAPTION, lx, y + h - 18 - K_TYPE_CAPTION->line_h, "TAP TO OPEN", ink);
   } else {
-    menu_icon(i, lx + MZ_ICON / 2, y + h / 2, ink);
-    /* A chevron, because every row here opens a screen and a row that opens a
-     * screen carries one everywhere else in the product. The menu was the one
-     * list without them, which is the inconsistency rather than the
-     * restraint. */
-    icon(ICON_NEXT, rx - 5, y + h / 2, ink);
-
+    /* #280: no pictogram and no chevron. The right edge carries what the row
+     * holds, as a raw value in the row's ink. */
+    char v[KDP_RECIPE_NAME_MAX + 8] = "";
     if (MENU_DEST[i] == SCR_GALLERY) {
-      /* The count, in the face every other reading on the interface is set
-       * in, clear of the chevron. */
       const int n = gallery_media_count();
-      if (n >= 0) {
-        char c[16];
-        snprintf(c, sizeof c, "%d", n);
-        text_right(K_TYPE_CAPTION, rx - 26, y + (h - K_TYPE_CAPTION->line_h) / 2, c, ink);
-      }
+      if (n >= 0) snprintf(v, sizeof v, "%d", n);
+    } else if (MENU_DEST[i] == SCR_LOOK) {
+      snprintf(v, sizeof v, "%s", shoot_look_name());
+      upcase(v);
+    } else if (MENU_DEST[i] == SCR_SETTINGS) {
+      snprintf(v, sizeof v, "%s", KINO_FW_VERSION);
     }
+    if (v[0] != '\0') text_right(K_TYPE_CAPTION, rx, y + MZ_RULE + (MZ_ROW_H - MZ_RULE - K_TYPE_CAPTION->line_h) / 2, v, ink);
   }
 
   if (!with_word) return;
@@ -4463,24 +4500,27 @@ static void menu_words(int i, int x, int y, int w, int h, uint16_t ink, bool wit
    * is not a pictogram, it is a smaller mess - and it is gone with everything
    * else that was baked. The word is the control.
    */
-  /* The word at the card's foot, over TAP TO OPEN: the reference anchors a
-   * card's content to its bottom-left and leaves the air above. */
-  if (i == 0)
-    text_ink(K_TYPE_HERO, lx, y + h - 18 - K_TYPE_CAPTION->line_h - 6 - K_TYPE_HERO->line_h, MENU_LABEL[0],
-             ink);
-  /* A row's word in TITLE: caps, so Oxanium, and the rows are 84 px with
-   * room for it. SETTINGS, the longest, is 194 px of the 238 left of the
-   * chevron. */
-  else text_ink(K_TYPE_TITLE, lx + MZ_ICON + 18, y + (h - K_TYPE_TITLE->line_h) / 2, MENU_LABEL[i], ink);
+  /* SHOOT at twice the 75 px face, its line sat on the plate's foot. */
+  if (i == 0) {
+    AUDIT_ALIGN(1);
+    text_big(K_TYPE_HERO, lx, y + MZ_CARD_H - 2 * K_TYPE_HERO->line_h + 4, MENU_LABEL[0], ink, 2);
+    AUDIT_ALIGN(0);
+  }
+  /* A pixel high of centre: POWER's line then ends on the page margin. */
+  else text_ink(K_TYPE_TITLE, lx, y + MZ_RULE + (MZ_ROW_H - MZ_RULE - K_TYPE_TITLE->line_h) / 2 - 1, MENU_LABEL[i], ink);
 }
 
 /** The ink an item's words are set in, on its face, pressed or not. */
 static uint16_t menu_ink(int i, bool down) {
-  return i == 0 ? K_ACCENT_INK : (down ? K_PRESS_INK : K_INK);
+  return i == 0 ? K_ACCENT_INK : (down ? K_ON_INK : K_INK);
 }
 
 static void menu_item(int i, int x, int y, int w, int h, bool down, bool with_word) {
-  round_rect(x, y, w, h, UI_R, menu_face(i, down));
+  fill(x, y, w, h, menu_face(i, down));
+  if (i > 0) {
+    fill(x, y, w, MZ_RULE, K_INK);
+    if (h > MZ_ROW_H) fill(x, y + MZ_ROW_H, w, h - MZ_ROW_H, K_INK);
+  }
   menu_words(i, x, y, w, h, menu_ink(i, down), with_word, true);
 }
 
@@ -5190,7 +5230,11 @@ static void dl_exec(const dl_cmd_t *c) {
     case DL_CUT: cut_corners(c->a, c->b, c->c, c->d, c->f0, c->col); break;
     case DL_DISC: disc(c->a, c->b, c->f0, c->col); break;
     case DL_SCRIM: scrim(c->a, c->b, c->c, c->d, c->col, c->e); break;
-    case DL_TEXT: text((const ui_font_t *)c->p, c->a, c->b, s_dl.str + c->g, c->col); break;
+    case DL_TEXT:
+      s_text_scale = c->e > 1 ? c->e : 1;
+      text((const ui_font_t *)c->p, c->a, c->b, s_dl.str + c->g, c->col);
+      s_text_scale = 1;
+      break;
     case DL_SHBLIT: sh_blit((const uint16_t *)c->p, c->a, c->b); break;
     case DL_SHBLIT1: sh_blit_one((const uint16_t *)c->p, c->a, c->b, c->c != 0); break;
     case DL_BLIT: blit_rows((const uint16_t *)c->p, c->a, c->b, c->c, c->d, c->e); break;
@@ -5360,9 +5404,9 @@ static const char *shoot_look_name(void) {
 /** One panel of the status bar: the recess, and its reading inside it.
  *  `down` is the pressed face, for the panels that are a control. */
 static int sh_panel(int x, int w, const char *s, bool down) {
-  round_rect(x, SH_PN_Y, w, SH_PN_H, UI_R, down ? K_PRESS : K_SURFACE);
+  round_rect(x, SH_PN_Y, w, SH_PN_H, UI_R, down ? K_ON : K_GROUND);
   text(K_TYPE_CAPTION, x + SH_PN_PAD, SH_PN_Y + (SH_PN_H - K_TYPE_CAPTION->line_h) / 2, s,
-       down ? K_PRESS_INK : K_INK);
+       down ? K_ON_INK : K_INK);
   return x + w + SH_PN_GAP;
 }
 
@@ -5579,8 +5623,8 @@ static void draw_shoot(void) {
   sh_panel(mode_x, w_mode, mode, set_down);
   if (flash_fitted) {
     /* The flash panel by hand, because it is the one with a glyph in it. */
-    const uint16_t ink = set_down ? K_PRESS_INK : K_INK;
-    round_rect(flash_x, SH_PN_Y, w_flash, SH_PN_H, UI_R, set_down ? K_PRESS : K_SURFACE);
+    const uint16_t ink = set_down ? K_ON_INK : K_INK;
+    round_rect(flash_x, SH_PN_Y, w_flash, SH_PN_H, UI_R, set_down ? K_ON : K_GROUND);
     icon(ICON_BOLT, flash_x + SH_PN_PAD + bolt_w / 2, SH_PN_Y + SH_PN_H / 2, ink);
     text(K_TYPE_CAPTION, flash_x + SH_PN_PAD + bolt_w + bolt_gap,
          SH_PN_Y + (SH_PN_H - K_TYPE_CAPTION->line_h) / 2, flash, ink);
@@ -5596,10 +5640,10 @@ static void draw_shoot(void) {
      * seconds, quiet when it does not. Never a bare OFF: the flash panel,
      * two along past MODE, can say OFF too. */
     const bool tm_down = s_pressed == SH_IT_TIMER;
-    round_rect(tm_x, SH_PN_Y, w_tm, SH_PN_H, UI_R, tm_down ? K_PRESS : K_SURFACE);
+    round_rect(tm_x, SH_PN_Y, w_tm, SH_PN_H, UI_R, tm_down ? K_ON : K_GROUND);
     text(K_TYPE_CAPTION, tm_x + SH_PN_PAD, SH_PN_Y + (SH_PN_H - K_TYPE_CAPTION->line_h) / 2,
          s_timer_on ? "TIMER 10 S" : "TIMER OFF",
-         tm_down ? K_PRESS_INK : s_timer_on ? K_INK : K_INK_QUIET);
+         tm_down ? K_ON_INK : s_timer_on ? K_INK : K_INK_QUIET);
     if (foc(SCR_SHOOT, SH_IT_TIMER)) focus_inset(tm_x, SH_PN_Y, w_tm, SH_PN_H, K_INK);
   }
   /*
@@ -6053,7 +6097,8 @@ static void draw_look(void) {
   /* No caption over the card: the header says LOOK, and with the card
    * hung from the header the caption sat on the header's rule. */
   const int hh = lk_hero_h(quad);
-  round_rect(PAGE_M, hy, LK_W, hh, UI_R, K_SURFACE);
+  fill(PAGE_M, hy, LK_W, hh, K_GROUND);
+  frame(PAGE_M, hy, LK_W, hh, 2, K_INK);
 
   char look[KDP_RECIPE_ID_MAX];
   look_display(look, sizeof look);
@@ -6073,7 +6118,7 @@ static void draw_look(void) {
   const int nx = lk_next_x();
   const int px2 = lk_prev_x();
   const bool pd = band_rel(p0, LK_IT_PREV, 2) == 0, nd = band_rel(p0, LK_IT_PREV, 2) == 1;
-  picker_pair(px2, nx, by, UI_R, K_SURFACE, have, pd, nd);
+  picker_pair(px2, nx, by, UI_R, K_GROUND, have, pd, nd);
 
   /* The name, big, hung off the card's far rule with the position above it -
    * the reference anchors a card's content to one corner and leaves the air
@@ -9326,7 +9371,8 @@ static void draw_dialog(void) {
   const int y0 = DLG_Y(sub);
 
   const int dx = dlg_x();
-  round_rect(dx, y0, DLG_W, DLG_H(sub), UI_R, K_SURFACE);
+  fill(dx, y0, DLG_W, DLG_H(sub), K_GROUND);
+  frame(dx, y0, DLG_W, DLG_H(sub), 2, K_INK);
 
   /* The title in the technical caps every screen titles things in, coloured
    * by what is about to happen; then the question, then the one line that
@@ -9917,8 +9963,9 @@ static void toast_rect(int *ox, int *oy, int *ow, int *oh) {
   if (s_screen == SCR_SHOOT) y = SH_BAR_Y - h - 10;
   int x = (UI_W - w) / 2;
   if (s_screen == SCR_MENU) {
-    y = MZ_M + MZ_CARD_H / 2 + 50;
-    x = mz_card_x() + (MZ_CARD_W - w) / 2;
+    /* Over the plate's status line: on the menu it is that line's message. */
+    y = 3;
+    x = MZ_PAD - 8;
   }
   if (s_screen == SCR_PHOTO) {
     x = ph_well_x() + (PH_W - w) / 2;
@@ -9949,9 +9996,9 @@ static void draw_toast(void) {
    */
   int x, y, w, h;
   toast_rect(&x, &y, &w, &h);
-  round_rect(x, y, w, h, UI_R, K_TOAST);
-  round_outline(x, y, w, h, UI_R, K_EDGE);
-  text_mid(K_TYPE_CAPTION, x + w / 2, y + (h - K_TYPE_CAPTION->line_h) / 2, s_toast, K_INK);
+  /* #280: the inverted chip, square. */
+  fill(x, y, w, h, K_ON);
+  text_mid(K_TYPE_CAPTION, x + w / 2, y + (h - K_TYPE_CAPTION->line_h) / 2, s_toast, K_ON_INK);
 }
 
 
@@ -10477,37 +10524,17 @@ static void open_frame(int row, float t) {
     int r1x, r1y, r1w, r1h, r5x, r5y, r5w, r5h;
     menu_rect(1, &r1x, &r1y, &r1w, &r1h);
     menu_rect(5, &r5x, &r5y, &r5w, &r5h);
-    const int rows_h = (r5y + r5h) - r1y;
-    /* Each column leaves toward the edge it is nearer, and it is GONE by the
-     * time the growing card reaches where it stood. On one clock the two
-     * edges moved at the same rate and the card looked pushed off the panel
-     * by the screen behind it, edge to edge for the whole move - two cards
-     * racing. The other column takes the first half of the move to leave
-     * (and the second half to come back), so the screen unfolds into room
-     * that is already empty. By hand it is the card's curve on that half:
-     * out in the first half of an open's time, back in the last half of a
-     * back move's. */
-    const int rows_dir = r1x < cx0 ? -1 : 1;
-    const int card_dir = -rows_dir;
-    const float ce = s_anim.by_hand ? move_ease(t < 0.5f ? 2.0f * t : 1.0f) : ease_ui(span01(t, 0.0f, 0.5f));
-    const int rows_travel = (int)(ce * (float)(r1w + MZ_M));
-    const int card_travel = (int)(ce * (float)(cw0 + MZ_M));
-
-    if (row == 0) {
-      const int sx = rows_dir * rows_travel;
-      draw_placed(draw_menu, sx, 0, r1x + sx, r1y, r1w, rows_h);
-    } else {
-      const int sx = card_dir * card_travel;
-      draw_placed(draw_menu, sx, 0, cx0 + sx, cy0, cw0, ch0);
-      const int travel = (int)(e * (float)UI_H);
-      /* Everything above the touched row, carried up. */
-      const int top_h = ry - r1y;
-      if (top_h > 0) draw_placed(draw_menu, 0, -travel, r1x, r1y - travel, r1w, top_h);
-      /* Everything below it, carried down. */
-      const int bot_y = ry + rh;
-      const int bot_h = (r5y + r5h) - bot_y;
-      if (bot_h > 0) draw_placed(draw_menu, 0, travel, r1x, bot_y + travel, r1w, bot_h);
-    }
+    (void)cx0; (void)cw0; (void)r1x; (void)r1w; (void)r1h; (void)r5x; (void)r5w;
+    /* #280: one column, so one kind of parting. Everything above the touched
+     * item lifts off the top and everything below it drops off the foot, the
+     * plate with the rows above. Opening the plate, the five rows drop. */
+    const int travel = (int)(e * (float)UI_H);
+    const int top_h = ry - cy0;
+    if (top_h > 0) draw_placed(draw_menu, 0, -travel, 0, cy0 - travel, UI_W, top_h);
+    const int bot_y = ry + rh;
+    const int bot_h = (r5y + r5h) - bot_y;
+    if (bot_h > 0) draw_placed(draw_menu, 0, travel, 0, bot_y + travel, UI_W, bot_h);
+    (void)ch0; (void)r1y;
   }
 
   /* The screen, drawn into the card and hung from its top edge: its row 0 at

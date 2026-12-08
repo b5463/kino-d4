@@ -1507,7 +1507,6 @@ static const struct {
   int item;
   const char *what;
 } HAND_SIDE[] = {
-    {SCR_MENU, 0, "menu card"},
     {SCR_SHOOT, SH_IT_BACK, "SHOOT back"},
     /* A dead pane's RESTART THE CAMERAS is that pane's content, centred on
      * it wherever it is, not chrome on the hand's side. */
@@ -2213,7 +2212,10 @@ static void check_move_takes_lift(void) {
    * as the two frames do with no scrim. Without the carry the first frame is
    * the whole scrim brighter. */
   const double drift = (first[1] - before[1]) - (first[0] - before[0]);
-  if (drift > 0.10 || drift < -0.10) {
+  /* 0.20, not 0.10: since #280 a pressed row is the inverted face, so the
+   * first frame is 0.11 off the pressed menu with no scrim at all. A dropped
+   * scrim is whole units. */
+  if (drift > 0.20 || drift < -0.20) {
     fprintf(stderr, "the row move's first frame is %.2f G6 off the scrimmed menu before it\n", drift);
     g_motion_failed = true;
   }
@@ -2722,9 +2724,9 @@ static void check_dead_send(void) {
       prev_vclock_us += 15000;
     }
     const uint16_t face = g_canvas[(PH_BTN_Y(1) + PH_BTN_H / 2) * UI_W + ph_col_x() + 6];
-    if ((face == K_PRESS) != (live != 0)) {
+    if ((face == K_ON) != (live != 0)) {
       fprintf(stderr, "send: SEND TO ROLL %s a Roll is %sdrawn pressed\n", live ? "on" : "off",
-              face == K_PRESS ? "" : "not ");
+              face == K_ON ? "" : "not ");
       g_motion_failed = true;
     }
     if (!live) {
@@ -3675,11 +3677,11 @@ static void check_dialog_room(void) {
   const int f0 = DLG_ROW_Y(sub, 0), f1 = DLG_ROW_Y(sub, 1);
   const int cx = dlg_x() + DLG_PAD, cw = DLG_W - 2 * DLG_PAD;
   const int cy = DLG_Y(sub) + DLG_TOP + K_TYPE_CAPTION->line_h + GRID, ch = K_TYPE_TITLE->line_h;
-  review_expect(dlg_box_not(cx, cy, cw, ch, K_SURFACE) == 0, "FORMAT drew a count before the card was counted");
+  review_expect(dlg_box_not(cx, cy, cw, ch, K_GROUND) == 0, "FORMAT drew a count before the card was counted");
   g_fake_total = 14;
   timer_passes(2);
   dlg_rows_expect(f0, f1, "FORMAT, the count arriving");
-  review_expect(dlg_box_not(cx, cy, cw, ch, K_SURFACE) > 0, "FORMAT's count arrived and was not drawn");
+  review_expect(dlg_box_not(cx, cy, cw, ch, K_GROUND) > 0, "FORMAT's count arrived and was not drawn");
   pass_unrig(scr0);
 
   /* DELETE, the tile not decoded at the open: no room, and none later. */

@@ -48,6 +48,26 @@ KINO has no published release yet. Changes intended for the first release collec
   0.80 (0.45), the sync and done sounds at 0.55 (0.30). Together the shutter
   is 24 dB up at step 9 and the tick 21.5 dB up; step 1 moves only by the
   levels. Whether the amplifier clips at step 10 has not been measured.
+- **Firmware 0.4.74: the device interface is redrawn square and raw (#280).**
+  No rounded corner is left: `round_rect`, `round_outline` and `cut_corners`
+  draw at radius 0. A control is the ground inside a 2 px ink frame and a
+  press inverts it (ink face, ground type); the launch shade is no longer the
+  pressed colour. Icons are characters (`<-`, `<`, `>`, `*`, `F`), a switch
+  is the word `ON` or `OFF` in a box, a segment row is hard cells, a list row
+  is the ground over a 2 px rule with no chevron, and panels, dialogs and the
+  LOOK card are a frame with no grey field. A toast is the inverted chip.
+  The menu has a new layout: SHOOT is a 192 px plate across the top in the
+  launch shade with the word at twice the 75 px face (`text_big`, a whole
+  multiple of a baked face carried through the display list) and the four
+  lens cells at its right; LOOK, GALLERY, ROLL, SETTINGS and POWER are 56 px
+  rows the panel's full width, with the look in use, the photo count and the
+  firmware version at the right edge. The menu no longer mirrors by hand,
+  because every target runs bezel to bezel. An open move parts the menu
+  vertically: what is above the touched item lifts, what is below drops.
+  `TAP TO OPEN` is gone. Host preview: the pressed-face check reads `K_ON`,
+  the dialog checks read the ground, the menu plate is off the hand-side
+  list, and the lift-carry tolerance is 0.20 G6 (an inverted press is 0.11
+  off by itself).
 - **Firmware 0.4.74: the soft shutter is off the finder (#279).** The SHOOT
   button of 0.4.70 stood in for a shutter switch that is now fitted. The
   button, its hit test and `ui.softShutter` are removed; the key and

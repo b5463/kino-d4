@@ -207,9 +207,11 @@ calls and fails when one of them is not in this table.
 
 | Text | When |
 |---|---|
-| `SHOOT` / `LOOK` / `GALLERY` / `ROLL` / `SETTINGS` / `POWER` | The six tiles. SHOOT is the large card. |
-| `TAP TO OPEN` | On the menu's large card. |
-| `CAMERA  4571 LEFT` | The card's line when nothing is wrong: the card in the header's words. The worst condition's title takes its place when there is one, over two lines when one is too short. |
+| `SHOOT` / `LOOK` / `GALLERY` / `ROLL` / `SETTINGS` / `POWER` | The six items. SHOOT is the plate across the top, set at 150 px; the other five are full-width rows under it. |
+| `PARTY NEG` / `14` / `0.4.74` | The right edge of the LOOK, GALLERY and SETTINGS rows: the look in use, the photo count, the firmware version. ROLL and POWER carry nothing. |
+| `<-` / `<` / `>` / `*` / `F` | The marks on every screen since #280: back, previous, next, favourite, flash. Characters in the label face, not drawings. |
+| `ON` / `OFF` | A switch, as a word in a box: filled when on, outlined when off. |
+| `CAMERA  4571 LEFT` | The plate's top line when nothing is wrong: the card in the header's words. The worst condition's title takes its place when there is one, over two lines when one is too short. |
 
 ### LOOK
 

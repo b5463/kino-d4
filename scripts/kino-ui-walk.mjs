@@ -292,15 +292,16 @@ try {
         hand = 'right';
       }
     }
-    /* The right-hand layout (ui.c): the SHOOT card on the hand's side, five
-     * rows on the other at x 190, Back at the header's hand end, the finder's
+    /* The right-hand layout (ui.c): the SHOOT plate across the top 192 px,
+     * five full-width 56 px rows under it (#280, the same for both hands),
+     * Back at the header's hand end, the finder's
      * MENU plate, and the SETTINGS rows hanging from y 79 at a 64 px pitch. */
     const X = (x) => (hand === 'left' ? 799 - x : x);
     const P = {
-      card: [X(600), 240],
+      card: [400, 96],
       back: [X(752), 31],
       finderMenu: [X(726), 31],
-      menuRow: (i) => [X(190), 58 + i * 91],
+      menuRow: (i) => [400, 220 + i * 56],
       settingsRow: (i) => [400, 111 + i * 64],
     };
     mkdirSync(dir, { recursive: true });
