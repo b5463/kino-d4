@@ -2,7 +2,8 @@
 // pieces. validate-stl.mjs and promote.mjs both read it.
 //
 // Part IDs: A = enclosure, B = moving and interaction parts, C = the
-// consumables that are not printed (inserts, foam, screws), J = the jigs
+// consumables that are not printed (the foam, C02; the inserts C01 and the
+// screws C03 went with the twenty-fifth cut's joints), J = the jigs
 // (tools for the build, not parts of the body), T = test coupons, P = the
 // coupon plates. The same ID is engraved in the part (A01 to A03 and the
 // coupons; the B parts have no face for it), in its file name, in the

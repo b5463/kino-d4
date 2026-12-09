@@ -2,6 +2,11 @@
 
 This log tracks released design-package versions inside the physical revision named in [`REVISION`](REVISION). Numbered engineering change notices carry the reason, evidence, and compatibility decision for each change.
 
+## Unreleased
+
+- `cad/KINO_CARRIER_BODY/README.md` matched to `params.mjs` and the generated report, no geometry or parameter change (#283, ECN-0010 on the audit branch). The intro states the sixty-sixth cut, in work, and the real ID ranges (it described the twenty-fifth cut with inserts and screws). Depth is 53.7 mm everywhere (52.1 and 51 stood in three places), the soldered build 42.7 (41.1), the thin variant 44.0 (41.4); the face is 5.2 in "Thinner" (4.2). The spacer is one gap of 7.7 with the 8.0 standoff fitted. Assembly is steps 1 to 6 (0 to 6 with an empty step 2), and the register's step column follows. The stack screws are four M2 x 8 through B03 (the "plastic screws" were the pre-bracket stack). "What ships", the tools and the spares list no insert and no insert tip. The shutter lead is 120 mm in every place (80 in two). A03 is PLA in the parts table and the ship list; the bed row no longer gives a PETG frame temperature against the frame row's. B03's supports are named where "no supports on any part" stood. Six printed parts in six files, plus the jig. The battery section says no cell has been fitted and points at OPEN-01.
+- `cad/KINO_CARRIER_BODY/release-set.mjs`: the comment on the C IDs names the foam only.
+
 ## 0.1.10 - 2026-11-20
 
 Status: a third CAD package for the dev carrier stack, twenty-first cut generated and gated after the first coupons and the first button printed (shrink 0.2 % measured, the pocket loose, the screw-based hold and the retainer cup refused; the button now one part under the face); the second round of coupons prints before the body.
