@@ -1,6 +1,6 @@
 ﻿// Sensor abstraction for the camera node. Identity comes from the detected
 // SCCB PID — never from a compile-time assumption (OV3660 today, OV5640_AF
-// planned). Milestone 1 exposes detect + single capture only.
+// planned).
 #ifndef CAMNODE_CAMERA_H
 #define CAMNODE_CAMERA_H
 
@@ -62,10 +62,9 @@ typedef struct {
  * Write the requested knobs into the sensor, clamped to what the detected
  * part actually accepts (ov3660.c is the reference for every range).
  *
- * Only the fields `in` flags are touched. `applied`, when given, receives the
- * node's whole last-applied set — not just this call's fields — because that
- * is what the SENSOR reply and NL_CMD_STATUS both report, and a caller that
- * sends one field still wants to know what the sensor is sitting at.
+ * Only the fields `in` flags are touched. camsensor_applied() gives the
+ * node's whole last-applied set afterwards, which is what the SENSOR reply
+ * and NL_CMD_STATUS both report.
  *
  * A field the driver refuses, or that the detected sensor has no setter for,
  * is left out of the last-applied set rather than recorded as a success. The
@@ -74,7 +73,7 @@ typedef struct {
  *
  * ESP_ERR_INVALID_STATE when no sensor answered the bus.
  */
-esp_err_t camsensor_apply(const camsensor_settings_t *in, camsensor_settings_t *applied);
+esp_err_t camsensor_apply(const camsensor_settings_t *in);
 
 /**
  * The sensor's two loops as registers: what the AEC/AGC and the AWB have
@@ -96,7 +95,8 @@ typedef struct {
 /** Read the loops' current registers. ESP_FAIL when a read did not answer. */
 esp_err_t camsensor_read_loop(camsensor_loop_t *out);
 /** Freeze both loops on these values: AEC and AGC manual, AWB manual gains.
- * Takes effect on the next frame; camsensor_loop_changed_us() moves. */
+ * Takes effect on the next frame; camsensor_loop_changed_us() moves. ESP_FAIL
+ * when a write did not answer, with both loops put back on automatic. */
 esp_err_t camsensor_lock_loop(const camsensor_loop_t *in);
 /** Both loops back to automatic. */
 esp_err_t camsensor_unlock_loop(void);
@@ -129,7 +129,7 @@ esp_err_t camsensor_set_preview_pll(int mul);
 bool camsensor_is_preview_resolution(const char *resolution);
 
 /**
- * What one esp_camera_fb_get() call did, in the node's own esp_timer domain.
+ * What one camsensor_capture_by() call did, in the node's own esp_timer domain.
  *
  * This exists for the stale-frame question firmware/SYNC_FEASIBILITY.md
  * raises. With fb_count=1 the driver captures one frame after the buffer is
@@ -142,7 +142,7 @@ bool camsensor_is_preview_resolution(const char *resolution);
  * instead of inferring it.
  */
 typedef struct {
-  uint32_t duration_ms;   /* wall time inside esp_camera_fb_get() */
+  uint32_t duration_ms;   /* wall time inside the fetch */
   int64_t fb_get_start_us;/* node esp_timer before the call */
   int64_t fb_get_end_us;  /* node esp_timer after it returned */
   int64_t fb_get_us;      /* end - start, microseconds */
@@ -153,12 +153,10 @@ typedef struct {
   int64_t frame_start_us;
 } camsensor_timing_t;
 
-/** Capture one JPEG frame. Caller owns the buffer until camsensor_release().
- * `timing` may be NULL. */
-camera_fb_t *camsensor_capture(uint32_t *duration_ms, camsensor_timing_t *timing);
-
 /**
- * The same fetch, but it gives up at `deadline_us` instead of at the driver's.
+ * Fetch one JPEG frame, giving up at `deadline_us` instead of at the driver's
+ * own timeout. The caller owns the buffer until camsensor_release(). `timing`
+ * may be NULL.
  *
  * esp_camera_fb_get() blocks for up to 4000 ms, which is the entire budget the
  * P4 allows for a whole CAPTURE (capture.c, NODE_CAPTURE_TIMEOUT_MS). One
@@ -166,10 +164,11 @@ camera_fb_t *camsensor_capture(uint32_t *duration_ms, camsensor_timing_t *timing
  * node went on working on a photograph the body had already failed - and then
  * answered into a request nobody was listening to (#205).
  *
- * Waits for the driver to queue a frame rather than blocking inside it, in
- * 5 ms steps, so a sensor that has stopped producing frames costs the deadline
- * rather than four seconds. Returns NULL when the deadline passes first; the
- * timing fields are still filled, so the reply can say how long it waited.
+ * Sleeps in the driver until a frame lands, and watches the queue for the
+ * last 200 ms so a frame the driver discarded can be told from no frame at
+ * all (camsensor_fetch_discards()). Returns NULL when the deadline passes
+ * first; the timing fields are still filled, so the reply can say how long
+ * it waited.
  */
 camera_fb_t *camsensor_capture_by(int64_t deadline_us, uint32_t *duration_ms,
                                   camsensor_timing_t *timing);
@@ -200,7 +199,7 @@ void camsensor_release(camera_fb_t *fb);
 
 /**
  * Fetch and throw away whatever frame the driver already has queued, so the
- * next camsensor_capture() starts a frame AFTER this call rather than
+ * next camsensor_capture_by() starts a frame AFTER this call rather than
  * returning one exposed before the command arrived.
  *
  * Only fetches when the driver reports a queued frame. With the queue empty it
@@ -220,8 +219,5 @@ esp_err_t camsensor_set_quality_coarser(int steps);
  * discarded it, which for a JPEG means it outgrew the buffer (#274). A
  * running count; compare it across a capture. */
 uint32_t camsensor_fetch_discards(void);
-
-/** Bytes one frame buffer holds. A JPEG larger than this is lost. */
-size_t camsensor_frame_capacity(void);
 
 #endif

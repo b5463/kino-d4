@@ -15,6 +15,10 @@ CONFIG_ESP_CONSOLE_UART_DEFAULT=y
 
 CONFIG_PARTITION_TABLE_SINGLE_APP_LARGE=y
 
+# -O2, as camnode builds: the frame rates the README quotes are not worth
+# reading off an -Og build.
+CONFIG_COMPILER_OPTIMIZATION_PERF=y
+
 # Two clean builds of one commit must produce the same .bin, so a hash in a
 # bench record identifies the source. See firmware/p4/sdkconfig.defaults for
 # the measurement.
@@ -55,8 +59,8 @@ CONFIG_UVC_MODE_BULK_CAM1=y
 # VGA at 15 fps, not the component's 720p default. The S3's USB is full speed
 # (12 Mbit/s), and a starved 720p stream stutters in a way that looks like a
 # bad module. VGA is more than enough to judge focus, cast and framing, and
-# CONFIG_UVC_CAM1_MULTI_FRAMESIZE leaves the larger sizes in the descriptor
-# for a host that wants to ask.
+# CONFIG_UVC_CAM1_MULTI_FRAMESIZE puts the component's two smaller sizes,
+# 480x320 and 320x240, in the descriptor beside it for a host that asks.
 CONFIG_FRAMESIZE_VGA=y
 CONFIG_UVC_CAM1_FRAMERATE=15
 CONFIG_UVC_CAM1_MULTI_FRAMESIZE=y

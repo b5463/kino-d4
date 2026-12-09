@@ -353,7 +353,9 @@ So the timestamp always travels with its source. `HELLO` gained two optional add
 Firmware refuses a host time outside 2020–2100, which is what a seconds-for-milliseconds mix-up
 looks like, and only persists a time it was actually given.
 
-### D15 — `TargetId` gained `c6`, and `FW_QUERY` is implemented without the rest of `FW_*`
+<a id="d15--targetid-gained-c6-and-fw_query-is-implemented-without-the-rest-of-fw_"></a>
+
+### D15 — `TargetId` gained `c6`, and `FW_QUERY` came before the rest of `FW_*`
 
 Two changes, one cause: the D4 carries a sixth firmware image and the version model could not name
 it.
@@ -364,17 +366,18 @@ to be reportable "alongside the P4 and nodes". So `TargetId` is now `CamId | 'p4
 `ALL_TARGETS` has six members. Purely additive: nothing reads a specific target by position, and
 `ALL_TARGETS` had no consumers outside its own declaration.
 
-`FW_QUERY (0x60)` is now implemented. Every other command in the group —
-`FW_BEGIN`/`CHUNK`/`END`/`ABORT`/`STATUS`/`ROLLBACK` — still returns `UNSUPPORTED_COMMAND`, because
-the shipped units still run the single `factory` slot. Since firmware 0.4.9
+`FW_QUERY (0x60)` came first. Until firmware 0.4.58 every other command in the group —
+`FW_BEGIN`/`CHUNK`/`END`/`ABORT`/`STATUS`/`ROLLBACK` — returned `UNSUPPORTED_COMMAND`, because
+the shipped units ran the single `factory` slot; the transfer path now exists (below), and only
+`FW_ROLLBACK` is still refused (D17). Since firmware 0.4.9
 the repository carries `firmware/p4/partitions.csv` (issue #143): two 3072 KB
 OTA slots (`ota_0` at 0x10000, where `factory` was, so older images still
 flash there), `otadata`, a 256 KB NVS and a coredump partition — flashing it
 erases NVS and is a bench decision, so a unit is on the new table only when
-its `HARDWARE_VALIDATION.md` session says so. The FW_* transfer path now has
-a real slot to land in once that flash happens. That split is deliberate: a
-query is not an update path, `GET_CAPABILITIES` advertises no update capability, and version
-discovery is useful long before an update mechanism exists.
+its `HARDWARE_VALIDATION.md` session says so. That gave the FW_* transfer path
+a real slot to land in. Shipping the query first was deliberate: a
+query is not an update path, and version discovery was useful long before an update mechanism
+existed.
 
 Two conventions this establishes for the response:
 
@@ -689,6 +692,26 @@ register held at the exposure — the node's echo when `NL_CMD_SENSOR` still own
 it, otherwise the quality this capture's own command sent, after the node's
 5..63 clamp.
 
+**Since then, on the node link.** None of this is KDP. `NL_CMD_SENSOR` takes
+an optional `loop` (0.4.68, #263): `{exposure, gain, awbR?, awbG?, awbB?}`
+freezes the sensor's exposure, gain and white-balance loops on those raw
+OV3660 registers, `null` lets them go, and the reply and `NL_CMD_STATUS` carry
+the registers read back as `loop`. The body copies one node's loops into all
+four before a trigger. `NL_CMD_CAPTURE` takes an optional `pll` (0.4.73, #272),
+the sensor's PLL multiplier for a preview size; a photograph ignores it. A
+`CAPTURE` can be refused `FRAME_DISCARDED` (0.4.74, #274): frames came and none
+was whole inside the node's budget, the node has gone coarser, and a second
+`CAPTURE` is worth sending. `firmware/components/node_link/include/node_link/node_link.h`
+is the reference for all three.
+
+**Known deviation, #274: `quality` can understate the encoding.** While a
+scene's photographs run near the node's 1 MiB frame buffer the node encodes up
+to 20 sensor steps coarser than the quality asked for, and `applied.quality`,
+and so `META.JSON`, go on naming the quality asked. The step is in the node's
+log only. The sentence above about "the value the register held at the
+exposure" holds only while the step is 0. Reporting the step needs a field on
+the node link.
+
 **A sensor failure never blocks a capture.** A NACK, a clamp the P4 did not
 expect, or a timeout on `NL_CMD_SENSOR` is logged and the trigger goes out
 anyway. The frame's `sensor` object then records the sensor's STANDING values
@@ -943,6 +966,24 @@ None of this is exposure timing. `timing.gpioTriggerSkewUs`,
 time reference for frame-start measurement, not a trigger, and a rolling
 shutter integrates per row where this firmware cannot observe.
 
+### D25 — `body.hand` and `body.firstRunSeen` are firmware-only config keys
+
+Firmware 0.4.58 (#177). `BodyConfig` in `packages/kdp/src/protocol/types.ts`
+does not declare it, and `kino.device-config` (`packages/schemas/src/config.ts`)
+passes unknown keys through, so it travels in `GET_CONFIG` / `SET_CONFIG`
+untyped. Value `"right"` (default) or `"left"`: which hand holds the body, which
+is the side the on-device UI puts its chrome on (`firmware/p4/main/ui.c`,
+`from_hand()`). Studio shows no control for it. `body.hand` is written into
+`default_config()` so a fresh camera reports it; an older stored envelope reads
+as `right` through the accessor's fallback. Promote it into `BodyConfig` when a
+Studio control exists.
+
+`body.firstRunSeen` (0.4.58) is the same kind of key: `false` until the first
+boot's note has been shown once, then `true`; the UI writes it, nothing reads
+it but the UI. `body.lastVersion` (0.4.58, #190) is the same kind: the firmware
+version the body last booted, so the first boot after an update shows one
+UPDATED note. Not a setting; Studio shows no control for it.
+
 ### D26 — `shoot.finder` is a firmware-only config key, and `META.JSON` may carry a `pivot`
 
 Firmware 0.4.73 (#272). `shoot.finder` is the finder's view on the body's own
@@ -956,16 +997,3 @@ and Studio shows no control for it. `META.JSON`'s optional `pivot` block
 pinned: written by a tap on the body's PHOTO screen and by `MEDIA_PIVOT`,
 read back by the player and by `MEDIA_INFO` (`meta.pivot`). Absent means the
 face when one is found, else the centre.
-
-### D25 — `body.hand` and `body.firstRunSeen` are firmware-only config keys
-
-Firmware 0.4.58 (#177). `BodyConfig` in `packages/kdp/src/protocol/types.ts`
-does not declare it, and `kino.device-config` (`packages/schemas/src/config.ts`)
-passes unknown keys through, so it travels in `GET_CONFIG` / `SET_CONFIG`
-untyped. Value `"right"` (default) or `"left"`: which hand holds the body, which
-is the side the on-device UI puts its chrome on (`firmware/p4/main/ui.c`,
-`from_hand()`). Studio shows no control for it. `body.firstRunSeen` (0.4.58) is the same kind of key: `false` until the `body.lastVersion` (0.4.58, #190) is the same kind: the firmware version the body last booted, so the first boot after an update shows one UPDATED note. Not a setting; Studio shows no control for it.
-first boot's note has been shown once, then `true`; the UI writes it, nothing reads it but the UI. The key is written into
-`default_config()` so a fresh camera reports it; an older stored envelope reads
-as `right` through the accessor's fallback. Promote it into `BodyConfig` when a
-Studio control exists.

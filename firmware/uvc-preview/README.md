@@ -189,8 +189,8 @@ firmware behaviour from rendered video.
 
 Resolution, frame rate and the USB product string are in
 [`sdkconfig.defaults`](sdkconfig.defaults), with the reasoning beside each. The
-descriptors also offer the larger sizes, so a host may request more than the
-default; `on_stream_start` honours whatever it asks for.
+descriptors also offer 480x320 and 320x240, nothing larger than the 640x480
+default; `on_stream_start` honours whichever the host asks for.
 
 Every GPIO comes from camnode's `board_xiao_s3.h`. This app does not define a
 single pin of its own — one file owns the XIAO pin map, and a bench tool

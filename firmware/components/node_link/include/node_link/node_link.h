@@ -7,19 +7,6 @@
 
 #define NL_PROTOCOL_VERSION 1
 
-// Default camera-link baud. Escalation to 1.5/2/3 Mbaud is bench work driven
-// through KDP SET_LINK_BAUD/LINK_BENCH (milestone 3), not a compile default.
-/*
- * 921600. Halving it to 460800 was tried and is not kept.
- *
- * The RX FIFO is 128 bytes, which is 1.39 ms of tolerance at this rate, and
- * overruns do happen: the driver resets the FIFO on one, so the frame in
- * flight is lost and the read times out. 460800 doubles the tolerance and did
- * cut overruns from 4-10 per capture to 1-4, but it did not eliminate them and
- * it doubles every transfer on all four cameras. Since a lost chunk is
- * recovered by a retry either way, the faster line with retries beats the
- * slower line without them.
- */
 /*
  * The largest preview frame the link will carry, and both ends mean it.
  *
@@ -35,6 +22,19 @@
  */
 #define NL_PREVIEW_MAX_BYTES (32 * 1024)
 
+// Default camera-link baud. Escalation to 1.5/2/3 Mbaud is bench work driven
+// through KDP SET_LINK_BAUD/LINK_BENCH (milestone 3), not a compile default.
+/*
+ * 921600. Halving it to 460800 was tried and is not kept.
+ *
+ * The RX FIFO is 128 bytes, which is 1.39 ms of tolerance at this rate, and
+ * overruns do happen: the driver resets the FIFO on one, so the frame in
+ * flight is lost and the read times out. 460800 doubles the tolerance and did
+ * cut overruns from 4-10 per capture to 1-4, but it did not eliminate them and
+ * it doubles every transfer on all four cameras. Since a lost chunk is
+ * recovered by a retry either way, the faster line with retries beats the
+ * slower line without them.
+ */
 #define NL_DEFAULT_BAUD 921600
 
 /*
@@ -112,12 +112,17 @@
 #define NL_FW_CHUNK_MAX 2048
 
 typedef enum {
-  // -> {} <- {product,protocol,firmware,sessionId,resetReason,chipRevision,
-  //           heapKB,psramKB,baud,sensor,sensorPid,sensorDetected,autofocus,
-  //           maxResolution}
+  // -> {} <- {product,protocol,firmware,slot,sessionId,resetReason,chipRevision,
+  //           heapKB,psramKB,baud,<sync>,sensor,sensorPid,sensorDetected,
+  //           autofocus,maxResolution}
+  //   slot: the OTA partition running. baud: the rate this reply left at.
+  //   sessionId: "boot-<count>-<4 hex>", new on every boot; compare, do not parse.
+  //   <sync>, here and in STATUS: syncSeq,syncRawEdges,syncRejected,
+  //           syncEdgeUs|null,syncDeadtimeUs,syncInput (#165).
   NL_CMD_HELLO = 0x01,
   // -> {} <- {state,frameId,frameSize?,heapKB,psramKB,tempC,crcFailures,resyncs,
-  //           sensor?}
+  //           txWriteErrors,rxBadFraming,<sync>,sensor?,loop?}
+  //   loop: as in the SENSOR reply, absent when the sensor bus did not answer.
   /*
    * `sensor` is the last set NL_CMD_SENSOR actually got into the sensor on
    * this node, same field names and same units as the SENSOR reply's
@@ -133,9 +138,17 @@ typedef enum {
    * what its sensor is actually set to.
    */
   NL_CMD_STATUS = 0x02,
-  // -> {resolution?,quality?} <- {ok,frameId,size,durationMs,crc32,heapKB,psramKB,
-  //      cmdUs,fbGetUs,frameStartUs,frameAgeUs,
-  //      syncSeq,syncEdgeUs|null,syncToCmdUs|null,syncToFrameUs|null}   (0.4.30+, #165:
+  // -> {resolution?,quality?,pll?} <- {ok,frameId,size,durationMs,discardMs,
+  //      frameFresh,freshnessRetries,crc32,heapKB,psramKB,
+  //      cmdUs,fbGetStartUs,fbGetEndUs,fbGetUs,frameStartUs,frameAgeUs,
+  //      syncSeq,syncRawEdges,syncEdgeUs|null,syncToCmdUs|null,syncToFrameUs|null}
+  //   pll (0.4.73+, #272): the sensor's PLL multiplier for a preview size, 16..25;
+  //      ignored for a photograph, which always runs on the driver's clock.
+  //   discardMs: what dropping a queued stale frame cost before a photograph.
+  //   frameFresh false: the frame's DMA began before the command or inside the
+  //      frame period after a settings change, and no later one came in time.
+  //      Still ok:true. Always true for a preview.
+  //   The timing fields (0.4.30+, #165:
   //      the node's own esp_timer; syncSeq counts SYNC_IN rising edges since boot and is
   //      the generation id; syncToFrameUs = frameStartUs - syncEdgeUs is the cross-node
   //      comparable figure; none of it is exposure time)
@@ -211,8 +224,8 @@ typedef enum {
   /*
    * NL_CMD_SENSOR — put capture settings into the sensor before the shutter.
    *
-   *   -> {aeLevel?, gainCeiling?, denoise?, sharpness?, quality?}
-   *   <- {ok:true, applied:{...}}
+   *   -> {aeLevel?, gainCeiling?, denoise?, sharpness?, quality?, loop?}
+   *   <- {ok:true, applied:{...}, loop?:{exposure,gain,awbR,awbG,awbB,locked}}
    *
    * Why it exists: a QUAD slot carries exposureBias and gain per camera and
    * every look carries a capture block (jpegQuality, exposureBias, gainLimit,
@@ -237,13 +250,28 @@ typedef enum {
    *                The P4 converts (pure_quality_to_sensor). Optional because
    *                NL_CMD_CAPTURE also carries it.
    *
+   *   loop         (#263) {exposure,gain,awbR?,awbG?,awbB?} freezes AEC/AGC and
+   *                AWB on these raw registers; null lets them go; absent
+   *                leaves them. exposure 1..0xFFFFF, gain 1..0x3FF, AWB gains
+   *                0..0xFFF (0x400 = 1.0, the default). The body reads one
+   *                node's `loop` and writes it to all four before a trigger.
+   *
+   * The reply's `loop` is the registers read back, absent when the bus did not
+   * answer.
+   *
    * The reply's `applied` echoes what the sensor accepted AFTER clamping and
    * snapping, field by field, and it is the only truthful record of the
    * exposure: META.JSON stores this, never what was asked. A knob the node
    * could not write (no such setter on the detected part, or the driver
    * refused the value) is simply absent from `applied`.
    *
-   * NACK HARDWARE_ERROR when no sensor answered the node's bus. A NACK or a
+   * `applied.quality` is the quality ASKED for. Since #274 a photograph can be
+   * encoded up to 20 steps coarser while its frames run near the buffer; the
+   * step is in the node's log only.
+   *
+   * NACK HARDWARE_ERROR when no sensor answered the node's bus, or when it did
+   * not take a `loop` (the loops are then back on automatic). NACK
+   * INVALID_ARGUMENT for a `loop` out of range. A NACK or a
    * timeout does not stop the capture: a photograph taken with the previous
    * settings beats no photograph.
    */
@@ -287,6 +315,10 @@ typedef enum {
    *   FW_CHUNK -> BINARY: u32 LE offset, then data  <- {ok, received}
    *   FW_END   -> {}  <- {ok, verified}, then the node restarts
    *   FW_ABORT -> {}  <- {ok}
+   *
+   * `received` is the bytes of that chunk. The last chunk sent again, byte
+   * for byte, is acknowledged again and not written twice, so a lost ACK does
+   * not end the session. BAD_OFFSET's message names the offset expected.
    *
    * Refusals: BAD_SIZE, BAD_OFFSET (chunks are in order), NO_SESSION,
    * SHORT_IMAGE, CHECKSUM_FAILED, FLASH_WRITE, HARDWARE_ERROR (a node still on
