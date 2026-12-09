@@ -519,9 +519,11 @@ for a slot instead of taking a 429. scrypt remains defence in depth, not the
 request budget.
 
 Slug misses (a 404 for an unknown slug) are counted only on `GET
-/api/rolls/:slug` and the PIN route; the other guest routes honour the lock but
-do not count. After a slug regeneration every open guest tab reconnects with the
-old slug, and counting those would lock a venue's address out of the new slug.
+/api/rolls/:slug` and the PIN route against the per-slug and per-address page
+counters. The other guest routes honour those locks and count into their own
+per-address counter, 1000 an hour, which locks only those routes. After a slug
+regeneration every open guest tab reconnects with the old slug; on the page
+counters that locked a venue's address out of the new slug.
 
 **6. Expensive and destructive host routes**, all keyed on the host token.
 `PATCH /api/host/rolls/:rollId` is 30/minute because setting a `pin` runs scrypt

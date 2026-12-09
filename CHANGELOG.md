@@ -8,8 +8,10 @@ KINO has no published release yet. Changes intended for the first release collec
 
 - **Second pass on the API, worker, kdp, Twin and Roll web (#283).** Fixes to
   the audit fixes above, same versions. API: only the roll page and the PIN
-  route count slug misses, so guest tabs reconnecting after a slug change no
-  longer lock a venue's address out for an hour. PIN failures and in-flight
+  route count slug misses against the page limits, so guest tabs reconnecting
+  after a slug change no longer lock a venue's address out for an hour. The
+  other guest routes count unknown slugs into their own limit of 1000 an hour
+  per address. PIN failures and in-flight
   checks are counted apart, so a crowd typing the right PIN is never refused;
   the release cannot drive a counter below zero. The PIN request limit is
   120/min per address across rolls. Host event streams have their own cap of

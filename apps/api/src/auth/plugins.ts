@@ -15,7 +15,7 @@ import {
   releasePinAttempt,
   reservePinAttempt,
 } from './pinLockout';
-import { forgiveSlugMisses, recordSlugMiss, slugGuardState } from './slugGuard';
+import { forgiveSlugMisses, recordSlugMiss, recordSubRouteMiss, slugGuardState } from './slugGuard';
 import { normalizeSlug } from '../rolls/slug';
 import { captures, rollDevices, rolls } from '../db/schema';
 import { deviceRowFor, pinAttemptRateLimit } from '../plugins/rateLimits';
@@ -417,14 +417,17 @@ export const authPlugin = fp(
     );
 
     /**
-     * Every guest slug route honours the miss lock, but only the roll page
-     * (`GET /api/rolls/:slug`) and the PIN route count misses. Counting on the
-     * sub-routes too meant a regenerated slug turned every open guest tab into
-     * a miss source: each one reconnects its event stream and refetches with
-     * the old slug, thirty phones behind one NAT pass `SWEEP_LIMIT` in under a
-     * minute, and the venue loses the new slug as well for an hour. An
-     * enumerator gains nothing from the sub-routes, since the page answers the
-     * same question and is counted.
+     * Every guest slug route honours the miss lock. The roll page
+     * (`GET /api/rolls/:slug`) and the PIN route count misses per slug and per
+     * address. The sub-routes count into their own per-address counter with a
+     * limit of `SUB_SWEEP_LIMIT`, which locks only the sub-routes.
+     *
+     * One shared counter meant a regenerated slug turned every open guest tab
+     * into a miss source: each one reconnects its event stream and refetches
+     * with the old slug, thirty phones behind one NAT pass `SWEEP_LIMIT` in
+     * under a minute, and the venue loses the new slug as well for an hour.
+     * Not counting the sub-routes at all would leave them as a free way to
+     * test slugs, so they keep a ceiling of their own.
      */
     const guestRollGate =
       (countMisses: boolean): preHandlerHookHandler =>
@@ -437,7 +440,7 @@ export const authPlugin = fp(
         // A locked caller gets the miss answer before the roll table is touched.
         // See routes/guest-rolls.ts.
         const guard = await slugGuardState(app.redis, request.ip, slug);
-        if (guard.locked) {
+        if (guard.locked || (!countMisses && guard.subLocked)) {
           return fail(reply, 404, 'ROLL_NOT_FOUND', 'no roll with that slug');
         }
 
@@ -448,6 +451,7 @@ export const authPlugin = fp(
           .limit(1);
         if (row === undefined) {
           if (countMisses) await recordSlugMiss(app.redis, request.ip, slug);
+          else await recordSubRouteMiss(app.redis, request.ip);
           return fail(reply, 404, 'ROLL_NOT_FOUND', 'no roll with that slug');
         }
         // Found, whether or not the PIN gate then refuses: that is a hit.

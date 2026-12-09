@@ -7,7 +7,13 @@ import { loadConfig } from '../src/config';
 import { newId } from '../src/ids';
 import { newToken } from '../src/auth/tokens';
 import { incrWithTtl } from '../src/auth/counters';
-import { guestMissIndexKey, guestMissKey, guestSweepKey } from '../src/auth/slugGuard';
+import {
+  guestMissIndexKey,
+  guestMissKey,
+  guestSubSweepKey,
+  guestSweepKey,
+  SUB_SWEEP_LIMIT,
+} from '../src/auth/slugGuard';
 import {
   PIN_ATTEMPT_LIMIT,
   PIN_LOCKOUT_SECONDS,
@@ -127,14 +133,27 @@ describe('slug misses: the roll page and PIN route count, every route honours th
     expect(Number(await app.redis.get(guestSweepKey(ip(1))))).toBe(10);
   });
 
-  it('does not count misses on the capture list or the event stream', async () => {
+  it('counts capture-list and event-stream misses apart from the page counters', async () => {
     const slug = 'ZZZZZ4';
-    redisKeys.push(guestMissKey(ip(2), slug));
+    redisKeys.push(guestMissKey(ip(2), slug), guestSubSweepKey(ip(2)));
     for (const url of [`/api/rolls/${slug}/captures`, `/api/rolls/${slug}/events`]) {
       const res = await app.inject({ method: 'GET', url, headers: { 'x-forwarded-for': ip(2) } });
       expect(res.statusCode).toBe(404);
     }
     expect(await app.redis.get(guestMissKey(ip(2), slug))).toBeNull();
+    expect(await app.redis.get(guestSweepKey(ip(2)))).toBeNull();
+    expect(await app.redis.get(guestSubSweepKey(ip(2)))).toBe('2');
+  });
+
+  it('locks the sub-routes, not the roll page, once the sub-route budget is spent', async () => {
+    redisKeys.push(guestSubSweepKey(ip(41)));
+    await app.redis.set(guestSubSweepKey(ip(41)), String(SUB_SWEEP_LIMIT), 'EX', 60);
+    const headers = { 'x-forwarded-for': ip(41) };
+    // A real roll: locked on the sub-route, so it cannot be told from a wrong slug.
+    const list = await app.inject({ method: 'GET', url: `/api/rolls/${roll.slug}/captures`, headers });
+    expect(list.statusCode).toBe(404);
+    const page = await app.inject({ method: 'GET', url: `/api/rolls/${roll.slug}`, headers });
+    expect(page.statusCode).toBe(200);
   });
 
   it('honours the lock on the sub-routes once the roll page has set it', async () => {
@@ -152,7 +171,7 @@ describe('slug misses: the roll page and PIN route count, every route honours th
   it('keeps the roll page open after 200 sub-route misses from one address', async () => {
     // A regenerated slug: every open guest tab reconnects with the old one.
     const stale = 'ZZZZZ7';
-    redisKeys.push(guestMissKey(ip(6), stale));
+    redisKeys.push(guestMissKey(ip(6), stale), guestSubSweepKey(ip(6)));
     for (let n = 0; n < 200; n += 1) {
       const res = await app.inject({
         method: 'GET',
@@ -162,6 +181,7 @@ describe('slug misses: the roll page and PIN route count, every route honours th
       expect(res.statusCode).toBe(404);
     }
     expect(await app.redis.get(guestSweepKey(ip(6)))).toBeNull();
+    expect(await app.redis.get(guestSubSweepKey(ip(6)))).toBe('200');
     const page = await app.inject({
       method: 'GET',
       url: `/api/rolls/${roll.slug}`,

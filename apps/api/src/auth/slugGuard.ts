@@ -11,6 +11,14 @@ import { incrWithTtl } from './counters';
 export const MISS_LIMIT = 10;
 /** Unknown slugs from one address, across all slugs, before the address is locked. */
 export const SWEEP_LIMIT = 100;
+/**
+ * Unknown slugs from one address on the guest sub-routes (captures, events,
+ * renders) before those routes are locked for it. Ten times the page limit:
+ * after a slug change every open tab misses a few times with the old slug,
+ * and a venue is one address. It is still a ceiling, so the sub-routes are
+ * not an uncounted way to test slugs.
+ */
+export const SUB_SWEEP_LIMIT = 1000;
 /** How long a lock, and the count leading to it, lasts. */
 export const MISS_TTL_SECONDS = 60 * 60;
 
@@ -20,6 +28,10 @@ export function guestMissKey(ip: string, slug: string): string {
 
 export function guestSweepKey(ip: string): string {
   return `roll-sweep:${ip}`;
+}
+
+export function guestSubSweepKey(ip: string): string {
+  return `roll-subsweep:${ip}`;
 }
 
 /**
@@ -36,6 +48,8 @@ export function guestMissIndexKey(ip: string): string {
 export interface SlugGuardState {
   /** This address is locked for this slug, or for every slug. Answer the miss 404. */
   locked: boolean;
+  /** The address has spent its sub-route budget. Only the sub-routes answer 404 for it. */
+  subLocked: boolean;
   /** The address carries miss counts a hit should clear. */
   hasMisses: boolean;
 }
@@ -44,15 +58,16 @@ export interface SlugGuardState {
 export async function slugGuardState(redis: Redis, ip: string, slug: string): Promise<SlugGuardState> {
   const replies = await redis
     .pipeline()
-    .mget(guestMissKey(ip, slug), guestSweepKey(ip))
+    .mget(guestMissKey(ip, slug), guestSweepKey(ip), guestSubSweepKey(ip))
     .exists(guestMissIndexKey(ip))
     .exec();
   if (replies === null) throw new Error('redis pipeline was aborted');
   for (const [err] of replies) if (err !== null) throw err;
 
-  const [misses, sweep] = replies[0]?.[1] as [string | null, string | null];
+  const [misses, sweep, subSweep] = replies[0]?.[1] as [string | null, string | null, string | null];
   return {
     locked: Number(misses) >= MISS_LIMIT || Number(sweep) >= SWEEP_LIMIT,
+    subLocked: Number(subSweep) >= SUB_SWEEP_LIMIT,
     hasMisses: Number(replies[1]?.[1]) > 0,
   };
 }
@@ -66,6 +81,14 @@ export async function recordSlugMiss(redis: Redis, ip: string, slug: string): Pr
     // Remembered so a later hit can clear this count too.
     redis.pipeline().sadd(indexKey, slug).expire(indexKey, MISS_TTL_SECONDS).exec(),
   ]);
+}
+
+/**
+ * An unknown slug on a sub-route. Counted apart from the page counters, so a
+ * crowd of stale tabs cannot spend the budget the roll page and PIN route use.
+ */
+export async function recordSubRouteMiss(redis: Redis, ip: string): Promise<void> {
+  await incrWithTtl(redis, guestSubSweepKey(ip), MISS_TTL_SECONDS);
 }
 
 /**
