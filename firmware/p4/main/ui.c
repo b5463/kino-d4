@@ -2800,13 +2800,17 @@ static int lerpi(int a, int b, float e) {
  * that outline in K_INK. The launch shade arrives once, as the card growing
  * out of the cells' own box: the start's one colour event.
  *
- * The mark is the 128 px bake, centred on its coverage centroid, because the
- * symbol is heavier on its right than its box. The cells sit ST_MARK_GAP
- * under its box, 2 x 2, CAM1 top left, in the card's order.
+ * The mark is the 128 px bake with its box on the panel's centre. It sat on
+ * its coverage centroid across, because the symbol is heavier on its right
+ * than its box, which put the box 18 px left of centre: on the glass, with
+ * the cells centred under it, that read as a mark off centre (#280). The
+ * centroid still places it down the panel, where it is within a pixel of the
+ * box's middle. The cells sit ST_MARK_GAP under its box, 2 x 2, CAM1 top
+ * left, in the card's order.
  */
 #define ST_MARK_W UI_MARK_ODD_JOBS_128_W
 #define ST_MARK_H UI_MARK_ODD_JOBS_128_H
-#define ST_MARK_X (UI_W / 2 - (UI_MARK_ODD_JOBS_128_CX_Q8 + 128) / 256)
+#define ST_MARK_X ((UI_W - ST_MARK_W) / 2)
 #define ST_MARK_Y (UI_H / 2 - (UI_MARK_ODD_JOBS_128_CY_Q8 + 128) / 256)
 #define ST_CELL0 24    /* a cell under the mark */
 #define ST_GAP0 6      /* between two of them */
@@ -10414,25 +10418,6 @@ static void render_start(void *ctx) {
   int cx, cy, cw, ch;
   menu_rect(0, &cx, &cy, &cw, &ch);
 
-  /* The five rows, each from the panel's right edge, staggered: half the
-   * span to travel, the starts spread over the other half. */
-  if (b > (float)MOTION_START_ROWS_FROM_MS) {
-    float t = (b - (float)MOTION_START_ROWS_FROM_MS) / (float)MOTION_START_ROWS_MS;
-    if (t > 1.0f) t = 1.0f;
-    const float travel = 0.5f, step = (1.0f - travel) / 4.0f;
-    for (int i = 1; i < 6; i++) {
-      float local = (t - step * (float)(i - 1)) / travel;
-      if (local <= 0.0f) continue;
-      if (local > 1.0f) local = 1.0f;
-      int x, y, w, h;
-      menu_rect(i, &x, &y, &w, &h);
-      int o = (int)((1.0f - ease_ui(local)) * (float)(UI_W - x));
-      if (o < 0) o = 0;
-      if (o >= w) continue;
-      draw_placed(draw_menu, o, 0, x + o, y, w - o, h);
-    }
-  }
-
   /* The mark: up out of the ground, and away again, lifting, as the build
    * starts. */
   float mk = span01((float)ms, 0.0f, (float)MOTION_START_MARK_IN_MS);
@@ -10464,16 +10449,46 @@ static void render_start(void *ctx) {
                                        (float)(MOTION_START_TRAVEL_FROM_MS + MOTION_START_TRAVEL_MS))
                              : 0.0f;
   const uint16_t gnd = mix_even(K_GROUND, K_ACCENT, gk8);
+  int band_foot = 0; /* the band's lower edge; the rows stay under it */
   if (gk8 > 0) {
     /* The frame is whole before the travel starts (ui_motion.h), so the
      * travel always leaves from the padded box. */
     const int pad = lerpi(0, ST_GAP0, gk);
-    const int fx = lerpi(gx0 - pad, cx, tv), fy = lerpi(gy0 - pad, cy, tv);
-    const int fw = lerpi(g0 + 2 * pad, cw, tv), fh = lerpi(g0 + 2 * pad, ch, tv);
+    /* #280: a band, not a box. It opens across the glass from the cells in
+     * the first 2/5 of the travel and then climbs to the plate at full
+     * width, over the mark; the box that grew to the plate on a diagonal
+     * spent the middle of the build as a small card adrift on the page. */
+    const float tw = span01(b, (float)MOTION_START_TRAVEL_FROM_MS,
+                            (float)MOTION_START_TRAVEL_FROM_MS + 0.4f * (float)MOTION_START_TRAVEL_MS);
+    const int fx = lerpi(gx0 - pad, cx, tw), fy = lerpi(gy0 - pad, cy, tv);
+    const int fw = lerpi(g0 + 2 * pad, cw, tw), fh = lerpi(g0 + 2 * pad, ch, tv);
     int r = UI_R;
     if (r > fw / 2) r = fw / 2;
     if (r > fh / 2) r = fh / 2;
     round_rect(fx, fy, fw, fh, r, gnd);
+    band_foot = fy + fh;
+  }
+
+  /* The five rows, wiped in where they stand behind a hard edge, the bottom
+   * row first: they follow the band up the glass, and none shows above the
+   * band's foot. They flew in from the right, top row first, and the band
+   * crossed them half arrived (#280). Half the span is one row's wipe and
+   * the other half the stagger between the first and the last. */
+  if (b > (float)MOTION_START_ROWS_FROM_MS) {
+    float t = (b - (float)MOTION_START_ROWS_FROM_MS) / (float)MOTION_START_ROWS_MS;
+    if (t > 1.0f) t = 1.0f;
+    const float travel = 0.5f, step = (1.0f - travel) / 4.0f;
+    for (int i = 1; i < 6; i++) {
+      float local = (t - step * (float)(5 - i)) / travel;
+      if (local <= 0.0f) continue;
+      if (local > 1.0f) local = 1.0f;
+      int x, y, w, h;
+      menu_rect(i, &x, &y, &w, &h);
+      const int wipe = (int)(ease_ui(local) * (float)w);
+      const int top = y > band_foot ? y : band_foot;
+      if (wipe <= 0 || top >= y + h) continue;
+      draw_placed(draw_menu, 0, 0, x, top, wipe > w ? w : wipe, y + h - top);
+    }
   }
   const float wk = b >= 0.0f ? span01(b, (float)MOTION_START_WORDS_FROM_MS,
                                        (float)(MOTION_START_WORDS_FROM_MS + MOTION_START_WORDS_MS))

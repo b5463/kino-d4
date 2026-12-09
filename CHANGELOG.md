@@ -122,6 +122,15 @@ KINO has no published release yet. Changes intended for the first release collec
   over 20 ms. The menu's pixels are unchanged. Opens were 56 to 63 fps
   with a 49.2 ms gap on three of eight before #280 and are 60 to 62 fps
   with none.
+- **Firmware 0.4.74: the start is redrawn, and its mark is on the centre
+  (#280).** The ODD JOBS mark sat on its coverage centroid, which put its
+  box 18 px left of the panel's centre; the box is on the centre now, at
+  the start, at sleep and at power-down. The build no longer grows a small
+  box to the plate on a diagonal while five rows fly in from the right.
+  The cells' box opens across the glass into a band, the band climbs over
+  the mark to the SHOOT plate, and the rows wipe in from the left where
+  they stand, the bottom row first, none above the band's foot. The spans
+  in `ui_motion.h` are unchanged, and the last frame is still the menu.
 - **Firmware 0.4.74: the soft shutter is off the finder (#279).** The SHOOT
   button of 0.4.70 stood in for a shutter switch that is now fitted. The
   button, its hit test and `ui.softShutter` are removed; the key and
