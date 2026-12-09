@@ -9,7 +9,8 @@ import { UnrecoverableError } from 'bullmq';
 import { ZipFile } from 'yazl';
 import { assets, captures, exportJobs } from '../db/schema';
 import { exportObjectKey } from '../storage/derived';
-import { log } from '../log';
+import { errorFields, log } from '../log';
+import { truncateError } from './events';
 import { jobRowIdOf, loadRollCaptures, requireRollId } from './roll';
 import type { JobCtx, JobPayload, WorkerDatabase } from './types';
 
@@ -224,11 +225,14 @@ function addLazyEntry(zip: ZipFile, ctx: JobCtx, key: string, entry: string): vo
  *
  * No live row means the API never claimed one, something deleted it, or it is
  * finished; none of that is repaired by waiting, hence `UnrecoverableError`.
+ *
+ * `error` is left alone: a retry keeps showing the previous attempt's error
+ * until it finishes or fails in turn.
  */
 async function claimExportRow(db: WorkerDatabase, jobId: string, rollId: string): Promise<void> {
   const claimed = await db
     .update(exportJobs)
-    .set({ status: 'running', error: null, finishedAt: null })
+    .set({ status: 'running', finishedAt: null })
     .where(
       and(
         eq(exportJobs.id, jobId),
@@ -239,6 +243,37 @@ async function claimExportRow(db: WorkerDatabase, jobId: string, rollId: string)
     .returning({ id: exportJobs.id });
 
   if (claimed.length === 0) throw new MissingExportJobError(jobId, rollId);
+}
+
+/**
+ * Writes a failed attempt's error onto the row, status untouched, so a row
+ * sitting in `running` between retries says why. A failure to write is logged
+ * and swallowed: the attempt's own error is the one the queue must see.
+ */
+async function recordAttemptError(
+  db: WorkerDatabase,
+  jobId: string,
+  rollId: string,
+  err: unknown,
+): Promise<void> {
+  try {
+    await db
+      .update(exportJobs)
+      .set({ error: `attempt failed: ${truncateError(err)}`.slice(0, 500) })
+      .where(
+        and(
+          eq(exportJobs.id, jobId),
+          eq(exportJobs.rollId, rollId),
+          eq(exportJobs.status, 'running'),
+        ),
+      );
+  } catch (writeErr) {
+    log.error('could not record the export attempt error', {
+      jobId,
+      rollId,
+      ...errorFields(writeErr, log.level === 'debug'),
+    });
+  }
 }
 
 async function finishExportRow(db: WorkerDatabase, jobId: string): Promise<void> {
@@ -331,8 +366,20 @@ export async function exportRoll(payload: JobPayload, ctx: JobCtx): Promise<void
 
   await claimExportRow(ctx.db, jobId, rollId);
 
-  // No catch here: a failed attempt leaves the row `running` and the queue
-  // writes `failed` when the last attempt fails (queue.ts, `failRollJobRow`).
+  // A failed attempt leaves the row `running` with its error written, and the
+  // queue writes `failed` when the last attempt fails (queue.ts,
+  // `failRollJobRow`).
+  try {
+    await writeAndStoreExport(ctx, rollId, jobId);
+  } catch (err) {
+    await recordAttemptError(ctx.db, jobId, rollId, err);
+    throw err;
+  }
+
+  await finishExportRow(ctx.db, jobId);
+}
+
+async function writeAndStoreExport(ctx: JobCtx, rollId: string, jobId: string): Promise<void> {
   const rollCaptures = await loadRollCaptures(ctx.db, rollId, { includeHidden: true });
 
   const captureIds = rollCaptures.map((capture) => capture.id);
@@ -374,8 +421,6 @@ export async function exportRoll(payload: JobPayload, ctx: JobCtx): Promise<void
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
-
-  await finishExportRow(ctx.db, jobId);
 }
 
 /** Where the ZIP of one job would be, for a caller that has the ids. */

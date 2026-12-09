@@ -9,11 +9,13 @@ import {
   FrameFlags,
   KinoCommandError,
   KinoProtocolClient,
+  PARTIAL_FRAME_MAX_AGE_MS,
   PROTOCOL_VERSION,
+  TWIN_PARTIAL_FRAME_MAX_AGE_MS,
   encodeFrame,
   encodeJson,
 } from '../src/index';
-import type { Frame, Transport } from '../src/index';
+import type { Frame, KinoProtocolClientOptions, Transport } from '../src/index';
 
 const NOT_JSON = new Uint8Array([0x7b, 0x6f, 0x6f, 0x70, 0x73]); // "{oops"
 
@@ -152,6 +154,41 @@ describe('partial-frame expiry', () => {
       expect(client.stats.resyncs).toBe(1);
       client.dispose();
       expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('waits the longer twin limit on a twin transport, and the option overrides it', async () => {
+    vi.useFakeTimers();
+    try {
+      const run = (kind: 'mock' | 'twin', options: KinoProtocolClientOptions = {}) => {
+        const t = new LoopTransport();
+        Object.defineProperty(t, 'kind', { value: kind });
+        const client = new KinoProtocolClient(t, options);
+        t.onFrame = (f) => concat(falseMagic(), reply(f, encodeJson({ ok: true })));
+        let settled: unknown = null;
+        // dispose() rejects a request still waiting; that is not under test.
+        void client
+          .request(Cmd.SET_CONFIG, {}, 5000)
+          .then((v) => (settled = v))
+          .catch(() => {});
+        const settledAfter = async (ms: number): Promise<unknown> => {
+          await vi.advanceTimersByTimeAsync(ms);
+          return settled;
+        };
+        return { client, settledAfter };
+      };
+
+      const twin = run('twin');
+      expect(await twin.settledAfter(TWIN_PARTIAL_FRAME_MAX_AGE_MS - 100)).toBeNull();
+      expect(await twin.settledAfter(200)).toEqual({ ok: true });
+      twin.client.dispose();
+
+      const off = run('mock', { partialFrameMaxAgeMs: null });
+      expect(await off.settledAfter(PARTIAL_FRAME_MAX_AGE_MS * 4)).toBeNull();
+      expect(vi.getTimerCount()).toBe(1); // only the request timeout
+      off.client.dispose();
     } finally {
       vi.useRealTimers();
     }

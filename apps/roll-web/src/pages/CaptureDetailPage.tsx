@@ -120,6 +120,9 @@ export function CaptureDetailPage({ slug, captureId }: CaptureDetailPageProps) {
     } catch (caught) {
       // Hidden or deleted while the tab was away: the same exit as the event.
       if (isMissingCaptureError(caught)) dropCapture();
+      // The slug was regenerated or the roll is gone: show that, which also
+      // turns the event stream off instead of retrying the old slug.
+      else if (isNoRollError(caught)) setError(caught as Error);
       return;
     }
     // Only over a capture that is already shown. The first load and the

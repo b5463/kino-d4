@@ -92,8 +92,13 @@ declare module 'fastify' {
      * `captureIdParam`. Sets `request.capture` as well as `request.roll`.
      */
     requireHostCapture(captureIdParam: string): preHandlerHookHandler;
-    /** Resolves `:slug` to a roll, enforcing the PIN gate when there is one. */
+    /**
+     * Resolves `:slug` to a roll, enforcing the PIN gate when there is one.
+     * Honours the slug-miss lock but does not count misses.
+     */
     guestRollAccess: preHandlerHookHandler;
+    /** `guestRollAccess` that also counts a miss. Only `GET /api/rolls/:slug`. */
+    guestRollPage: preHandlerHookHandler;
   }
 
   interface FastifyRequest {

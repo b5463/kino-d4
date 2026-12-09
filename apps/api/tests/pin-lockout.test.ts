@@ -37,8 +37,8 @@ let rollB: { rollId: string; slug: string };
 const bearer = (token: string): Record<string, string> => ({ authorization: `Bearer ${token}` });
 
 /**
- * A distinct source address per test, so the per-address REQUEST limit (sixty a
- * minute per address and roll) can never be what a test observes. The thing
+ * A distinct source address per test, so the per-address REQUEST limit (120 a
+ * minute per address, across rolls) can never be what a test observes. The thing
  * under test is the per-roll counter, and the two must not be confused.
  */
 const suffix = randomBytes(2).readUInt16BE(0);

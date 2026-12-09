@@ -70,8 +70,10 @@ import { visibleCaptureCount } from '../uploads/uploads';
  * a second oracle on top of the first.
  */
 
-// The counters and their keys live in auth/slugGuard.ts, because every guest
-// slug route needs them: `guestRollAccess` and the PIN route both count.
+// The counters and their keys live in auth/slugGuard.ts. Every guest slug route
+// honours the lock; this route (`guestRollPage`) and the PIN route count.
+// The sub-routes do not: a regenerated slug would otherwise turn every open
+// guest tab's reconnects into misses and lock a venue's address out.
 export { guestMissIndexKey, guestMissKey, guestSweepKey } from '../auth/slugGuard';
 
 export const guestRollRoutes: FastifyPluginAsync = async (app) => {
@@ -79,7 +81,7 @@ export const guestRollRoutes: FastifyPluginAsync = async (app) => {
     '/api/rolls/:slug',
     {
       config: guestReadRateLimit,
-      preHandler: app.guestRollAccess,
+      preHandler: app.guestRollPage,
     },
     async (request) => {
       const roll = rollOf(request);

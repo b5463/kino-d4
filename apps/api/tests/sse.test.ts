@@ -910,6 +910,18 @@ describe('open stream caps and access changes (audit finding 9)', () => {
     expect(open('ip-a', 'roll-9')).not.toBeNull();
   });
 
+  it('caps host streams per address apart from guest streams', () => {
+    const registry = new StreamRegistry({ perIp: 2, perHostIp: 1, perRoll: 10, perProcess: 10 });
+    const open = (audience: 'guest' | 'host'): (() => void) | null =>
+      registry.admit({ ip: 'ip-a', rollId: 'roll-1', audience, close: () => {} });
+
+    expect(open('guest')).not.toBeNull();
+    expect(open('guest')).not.toBeNull();
+    expect(open('guest')).toBeNull(); // guest cap reached
+    expect(open('host')).not.toBeNull(); // the host still gets in
+    expect(open('host')).toBeNull(); // host cap
+  });
+
   it('answers 429 once this address holds its ceiling of open streams', async () => {
     const roll = await createRoll();
     const full = new StreamRegistry({ perIp: 0, perRoll: 10, perProcess: 10 });

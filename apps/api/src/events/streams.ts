@@ -40,17 +40,25 @@ export function requestedLastEventId(request: FastifyRequest): string | null | '
 }
 
 /**
- * Open streams per address. A venue is one address, so this is sized for a
- * party's worth of phones with a few tabs each, not for one browser.
+ * Open guest streams per address. A venue is one address, so this is sized for
+ * a party's worth of phones with a few tabs each, not for one browser.
  */
 export const MAX_STREAMS_PER_IP = 200;
+/**
+ * Open host streams per address, counted apart from guests: a host is one
+ * person with a few tabs, and a guest crowd must not use up the host's slots.
+ */
+export const MAX_HOST_STREAMS_PER_IP = 20;
 /** Open streams on one roll. */
 export const MAX_STREAMS_PER_ROLL = 1_000;
 /** Open streams in this process. Each holds a socket, a PassThrough and a timer. */
 export const MAX_STREAMS_PER_PROCESS = 4_000;
 
 export interface StreamLimits {
+  /** Guest streams per address. */
   perIp: number;
+  /** Host streams per address. Defaults to `MAX_HOST_STREAMS_PER_IP`. */
+  perHostIp?: number;
   perRoll: number;
   perProcess: number;
 }
@@ -72,12 +80,14 @@ interface OpenStream {
  */
 export class StreamRegistry {
   private readonly streams = new Set<OpenStream>();
+  /** Keyed `<audience>:<ip>`, so guests and hosts have separate per-address caps. */
   private readonly byIp = new Map<string, number>();
   private readonly byRoll = new Map<string, number>();
 
   constructor(
     private readonly limits: StreamLimits = {
       perIp: MAX_STREAMS_PER_IP,
+      perHostIp: MAX_HOST_STREAMS_PER_IP,
       perRoll: MAX_STREAMS_PER_ROLL,
       perProcess: MAX_STREAMS_PER_PROCESS,
     },
@@ -92,20 +102,25 @@ export class StreamRegistry {
    * function releases the slot; calling it twice is harmless.
    */
   admit(stream: OpenStream): (() => void) | null {
+    const ipKey = `${stream.audience}:${stream.ip}`;
+    const perIp =
+      stream.audience === 'host'
+        ? (this.limits.perHostIp ?? MAX_HOST_STREAMS_PER_IP)
+        : this.limits.perIp;
     if (
       this.streams.size >= this.limits.perProcess ||
-      (this.byIp.get(stream.ip) ?? 0) >= this.limits.perIp ||
+      (this.byIp.get(ipKey) ?? 0) >= perIp ||
       (this.byRoll.get(stream.rollId) ?? 0) >= this.limits.perRoll
     ) {
       return null;
     }
 
     this.streams.add(stream);
-    bump(this.byIp, stream.ip, 1);
+    bump(this.byIp, ipKey, 1);
     bump(this.byRoll, stream.rollId, 1);
     return () => {
       if (!this.streams.delete(stream)) return;
-      bump(this.byIp, stream.ip, -1);
+      bump(this.byIp, ipKey, -1);
       bump(this.byRoll, stream.rollId, -1);
     };
   }

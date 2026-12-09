@@ -98,13 +98,14 @@ export const RATE_LIMITS = {
    * nothing counted attempts against the roll.
    *
    * So the two halves are now split between two mechanisms. This one is a
-   * *request* limit, sized for a crowd (sixty a minute per address per roll) and
-   * scoped so a venue cannot exhaust its own budget by succeeding. The
+   * *request* limit, sized for a crowd: 120 a minute per address, shared across
+   * every roll that address tries. 120 rather than 60 because the bucket no
+   * longer splits by roll, and a venue uplink may carry two parties. The
    * brute-force limit is `auth/pinLockout.ts`: ten wrong PINs close that roll's
    * gate for fifteen minutes no matter where they came from — which is the
    * control a botnet cannot spread its way around.
    */
-  pinAttempt: { max: 60, timeWindow: '1 minute', groupId: 'pin-attempt' },
+  pinAttempt: { max: 120, timeWindow: '1 minute', groupId: 'pin-attempt' },
   registration: { max: 10, timeWindow: '1 minute', groupId: 'device-registration' },
   /**
    * Roll join, keyed by device token rather than by address (`groupId` renamed
@@ -439,7 +440,7 @@ export const assetContentRateLimit = {
 /**
  * The address alone.
  *
- * It used to carry the slug too, which gave a caller a fresh 60 a minute for
+ * It used to carry the slug too, which gave a caller a fresh bucket for
  * every slug it tried: the 404 / 400 / 401 of the PIN route was an unmetered
  * slug oracle. Guessing at one roll's PIN is bounded by the per-roll lockout in
  * `auth/pinLockout.ts`, so nothing is lost by sharing the bucket across rolls.

@@ -188,9 +188,24 @@ const RETRYABLE_READS: ReadonlySet<Cmd> = new Set([
 /**
  * A partial frame with no new byte for this long is not arriving. At 921600
  * baud a full 16 KiB frame takes about 180 ms, so a live transfer never goes
- * this quiet.
+ * this quiet on a serial line.
  */
-const PARTIAL_FRAME_MAX_AGE_MS = 250;
+export const PARTIAL_FRAME_MAX_AGE_MS = 250;
+/**
+ * The same quiet limit over the Twin bus or WebSocket relay. A relay hop or a
+ * busy tab can hold a real frame's tail for longer than 250 ms, and dropping
+ * it costs a request timeout.
+ */
+export const TWIN_PARTIAL_FRAME_MAX_AGE_MS = 2_000;
+
+export interface KinoProtocolClientOptions {
+  /**
+   * Quiet time before a partial frame is dropped. `null` turns the timer off.
+   * Default: `TWIN_PARTIAL_FRAME_MAX_AGE_MS` for a `twin` transport,
+   * `PARTIAL_FRAME_MAX_AGE_MS` otherwise.
+   */
+  partialFrameMaxAgeMs?: number | null;
+}
 const HELLO_ATTEMPTS = 3;
 const HELLO_TIMEOUT_MS = 500;
 const HELLO_RETRY_MS = 150;
@@ -238,8 +253,10 @@ export class KinoProtocolClient {
   private closed = false;
   /** Date.now() of the last read, for the partial-frame age check. */
   private lastRxAt = 0;
-  /** Fires when a partial frame has had no byte for PARTIAL_FRAME_MAX_AGE_MS. */
+  /** Fires when a partial frame has had no byte for `partialFrameMaxAgeMs`. */
   private partialTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Quiet limit for a partial frame; null means never expire on a timer. */
+  private readonly partialFrameMaxAgeMs: number | null;
 
   readonly stats: ClientStats = {
     txFrames: 0,
@@ -260,8 +277,14 @@ export class KinoProtocolClient {
     if (this.trace.length > TRACE_MAX) this.trace.splice(0, this.trace.length - TRACE_MAX);
   }
 
-  constructor(transport: Transport) {
+  constructor(transport: Transport, options: KinoProtocolClientOptions = {}) {
     this.transport = transport;
+    this.partialFrameMaxAgeMs =
+      options.partialFrameMaxAgeMs !== undefined
+        ? options.partialFrameMaxAgeMs
+        : transport.kind === 'twin'
+          ? TWIN_PARTIAL_FRAME_MAX_AGE_MS
+          : PARTIAL_FRAME_MAX_AGE_MS;
     transport.onData((data) => this.handleData(data));
     // Job events go through the normal event fan-out, so an app can still
     // subscribe to them directly for a raw protocol view.
@@ -644,27 +667,26 @@ export class KinoProtocolClient {
 
   /**
    * Every read restarts the clock, so the timer only fires after a quiet
-   * PARTIAL_FRAME_MAX_AGE_MS with a magic still waiting.
+   * `partialFrameMaxAgeMs` with a magic still waiting.
    */
   private armPartialExpiry() {
     if (this.partialTimer !== null) clearTimeout(this.partialTimer);
     this.partialTimer = null;
-    if (this.closed || !this.decoder.holdingPartial) return;
+    if (this.closed || this.partialFrameMaxAgeMs === null || !this.decoder.holdingPartial) return;
     this.partialTimer = setTimeout(() => {
       this.partialTimer = null;
       this.dispatch(this.decoder.expire());
       // The released bytes may hold another false magic.
       this.armPartialExpiry();
-    }, PARTIAL_FRAME_MAX_AGE_MS);
+    }, this.partialFrameMaxAgeMs);
   }
 
   /**
    * Drop a partial frame that stopped growing, and deliver the frames it was
-   * holding back. The client does this by itself after
-   * PARTIAL_FRAME_MAX_AGE_MS of quiet; a host may call it sooner. Returns the
-   * number of frames released.
+   * holding back. The client does this by itself after `partialFrameMaxAgeMs`
+   * of quiet; a host may call it sooner. Returns the number of frames released.
    */
-  expireStalePartialFrame(maxAgeMs = PARTIAL_FRAME_MAX_AGE_MS): number {
+  expireStalePartialFrame(maxAgeMs = this.partialFrameMaxAgeMs ?? PARTIAL_FRAME_MAX_AGE_MS): number {
     if (Date.now() - this.lastRxAt < maxAgeMs) return 0;
     const frames = this.decoder.expire();
     this.dispatch(frames);

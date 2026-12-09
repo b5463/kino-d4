@@ -12,7 +12,9 @@ import {
   PIN_ATTEMPT_LIMIT,
   PIN_LOCKOUT_SECONDS,
   pinAttemptKey,
+  pinInFlightKey,
   pinLockoutOf,
+  releasePinAttempt,
 } from '../src/auth/pinLockout';
 import { PinVerifierBusyError, hashPin } from '../src/auth/pins';
 import { GUEST_MINT_LIMIT, guestMintKey } from '../src/captures/reactions';
@@ -20,7 +22,7 @@ import { GUEST_BUCKETS_PER_IP, RATE_LIMITS, guestBucketKey } from '../src/plugin
 import * as schema from '../src/db/schema';
 
 /**
- * Abuse limits from the #283 audit: slug misses on every guest slug route (2),
+ * Abuse limits from the #283 audit: slug misses on the guest slug routes (2),
  * guest-id bucket and mint caps (4), unknown bearers charged to the address
  * (5), limits on the host routes and healthz (8), counters that cannot lose
  * their TTL (13), PIN attempts counted before they are verified (16) and the
@@ -91,6 +93,7 @@ afterAll(async () => {
   await app.redis.del(
     ...redisKeys,
     pinAttemptKey(pinRoll.rollId),
+    pinInFlightKey(pinRoll.rollId),
     ...offsets.flatMap((n) => [
       guestSweepKey(ip(n)),
       guestMissIndexKey(ip(n)),
@@ -107,7 +110,7 @@ afterAll(async () => {
   await app.close();
 }, 60_000);
 
-describe('slug misses on every guest slug route (finding 2)', () => {
+describe('slug misses: the roll page and PIN route count, every route honours the lock (finding 2)', () => {
   it('counts an unknown slug on the PIN route, and locks the pair after ten', async () => {
     const slug = 'ZZZZZ3';
     redisKeys.push(guestMissKey(ip(1), slug));
@@ -124,15 +127,48 @@ describe('slug misses on every guest slug route (finding 2)', () => {
     expect(Number(await app.redis.get(guestSweepKey(ip(1))))).toBe(10);
   });
 
-  it('counts an unknown slug on the capture list and the event stream too', async () => {
+  it('does not count misses on the capture list or the event stream', async () => {
     const slug = 'ZZZZZ4';
     redisKeys.push(guestMissKey(ip(2), slug));
     for (const url of [`/api/rolls/${slug}/captures`, `/api/rolls/${slug}/events`]) {
       const res = await app.inject({ method: 'GET', url, headers: { 'x-forwarded-for': ip(2) } });
       expect(res.statusCode).toBe(404);
     }
-    expect(await app.redis.get(guestMissKey(ip(2), slug))).toBe('2');
+    expect(await app.redis.get(guestMissKey(ip(2), slug))).toBeNull();
   });
+
+  it('honours the lock on the sub-routes once the roll page has set it', async () => {
+    const slug = 'ZZZZZ6';
+    redisKeys.push(guestMissKey(ip(5), slug));
+    await app.redis.set(guestMissKey(ip(5), slug), '10', 'EX', 60);
+    const res = await app.inject({
+      method: 'GET',
+      url: `/api/rolls/${slug}/captures`,
+      headers: { 'x-forwarded-for': ip(5) },
+    });
+    expect(res.statusCode).toBe(404);
+  });
+
+  it('keeps the roll page open after 200 sub-route misses from one address', async () => {
+    // A regenerated slug: every open guest tab reconnects with the old one.
+    const stale = 'ZZZZZ7';
+    redisKeys.push(guestMissKey(ip(6), stale));
+    for (let n = 0; n < 200; n += 1) {
+      const res = await app.inject({
+        method: 'GET',
+        url: n % 2 === 0 ? `/api/rolls/${stale}/events` : `/api/rolls/${stale}/captures`,
+        headers: { 'x-forwarded-for': ip(6) },
+      });
+      expect(res.statusCode).toBe(404);
+    }
+    expect(await app.redis.get(guestSweepKey(ip(6)))).toBeNull();
+    const page = await app.inject({
+      method: 'GET',
+      url: `/api/rolls/${roll.slug}`,
+      headers: { 'x-forwarded-for': ip(6) },
+    });
+    expect(page.statusCode).toBe(200);
+  }, 60_000);
 
   it('meters PIN attempts per address alone, so a new slug buys no new budget', async () => {
     const first = await app.inject({
@@ -276,6 +312,48 @@ describe('PIN attempts are counted before they are verified (finding 16)', () =>
     expect(locked).toBeGreaterThan(0);
     await app.redis.del(pinAttemptKey(pinRoll.rollId));
   }, 60_000);
+});
+
+describe('right PINs do not use up wrong-PIN budget (second pass)', () => {
+  const burst = (pin: string, count: number, from: string) =>
+    Promise.all(
+      Array.from({ length: count }, () =>
+        app.inject({
+          method: 'POST',
+          url: `/api/rolls/${pinRoll.slug}/pin`,
+          headers: { 'x-forwarded-for': from },
+          payload: { pin },
+        }),
+      ),
+    );
+
+  it('opens the roll for 12 concurrent correct PINs', async () => {
+    await app.redis.del(pinAttemptKey(pinRoll.rollId), pinInFlightKey(pinRoll.rollId));
+    const results = await burst(PIN, PIN_ATTEMPT_LIMIT + 2, ip(10));
+    expect(results.map((res) => res.statusCode)).toEqual(
+      Array.from({ length: PIN_ATTEMPT_LIMIT + 2 }, () => 200),
+    );
+    expect(await app.redis.get(pinInFlightKey(pinRoll.rollId))).toBe('0');
+  }, 60_000);
+
+  it('locks after 11 concurrent wrong PINs', async () => {
+    await app.redis.del(pinAttemptKey(pinRoll.rollId), pinInFlightKey(pinRoll.rollId));
+    const results = await burst('0000', PIN_ATTEMPT_LIMIT + 1, ip(11));
+    const codes = results.map((res) => res.statusCode);
+    expect(codes.filter((code) => code === 401)).toHaveLength(PIN_ATTEMPT_LIMIT - 1);
+    expect(codes.filter((code) => code === 429)).toHaveLength(2);
+    expect(Number(await app.redis.get(pinAttemptKey(pinRoll.rollId)))).toBe(PIN_ATTEMPT_LIMIT);
+    const right = await burst(PIN, 1, ip(11));
+    expect(right[0]?.statusCode).toBe(429);
+    await app.redis.del(pinAttemptKey(pinRoll.rollId), pinInFlightKey(pinRoll.rollId));
+  }, 60_000);
+
+  it('never takes the in-flight count below zero', async () => {
+    const key = pinInFlightKey(pinRoll.rollId);
+    await app.redis.del(key);
+    await releasePinAttempt(app.redis, pinRoll.rollId);
+    expect(await app.redis.get(key)).toBeNull();
+  });
 });
 
 describe('hashing a PIN takes a verifier slot (finding 24)', () => {

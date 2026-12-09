@@ -188,12 +188,12 @@ async function sha256Hex(bytes: Uint8Array): Promise<string> {
 declare const __KINO_DEV_PROVISIONING_TOKEN__: string | null;
 
 /**
- * The token registration is sent with (issue #146): the build's
- * VITE_KINO_PROVISIONING_TOKEN, else the dev default, else none.
+ * The token registration is sent with (issue #146): the dev default under
+ * `vite dev`, else none. A build never carries one: anything inlined into the
+ * bundle is public, so there is no env path for it.
  */
-export function provisioningToken(configured: unknown, devDefault: string | null): string | null {
-  if (typeof configured === 'string' && configured.trim() !== '') return configured.trim();
-  return devDefault;
+export function provisioningToken(devDefault: string | null): string | null {
+  return typeof devDefault === 'string' && devDefault.trim() !== '' ? devDefault : null;
 }
 
 /** Register once, then reuse; the token never leaves localStorage. */
@@ -204,9 +204,9 @@ async function ensureRegistered(): Promise<{ deviceId: string; deviceToken: stri
   }
   // Registration is gated (issue #146). The Twin bridge is a dev tool
   // speaking to a dev API; a build without a token does not ask.
-  const token = provisioningToken(import.meta.env.VITE_KINO_PROVISIONING_TOKEN, __KINO_DEV_PROVISIONING_TOKEN__);
+  const token = provisioningToken(__KINO_DEV_PROVISIONING_TOKEN__);
   if (token === null) {
-    throw new Error('No provisioning token in this build. Set VITE_KINO_PROVISIONING_TOKEN and rebuild, or use vite dev.');
+    throw new Error('No provisioning token in this build. Registering from a built Twin is not supported; run the Twin under vite dev.');
   }
   const serial = persisted.serial ?? `KD4-TWIN-${crypto.randomUUID().slice(0, 12)}`;
   const credential = await api<{ deviceId: string; deviceToken: string }>(

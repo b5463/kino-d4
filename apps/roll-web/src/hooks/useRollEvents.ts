@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { rollApi, type CaptureDetail, type RollApi } from '../api/client';
+import { isNoRollError, rollApi, type CaptureDetail, type RollApi } from '../api/client';
 
 export const EVENT_RECONNECT_MIN_MS = 1_000;
 export const EVENT_RECONNECT_MAX_MS = 30_000;
@@ -91,9 +91,26 @@ export function useRollEvents(
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
     let reconnectDelay = EVENT_RECONNECT_MIN_MS;
     let stopped = false;
+    /**
+     * A read answered ROLL_NOT_FOUND: the slug was regenerated or the roll is
+     * gone. Reconnecting cannot fix that, and every retry with the old slug is
+     * one more 404 from this address, so the stream stops for good.
+     */
+    let gone = false;
     let paused = document.hidden;
 
+    const closeSource = (): void => {
+      source?.close();
+      source = null;
+    };
+
     const report = (caught: unknown): void => {
+      if (isNoRollError(caught)) {
+        gone = true;
+        if (reconnectTimer !== null) clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+        closeSource();
+      }
       handlersRef.current.onError?.(failureOf(caught));
     };
 
@@ -241,28 +258,23 @@ export function useRollEvents(
       slots.delete(captureId);
     };
 
-    const closeSource = (): void => {
-      source?.close();
-      source = null;
-    };
-
     let connect: () => void;
 
     const scheduleReconnect = (): void => {
       closeSource();
-      if (stopped || paused || reconnectTimer !== null) return;
+      if (stopped || gone || paused || reconnectTimer !== null) return;
       const delay = reconnectDelay;
       reconnectDelay = Math.min(reconnectDelay * 2, EVENT_RECONNECT_MAX_MS);
       reconnectTimer = setTimeout(() => {
         reconnectTimer = null;
-        if (stopped || paused) return;
+        if (stopped || gone || paused) return;
         invoke(handlersRef.current.refetchHead);
         connect();
       }, delay);
     };
 
     connect = (): void => {
-      if (stopped || paused || source !== null) return;
+      if (stopped || gone || paused || source !== null) return;
       try {
         source = api.events(slug);
       } catch (caught) {

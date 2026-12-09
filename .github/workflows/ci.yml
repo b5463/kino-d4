@@ -24,13 +24,33 @@ jobs:
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with: { node-version: 22, cache: npm }
       - run: npm ci
+      # The version baseline: the pull request's base, or the commit before
+      # this push. A force push can name a `before` the clone does not have,
+      # and a new branch sends all zeros; then HEAD~1, else no base compare.
+      - name: Resolve version baseline
+        id: version-base
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [ "$EVENT_NAME" = pull_request ]; then
+            echo "ref=origin/$BASE_REF" >> "$GITHUB_OUTPUT"
+          elif [ -n "$BEFORE" ] && ! printf '%s' "$BEFORE" | grep -qE '^0+$'               && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            echo "ref=$BEFORE" >> "$GITHUB_OUTPUT"
+          elif git cat-file -e 'HEAD~1^{commit}' 2>/dev/null; then
+            echo "::warning::push base '$BEFORE' is not in the clone; comparing versions with HEAD~1"
+            echo "ref=HEAD~1" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::push base '$BEFORE' is not in the clone and HEAD has no parent; version base compare skipped"
+            echo "ref=" >> "$GITHUB_OUTPUT"
+          fi
       # The gates and the type-checks, as one script so a developer and
       # scripts/release.mjs run the same list (package.json, "check").
       - run: npm run check
         env:
-          # The pull request's base, or the commit before this push. Unset, the
-          # "no version goes backwards" check compares HEAD with itself.
-          KINO_VERSION_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}
+          # Empty: the "no version goes backwards" check compares HEAD with itself.
+          KINO_VERSION_BASE: ${{ steps.version-base.outputs.ref }}
       # The suites that need no service. A new workspace is added to
       # "test:unit" in package.json. @kino/api and @kino/worker run in
       # api-test; @kino/print (Python, needs pyserial) runs in no job.

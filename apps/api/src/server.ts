@@ -146,6 +146,14 @@ export function buildServer(config: ApiConfig = loadConfig()): FastifyInstance {
 
   app.decorate('config', config);
 
+  // Behind a proxy with TRUST_PROXY=false every client is the proxy's address:
+  // one rate-limit bucket, one slug-miss count and one stream cap for everyone.
+  if (config.TRUST_PROXY === false && config.NODE_ENV === 'production') {
+    app.log.warn(
+      'TRUST_PROXY is false in production: if a proxy sits in front, every client shares its address',
+    );
+  }
+
   /**
    * Every error answers the one `{code, message}` envelope (`routes/errors.ts`).
    *

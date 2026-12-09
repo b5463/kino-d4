@@ -18,7 +18,7 @@ import { incrWithTtl } from './counters';
  * A counter on the roll fixes the second and is indifferent to the first: it
  * counts failures, and a venue whose guests type the right PIN produces none.
  * The two limits coexist by measuring different things — this one counts wrong
- * answers per roll, the rate limit counts requests per address and roll — so
+ * answers per roll, the rate limit counts requests per address across rolls — so
  * neither has to be loosened to make room for the other.
  *
  * ## The numbers, and what they buy
@@ -90,24 +90,88 @@ export async function recordPinFailure(redis: Redis, rollId: string): Promise<Pi
 }
 
 /**
- * Counts one attempt **before** it is verified and returns the new count.
+ * In-flight verifications per roll, kept apart from the failure count.
  *
- * Counting after `verifyPin` let every guess already waiting on a scrypt slot
- * (4 running, 32 queued) pass the lockout check before the first failure was
- * written. Counted first, the caller refuses any attempt whose count is past
- * the limit without verifying it. A correct PIN clears the count; a verifier
- * that was too busy to run gives the attempt back with `releasePinAttempt`.
+ * One counter for both meant a correct PIN held a slot until it finished, so
+ * ten guests typing the right PIN at once pushed the count to the limit and
+ * the eleventh got 429. Now the lockout reads failures only, and the in-flight
+ * count only decides whether an attempt may start verifying yet.
+ *
+ * Short TTL: a process that dies mid-verify leaks at most one slot for a minute.
  */
-export async function reservePinAttempt(redis: Redis, rollId: string): Promise<number> {
-  return incrWithTtl(redis, pinAttemptKey(rollId), PIN_LOCKOUT_SECONDS);
+export function pinInFlightKey(rollId: string): string {
+  return `pin-inflight:${rollId}`;
 }
 
-/** The attempt was never verified, so it is not a wrong answer. */
+const PIN_IN_FLIGHT_SECONDS = 60;
+
+/**
+ * Takes an in-flight slot only if failures + in-flight stay under the limit.
+ * Returns 'locked' (failures at the limit), 'wait' (the slots that remain are
+ * held by attempts still verifying) or 'reserved'.
+ */
+const RESERVE = `
+local failures = tonumber(redis.call('GET', KEYS[1]) or '0')
+if failures >= tonumber(ARGV[1]) then return -1 end
+local inflight = tonumber(redis.call('GET', KEYS[2]) or '0')
+if inflight < 0 then inflight = 0 end
+if failures + inflight >= tonumber(ARGV[1]) then return 0 end
+redis.call('SET', KEYS[2], inflight + 1, 'EX', ARGV[2])
+return 1`;
+
+/** Decrements only a positive count: DECR on a missing key would create -1 with no TTL. */
+const RELEASE = `
+local n = tonumber(redis.call('GET', KEYS[1]) or '0')
+if n > 0 then redis.call('DECR', KEYS[1]) end
+return n`;
+
+export type PinReservation = 'reserved' | 'wait' | 'locked';
+
+export async function tryReservePinAttempt(redis: Redis, rollId: string): Promise<PinReservation> {
+  const result = Number(
+    await redis.eval(
+      RESERVE,
+      2,
+      pinAttemptKey(rollId),
+      pinInFlightKey(rollId),
+      String(PIN_ATTEMPT_LIMIT),
+      String(PIN_IN_FLIGHT_SECONDS),
+    ),
+  );
+  if (result < 0) return 'locked';
+  return result === 0 ? 'wait' : 'reserved';
+}
+
+/** Poll interval and deadline while every slot is held by an attempt still verifying. */
+const RESERVE_POLL_MS = 25;
+const RESERVE_WAIT_MS = 5_000;
+
+/**
+ * Reserves a slot **before** the PIN is verified, waiting while the remaining
+ * slots are held by other attempts still verifying.
+ *
+ * Counting after `verifyPin` let every guess queued on the verifier pass the
+ * lockout check before the first failure was written. Reserving first, with
+ * failures + in-flight capped at the limit, means a burst of wrong guesses
+ * verifies at most `PIN_ATTEMPT_LIMIT` of them, and a burst of right ones only
+ * waits for a slot instead of being refused. 'wait' is returned when the
+ * deadline passes; the caller answers 503.
+ */
+export async function reservePinAttempt(redis: Redis, rollId: string): Promise<PinReservation> {
+  const deadline = Date.now() + RESERVE_WAIT_MS;
+  for (;;) {
+    const outcome = await tryReservePinAttempt(redis, rollId);
+    if (outcome !== 'wait' || Date.now() >= deadline) return outcome;
+    await new Promise((resolve) => setTimeout(resolve, RESERVE_POLL_MS));
+  }
+}
+
+/** Gives a reserved slot back: the attempt finished or was never verified. */
 export async function releasePinAttempt(redis: Redis, rollId: string): Promise<void> {
-  await redis.decr(pinAttemptKey(rollId));
+  await redis.eval(RELEASE, 1, pinInFlightKey(rollId));
 }
 
-/** A correct PIN clears the roll's count. See the note above on why. */
+/** A correct PIN clears the roll's failure count. See the note above on why. */
 export async function clearPinAttempts(redis: Redis, rollId: string): Promise<void> {
   await redis.del(pinAttemptKey(rollId));
 }

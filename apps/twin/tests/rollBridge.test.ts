@@ -13,17 +13,13 @@ import {
 } from '../src/roll/bridge';
 
 describe('the provisioning token registration is sent with', () => {
-  it('is the build\'s own when one is set', () => {
-    expect(provisioningToken('  station-token-0123456789  ', 'dev-default')).toBe('station-token-0123456789');
+  it('is the dev default under vite dev', () => {
+    expect(provisioningToken('dev-default')).toBe('dev-default');
   });
 
-  it('falls back to the dev default only when the build sets none', () => {
-    expect(provisioningToken(undefined, 'dev-default')).toBe('dev-default');
-    expect(provisioningToken('   ', 'dev-default')).toBe('dev-default');
-  });
-
-  it('is absent in a production build without one: registration stays off', () => {
-    expect(provisioningToken(undefined, null)).toBeNull();
+  it('is absent in a build: registration stays off, and no env var can put one in the bundle', () => {
+    expect(provisioningToken(null)).toBeNull();
+    expect(provisioningToken('   ')).toBeNull();
   });
 });
 

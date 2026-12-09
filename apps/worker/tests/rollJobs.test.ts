@@ -322,6 +322,8 @@ describe('export-roll', () => {
     // Audit F11: the handler used to write `failed` here, and the retry then
     // found no live row and gave up with attempts unspent.
     expect((await read())?.status).toBe('running');
+    // The row says why while it waits for the retry.
+    expect((await read())?.error).toMatch(/^attempt failed: /);
     await expect(
       exportRoll({ rollId, jobKey: `${jobId}:export-roll` }, runtime.ctx),
     ).rejects.not.toBeInstanceOf(MissingExportJobError);

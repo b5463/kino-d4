@@ -1,5 +1,12 @@
 import { create } from 'zustand';
-import { CAM_IDS, Cmd, CONFIG_SCHEMA_VERSION, KinoProtocolClient, MockTransport } from '@kino/kdp';
+import {
+  CAM_IDS,
+  Cmd,
+  CONFIG_SCHEMA_VERSION,
+  KinoProtocolClient,
+  MockTransport,
+  TWIN_PARTIAL_FRAME_MAX_AGE_MS,
+} from '@kino/kdp';
 import type { CamId, TargetId, Transport } from '@kino/kdp';
 import {
   SimRecorder,
@@ -252,7 +259,11 @@ async function privateKdp(run: (client: KinoProtocolClient) => Promise<void>): P
   if (state.studioConnected) throw new Error('Disconnect Studio before using the private test client');
 
   const transport = new RecorderTransport(new MockTransport(active.sim.device), active.recorder);
-  const client = new KinoProtocolClient(transport);
+  // In-process, but the firmware wasm shares the thread: use the Twin's quiet
+  // limit, not the serial one.
+  const client = new KinoProtocolClient(transport, {
+    partialFrameMaxAgeMs: TWIN_PARTIAL_FRAME_MAX_AGE_MS,
+  });
   await transport.open();
   try {
     /* Three attempts on a two-second budget, not one on 500 ms: the mock

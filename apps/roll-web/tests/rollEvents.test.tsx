@@ -3,7 +3,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CaptureDetail, RollApi } from '../src/api/client';
+import { ApiError, type CaptureDetail, type RollApi } from '../src/api/client';
 import {
   CAPTURE_REFETCH_DEBOUNCE_MS,
   ROLL_REFRESH_DEBOUNCE_MS,
@@ -284,6 +284,27 @@ describe('useRollEvents capture filter', () => {
       source.emit('capture.hidden', { type: 'capture.hidden', captureId: 'cap_mine' });
     });
     expect(remove).toHaveBeenCalledWith('cap_mine');
+  });
+
+  it('stops reconnecting once a read says the roll is not found', async () => {
+    const onError = vi.fn();
+    const refetchHead = vi.fn(() =>
+      Promise.reject(new ApiError(404, 'ROLL_NOT_FOUND', 'no roll with that slug')),
+    );
+    const first = await mount({ refetchHead, onError });
+
+    // The host regenerated the slug: the server ends the stream.
+    act(() => first.emit('error', {}));
+    await settle(1_000); // first backoff: one head refetch, one reopen
+    expect(refetchHead).toHaveBeenCalledTimes(1);
+    expect(onError).toHaveBeenCalledTimes(1);
+    const opened = (api.events as ReturnType<typeof vi.fn>).mock.calls.length;
+    expect(FakeEventSource.latest?.closed).toBe(true);
+
+    FakeEventSource.latest?.emit('error', {});
+    await settle(60_000);
+    expect(refetchHead).toHaveBeenCalledTimes(1);
+    expect((api.events as ReturnType<typeof vi.fn>).mock.calls.length).toBe(opened);
   });
 
   it('fetches every capture when no filter is given — the feed wants them all', async () => {

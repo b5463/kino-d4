@@ -8,10 +8,10 @@ import '@fastify/cookie';
 import { bearerToken, hashToken, timingSafeHexEqual, tokenScope } from './tokens';
 import { PinVerifierBusyError, verifyPin } from './pins';
 import {
-  PIN_ATTEMPT_LIMIT,
   PIN_LOCKOUT_SECONDS,
   clearPinAttempts,
   pinLockoutOf,
+  recordPinFailure,
   releasePinAttempt,
   reservePinAttempt,
 } from './pinLockout';
@@ -416,47 +416,61 @@ export const authPlugin = fp(
       }),
     );
 
-    app.decorate('guestRollAccess', async (request, reply) => {
-      const slug = slugParam(request);
-      if (slug === null) {
-        return fail(reply, 400, 'SLUG_REQUIRED', 'missing :slug path parameter');
-      }
+    /**
+     * Every guest slug route honours the miss lock, but only the roll page
+     * (`GET /api/rolls/:slug`) and the PIN route count misses. Counting on the
+     * sub-routes too meant a regenerated slug turned every open guest tab into
+     * a miss source: each one reconnects its event stream and refetches with
+     * the old slug, thirty phones behind one NAT pass `SWEEP_LIMIT` in under a
+     * minute, and the venue loses the new slug as well for an hour. An
+     * enumerator gains nothing from the sub-routes, since the page answers the
+     * same question and is counted.
+     */
+    const guestRollGate =
+      (countMisses: boolean): preHandlerHookHandler =>
+      async (request, reply) => {
+        const slug = slugParam(request);
+        if (slug === null) {
+          return fail(reply, 400, 'SLUG_REQUIRED', 'missing :slug path parameter');
+        }
 
-      // Every guest slug route is a slug oracle, so the miss counters live
-      // here and not on one route. A locked caller gets the miss answer before
-      // the roll table is touched. See routes/guest-rolls.ts.
-      const guard = await slugGuardState(app.redis, request.ip, slug);
-      if (guard.locked) {
-        return fail(reply, 404, 'ROLL_NOT_FOUND', 'no roll with that slug');
-      }
+        // A locked caller gets the miss answer before the roll table is touched.
+        // See routes/guest-rolls.ts.
+        const guard = await slugGuardState(app.redis, request.ip, slug);
+        if (guard.locked) {
+          return fail(reply, 404, 'ROLL_NOT_FOUND', 'no roll with that slug');
+        }
 
-      const [row] = await app.db
-        .select({ ...publicRollColumns, pinHash: rolls.pinHash })
-        .from(rolls)
-        .where(eq(rolls.slug, slug))
-        .limit(1);
-      if (row === undefined) {
-        await recordSlugMiss(app.redis, request.ip, slug);
-        return fail(reply, 404, 'ROLL_NOT_FOUND', 'no roll with that slug');
-      }
-      // Found, whether or not the PIN gate then refuses: that is a hit.
-      if (guard.hasMisses) await forgiveSlugMisses(app.redis, request.ip);
+        const [row] = await app.db
+          .select({ ...publicRollColumns, pinHash: rolls.pinHash })
+          .from(rolls)
+          .where(eq(rolls.slug, slug))
+          .limit(1);
+        if (row === undefined) {
+          if (countMisses) await recordSlugMiss(app.redis, request.ip, slug);
+          return fail(reply, 404, 'ROLL_NOT_FOUND', 'no roll with that slug');
+        }
+        // Found, whether or not the PIN gate then refuses: that is a hit.
+        if (guard.hasMisses) await forgiveSlugMisses(app.redis, request.ip);
 
-      // `pinHash` stays local. What lands on the request is the projection
-      // without it, so a handler returning `rollOf(request)` cannot leak it.
-      const { pinHash, ...roll } = row;
-      if (!guestMayReadRoll(request, roll, pinHash)) {
-        return fail(reply, 401, 'PIN_REQUIRED', 'this roll is PIN protected');
-      }
+        // `pinHash` stays local. What lands on the request is the projection
+        // without it, so a handler returning `rollOf(request)` cannot leak it.
+        const { pinHash, ...roll } = row;
+        if (!guestMayReadRoll(request, roll, pinHash)) {
+          return fail(reply, 401, 'PIN_REQUIRED', 'this roll is PIN protected');
+        }
 
-      // Only after the gate has said yes, and only on the slug path: presenting
-      // the current slug is the grant, and this is the receipt the asset route
-      // reads. A refusal above stamps nothing.
-      stampRollAccess(request, reply, roll);
+        // Only after the gate has said yes, and only on the slug path: presenting
+        // the current slug is the grant, and this is the receipt the asset route
+        // reads. A refusal above stamps nothing.
+        stampRollAccess(request, reply, roll);
 
-      request.roll = roll;
-      return undefined;
-    });
+        request.roll = roll;
+        return undefined;
+      };
+
+    app.decorate('guestRollAccess', guestRollGate(false));
+    app.decorate('guestRollPage', guestRollGate(true));
 
     /**
      * Exchanges a PIN for the signed session cookie `guestRollAccess` looks for.
@@ -475,7 +489,7 @@ export const authPlugin = fp(
       }
 
       // 404 / 400 / 401 here tell an unknown slug from a real one, so this
-      // route counts misses exactly as `guestRollAccess` does.
+      // route counts misses exactly as `guestRollPage` does.
       const guard = await slugGuardState(app.redis, request.ip, slug);
       if (guard.locked) {
         return fail(reply, 404, 'ROLL_NOT_FOUND', 'no roll with that slug');
@@ -527,10 +541,16 @@ export const authPlugin = fp(
         );
       };
 
-      // Counted before it is verified: guesses queued on the verifier would
-      // otherwise all pass the read above before the first failure is written.
-      const attempts = await reservePinAttempt(app.redis, row.id);
-      if (attempts > PIN_ATTEMPT_LIMIT) return lockedOut();
+      // A slot is reserved before verifying: guesses queued on the verifier
+      // would otherwise all pass the read above before the first failure is
+      // written. Failures + in-flight never exceed the limit; a right PIN that
+      // finds every slot taken waits for one instead of being refused.
+      const reservation = await reservePinAttempt(app.redis, row.id);
+      if (reservation === 'locked') return lockedOut();
+      if (reservation === 'wait') {
+        reply.header('retry-after', '2');
+        return fail(reply, 503, 'PIN_VERIFIER_BUSY', 'too many PIN checks at once; retry shortly');
+      }
 
       // The submitted PIN is never logged and never echoed: Task 14's request
       // serializer is an allow-list that excludes bodies, and this reply says
@@ -549,13 +569,18 @@ export const authPlugin = fp(
       }
 
       if (!opened) {
+        // Failure written before the slot is released, so the pair never
+        // undercounts.
+        const failed = await recordPinFailure(app.redis, row.id);
+        await releasePinAttempt(app.redis, row.id);
         // The attempt that reaches the limit says so itself.
-        if (attempts >= PIN_ATTEMPT_LIMIT) return lockedOut();
+        if (failed.locked) return lockedOut();
         return fail(reply, 401, 'INVALID_PIN', 'that PIN does not open this roll');
       }
 
       // A guest who got in resets the roll for everybody. See `pinLockout.ts`.
       await clearPinAttempts(app.redis, row.id);
+      await releasePinAttempt(app.redis, row.id);
 
       reply.setCookie(pinCookieName(row.id), pinFingerprint(row.id, row.pinHash), {
         signed: true,

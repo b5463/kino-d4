@@ -49,7 +49,7 @@ describe('shared production rate limits', () => {
     );
 
     // A DIFFERENT slug from the same address is refused too. Keyed per slug,
-    // each guess at a new slug got a fresh 60 a minute, and the route's
+    // each guess at a new slug got a fresh bucket, and the route's
     // 404 / 400 / 401 was an unmetered slug oracle (audit finding 2).
     const other = await app.inject({
       method: 'POST',
@@ -133,7 +133,7 @@ describe('shared production rate limits', () => {
   it('leaves every other budget where it was', () => {
     expect(RATE_LIMITS.guestRead.max).toBe(300);
     expect(RATE_LIMITS.assetContent.max).toBe(3_000);
-    expect(RATE_LIMITS.pinAttempt.max).toBe(60);
+    expect(RATE_LIMITS.pinAttempt.max).toBe(120);
     expect(RATE_LIMITS.registration.max).toBe(10);
     expect(RATE_LIMITS.deviceJoin.max).toBe(30);
     expect(RATE_LIMITS.hostCreate.max).toBe(60);

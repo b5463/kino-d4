@@ -498,11 +498,13 @@ a deployed token; see the registration section above.
 **3. `POST /api/rolls/:slug/pin` — online PIN guessing.** Two mechanisms, split
 because one number cannot do both jobs.
 
-The *request* limit is 60/minute keyed on **address plus roll**, not 5/minute/IP.
-It was 5/minute/IP, and behind the relay every guest at a venue is one address:
-thirty phones typing the right PIN at the doors is thirty requests from one key,
-and twenty-five of them got a 429 on a PIN they had typed correctly. Keying on
-the roll as well means a party cannot exhaust its own budget by succeeding.
+The *request* limit is 120/minute keyed on the **address alone**, shared across
+rolls. It was 5/minute/IP, and behind the relay every guest at a venue is one
+address: thirty phones typing the right PIN at the doors is thirty requests from
+one key, and twenty-five of them got a 429 on a PIN they had typed correctly.
+It was then keyed on address plus roll, which gave an enumerator a fresh bucket
+per slug guessed; the address alone closes that, and 120 leaves room for a
+crowd.
 
 The *brute-force* limit — the control that actually bounds guessing — is the
 per-roll lockout in `src/auth/pinLockout.ts`: **ten wrong PINs close that roll's
@@ -510,7 +512,16 @@ gate for fifteen minutes**, counted in Redis against the roll and indifferent to
 where the attempts came from, which is what a distributed attacker cannot spread
 its way around. It is read *before* any scrypt runs, so it closes the guessing
 and the CPU burn at the same point, and a guest who gets in clears the counter
-for everybody. scrypt remains defence in depth, not the request budget.
+for everybody. Failures and in-flight checks are counted apart: an attempt
+reserves a slot before scrypt runs and failures + in-flight never exceed ten, so
+a burst of wrong guesses verifies at most ten, while a burst of right ones waits
+for a slot instead of taking a 429. scrypt remains defence in depth, not the
+request budget.
+
+Slug misses (a 404 for an unknown slug) are counted only on `GET
+/api/rolls/:slug` and the PIN route; the other guest routes honour the lock but
+do not count. After a slug regeneration every open guest tab reconnects with the
+old slug, and counting those would lock a venue's address out of the new slug.
 
 **6. Expensive and destructive host routes**, all keyed on the host token.
 `PATCH /api/host/rolls/:rollId` is 30/minute because setting a `pin` runs scrypt

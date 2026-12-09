@@ -264,6 +264,9 @@ async function purgeOneCapture(
 
       // Objects first. If this throws, the transaction rolls back, the rows
       // stay and the next run tries again; see the re-entrancy note above.
+      // Erasing inside the row lock is a trade: it closes the restore race,
+      // and a slow S3 call holds one pool connection meanwhile. The eraser's
+      // client is bounded by S3_REQUEST_TIMEOUT_MS (60 s) x S3_MAX_ATTEMPTS.
       const objects = await eraser.eraseCapture(capture.roll_id, capture.id);
       await dropCaptureRows(tx, capture);
       log.debug('purged capture', { captureId: capture.id, rollId: capture.roll_id, objects });
@@ -293,65 +296,65 @@ export async function runPurge(
   rollId: string | null,
 ): Promise<PurgeResult> {
   const result: PurgeResult = {
-      captures: 0,
-      objects: 0,
-      failures: 0,
-      derived: { exports: 0, recaps: 0, objects: 0, failures: 0 },
-      uploads: { aborted: 0, multiparts: 0, failures: 0 },
-    };
+    captures: 0,
+    objects: 0,
+    failures: 0,
+    derived: { exports: 0, recaps: 0, objects: 0, failures: 0 },
+    uploads: { aborted: 0, multiparts: 0, failures: 0 },
+  };
 
-    /*
-     * The captures this run has already given up on. Without it the loop cannot
-     * terminate: a failed capture keeps its rows, so it is still expired, so the
-     * very next `expiredCaptures` returns it first — and the pass would try the
-     * same stuck key until the process was killed.
-     */
-    const skip = new Set<string>();
+  /*
+   * The captures this run has already given up on. Without it the loop cannot
+   * terminate: a failed capture keeps its rows, so it is still expired, so the
+   * very next `expiredCaptures` returns it first — and the pass would try the
+   * same stuck key until the process was killed.
+   */
+  const skip = new Set<string>();
 
-    while (result.captures + result.failures < PURGE_MAX_PER_RUN) {
-      const todo = await expiredCaptures(
-        ctx.db,
-        rollId,
-        Math.min(PURGE_BATCH, PURGE_MAX_PER_RUN - result.captures - result.failures),
-        skip,
-      );
-      // Either nothing is expired, or everything still expired is something this
-      // run has already failed on. Both mean this pass is finished.
-      if (todo.length === 0) break;
+  while (result.captures + result.failures < PURGE_MAX_PER_RUN) {
+    const todo = await expiredCaptures(
+      ctx.db,
+      rollId,
+      Math.min(PURGE_BATCH, PURGE_MAX_PER_RUN - result.captures - result.failures),
+      skip,
+    );
+    // Either nothing is expired, or everything still expired is something this
+    // run has already failed on. Both mean this pass is finished.
+    if (todo.length === 0) break;
 
-      for (const capture of todo) {
-        const objects = await purgeOneCapture(eraser, ctx.db, capture);
-        if (objects === 'restored') {
-          skip.add(capture.id);
-          continue;
-        }
-        if (objects === null) {
-          result.failures += 1;
-          skip.add(capture.id);
-          continue;
-        }
-        result.captures += 1;
-        result.objects += objects;
+    for (const capture of todo) {
+      const objects = await purgeOneCapture(eraser, ctx.db, capture);
+      if (objects === 'restored') {
+        skip.add(capture.id);
+        continue;
       }
+      if (objects === null) {
+        result.failures += 1;
+        skip.add(capture.id);
+        continue;
+      }
+      result.captures += 1;
+      result.objects += objects;
     }
+  }
 
-    /*
-     * The two roll-level sweeps ride the same schedule rather than becoming job
-     * names of their own. `JOB_NAMES` is a contract mirrored by the API
-     * (`apps/api/src/uploads/uploads.ts`), and this is retention — the same
-     * concern, the same daily cron, the same "delete what the grace period says
-     * is over". Both are wrapped so neither can cost the capture purge its run.
-     */
-    try {
-      result.derived = await purgeExpiredDerivatives(ctx);
-    } catch (err) {
-      log.error('roll derivative purge failed', errorFields(err, log.level === 'debug'));
-    }
-    try {
-      result.uploads = await reapStaleUploads(ctx);
-    } catch (err) {
-      log.error('upload session reap failed', errorFields(err, log.level === 'debug'));
-    }
+  /*
+   * The two roll-level sweeps ride the same schedule rather than becoming job
+   * names of their own. `JOB_NAMES` is a contract mirrored by the API
+   * (`apps/api/src/uploads/uploads.ts`), and this is retention — the same
+   * concern, the same daily cron, the same "delete what the grace period says
+   * is over". Both are wrapped so neither can cost the capture purge its run.
+   */
+  try {
+    result.derived = await purgeExpiredDerivatives(ctx);
+  } catch (err) {
+    log.error('roll derivative purge failed', errorFields(err, log.level === 'debug'));
+  }
+  try {
+    result.uploads = await reapStaleUploads(ctx);
+  } catch (err) {
+    log.error('upload session reap failed', errorFields(err, log.level === 'debug'));
+  }
 
   return result;
 }
