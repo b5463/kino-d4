@@ -123,13 +123,15 @@ KINO has no published release yet. Changes intended for the first release collec
   with a 49.2 ms gap on three of eight before #280 and are 60 to 62 fps
   with none.
 - **Firmware 0.4.74: a new start, all cuts, and its mark is on the centre
-  (#280).** The ODD JOBS mark sat on its coverage centroid, which put its
-  box 18 px left of the panel's centre; the box is on the centre now, at
-  the start, at sleep and at power-down. The start itself is a different
-  picture. The whole glass is the launch shade with the mark on it. The
+  (#280).** The ODD JOBS mark is placed by its own axis: the slit that
+  runs down from its peak stands on the panel's centre line, at the start,
+  at sleep and at power-down. On its coverage centroid the peak stood 6 px
+  right of the line, and on its box's middle 24 px right; the owner called
+  both off centre. The start itself is a different picture. The whole glass is the launch shade with the mark on it. The
   glass is four quarters, one a lens, each with its number (`01` to `04`)
   in its outer corner; a quarter cuts to the blue page when its lens
-  answers, and the mark changes ink where the quarters meet. A lens silent
+  answers, and the mark changes ink where the quarters meet, inside its
+  own slit. A lens silent
   at 1.6 s cuts its quarter to `K_FAULT`. Then the SHOOT plate drops from
   the top edge in four steps, the rows land one a step, and the plate's
   mark and words cut in. Nothing fades and nothing travels. The mark and
@@ -137,8 +139,11 @@ KINO has no published release yet. Changes intended for the first release collec
   rows that flew in are gone, and with them `MOTION_START_MARK_IN_MS`,
   `MOTION_START_SLOTS_IN_MS`, `MOTION_START_RECEDE_MS`,
   `MOTION_START_RISE_PX`, `MOTION_START_INK_MS` and
-  `MOTION_START_WORDS_MS`. When the menu lands is unchanged, and the last
-  frame is still the menu.
+  `MOTION_START_WORDS_MS`. It runs slower than the start it replaces, at
+  the owner's word: the build is 1050 ms (was 820), the quarters cut at
+  least 120 ms apart (was 70) and the build never starts before 1000 ms
+  (was 800). A start with a silent lens lands the menu by 3.00 s (was
+  2.77 s). The last frame is still the menu.
 - **Firmware 0.4.74: the soft shutter is off the finder (#279).** The SHOOT
   button of 0.4.70 stood in for a shutter switch that is now fitted. The
   button, its hit test and `ui.softShutter` are removed; the key and

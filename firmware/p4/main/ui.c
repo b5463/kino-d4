@@ -2796,15 +2796,20 @@ static int lerpi(int a, int b, float e) {
  * four small cells that travelled into the SHOOT card's mark, all fades and
  * eases; the owner asked for something else entirely.
  *
- * The mark is the 128 px bake with its box on the panel's centre. It sat on
- * its coverage centroid across, because the symbol is heavier on its right
- * than its box, which put the box 18 px left of centre, and that read as a
- * mark off centre (#280). The centroid still places it down the panel, where
- * it is within a pixel of the box's middle.
+ * The mark is the 128 px bake, placed by its own axis: the slit that runs
+ * down from the peak, ST_MARK_AXIS px into the bake, stands on the panel's
+ * centre line. The symbol is a house with a tail to its lower left, so
+ * neither its box nor its weight is where it reads as centred: on its
+ * coverage centroid the peak stood 6 px right of the centre line, and on its
+ * box's middle 24 px right, and the owner called both off (#280). With the
+ * slit on the line, the start's quarters change the mark's ink in the slit.
+ * The centroid still places it down the panel, within a pixel of the box's
+ * middle.
  */
 #define ST_MARK_W UI_MARK_ODD_JOBS_128_W
 #define ST_MARK_H UI_MARK_ODD_JOBS_128_H
-#define ST_MARK_X ((UI_W - ST_MARK_W) / 2)
+#define ST_MARK_AXIS 103 /* the slit's middle column in the bake: it is columns 101..105 */
+#define ST_MARK_X (UI_W / 2 - ST_MARK_AXIS)
 #define ST_MARK_Y (UI_H / 2 - (UI_MARK_ODD_JOBS_128_CY_Q8 + 128) / 256)
 #define ST_NUM_SC 2 /* a quarter's lens number: K_TYPE_TITLE at this multiple */
 

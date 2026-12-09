@@ -100,26 +100,26 @@ static inline float motion_by_hand(float t) {
  * MOTION_START_WAIT_MS is drawn missing and the build starts without it. The
  * build never starts after WAIT + MISSING + SETTLE, even for a camera that
  * answered just before it: that cell finishes inside the travel. So the menu
- * lands by WAIT + MISSING + SETTLE + BUILD, 2770 ms. A camera that answers
+ * lands by WAIT + MISSING + SETTLE + BUILD, 3000 ms. A camera that answers
  * during the build still fills, over what is left of it but never less than
  * MOTION_START_LATE_FILL_MS; one that answers later than that is left an
  * outline, and the menu's next camera read fills its cell on the card.
  */
 #define MOTION_START_SLOTS_FROM_MS 250 /* the four quarters' lens numbers cut in */
-#define MOTION_START_CELL_FROM_MS 450 /* the first a cell can fill */
-#define MOTION_START_CELL_GAP_MS 70   /* the least between two cells' fills */
+#define MOTION_START_CELL_FROM_MS 500 /* the first a cell can fill */
+#define MOTION_START_CELL_GAP_MS 120  /* the least between two cells' fills */
 #define MOTION_START_CELL_IN_MS 180   /* one cell, outline to filled */
 #define MOTION_START_SETTLE_MS 150
-#define MOTION_START_MIN_HOLD_MS 800
+#define MOTION_START_MIN_HOLD_MS 1000
 #define MOTION_START_WAIT_MS 1600
 #define MOTION_START_MISSING_MS 200 /* a silent camera's quarter stands in K_FAULT this long before the build */
 /* The build, on its own clock from the frame it starts. */
-#define MOTION_START_TRAVEL_FROM_MS 120 /* the plate's first quarter drops from the top edge */
-#define MOTION_START_TRAVEL_MS 480      /* six steps; the plate takes one a quarter and is whole on the fourth */
-#define MOTION_START_ROWS_FROM_MS 240
-#define MOTION_START_ROWS_MS 580        /* six steps; a row lands on each of the first five, the mark goes on the first */
-#define MOTION_START_WORDS_FROM_MS 580  /* the plate's words cut in */
-#define MOTION_START_BUILD_MS 820
+#define MOTION_START_TRAVEL_FROM_MS 160 /* the plate's first quarter drops from the top edge */
+#define MOTION_START_TRAVEL_MS 660      /* six steps; the plate takes one a quarter and is whole on the fourth */
+#define MOTION_START_ROWS_FROM_MS 300
+#define MOTION_START_ROWS_MS 720        /* six steps; a row lands on each of the first five, the mark goes on the first */
+#define MOTION_START_WORDS_FROM_MS 980  /* the plate's words cut in */
+#define MOTION_START_BUILD_MS 1050
 /* The shortest fill a camera heard during the build gets. */
 #define MOTION_START_LATE_FILL_MS 120
 /* A finger during the start: the rest of the build, every beat in step, in
@@ -127,7 +127,7 @@ static inline float motion_by_hand(float t) {
 #define MOTION_START_CUT_MS 300
 /* A start still running this long after its first frame had its loop stalled
  * (a hidden Twin tab, a UI task held): it lands the menu at once with the
- * cameras that answer. Well past the 2770 ms ceiling plus a build, and well
+ * cameras that answer. Well past the 3000 ms ceiling plus a build, and well
  * inside the 30 s an int16 st_* field holds. */
 #define MOTION_START_LATE_MS 5000
 _Static_assert(MOTION_START_WAIT_MS + MOTION_START_MISSING_MS + MOTION_START_SETTLE_MS +
