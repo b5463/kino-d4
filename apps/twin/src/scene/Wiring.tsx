@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from 'react';
-import { useFrame } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { CAM_IDS } from '@kino/kdp';
 import type { CamId } from '@kino/kdp';
@@ -37,11 +37,17 @@ function WireTube({
   useEffect(() => () => geometry.dispose(), [geometry]);
   const liveMaterial = useMemo(() => material.clone(), [material]);
   useEffect(() => () => liveMaterial.dispose(), [liveMaterial]);
+  // A new pulse or a lit/unlit change starts drawing on the on-demand canvas;
+  // the frame loop below keeps it going while the pulse fades.
+  const invalidate = useThree((s) => s.invalidate);
+  useEffect(() => invalidate(), [pulseAt, active, invalidate]);
   useFrame(() => {
     if (!(liveMaterial instanceof THREE.MeshStandardMaterial)) return;
     const pulsing = pulseAt > 0 && Date.now() - pulseAt < 180;
     liveMaterial.emissive.copy(liveMaterial.color);
     liveMaterial.emissiveIntensity = pulsing ? 1.8 : active ? 0.75 : 0;
+    // On-demand canvas: keep drawing until the pulse has faded.
+    if (pulsing) invalidate();
   });
 
   return <mesh geometry={geometry} material={liveMaterial} raycast={() => {}} />;

@@ -1,7 +1,7 @@
 {
   "name": "@kino/twin",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "KINO Twin - three.js digital twin of the KINO D4 camera platform",
   "type": "module",
   "scripts": {

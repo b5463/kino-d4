@@ -1,25 +1,10 @@
 // Wigglegram MP4 export: WebCodecs H.264 + mp4-muxer. Chromium-only; the
-// caller checks mp4Supported() and disables the button with a reason when
-// the encoder is unavailable.
+// caller checks mp4Supported() (mp4Support.ts) and disables the button with a
+// reason when the encoder is unavailable. Loaded on the first MP4 save only.
 
 import { Muxer, ArrayBufferTarget } from 'mp4-muxer';
 import { bounceSequence } from './bounce';
-
-const CODEC = 'avc1.42001f'; // H.264 baseline, level 3.1 — fine for 800×600
-
-export async function mp4Supported(width: number, height: number): Promise<boolean> {
-  if (typeof VideoEncoder === 'undefined') return false;
-  try {
-    const support = await VideoEncoder.isConfigSupported({
-      codec: CODEC,
-      width: width & ~1,
-      height: height & ~1,
-    });
-    return support.supported === true;
-  } catch {
-    return false;
-  }
-}
+import { CODEC } from './mp4Support';
 
 /**
  * Encode a bounce-sequence MP4 from the frames present. Repeats that

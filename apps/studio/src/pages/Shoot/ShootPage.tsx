@@ -80,7 +80,11 @@ function ViewfinderPanel({ defaultCam }: { defaultCam: CamId }) {
     void (async () => {
       while (alive) {
         const dev = getDevice();
-        if (!dev) break;
+        if (!dev) {
+          // The link went away (reboot, reconnect): say stopped, not a frozen frame.
+          setRunning(false);
+          break;
+        }
         try {
           const bytes = await dev.previewFrame(cam);
           if (!alive) break;

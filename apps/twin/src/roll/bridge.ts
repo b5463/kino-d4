@@ -180,23 +180,41 @@ async function sha256Hex(bytes: Uint8Array): Promise<string> {
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
+/**
+ * The API's published dev default. vite.config.ts defines it under `vite dev`
+ * and Vitest only; a build gets null, so neither the bundle served at
+ * /dev/twin/ nor its source map carries the literal.
+ */
+declare const __KINO_DEV_PROVISIONING_TOKEN__: string | null;
+
+/**
+ * The token registration is sent with (issue #146): the build's
+ * VITE_KINO_PROVISIONING_TOKEN, else the dev default, else none.
+ */
+export function provisioningToken(configured: unknown, devDefault: string | null): string | null {
+  if (typeof configured === 'string' && configured.trim() !== '') return configured.trim();
+  return devDefault;
+}
+
 /** Register once, then reuse; the token never leaves localStorage. */
 async function ensureRegistered(): Promise<{ deviceId: string; deviceToken: string }> {
   const persisted = loadPersisted();
   if (persisted.deviceId && persisted.deviceToken) {
     return { deviceId: persisted.deviceId, deviceToken: persisted.deviceToken };
   }
-  const serial = persisted.serial ?? `KD4-TWIN-${crypto.randomUUID().slice(0, 12)}`;
   // Registration is gated (issue #146). The Twin bridge is a dev tool
-  // speaking to a dev API, so it carries the published dev default from
-  // apps/api/src/config.ts — a real deployment refuses that value, which is
-  // the point: this bridge cannot mint credentials against production.
+  // speaking to a dev API; a build without a token does not ask.
+  const token = provisioningToken(import.meta.env.VITE_KINO_PROVISIONING_TOKEN, __KINO_DEV_PROVISIONING_TOKEN__);
+  if (token === null) {
+    throw new Error('No provisioning token in this build. Set VITE_KINO_PROVISIONING_TOKEN and rebuild, or use vite dev.');
+  }
+  const serial = persisted.serial ?? `KD4-TWIN-${crypto.randomUUID().slice(0, 12)}`;
   const credential = await api<{ deviceId: string; deviceToken: string }>(
     '/api/studio/devices/register',
     json(
       'POST',
       { serial, product: 'KINO D4', hardwareRevision: 'v1', name: 'KINO Twin dev bridge' },
-      'kino-dev-provisioning-token-do-not-use-in-production',
+      token,
     ),
   );
   savePersisted({ serial, ...credential });

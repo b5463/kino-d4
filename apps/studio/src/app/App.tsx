@@ -21,14 +21,22 @@ import { connectSerial, disconnect, rebootAndReconnect, refreshAll } from './ses
 import { ShootPage } from '../pages/Shoot/ShootPage';
 import { WigglePage } from '../pages/Wiggle/WigglePage';
 import { QuadPage } from '../pages/Quad/QuadPage';
-import { LooksPage } from '../pages/Looks/LooksPage';
-import { CalibrationPage } from '../pages/Calibration/CalibrationPage';
-import { GalleryPage } from '../pages/Gallery/GalleryPage';
 import { RollPage } from '../pages/Roll/RollPage';
 import { DevicePage } from '../pages/Device/DevicePage';
-import { UpdatesPage } from '../pages/Updates/UpdatesPage';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { APP_VERSION } from './version';
+
+/**
+ * Sections nobody needs before the first photograph: the gallery and its
+ * exporters, the look editor, calibration and the firmware updater. Loaded
+ * when opened, under the same Suspense as the developer sections.
+ */
+const GalleryPage = lazy(() => import('../pages/Gallery/GalleryPage').then((m) => ({ default: m.GalleryPage })));
+const LooksPage = lazy(() => import('../pages/Looks/LooksPage').then((m) => ({ default: m.LooksPage })));
+const CalibrationPage = lazy(() =>
+  import('../pages/Calibration/CalibrationPage').then((m) => ({ default: m.CalibrationPage })),
+);
+const UpdatesPage = lazy(() => import('../pages/Updates/UpdatesPage').then((m) => ({ default: m.UpdatesPage })));
 
 /**
  * Developer-only sections, split out of the first load.

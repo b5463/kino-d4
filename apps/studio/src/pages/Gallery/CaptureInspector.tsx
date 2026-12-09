@@ -6,7 +6,7 @@ import { useDeviceStore, recipeName, supportsRollUpload } from '../../state/devi
 import { useModal } from '../../hooks/useModal';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import type { InspectorSummary } from '../../device/localImport';
-import { mp4Supported } from '../../utils/mp4';
+import { mp4Supported } from '../../utils/mp4Support';
 import type { RollView } from '../../roll/rollTypes';
 import { AlignEditor } from './AlignEditor';
 import { CaptureMeta, ImportedFileMeta } from './CaptureMeta';

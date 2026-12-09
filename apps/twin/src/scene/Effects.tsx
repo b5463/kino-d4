@@ -12,12 +12,14 @@ import { wireCurve } from './wireGeometry';
 function TransferDots({ points, speed }: { points: [number, number, number][]; speed: number }) {
   const refs = useRef<Array<THREE.Mesh | null>>([]);
   const curve = useMemo(() => new THREE.CatmullRomCurve3(points.map((point) => new THREE.Vector3(...point))), [points]);
-  useFrame(({ clock }) => {
+  useFrame(({ clock, invalidate }) => {
     refs.current.forEach((mesh, index) => {
       if (!mesh) return;
       const t = (clock.elapsedTime * Math.max(0.18, speed / 900_000) + index / 4) % 1;
       mesh.position.copy(curve.getPointAt(t));
     });
+    // The canvas renders on demand; the dots move for as long as they are mounted.
+    invalidate();
   });
   return (
     <group userData={{ measureOverlay: true }}>

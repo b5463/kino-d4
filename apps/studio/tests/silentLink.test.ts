@@ -9,7 +9,7 @@ import { MockTransport } from '@kino/kdp';
 import { MockKinoDevice } from '@kino/test-fixtures';
 import { connectTransport, disconnect } from '../src/app/session';
 import { setConnection, useConnectionStore } from '../src/state/connectionStore';
-import { clearDeviceState, useDeviceStore } from '../src/state/deviceStore';
+import { clearDeviceState, useDeviceStore, usePollStore } from '../src/state/deviceStore';
 
 /**
  * Fake timers from before the connect, not after: the poller's interval is
@@ -66,7 +66,7 @@ describe('a silent device on an open link', () => {
     }
     expect(useConnectionStore.getState().phase).toBe('connected');
     // Polls ran and answered: the counter that ends a silent link never moved.
-    expect(useDeviceStore.getState().poll.failures).toBe(0);
-    expect(useDeviceStore.getState().poll.lastOkAt).not.toBeNull();
+    expect(usePollStore.getState().poll.failures).toBe(0);
+    expect(usePollStore.getState().poll.lastOkAt).not.toBeNull();
   }, 20_000);
 });

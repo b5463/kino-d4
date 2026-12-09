@@ -94,11 +94,16 @@ export interface DeviceState {
   limits: DeviceLimits | null;
   firmwareLabel: string | null;
   configRevision: number;
-  /** Freshness of everything above that the poller owns. */
-  poll: PollHealth;
 }
 
 const freshPoll: PollHealth = { lastOkAt: null, failures: 0, lastError: null, pausedBy: null };
+
+/**
+ * Freshness of everything in `useDeviceStore` that the poller owns. Its own
+ * store: it changes on every 4 s tick, and inside the device store that
+ * re-rendered every page reading the whole store, open dialogs included.
+ */
+export const usePollStore = create<{ poll: PollHealth }>(() => ({ poll: { ...freshPoll } }));
 
 const initial: DeviceState = {
   info: null,
@@ -120,7 +125,6 @@ const initial: DeviceState = {
   limits: null,
   firmwareLabel: null,
   configRevision: 0,
-  poll: freshPoll,
 };
 
 export const useDeviceStore = create<DeviceState>(() => initial);
@@ -129,30 +133,56 @@ export function setDeviceState(patch: Partial<DeviceState>) {
   useDeviceStore.setState(patch);
 }
 
+/** Plain JSON data, compared by value. */
+function sameData(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  const ka = Object.keys(a);
+  const kb = Object.keys(b);
+  if (ka.length !== kb.length) return false;
+  return ka.every((k) => sameData((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]));
+}
+
+/**
+ * A poller write. A value that reads the same as the one held keeps the held
+ * object, and a tick where nothing moved writes nothing: every poll answer is
+ * a fresh object, and storing it re-rendered every page on the store.
+ */
+export function setPolledState(patch: Partial<DeviceState>) {
+  const held = useDeviceStore.getState() as unknown as Record<string, unknown>;
+  const changed: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(patch)) {
+    if (!sameData(held[k], v)) changed[k] = v;
+  }
+  if (Object.keys(changed).length > 0) useDeviceStore.setState(changed as Partial<DeviceState>);
+}
+
 export function clearDeviceState() {
-  useDeviceStore.setState({ ...initial, poll: { ...freshPoll } });
+  useDeviceStore.setState({ ...initial });
+  usePollStore.setState({ poll: { ...freshPoll } });
 }
 
 /** A poll finished: the values on screen are current again. */
 export function pollSucceeded() {
-  useDeviceStore.setState({
+  usePollStore.setState({
     poll: { lastOkAt: Date.now(), failures: 0, lastError: null, pausedBy: null },
   });
 }
 
 /** A poll failed. The values stay — they are all there is — but not silently. */
 export function pollFailed(reason: string) {
-  const poll = useDeviceStore.getState().poll;
-  useDeviceStore.setState({
+  const poll = usePollStore.getState().poll;
+  usePollStore.setState({
     poll: { ...poll, failures: poll.failures + 1, lastError: reason, pausedBy: null },
   });
 }
 
 /** The poller stood down because `label` holds the exclusive claim. */
 export function pollPaused(label: string) {
-  const poll = useDeviceStore.getState().poll;
+  const poll = usePollStore.getState().poll;
   if (poll.pausedBy === label) return;
-  useDeviceStore.setState({ poll: { ...poll, pausedBy: label } });
+  usePollStore.setState({ poll: { ...poll, pausedBy: label } });
 }
 
 export function allRecipes(state: DeviceState): Recipe[] {

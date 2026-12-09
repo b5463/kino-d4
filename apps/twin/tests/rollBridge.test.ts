@@ -6,10 +6,26 @@ import {
   backoffMs,
   captureDocumentFor,
   detachRollBridge,
+  provisioningToken,
   resetRollBridgeForTests,
   retryUploads,
   useRollBridge,
 } from '../src/roll/bridge';
+
+describe('the provisioning token registration is sent with', () => {
+  it('is the build\'s own when one is set', () => {
+    expect(provisioningToken('  station-token-0123456789  ', 'dev-default')).toBe('station-token-0123456789');
+  });
+
+  it('falls back to the dev default only when the build sets none', () => {
+    expect(provisioningToken(undefined, 'dev-default')).toBe('dev-default');
+    expect(provisioningToken('   ', 'dev-default')).toBe('dev-default');
+  });
+
+  it('is absent in a production build without one: registration stays off', () => {
+    expect(provisioningToken(undefined, null)).toBeNull();
+  });
+});
 
 // The bridge drives the public device wire contract against a scripted fake
 // server; the device is a duck-typed stand-in for MockKinoDevice exposing

@@ -12,179 +12,59 @@
 // without the artifact, a browser without WebAssembly, the seconds before SIM
 // READY) the consumers fall back to deviceUi.ts, which still knows how to draw
 // POWER OFF and the boot ladder.
-import type { CamId, KinoConfig } from '@kino/kdp';
-import { CAM_IDS } from '@kino/kdp';
-import type { MockKinoDevice, MockMediaStore, TwinTelemetry } from '@kino/test-fixtures';
-import { profileById } from '@kino/test-fixtures';
+//
+// This file keeps the lifecycle, the pass loop and touch; the parts are in
+// firmware/: the export surface (kui), loading (moduleLoader), frame playback
+// (framePlayer), the state push (stateSync), the gallery (galleryFeed) and the
+// host side (hostImports).
+import type { MockKinoDevice, MockMediaStore } from '@kino/test-fixtures';
 import { getTwinRuntime, useSimStore } from '../state/simStore';
-import { useRollBridge } from '../roll/bridge';
-import { getDisplayPreview } from '../scene/displayPreview';
 import { DISPLAY_H, DISPLAY_W } from './deviceUi';
 import { moduleHash } from './moduleHash';
-import {
-  BUTTON,
-  CAPTURE_STAGE,
-  GALLERY_PAGE,
-  GALLERY_TILE_H,
-  GALLERY_TILE_W,
-  NET_REASON,
-  NET_STATE,
-  POWER_STAGE,
-  SD_CAPACITY_BYTES,
-  SERVER,
-  TILE,
-  VF_H,
-  VF_W,
-  dottedPatch,
-  flattenConfig,
-  leafValue,
-  rgbaToRgb565,
-} from './firmwareUiState';
+import { BUTTON } from './firmwareUiState';
+import type { Kui } from './firmware/kui';
+import { readCstr } from './firmware/kui';
+import type { Compiled, FirmwareUiLoaded } from './firmware/moduleLoader';
+import { compileFrom, compileModule, fetchModuleBytes } from './firmware/moduleLoader';
+import { FramePlayer } from './firmware/framePlayer';
+import { pushState, ViewfinderFeed } from './firmware/stateSync';
+import { GalleryFeed } from './firmware/galleryFeed';
+import type { ScreenHost } from './firmware/hostImports';
+import { hostImports, subscribeTelemetry, wasiImports } from './firmware/hostImports';
 
-/** The exports of kino-ui.wasm this module calls. Pointers are numbers. */
-interface Kui {
-  memory: WebAssembly.Memory;
-  _initialize?: () => void;
-  kui_init(): number;
-  kui_boot(nowMs: number): void;
-  kui_pass(nowMs: number, down: number, lx: number, ly: number): number;
-  kui_pass_elapsed_ms(): number;
-  kui_canvas(): number;
-  kui_frame_count(): number;
-  kui_frame_ptr(i: number): number;
-  kui_frame_at_ms(i: number): number;
-  kui_rgba(src: number): number;
-  kui_screen(): number;
-  kui_version(): number;
-  kui_scratch(i: number): number;
-  kui_scratch_cap(): number;
-  kui_button(id: number, longPress: number): void;
-  kui_set_audio_ready(ready: number): void;
-  kui_cfg_clear(): void;
-  kui_cfg_set(key: number, val: number): void;
-  kui_set_serial(s: number): void;
-  kui_looks_clear(): void;
-  kui_look_add(id: number, name: number): void;
-  kui_sounds_clear(): void;
-  kui_sound_add(id: number, name: number): void;
-  kui_vf_ptr(cam: number): number;
-  /** Frames landed in the tiles of `mask`; the shim ages them from here. Absent on modules before 0.4.57. */
-  kui_vf_landed?(mask: number): void;
-  kui_set_vf_dead(mask: number): void;
-  kui_vf_wanted(): number;
-  kui_set_capture_stage(stage: number): void;
-  kui_set_capture_count(n: number): void;
-  kui_set_capture_report(ok: number, id: number, stored: number, online: number, bytes: number, totalMs: number, err: number): void;
-  kui_set_capture_frames(asked: number, arrived: number): void;
-  kui_set_local_hour(hour: number): void;
-  kui_perf(which: number): number;
-  kui_gallery_set(total: number, page: number, pages: number, loading: number): void;
-  kui_gallery_deleting(deleting: number, done: number, total: number): void;
-  kui_gallery_slot(i: number, id: number, label: number, mode: number, frames: number, partial: number, favorite: number, state: number): void;
-  kui_gallery_tile_ptr(i: number): number;
-  kui_photo_frame_ptr(i: number, gen: number): number;
-  kui_photo_frames_done(gen: number, have: number): void;
-  kui_set_power(stage: number, idleS: number, displayOn: number, camBankOn: number, usb: number): void;
-  kui_set_cam(cam: number, online: number, fw: number, sensor: number, tempC: number, latencyMs: number): void;
-  kui_set_storage(present: number, mounted: number, capacity: number, free: number, lastError: number): void;
-  kui_set_net(state: number, reason: number, routed: number, ssid: number, ip: number, rssi: number, channel: number, saved: number): void;
-  kui_set_roll(active: number, rollId: number, slug: number, guestUrl: number, name: number, role: number, joinedAtMs: number): void;
-  kui_set_queue(pending: number, uploading: number, failed: number, uploaded: number, scanComplete: number, draining: number, halted: number, server: number, lastUploadMs: number, burstDone: number, lastError: number): void;
-}
-
-interface Compiled {
-  module: WebAssembly.Module;
-  /** Where the bytes came from — the place a rebuilt bake will land too. */
-  url: URL;
-  /** Fingerprint of the bytes (moduleHash), so a rebuild is recognisable. */
-  hash: string;
-  /** When the bytes were fetched, epoch ms. */
-  loadedAt: number;
-}
-
-/** What the screen is running, for anyone who shows it. */
-export interface FirmwareUiLoaded {
-  url: string;
-  hash: string;
-  loadedAt: number;
-}
-
-/** How often the viewfinder panes are refreshed from the virtual sensor while SHOOT is up. */
-const VF_REFRESH_MS = 120;
-/** The temperature a node reports when it has none: CAMLINK_TEMP_UNKNOWN. */
-const TEMP_UNKNOWN = -2147483648;
-const CAMLINK_TEMP_C = 36;
-
-const encoder = new TextEncoder();
-const decoder = new TextDecoder();
-
-/** Where the module is. One build, bundled with the app. */
-function moduleUrl(): URL {
-  return new URL('./firmware/kino-ui.wasm', import.meta.url);
-}
+export type { FirmwareUiLoaded };
 
 /**
- * The bytes at `url`, or null when nothing is there. Always straight from the
- * server: a bake overwrites the file in place, and a cached copy would show
- * the build before the one just made.
+ * The longest the screens go without a full state push when nothing reported
+ * a change. A push clones the config and re-encodes every string; at one per
+ * pass the start animation ran it 60 times a second and starved the device
+ * server answering Studio in the same tab.
  */
-async function fetchModuleBytes(url: URL): Promise<ArrayBuffer | null> {
-  try {
-    const response = await fetch(url, { cache: 'no-store' });
-    if (!response.ok) return null;
-    return await response.arrayBuffer();
-  } catch {
-    return null;
-  }
-}
-
-async function compileFrom(url: URL): Promise<Compiled | null> {
-  const bytes = await fetchModuleBytes(url);
-  if (!bytes) return null;
-  try {
-    const module = await WebAssembly.compile(bytes);
-    return { module, url, hash: moduleHash(bytes), loadedAt: Date.now() };
-  } catch {
-    return null; // not a module (a stale HTML 404 page, a half-written bake)
-  }
-}
-
-async function compileModule(): Promise<Compiled | null> {
-  if (typeof WebAssembly === 'undefined' || typeof fetch === 'undefined') return null;
-  return compileFrom(moduleUrl());
-}
-
-interface QueuedFrame {
-  atMs: number;
-  image: ImageData;
-}
+const STATE_RESYNC_MS = 250;
 
 export class FirmwareUi {
   /** The latest presented frame, 800x480. Consumers drawImage() it. */
   readonly screen: HTMLCanvasElement;
-  private readonly ctx: CanvasRenderingContext2D | null;
+  private readonly player: FramePlayer;
+  private readonly host: ScreenHost;
+  private readonly gallery: GalleryFeed;
+  private readonly viewfinder = new ViewfinderFeed();
   private compiled: Compiled | null | undefined;
   private compiling: Promise<Compiled | null> | null = null;
   private x: Kui | null = null;
   private running = false;
   private passTimer: ReturnType<typeof setTimeout> | null = null;
   private passRaf: number | null = null;
-  private frameRaf: number | null = null;
-  private frameQueue: QueuedFrame[] = [];
-  private frameTimers: ReturnType<typeof setTimeout>[] = [];
-  private imagePool: ImageData[] = [];
   private inPass = false;
   private touch = { down: false, x: 0, y: 0 };
   private touchSeen = true;
-  private listeners = new Set<() => void>();
   private statusListeners = new Set<() => void>();
   private unsubscribeTelemetry: (() => void) | null = null;
   private unsubscribeStore: (() => void) | null = null;
-  private galleryPage = 1;
-  private galleryGen = 0;
-  private galleryIds = '';
-  private lastVfMs = 0;
   private captureCount = 0;
+  /** Something the screens read has changed since the last full push. */
+  private stateDirty = true;
+  private lastSyncMs = 0;
   private restartTimer: ReturnType<typeof setTimeout> | null = null;
   private reloading: Promise<'reloaded' | 'unchanged' | 'missing'> | null = null;
 
@@ -194,8 +74,27 @@ export class FirmwareUi {
     this.screen = document.createElement('canvas');
     this.screen.width = DISPLAY_W;
     this.screen.height = DISPLAY_H;
-    this.ctx = this.screen.getContext('2d');
+    this.player = new FramePlayer(this.screen.getContext('2d'));
+    const wake = () => {
+      if (!this.inPass) this.kick();
+    };
+    this.gallery = new GalleryFeed({ current: () => this.x, media: () => this.media(), wake });
+    this.host = {
+      current: () => this.x,
+      device: () => this.device(),
+      media: () => this.media(),
+      gallery: this.gallery,
+      markDirty: () => {
+        this.stateDirty = true;
+      },
+      countCapture: () => {
+        this.captureCount++;
+      },
+      restartScreen: () => this.restartScreen(),
+      wake,
+    };
     this.unsubscribeStore = useSimStore.subscribe((state, prev) => {
+      if (state.snapshot !== prev.snapshot || state.studioConnected !== prev.studioConnected) this.stateDirty = true;
       if (state.bootStage === 'READY' && prev.bootStage !== 'READY') void this.start();
       if (!state.running && prev.running) this.stop();
     });
@@ -209,8 +108,7 @@ export class FirmwareUi {
 
   /** A new frame was presented; redraw whatever shows `screen`. */
   onFrame(cb: () => void): () => void {
-    this.listeners.add(cb);
-    return () => this.listeners.delete(cb);
+    return this.player.onFrame(cb);
   }
 
   /** The module came up or went away. */
@@ -235,7 +133,6 @@ export class FirmwareUi {
     if (changed && this.running && !this.inPass) this.kick();
   }
 
-  /** A physical key: BUTTON.SHUTTER or BUTTON.FN, as the buttons task reports it. */
   /** The renderer's own counters: scene us, worst us, nodes drawn, clips active, transformed pixels, missed frames. */
   perf(): { sceneUs: number; worstUs: number; nodes: number; clips: number; pixels: number; missed: number } | null {
     const x = this.x;
@@ -243,6 +140,7 @@ export class FirmwareUi {
     return { sceneUs: x.kui_perf(0), worstUs: x.kui_perf(1), nodes: x.kui_perf(2), clips: x.kui_perf(3), pixels: x.kui_perf(4), missed: x.kui_perf(5) };
   }
 
+  /** A physical key: BUTTON.SHUTTER or BUTTON.FN, as the buttons task reports it. */
   button(id: number, longPress = false): void {
     if (!this.x || !this.running) return;
     this.x.kui_button(id, longPress ? 1 : 0);
@@ -315,24 +213,24 @@ export class FirmwareUi {
     if (!compiled) return;
     if (useSimStore.getState().bootStage !== 'READY' || this.running) return;
     const instance = await WebAssembly.instantiate(compiled.module, {
-      env: this.imports(),
-      wasi_snapshot_preview1: this.wasi(),
+      env: hostImports(this.host),
+      wasi_snapshot_preview1: wasiImports(() => this.x),
     });
     const x = instance.exports as unknown as Kui;
     x._initialize?.();
     if (x.kui_init() !== 0) return;
     this.x = x;
-    this.version = this.cstr(x.kui_version());
+    this.version = readCstr(x, x.kui_version());
     this.running = true;
-    this.galleryPage = 1;
-    this.galleryIds = '';
+    this.gallery.reset();
     this.touch = { down: false, x: 0, y: 0 };
-    this.subscribeTelemetry();
+    this.unsubscribeTelemetry?.();
+    this.unsubscribeTelemetry = subscribeTelemetry(this.host);
     this.syncState();
-    void this.refreshGallery();
+    void this.gallery.refresh();
     const now = performance.now();
     x.kui_boot(now);
-    const last = this.playFrames(now);
+    const last = this.player.play(x, now);
     this.schedulePass(now + last);
     this.notifyStatus();
   }
@@ -340,12 +238,7 @@ export class FirmwareUi {
   /** Take the screen down: the module goes with the boot it belonged to. */
   stop(): void {
     this.cancelPass();
-    for (const t of this.frameTimers) clearTimeout(t);
-    this.frameTimers = [];
-    if (this.frameRaf !== null && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(this.frameRaf);
-    this.frameRaf = null;
-    this.frameQueue = [];
-    this.imagePool = [];
+    this.player.clear();
     this.touch = { down: false, x: 0, y: 0 };
     this.touchSeen = true;
     if (this.restartTimer) clearTimeout(this.restartTimer);
@@ -374,7 +267,7 @@ export class FirmwareUi {
     if (!x || !this.running) return;
     this.inPass = true;
     try {
-      this.syncState();
+      this.syncIfDue();
       const now = performance.now();
       const delay = x.kui_pass(now, this.touch.down ? 1 : 0, this.touch.x, this.touch.y);
       this.touchSeen = true;
@@ -386,7 +279,7 @@ export class FirmwareUi {
        * inside the one wasm call - ten or fifteen full screens - and that call
        * blocks the main thread for as long as it takes. Timed from the start,
        * every frame whose virtual time had already passed while the CPU was
-       * busy arrived late, and pumpFrames() drops a late frame (rightly: a
+       * busy arrived late, and the frame player drops a late frame (rightly: a
        * frame that should have been on screen 40 ms ago is not worth a paint).
        * So the first half of every transition was computed and thrown away,
        * and what reached the panel was the tail, in two or three jumps.
@@ -395,7 +288,7 @@ export class FirmwareUi {
        * but a clock that started before the work instead of after it.
        */
       const ready = performance.now();
-      const last = this.playFrames(ready);
+      const last = this.player.play(x, ready);
       const elapsed = x.kui_pass_elapsed_ms();
       const due = Math.max(last, elapsed) + delay;
       this.schedulePass(ready + due);
@@ -436,90 +329,6 @@ export class FirmwareUi {
     this.passRaf = null;
   }
 
-  /**
-   * Draw the frames the pass presented, each at its virtual time relative to
-   * `base`. Returns the last frame's offset. The ring is reused by the next
-   * pass, so every frame is copied out now and drawn later.
-   */
-  private playFrames(base: number): number {
-    const x = this.x;
-    const ctx = this.ctx;
-    if (!x || !ctx) return 0;
-    const n = x.kui_frame_count();
-    let last = 0;
-    for (let i = 0; i < n; i++) {
-      const at = x.kui_frame_at_ms(i);
-      last = at;
-      const ptr = x.kui_rgba(x.kui_frame_ptr(i));
-      const rgba = new Uint8ClampedArray(x.memory.buffer, ptr, DISPLAY_W * DISPLAY_H * 4);
-      /* Into a buffer taken from the pool rather than a fresh one: a
-       * transition is a dozen frames and each is 1.5 MB, so allocating per
-       * frame put 20 MB through the collector on every navigation - which
-       * lands as a pause in the middle of the animation it was allocated
-       * for. */
-      const image = this.takeImage();
-      image.data.set(rgba);
-      this.frameQueue.push({ atMs: base + at, image });
-    }
-    this.pumpFrames();
-    return last;
-  }
-
-  /** A frame buffer to copy into. Recycled once the frame has been drawn. */
-  private takeImage(): ImageData {
-    const free = this.imagePool.pop();
-    return free ?? new ImageData(DISPLAY_W, DISPLAY_H);
-  }
-
-  private pumpFrames(): void {
-    const ctx = this.ctx;
-    if (!ctx) return;
-    const now = performance.now();
-    let latest: QueuedFrame | null = null;
-    while (this.frameQueue.length > 0 && this.frameQueue[0].atMs <= now + 1) {
-      if (latest) this.imagePool.push(latest.image);
-      latest = this.frameQueue.shift()!;
-    }
-    if (latest) {
-      ctx.putImageData(latest.image, 0, 0);
-      this.imagePool.push(latest.image);
-      for (const cb of this.listeners) cb();
-    }
-    if (this.frameQueue.length === 0) {
-      this.frameRaf = null;
-      return;
-    }
-    if (this.frameRaf === null && typeof requestAnimationFrame === 'function') {
-      this.frameRaf = requestAnimationFrame(() => {
-        this.frameRaf = null;
-        this.pumpFrames();
-      });
-    }
-  }
-
-  // ---- strings across the boundary ----
-
-  private str(slot: number, s: string): number {
-    const x = this.x!;
-    const ptr = x.kui_scratch(slot);
-    const cap = x.kui_scratch_cap();
-    const bytes = encoder.encode(s);
-    const n = Math.min(bytes.length, cap - 1);
-    const view = new Uint8Array(x.memory.buffer, ptr, cap);
-    view.set(bytes.subarray(0, n));
-    view[n] = 0;
-    return ptr;
-  }
-
-  private cstr(ptr: number): string {
-    const x = this.x;
-    if (!x || !ptr) return '';
-    const mem = new Uint8Array(x.memory.buffer);
-    let end = ptr;
-    while (mem[end] !== 0) end++;
-    return decoder.decode(mem.subarray(ptr, end));
-  }
-
   private device(): MockKinoDevice {
     return getTwinRuntime().sim.device;
   }
@@ -530,222 +339,22 @@ export class FirmwareUi {
 
   // ---- the state the screens read ----
 
+  /**
+   * A full push when something changed or the last one is stale; otherwise
+   * only the viewfinder panes, which keep their own 120 ms clock.
+   */
+  private syncIfDue(): void {
+    if (this.stateDirty || performance.now() - this.lastSyncMs >= STATE_RESYNC_MS) this.syncState();
+    else if (this.x) this.viewfinder.push(this.x);
+  }
+
   private syncState(): void {
     const x = this.x;
     if (!x) return;
-    const sim = useSimStore.getState();
-    const snapshot = sim.snapshot;
-    const device = this.device();
-
-    x.kui_cfg_clear();
-    for (const [k, v] of flattenConfig(device.readConfig())) x.kui_cfg_set(this.str(0, k), this.str(1, v));
-
-    x.kui_looks_clear();
-    for (const look of device.recipesForBody()) x.kui_look_add(this.str(0, look.id), this.str(1, look.name));
-    x.kui_sounds_clear();
-    for (const clip of device.soundsForBody()) x.kui_sound_add(this.str(0, clip.id), this.str(1, clip.name));
-
-    x.kui_set_serial(this.str(0, 'KD4-SIM-0001'));
-    x.kui_set_power(POWER_STAGE.AWAKE, 0, 1, 1, sim.studioConnected ? 1 : 0);
-    // The page's wall clock stands in for the host-set clock a real camera
-    // gets over HELLO: enough for the screen to notice a late night.
-    x.kui_set_local_hour(new Date().getHours());
-    x.kui_set_audio_ready(1);
-    x.kui_set_capture_count(this.captureCount);
-
-    const profile = profileById(snapshot?.firmwareProfile);
-    let dead = 0;
-    CAM_IDS.forEach((id: CamId, index) => {
-      const cam = snapshot?.cams[id];
-      const online = !!snapshot && (cam?.fault ?? null) !== 'offline' && cam?.fault !== 'power-open';
-      if (!online) dead |= 1 << index;
-      x.kui_set_cam(index, online ? 1 : 0, this.str(0, cam?.fw ?? ''), this.str(1, online ? 'OV3660' : ''),
-                    online ? CAMLINK_TEMP_C : TEMP_UNKNOWN, online ? 4 : 0);
-    });
-    x.kui_set_vf_dead(dead);
-
-    const sdPresent = snapshot?.sdPresent ?? true;
-    x.kui_set_storage(sdPresent ? 1 : 0, sdPresent ? 1 : 0, SD_CAPACITY_BYTES,
-                      (snapshot?.sdFreeMB ?? 0) * 1024 * 1024, this.str(0, ''));
-
-    // The radio: the honest profiles have no route to the C6 (network:false),
-    // which is exactly what the CONNECTION screen has a state for.
-    const radio = profile?.capabilities?.network !== false;
-    if (!radio) {
-      x.kui_set_net(NET_STATE.C6_NOT_ROUTED, NET_REASON.TRANSPORT_UNKNOWN, 0, this.str(0, ''), this.str(1, ''), 0, 0, 0);
-    } else if (snapshot?.wifi === 'connected') {
-      x.kui_set_net(NET_STATE.IP_READY, NET_REASON.NONE, 1, this.str(0, 'KINO-BENCH'), this.str(1, '192.168.1.74'), -57, 6, 1);
-    } else {
-      x.kui_set_net(NET_STATE.WIFI_IDLE, NET_REASON.NONE, 1, this.str(0, ''), this.str(1, ''), 0, 0, 1);
-    }
-
-    const bridge = useRollBridge.getState();
-    const joined = snapshot?.roll.joined ?? false;
-    const roll = bridge.roll;
-    x.kui_set_roll(joined || roll ? 1 : 0, this.str(0, roll?.rollId ?? ''), this.str(1, roll?.slug ?? ''),
-                   this.str(2, roll?.guestUrl ?? ''), this.str(3, roll?.title ?? snapshot?.roll.name ?? ''), 0, Date.now());
-    const uploads = snapshot?.uploads;
-    x.kui_set_queue(uploads?.pending ?? bridge.queued, uploads?.uploading ?? (bridge.uploading ? 1 : 0),
-                    uploads?.failed ?? bridge.failed, uploads?.uploaded ?? bridge.uploaded, 1,
-                    (uploads?.uploading ?? 0) > 0 || bridge.uploading ? 1 : 0, 0,
-                    roll ? (bridge.online ? SERVER.REACHABLE : SERVER.UNREACHABLE) : SERVER.UNKNOWN, 0, 0,
-                    this.str(4, bridge.lastError ?? ''));
-
-    this.syncViewfinder();
-  }
-
-  /** The SHOOT panes: the virtual sensor's preview, for every camera that is up. */
-  private syncViewfinder(): void {
-    const x = this.x;
-    if (!x || !x.kui_vf_wanted()) return;
-    const now = performance.now();
-    if (now - this.lastVfMs < VF_REFRESH_MS) return;
-    const preview = getDisplayPreview();
-    if (!preview) return;
-    const source = preview as HTMLCanvasElement;
-    const ctx = source.getContext?.('2d');
-    if (!ctx || source.width !== VF_W || source.height !== VF_H) return;
-    this.lastVfMs = now;
-    const rgba = ctx.getImageData(0, 0, VF_W, VF_H).data;
-    for (let cam = 0; cam < 4; cam++) {
-      const ptr = x.kui_vf_ptr(cam);
-      rgbaToRgb565(rgba, new Uint16Array(x.memory.buffer, ptr, VF_W * VF_H));
-    }
-    // Say so, or the shim never counts the pane live - and when this stops
-    // being said (hidden tab, stalled renderer) the pane goes NO RECENT
-    // FRAME after two seconds, the way the camera's own driver reports it.
-    x.kui_vf_landed?.(0xf);
-  }
-
-  // ---- the gallery ----
-
-  private async decodeInto(bytes: Uint8Array, w: number, h: number): Promise<Uint8ClampedArray | null> {
-    try {
-      const bitmap = await createImageBitmap(new Blob([bytes as BlobPart], { type: 'image/jpeg' }));
-      const canvas = document.createElement('canvas');
-      canvas.width = w;
-      canvas.height = h;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return null;
-      ctx.drawImage(bitmap, 0, 0, w, h);
-      bitmap.close();
-      return ctx.getImageData(0, 0, w, h).data;
-    } catch {
-      return null;
-    }
-  }
-
-  private async refreshGallery(): Promise<void> {
-    const x = this.x;
-    if (!x) return;
-    const gen = ++this.galleryGen;
-    const media = this.media();
-    const all = media.list();
-    const pages = Math.max(1, Math.ceil(all.length / GALLERY_PAGE));
-    if (this.galleryPage > pages) this.galleryPage = pages;
-    if (this.galleryPage < 1) this.galleryPage = 1;
-    const page = all.slice((this.galleryPage - 1) * GALLERY_PAGE, this.galleryPage * GALLERY_PAGE);
-    const ids = page.map((c) => `${c.id}:${c.favorite ? 1 : 0}`).join(',') + `#${all.length}`;
-    const unchanged = ids === this.galleryIds;
-    this.galleryIds = ids;
-    x.kui_gallery_set(all.length, this.galleryPage, pages, unchanged ? 0 : 1);
-    if (unchanged) return;
-    for (let i = 0; i < GALLERY_PAGE; i++) {
-      const c = page[i];
-      if (!c) {
-        x.kui_gallery_slot(i, this.str(0, ''), this.str(1, ''), this.str(2, ''), 0, 0, 0, TILE.EMPTY);
-        continue;
-      }
-      x.kui_gallery_slot(i, this.str(0, c.id), this.str(1, c.id), this.str(2, c.kind), 4, 0, c.favorite ? 1 : 0, TILE.PENDING);
-    }
-    for (let i = 0; i < page.length; i++) {
-      const c = page[i];
-      const [thumb, info] = await Promise.all([media.thumb(c.id), media.info(c.id)]);
-      if (gen !== this.galleryGen || this.x !== x) return;
-      const frames = info?.files.length ?? 4;
-      const partial = frames < 4 ? 1 : 0;
-      const rgba = thumb ? await this.decodeInto(thumb, GALLERY_TILE_W, GALLERY_TILE_H) : null;
-      if (gen !== this.galleryGen || this.x !== x) return;
-      if (rgba) rgbaToRgb565(rgba, new Uint16Array(x.memory.buffer, x.kui_gallery_tile_ptr(i), GALLERY_TILE_W * GALLERY_TILE_H));
-      x.kui_gallery_slot(i, this.str(0, c.id), this.str(1, c.id), this.str(2, c.kind), frames, partial,
-                         c.favorite ? 1 : 0, rgba ? TILE.READY : TILE.NO_IMAGE);
-    }
-    x.kui_gallery_set(all.length, this.galleryPage, pages, 0);
-    if (!this.inPass) this.kick();
-  }
-
-  private async provideFrames(id: string, w: number, h: number, gen: number): Promise<void> {
-    const x = this.x;
-    if (!x) return;
-    const media = this.media();
-    let have = 0;
-    for (let cam = 0; cam < 4; cam++) {
-      const bytes = await media.fileBytesByIndex(id, cam);
-      if (this.x !== x) return;
-      const ptr = x.kui_photo_frame_ptr(cam, gen);
-      if (!ptr) return; // a newer request superseded this one
-      const rgba = bytes ? await this.decodeInto(bytes, w, h) : null;
-      if (this.x !== x) return;
-      const again = x.kui_photo_frame_ptr(cam, gen);
-      if (!again) return;
-      if (rgba) {
-        rgbaToRgb565(rgba, new Uint16Array(x.memory.buffer, again, w * h));
-        have |= 1 << cam;
-      }
-    }
-    x.kui_photo_frames_done(gen, have);
-    if (!this.inPass) this.kick();
-  }
-
-  // ---- what the device does ----
-
-  private subscribeTelemetry(): void {
-    this.unsubscribeTelemetry?.();
-    // The four-camera event on the screen is driven by which frames have
-    // crossed the link, which on the device is capture_frames_in(). The
-    // simulator's choreography emits the same fact per camera (STORED), so
-    // the masks are built from it rather than invented from a timer.
-    let asked = 0;
-    let arrived = 0;
-    const unSim = getTwinRuntime().sim.onEvent((ev) => {
-      const x = this.x;
-      if (!x || ev.t !== 'cam-stage') return;
-      const bit = 1 << CAM_IDS.indexOf(ev.cam);
-      if (ev.stage === 'ARMING') asked |= bit;
-      else if (ev.stage === 'STORED') arrived |= bit;
-      else return;
-      x.kui_set_capture_frames(asked, arrived);
-      if (!this.inPass) this.kick();
-    });
-    const unDev = this.device().onTelemetry((e: TwinTelemetry) => {
-      const x = this.x;
-      if (!x) return;
-      if (e.t === 'capture') {
-        if (e.phase === 'begin') {
-          asked = 0;
-          arrived = 0;
-          x.kui_set_capture_frames(0, 0);
-          x.kui_set_capture_stage(CAPTURE_STAGE.READING);
-        } else {
-          this.captureCount++;
-          const cams = Object.values(e.cams);
-          const bytes = cams.reduce((sum, c) => sum + (c?.jpegKB ?? 0) * 1024, 0);
-          const totalMs = cams.reduce((max, c) => Math.max(max, c?.durationMs ?? 0), 0);
-          const online = CAM_IDS.filter((id) => (useSimStore.getState().snapshot?.cams[id].fault ?? null) !== 'offline').length;
-          x.kui_set_capture_report(1, this.str(0, e.capId ?? ''), cams.length, online, bytes, totalMs, this.str(1, ''));
-          x.kui_set_capture_stage(CAPTURE_STAGE.DONE);
-          setTimeout(() => void this.refreshGallery(), 50);
-        }
-        if (!this.inPass) this.kick();
-      } else if (e.t === 'reboot') {
-        // The device rebooted underneath the screen: the screen boots too.
-        this.restartScreen();
-      }
-    });
-    this.unsubscribeTelemetry = () => {
-      unSim();
-      unDev();
-    };
+    this.stateDirty = false;
+    this.lastSyncMs = performance.now();
+    pushState(x, this.device(), this.captureCount);
+    this.viewfinder.push(x);
   }
 
   private restartScreen(): void {
@@ -755,97 +364,6 @@ export class FirmwareUi {
       this.restartTimer = null;
       if (useSimStore.getState().bootStage === 'READY') void this.start();
     }, 400);
-  }
-
-  private imports(): WebAssembly.ModuleImports {
-    const self = this;
-    return {
-      js_log(level: number, ptr: number, len: number) {
-        const x = self.x;
-        if (!x) return;
-        const text = decoder.decode(new Uint8Array(x.memory.buffer, ptr, len));
-        const tag = String.fromCharCode(level);
-        if (tag === 'E') console.error(`[kino-ui] ${text}`);
-        else if (tag === 'W') console.warn(`[kino-ui] ${text}`);
-        else console.debug(`[kino-ui] ${tag} ${text}`);
-      },
-      js_capture_request(ptr: number): number {
-        return self.device().requestCapture(self.cstr(ptr) || 'shutter') ? 1 : 0;
-      },
-      js_config_write(pathPtr: number, kind: number, num: number, strPtr: number) {
-        const path = self.cstr(pathPtr);
-        if (!path) return;
-        self.device().applyConfigPatch(dottedPatch(path, leafValue(kind, num, self.cstr(strPtr))) as Partial<KinoConfig>);
-      },
-      js_config_save() {
-        /* the mock's SAVE_CONFIG is a log line; the merge above already persisted for this boot */
-      },
-      js_restart() {
-        self.device().requestReboot('body-restart');
-        self.restartScreen();
-      },
-      js_delete_all() {
-        const media = self.media();
-        for (const c of media.list()) media.delete(c.id);
-        self.galleryPage = 1;
-        void self.refreshGallery();
-      },
-      js_capture_delete(ptr: number) {
-        self.media().delete(self.cstr(ptr));
-        void self.refreshGallery();
-      },
-      js_favorite_set(ptr: number, fav: number) {
-        self.media().setFavorite(self.cstr(ptr), fav !== 0);
-        void self.refreshGallery();
-      },
-      js_frames_request(ptr: number, w: number, h: number, gen: number) {
-        void self.provideFrames(self.cstr(ptr), w, h, gen >>> 0);
-      },
-      js_gallery_turn(delta: number) {
-        self.galleryPage += delta;
-        void self.refreshGallery();
-      },
-      js_gallery_refresh() {
-        void self.refreshGallery();
-      },
-      js_net(op: number, ptr: number): number {
-        console.debug(`[kino-ui] radio op ${op} ${self.cstr(ptr)} - the Twin has no C6 route`);
-        return 0;
-      },
-      js_queue_retry_all(): number {
-        return 0;
-      },
-      js_audio(_kind: number) {
-        /* the body's piezo; the Twin's soundscape is the SOUND panel's business */
-      },
-    };
-  }
-
-  /** wasi-libc asks for a clock and a place to write; it gets the host clock and /dev/null. */
-  private wasi(): WebAssembly.ModuleImports {
-    const self = this;
-    return {
-      clock_time_get(_id: number, _precision: bigint, out: number): number {
-        const x = self.x;
-        if (!x) return 0;
-        new DataView(x.memory.buffer).setBigUint64(out, BigInt(Math.round(performance.now() * 1e6)), true);
-        return 0;
-      },
-      fd_write(_fd: number, _iovs: number, _len: number, nwritten: number): number {
-        const x = self.x;
-        if (x) new DataView(x.memory.buffer).setUint32(nwritten, 0, true);
-        return 0;
-      },
-      fd_close(): number {
-        return 0;
-      },
-      fd_seek(): number {
-        return 0;
-      },
-      proc_exit(code: number): void {
-        throw new Error(`kino-ui exited (${code})`);
-      },
-    };
   }
 }
 

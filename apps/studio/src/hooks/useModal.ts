@@ -21,6 +21,10 @@ export function useModal({
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const returnToRef = useRef<HTMLElement | null>(null);
+  // Callers pass an inline arrow. Keyed on its identity, every parent
+  // re-render (the 4 s device poll) tore the dialog down and refocused it.
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     if (!open) return;
@@ -40,7 +44,7 @@ export function useModal({
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
-        onClose();
+        onCloseRef.current();
         return;
       }
       if (e.key !== 'Tab') return;
@@ -65,7 +69,7 @@ export function useModal({
       // Hand focus back to whatever opened the dialog.
       returnToRef.current?.focus?.();
     };
-  }, [open, onClose, initialFocus]);
+  }, [open, initialFocus]);
 
   return containerRef;
 }

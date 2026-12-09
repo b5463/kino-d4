@@ -2,11 +2,20 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 
+/**
+ * The Roll API's published dev provisioning token (apps/api/src/config.ts).
+ * Defined for `vite dev` and Vitest only; a build gets null (roll/bridge.ts).
+ */
+const DEV_PROVISIONING_TOKEN = 'kino-dev-provisioning-token-do-not-use-in-production';
+
 // Static deploy target: relative base so the bundle works from any path
 // (file server subdirectory, GitHub Pages, USB stick) — same rationale as Studio.
-export default defineConfig({
+export default defineConfig(({ command }) => ({
   base: './',
   plugins: [react()],
+  define: {
+    __KINO_DEV_PROVISIONING_TOKEN__: command === 'serve' ? JSON.stringify(DEV_PROVISIONING_TOKEN) : 'null',
+  },
   server: {
     // Fixed port so docs and QR base URLs stay true across restarts:
     // roll-web 5173, twin 5174, studio 5175 (issue #86).
@@ -64,4 +73,4 @@ export default defineConfig({
     environment: 'node',
     include: ['tests/**/*.test.ts'],
   },
-});
+}));

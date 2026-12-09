@@ -43,7 +43,7 @@ interface CameraRigProps {
  * imperatively sets the camera position and orbit target from `viewPose`.
  */
 function CameraRig({ registerApplyView, registerScreenshot }: CameraRigProps) {
-  const { camera, gl } = useThree();
+  const { camera, gl, invalidate } = useThree();
   const controlsRef = useRef<OrbitControlsImpl>(null);
   const measureMode = useSceneStore((state) => state.measureMode);
 
@@ -65,8 +65,9 @@ function CameraRig({ registerApplyView, registerScreenshot }: CameraRigProps) {
         controls.target.set(...pose.target);
         controls.update();
       }
+      invalidate();
     });
-  }, [camera, registerApplyView]);
+  }, [camera, invalidate, registerApplyView]);
 
   useEffect(() => {
     registerScreenshot(() => screenshotPng(gl));
@@ -101,6 +102,11 @@ export const TwinCanvas = forwardRef<TwinCanvasHandle, TwinCanvasProps>(function
   // headroom — the old 5000 clipped the scene away when orbiting far back.
   return (
     <Canvas
+      // On demand: a still scene costs nothing, and the tab's main thread is
+      // also the simulated device answering Studio. React prop changes and
+      // orbit moves invalidate on their own; imperative changes (the glass
+      // texture, UART dots, wire pulses, applyView) call invalidate().
+      frameloop="demand"
       camera={{ position: [180, 120, 220], near: 1, far: 30000 }}
       gl={{ preserveDrawingBuffer: true }}
       onPointerMissed={() => useSceneStore.getState().select(null)}

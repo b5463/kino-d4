@@ -11,13 +11,13 @@
     },
     {
       "name": "kino-studio",
-      "version": "0.10.4",
+      "version": "0.10.5",
       "package": "apps/studio/package.json",
       "tagPrefix": "kino-studio-v"
     },
     {
       "name": "kino-twin",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "package": "apps/twin/package.json",
       "tagPrefix": "kino-twin-v"
     },

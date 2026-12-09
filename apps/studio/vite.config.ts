@@ -41,6 +41,9 @@ export default defineConfig({
           if (id.includes('/react/') || id.includes('/react-dom/') || id.includes('/zustand/')) return 'react';
           if (id.includes('/qrcode/')) return 'qrcode';
           if (id.includes('/zod/')) return 'schemas';
+          // Left to the dynamic import that loads it (Gallery MP4 save):
+          // in `vendor` it was downloaded at startup.
+          if (id.includes('/mp4-muxer/')) return undefined;
           return 'vendor';
         },
       },

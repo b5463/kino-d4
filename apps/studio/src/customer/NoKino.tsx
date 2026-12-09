@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
-import { BroadcastTransport, TWIN_WS_URL, WebSocketTransport } from '@kino/kdp';
+import { TWIN_WS_URL } from '@kino/kdp';
 import { canStartConnection, useConnectionStore } from '../state/connectionStore';
 import { useKnownCameras } from '../state/knownCameras';
+import { useTwinProbe } from '../hooks/useTwinProbe';
 import { connectSerial, connectTwin } from '../app/session';
 import { APP_VERSION } from '../app/version';
 import { KinoFront } from './physical/KinoFront';
@@ -13,7 +13,6 @@ function serviceEntry(): boolean {
   return typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('service');
 }
 
-const PROBE_MS = 3000;
 /** 5.5 px/mm is the Shoot scale; No KINO draws the same body at the same size. */
 const SCALE = 5.5;
 
@@ -48,28 +47,12 @@ export function NoKino({
   const copy = connectCopy(phase, fault, error, serialSupported, remembered);
 
   const service = serviceEntry();
-  const [simulatedAt, setSimulatedAt] = useState<string | null>(null);
   const busy = phase === 'requesting-port' || phase === 'connecting' || phase === 'handshaking';
 
-  useEffect(() => {
-    if (!service || !canStartConnection(phase)) return;
-    let cancelled = false;
-    const relay = relayUrl();
-    const check = () => {
-      void BroadcastTransport.probe().then((present) => {
-        if (!cancelled && present) setSimulatedAt('same-origin');
-      });
-      void WebSocketTransport.probe(relay).then((present) => {
-        if (!cancelled) setSimulatedAt((cur) => (present ? relay : cur === relay ? null : cur));
-      });
-    };
-    check();
-    const timer = setInterval(check, PROBE_MS);
-    return () => {
-      cancelled = true;
-      clearInterval(timer);
-    };
-  }, [service, phase]);
+  const relay = relayUrl();
+  const probe = useTwinProbe(service && canStartConnection(phase), relay);
+  // The relay when it answers, else a Twin tab on this origin.
+  const simulatedAt = probe.relay ? relay : probe.sameOrigin ? 'same-origin' : null;
 
   const sentence = recognised ? `This is ${recognised}.` : copy.sentence;
   const body = recognised ? null : copy.body;

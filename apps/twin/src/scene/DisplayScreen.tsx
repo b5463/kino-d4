@@ -1,5 +1,6 @@
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
+import { useThree } from '@react-three/fiber';
 import type { ThreeEvent } from '@react-three/fiber';
 import { resolveDimensions } from '@kino/hardware-profiles';
 import { fallbackBoxMm } from '@kino/three-assets';
@@ -21,6 +22,11 @@ const ACTIVE_H_MM = 56.16;
  * but the panel is informational — ~7 Hz keeps it live without re-uploading
  * an 800×480 texture every frame. */
 const REDRAW_MS = 150;
+
+/** The least time between two uploads driven by presented frames: 30 a
+ * second. A transition presents 60; every upload is a 1.5 MB texture and a
+ * render of the whole scene, in the tab that also answers Studio. */
+const FRAME_UPLOAD_MIN_MS = 33;
 
 export function readDeviceUiState(): DeviceUiState {
   const s = useSimStore.getState();
@@ -56,6 +62,7 @@ export function DisplayScreen() {
   const explode = useSceneStore((s) => s.explode);
   const viewMode = useSceneStore((s) => s.viewMode);
   const visible = useSceneStore((s) => s.visibility['display'] ?? true);
+  const invalidate = useThree((s) => s.invalidate);
 
   const texture = useMemo(() => {
     const canvas = document.createElement('canvas');
@@ -93,13 +100,18 @@ export function DisplayScreen() {
     // Once SIM READY, the glass shows the firmware's own screens
     // (display/firmwareUi.ts); until then, and without the module, the sketch.
     const fw = firmwareUi();
+    let lastUpload = 0;
     const redraw = () => {
+      lastUpload = performance.now();
       if (fw.available()) ctx.drawImage(fw.screen, 0, 0);
       else drawDeviceUi(ctx, readDeviceUiState());
       texture.needsUpdate = true;
+      // The canvas renders on demand; a new texture is a demand.
+      invalidate();
     };
 
     let timer: ReturnType<typeof setInterval> | null = null;
+    let trailing: ReturnType<typeof setTimeout> | null = null;
     const start = () => {
       if (timer !== null) return;
       redraw(); // paint the current state before the first interval elapses
@@ -109,11 +121,23 @@ export function DisplayScreen() {
       if (timer === null) return;
       clearInterval(timer);
       timer = null;
+      if (trailing !== null) clearTimeout(trailing);
+      trailing = null;
     };
     // A presented frame - a dissolve, a pressed button - goes up at once
-    // rather than on the next poll, but only while the panel is on screen.
+    // rather than on the next poll, but only while the panel is on screen,
+    // and no faster than FRAME_UPLOAD_MIN_MS. A frame inside that window is
+    // drawn when it closes, so the last frame of a move always lands.
     const offFrame = fw.onFrame(() => {
-      if (timer !== null) redraw();
+      if (timer === null) return;
+      const wait = FRAME_UPLOAD_MIN_MS - (performance.now() - lastUpload);
+      if (wait <= 0) redraw();
+      else if (trailing === null) {
+        trailing = setTimeout(() => {
+          trailing = null;
+          if (timer !== null) redraw();
+        }, wait);
+      }
     });
 
     const onVisibilityChange = () => (document.hidden ? stop() : start());
@@ -124,7 +148,7 @@ export function DisplayScreen() {
       offFrame();
       stop();
     };
-  }, [texture, shown]);
+  }, [texture, shown, invalidate]);
 
   if (!position || !visible || viewMode === 'enclosure') return null;
 

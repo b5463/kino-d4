@@ -181,7 +181,7 @@ describe('02 §6 — connection strip states', () => {
 
   /**
    * `ConnectionStrip` is the lamp both strips render — the sidebar footer
-   * (Sidebar.tsx) and the bottom status bar (StatusBar.tsx) — so covering it
+   * (Sidebar.tsx) and the top bar (shell/TopBar.tsx) — so covering it
    * covers both. It takes props: zustand hands `renderToStaticMarkup` its
    * *initial* state, so a store-driven component cannot be driven from here.
    */

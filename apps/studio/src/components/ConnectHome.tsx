@@ -1,15 +1,12 @@
-import { useEffect, useState } from 'react';
-import { BroadcastTransport, TWIN_WS_URL, WebSocketTransport } from '@kino/kdp';
+import { TWIN_WS_URL } from '@kino/kdp';
 import { Button } from './Button';
 import { ConnectionNotice } from './ConnectionNotice';
 import { canStartConnection, PHASE_LABEL, useConnectionStore } from '../state/connectionStore';
 import { connectSerial, connectTwin } from '../app/session';
 import { useKnownCameras } from '../state/knownCameras';
+import { useTwinProbe } from '../hooks/useTwinProbe';
 import { APP_VERSION } from '../app/App';
 import kinoStudio from '../assets/kino-studio.png';
-
-/** How often ConnectHome re-checks for a Twin tab while disconnected (§10 option 2). */
-const TWIN_PROBE_INTERVAL_MS = 3000;
 
 /** Where `npm run preview:all` mounts Twin beside Studio on one origin. */
 const TWIN_PATH = '/dev/twin/';
@@ -32,8 +29,6 @@ export function ConnectHome({ onWorksheet }: { onWorksheet?: (page: 'bringup' | 
   const fault = useConnectionStore((s) => s.fault);
   const serialSupported = useConnectionStore((s) => s.serialSupported);
   const known = useKnownCameras((s) => s.cameras);
-  const [twinAvailable, setTwinAvailable] = useState(false);
-  const [twinWsAvailable, setTwinWsAvailable] = useState(false);
   // ?twinWs=ws://host:5179 offers a Twin reached over the WebSocket relay
   // (issue #29) — another browser, container, or machine. In a dev build the
   // default relay address is probed without asking: `npm run dev:all` puts
@@ -47,33 +42,10 @@ export function ConnectHome({ onWorksheet }: { onWorksheet?: (page: 'bringup' | 
   const busy = phase === 'requesting-port' || phase === 'connecting' || phase === 'handshaking';
   const offlineReady = typeof navigator !== 'undefined' && navigator.serviceWorker?.controller != null;
 
-  // A Twin tab can open or close at any time, so this re-probes on an
-  // interval rather than once — the button appears/disappears without a
-  // reload. Runs in every settled home-screen state, error and recovery
-  // included: a failed serial connect used to stop the probe for good, and
-  // a Twin opened afterwards was never offered again (issue #86). Once a
-  // connect attempt starts there is nothing new to learn until it lands
-  // back here.
-  useEffect(() => {
-    if (!canStartConnection(phase)) return;
-    let cancelled = false;
-    const check = () => {
-      void BroadcastTransport.probe().then((present) => {
-        if (!cancelled) setTwinAvailable(present);
-      });
-      if (twinWsUrl) {
-        void WebSocketTransport.probe(twinWsUrl).then((present) => {
-          if (!cancelled) setTwinWsAvailable(present);
-        });
-      }
-    };
-    check();
-    const timer = setInterval(check, TWIN_PROBE_INTERVAL_MS);
-    return () => {
-      cancelled = true;
-      clearInterval(timer);
-    };
-  }, [phase]);
+  // Probed in every settled home-screen state (§10 option 2), error and
+  // recovery included: a failed serial connect used to stop the probe for
+  // good, and a Twin opened afterwards was never offered again (issue #86).
+  const { sameOrigin: twinAvailable, relay: twinWsAvailable } = useTwinProbe(canStartConnection(phase), twinWsUrl);
 
   return (
     <div className="connect">

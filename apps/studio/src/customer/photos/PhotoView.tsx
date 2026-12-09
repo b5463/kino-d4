@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { getDevice } from '../../app/session';
-import type { MouseEvent } from 'react';
+import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent } from 'react';
 import type { Pivot } from '@kino/kdp';
 import { recipeName, supportsMediaPivot, supportsRollUpload, useDeviceStore } from '../../state/deviceStore';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import type { LocalCapture } from '../../device/localImport';
 import { alignedSources, buildGifBytes, buildMp4Bytes, buildZipBytes, saveBlob } from '../../pages/Gallery/captureExports';
-import { mp4Supported } from '../../utils/mp4';
+import { mp4Supported } from '../../utils/mp4Support';
 import { ConfirmSheet } from '../Dialog';
 import { Overflow } from '../looks/Overflow';
 import { LENS_POSITIONS } from '../physical/fieldBody';
@@ -75,13 +75,25 @@ export function PhotoView({
   const step = useWiggleStep(fps, bounce ? 'bounce' : 'continuous', 'ltr', present.length, paused || manual !== null);
   const shownIndex = manual ?? step;
 
+  // Focus is taken once, when the view opens, and handed back once, when it
+  // closes. Re-run with the key handler, it took the delete sheet's button
+  // for the opener and never returned focus to the tile.
   useEffect(() => {
     returnTo.current = document.activeElement as HTMLElement | null;
     closeRef.current?.focus();
+    return () => returnTo.current?.focus();
+  }, []);
+
+  // What the key handler reads, as of the last render: the frame on screen
+  // moves ten times a second and must not re-bind the listener.
+  const keys = useRef({ onClose, deleteOpen, kind: summary.kind, count: present.length, step });
+  keys.current = { onClose, deleteOpen, kind: summary.kind, count: present.length, step };
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (deleteOpen) return;
-      if (e.key === 'Escape') onClose();
-      if (summary.kind !== 'wiggle' || present.length < 2) return;
+      const k = keys.current;
+      if (k.deleteOpen) return;
+      if (e.key === 'Escape') k.onClose();
+      if (k.kind !== 'wiggle' || k.count < 2) return;
       if (e.key === ' ') {
         e.preventDefault();
         setManual(null);
@@ -90,16 +102,12 @@ export function PhotoView({
       if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
         e.preventDefault();
         const d = e.key === 'ArrowRight' ? 1 : -1;
-        setManual((m) => ((m ?? step) + d + present.length) % present.length);
+        setManual((m) => ((m ?? keys.current.step) + d + k.count) % k.count);
       }
     };
     document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('keydown', onKey);
-      returnTo.current?.focus();
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [onClose, deleteOpen, summary.kind, present.length]);
+    return () => document.removeEventListener('keydown', onKey);
+  }, []);
 
   useEffect(() => {
     if (summary.kind === 'wiggle') void mp4Supported(800, 600).then(setMp4Ok);
@@ -161,12 +169,22 @@ export function PhotoView({
     if (summary.kind !== 'wiggle' || present.length < 2) return;
     const r = e.currentTarget.getBoundingClientRect();
     if (r.width < 1 || r.height < 1) return;
-    const next = pinAfterClick({ x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height }, loaded.pin, r.height / r.width);
+    placePin(pinAfterClick({ x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height }, loaded.pin, r.height / r.width));
+  };
+
+  const placePin = (next: Pivot | null) => {
     setPin(next);
     setNote(pinNote(next, true));
     const dev = getDevice();
     if (!dev || local || !supportsMediaPivot(state)) return;
     dev.mediaPivot(summary.id, next).catch(() => setNote(pinNote(next, false)));
+  };
+
+  /** The pin without a pointer: Enter on the frame pins the centre, or removes the pin that is there. */
+  const pinByKey = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== 'Enter' || summary.kind !== 'wiggle' || present.length < 2) return;
+    e.preventDefault();
+    placePin(loaded.pin ? null : { x: 0.5, y: 0.5 });
   };
 
   const remove = async () => {
@@ -205,7 +223,13 @@ export function PhotoView({
           {!frames ? (
             <p className="c-photo-loading">{loaded.error ? "Can't show this one." : 'Reading the photo from the card…'}</p>
           ) : summary.kind === 'wiggle' ? (
-            <div className="c-photo-frame">
+            <div
+              className="c-photo-frame"
+              role="button"
+              tabIndex={present.length < 2 ? -1 : 0}
+              aria-label={loaded.pin ? 'Remove the pin' : 'Pin the centre'}
+              onKeyDown={pinByKey}
+            >
               <img src={present[shownIndex] ?? present[0]} alt={`Frame ${shownIndex + 1} of ${present.length}`} onClick={pinAt} />
               {loaded.pin ? <span className="c-photo-pin" aria-hidden="true" style={{ left: `${loaded.pin.x * 100}%`, top: `${loaded.pin.y * 100}%` }} /> : null}
             </div>

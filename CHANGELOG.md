@@ -6,6 +6,26 @@ KINO has no published release yet. Changes intended for the first release collec
 
 ### Changed
 
+- **Studio 0.10.5, Twin 0.1.1: audit fixes, CI handshake, lazy pages (#283).**
+  A Twin connection allows 2 s per HELLO attempt, so a Twin busy drawing its
+  start screen no longer fails the handshake; this was the red
+  twin-acceptance job on CI (reproduced under SwiftShader at 6x CPU
+  throttle). The Twin's 3D view redraws only when something changes, the
+  glass texture uploads at most 30 times a second, and the full screen state
+  is pushed only when it changes. Studio: open dialogs no longer lose focus
+  every 4 s; poll health has its own store and an unchanged poll writes
+  nothing; a connect cancelled while the port was opening closes that port
+  and leaves the newer session alone; one card-index read at a time; aligned
+  wiggle frames no longer leak blob URLs; the viewfinder shows stopped when
+  the link goes away; the photo view returns focus to its tile and Enter pins
+  or unpins the centre. Gallery, Looks, Calibration and Updates load when
+  opened and the MP4 encoder on the first MP4 save: the App chunk drops from
+  208 kB to 124 kB. Twin: the dev provisioning token is no longer in built
+  bundles or source maps; a build reads `VITE_KINO_PROVISIONING_TOKEN`.
+  Downloads keep their object URL for 5 s. 18 dead Studio files removed;
+  `session.ts`, `conformance.ts` and the Twin's `firmwareUi.ts` are split
+  into modules. Tests: Studio 428, Twin 150.
+
 - **API 0.4.0, worker 0.3.0, infra: audit fixes (#283).** Guest, PIN and
   device rate limits can no longer be dodged by new slugs, minted guest ids or
   random tokens; host routes and healthz are limited. A camera uploads only to
