@@ -830,10 +830,11 @@ loaded; they are gone.
   lies along the wall, so it bends along its own layers: 1.29 % for the
   lug, 14 N to spring it, so the frame presses home by hand. A tooth on its
   inside (a flat stop, a 45 degree ramp behind) drops into a window in a
-  rigid 2.6 x 18 lug on the frame (sixty-fifth cut; 1.8 x 10 broke off
-  three prints out of three), its root filleted 1.0 at 45 degrees on
-  its inner face and both ends into a flared slot mouth, so the section at
-  the frame is 3.6 x 20 (forty-first cut: the second A03's lugs snapped at
+  rigid 1.8 x 23 lug on the frame (sixty-sixth cut; 1.8 x 10 broke off
+  three prints out of three; the slot in A01 is unchanged), its middle 10
+  filleted 1.0 at 45 degrees on its inner face into a flared slot mouth
+  and its ends filleted the same along the slot, so the section at
+  the frame is 2.8 x 12 in the middle and 1.8 x 25 overall (forty-first cut: the second A03's lugs snapped at
   the root when the supports the slicer had put under their windows were
   pried off; the windows bridge, supports stay OFF); the lug runs 0.2 off
   the slot's inner wall, which backs it, so the lug only ever pulls along
@@ -1144,7 +1145,7 @@ printed materials, no fastener, one glued joint.
 |---|---|---|---|---:|---|---|---|---|---:|
 | A01 | shell | front plate with the head bracket's relief and the four funnelled clearance pockets, four walls with eight crush ribs before the ledge, the ledge, shutter pod, the flat plate front A02 glues to, two latch bridges in the side walls, strap tunnels | black PETG | 1 | front plate on the bed | none | A02 glued on its plate; A03 latches to its bridges | the carrier on the wall ribs (T12, the ledge ring with the real carrier) and one head's clearance (T02); the ledge under the carrier's edge (T03); cavity 0.5 a side | 2 (the first shell's pockets did not take the four heads) |
 | A02 | face | the blue front: horizon, grip, the cover's window with its floor, lips, detent channels and teeth, the four cells, its flat back | dark blue PLA | 1 | back down | none | glued flat on A01's plate (medium CA) | the back flat (T06); rail 0.1 a side in the cover's groove; the bumps' press 0.5 over a land, 0.2 at rest | 3, 4 |
-| A03 | rear frame | the ring round the display with the gasket groove, strap slots, the screen pocket with ten crush ribs, two latch lugs with filleted roots (2.6 thick and 18 wide, a 7.6 window between two 5.2 rails since the sixty-fifth cut), four stop fingers; the rear face plain | PLA (sixty-fifth cut; black PETG before) | 1 | rear face down, 6 mm brim, supports off | none | two latches into A01's side walls; carries the P4 on two hooks | latch pockets and windows in A01; the P4's board ends bare at the hooks (PROVISIONAL) | 5 |
+| A03 | rear frame | the ring round the display with the gasket groove, strap slots, the screen pocket with ten crush ribs, two latch lugs with filleted roots (1.8 thick and 23 wide, a 7.6 window between two 7.7 rails since the sixty-sixth cut), four stop fingers; the rear face plain | PLA (sixty-sixth cut; black PETG before) | 1 | rear face down, 6 mm brim, supports off | none | two latches into A01's side walls; carries the P4 on two hooks | latch pockets and windows in A01; the P4's board ends bare at the hooks (PROVISIONAL) | 5 |
 | B01 | lens cover | the sliding bar: closed over the cells, dropped into the tray; guided and keyed by the rail in its groove; a PETG spring arm with a bump at each end for the detents | black PETG | 1 | back down | none | captive in A02's lips, on A02's rail | groove 0.1 a side on the rail, 0.3 a side to the walls, 0.2 play under the lips | 3 |
 | B02 | shutter plunger | the blue cap at the deck's front, 0.1 off six ribs in the closed bore | dark blue PLA | 1 | flange down | none | in first, through the mouth, up into the bore, captive under A01's step all round by its flange; A02 only covers the mouth | bore 14.6, step 1.5 over the flange, the flange 0.3 short of the face (T05, T10) | 1 |
 | B03 | head bracket | the fifty-fifth cut's comb, a 2.0 mm plate round the four heads (each window the gauge's 8.1 with four 0.3 crush ribs, so the heads are square and at pitch; the ribbed window as tall as the 2.0 head's body allows, the comb's 45 degree boss round each window as the lead-in into the pocket's funnel), carried by two blocks in the outer gaps between the module PCBs on two 3 mm rails over the XIAO row, the rails and the blocks' tails on four legs climbing from thin feet at the carrier's four screw holes (fifty-sixth and fifty-eighth to sixty-fourth cuts) | black PETG | 1 | feet down | four M2 x 8 pan heads through the feet (the carrier's own four holes) | on the carrier by its four screws; on the heads by its ribs; stays for good | windows 8.1 with 0.3 ribs (T02's fit); 0.2 of air behind the plate, 0.5 under the relieved face, 0.1 a side between a boss and its funnel, 0.5 under the inner face at the rails | 0 |

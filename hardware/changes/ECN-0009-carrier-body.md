@@ -1287,6 +1287,12 @@ window, the tooth and the bridge keep their sizes. A01's slots are 0.8
 deeper, so A01 and A03 are a pair from this cut. Not printed yet: where a
 lug breaks next, if it does, photograph the break before the next cut.
 
+Sixty-sixth cut (2026-12-09): the owner, "dont rework the shell all you
+are to rework is the rear frame". The sixty-fifth cut's thicker lug needed
+a deeper slot in A01 and is withdrawn. The lug keeps its 1.8 and grows
+along the slot A01 already has: 23 wide where it was 10. A01 is the
+sixty-fourth cut's, byte for byte. Not printed yet.
+
 ## Files changed
 
 - `hardware/cad/KINO_CARRIER_BODY/` (new; `print/` and `coupons/`)

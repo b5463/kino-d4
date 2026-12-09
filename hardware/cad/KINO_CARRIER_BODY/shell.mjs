@@ -372,9 +372,12 @@ export function frameArms() {
   for (const L of S.latches) {
     const [x0, x1] = [Math.min(...L.lug), Math.max(...L.lug)];
     const outer = L.lug[0], c = 0.5;
+    // the wings (sixty-sixth cut): the lug runs qsLugWing past its 10 wide
+    // middle at each end, along the slot A01 already has
+    const wy0 = L.ly0 - P.qsLugWing, wy1 = L.ly1 + P.qsLugWing;
     const lug = Manifold.hull([
-      box(x0, L.ly0, Z.glass - 0.5, x1, L.ly1, L.lugTip - c),
-      box(Math.min(outer + L.dir * c, L.lug[1]), L.ly0, L.lugTip - 0.01, Math.max(outer + L.dir * c, L.lug[1]), L.ly1, L.lugTip),
+      box(x0, wy0, Z.glass - 0.5, x1, wy1, L.lugTip - c),
+      box(Math.min(outer + L.dir * c, L.lug[1]), wy0, L.lugTip - 0.01, Math.max(outer + L.dir * c, L.lug[1]), wy1, L.lugTip),
     ]);
     // the root: a 45 degree fillet qsLugRoot tall on the lug's inner face
     // and both ends (the bridge side stays flat), into the slot's flared
@@ -386,9 +389,15 @@ export function frameArms() {
       box(Math.min(x0, xi), L.ly0 - fr, Z.glass - 0.5, Math.max(x1, xi), L.ly1 + fr, Z.glass),
       box(x0, L.ly0, Z.glass + fr - 0.01, x1, L.ly1, Z.glass + fr),
     ]);
-    // the window, between two rails qsLugRail wide: the tooth drops into it
+    // the wings' ends filleted the same height, in Y only: the slot's mouth
+    // is flared on its inner side for the middle alone
+    const wingRoot = Manifold.hull([
+      box(x0, wy0 - fr, Z.glass - 0.5, x1, wy1 + fr, Z.glass),
+      box(x0, wy0, Z.glass + fr - 0.01, x1, wy1, Z.glass + fr),
+    ]);
+    // the window, between two rails: the tooth drops into it
     // and its flat face holds the tip bar, which hangs on the rails
-    out.push(lug.add(root).subtract(box(x0 - 1, L.ly0 + P.qsLugRail, L.winZ0, x1 + 1, L.ly1 - P.qsLugRail, L.winZ1)));
+    out.push(lug.add(root).add(wingRoot).subtract(box(x0 - 1, L.ly0 + P.qsLugRail, L.winZ0, x1 + 1, L.ly1 - P.qsLugRail, L.winZ1)));
   }
   // the screen pocket: a wall round the module's outline
   const [px0, py0, px1, py1] = XY.p4, cl = P.qsPocketClr, t = P.qsPocketT;

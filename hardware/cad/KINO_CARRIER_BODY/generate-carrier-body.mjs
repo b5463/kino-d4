@@ -366,6 +366,8 @@ const hole = P.insertHoleD / 2;   // the face's insert holes
       check(`the ${L.side} lug's rails print and carry the latch`, P.qsLugRail >= 1.2 - 1e-9 && P.qsLugT >= 1.6 - 1e-9 && toothW >= 5.0 && toothW + 2 * P.qsToothSide <= win + 1e-9 && pullN / railA <= 10,
         `two rails ${P.qsLugRail} x ${P.qsLugT} beside a ${r2(win)} window, the tooth ${r2(toothW)} wide between them with ${P.qsToothSide} a side; ${r2(pullN / railA)} MPa in the rails at ${pullN} N (the stack's pull with margin), PETG takes 50 along its layers (the rails stand up in print)`);
     }
+    check(`the ${L.side} lug's wings stay inside the slot A01 has`, L.ly0 - P.qsLugWing - P.qsLugRoot >= L.y0 + 0.5 - 1e-9 && L.ly1 + P.qsLugWing + P.qsLugRoot <= L.y1 - 0.5 + 1e-9,
+      `the lug Y ${r2(L.ly0 - P.qsLugWing)} to ${r2(L.ly1 + P.qsLugWing)}, ${r2(L.ly1 - L.ly0 + 2 * P.qsLugWing)} wide and ${P.qsLugT} thick, its end fillets to ${r2(L.ly0 - P.qsLugWing - P.qsLugRoot)} and ${r2(L.ly1 + P.qsLugWing + P.qsLugRoot)}; the slot runs Y ${L.y0} to ${L.y1}; ${r2((L.ly1 - L.ly0 + 2 * P.qsLugWing) / (L.ly1 - L.ly0))} times the 10 wide lug in bending`);
     check(`the ${L.side} latch's lug is backed by the slot's inner wall`, P.qsLugBack <= 0.2 + 1e-9,
       `the lug ${P.qsLugBack} off the wall behind it: the ramp pushes the lug in and the wall takes it, so the lug only ever carries tension along its length`);
     {
