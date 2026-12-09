@@ -1,8 +1,10 @@
 import { PassThrough } from 'node:stream';
-import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
+import { hostReadRateLimit } from '../plugins/rateLimits';
+import type { FastifyPluginAsync } from 'fastify';
 import { rollOf } from '../auth/plugins';
 import { openRollEventFeed } from '../events/feed';
-import { isStreamId, readRollHistory, type RollEventDelivery } from '../events/publish';
+import { readRollHistory } from '../events/publish';
+import { frameOf, requestedLastEventId } from '../events/streams';
 import { fail } from './errors';
 import { boundedWrite, SSE_HEARTBEAT_MS, SSE_RETRY_MS } from './guest-events';
 
@@ -35,7 +37,7 @@ export const hostEventRoutes: FastifyPluginAsync = async (app) => {
 
   app.get(
     '/api/host/rolls/:rollId/events',
-    { preHandler: app.requireHost('rollId') },
+    { preHandler: app.requireHost('rollId'), config: hostReadRateLimit },
     async (request, reply) => {
       const roll = rollOf(request);
       const lastEventId = requestedLastEventId(request);
@@ -52,12 +54,15 @@ export const hostEventRoutes: FastifyPluginAsync = async (app) => {
       let release: (() => Promise<void>) | null = null;
       let heartbeat: NodeJS.Timeout | null = null;
       let closed = false;
+      let releaseSlot: (() => void) | null = null;
 
       /** Ends this connection. Named before `write` so the cap can call it. */
       const cleanup = (): void => {
         if (closed) return;
         closed = true;
         openConnections.delete(cleanup);
+        releaseSlot?.();
+        releaseSlot = null;
         if (heartbeat !== null) clearInterval(heartbeat);
         const stop = release;
         release = null;
@@ -70,8 +75,21 @@ export const hostEventRoutes: FastifyPluginAsync = async (app) => {
         boundedWrite(stream, chunk, () => {
           app.log.warn({ rollId: roll.id }, 'dropping a host SSE client that stopped reading');
           cleanup();
+          // See guest-events.ts: the socket has to go too.
+          reply.raw.destroy();
         });
       };
+
+      releaseSlot = app.sseStreams.admit({
+        ip: request.ip,
+        rollId: roll.id,
+        audience: 'host',
+        close: cleanup,
+      });
+      if (releaseSlot === null) {
+        reply.header('retry-after', '30');
+        return fail(reply, 429, 'TOO_MANY_STREAMS', 'too many open event streams; retry later');
+      }
 
       openConnections.add(cleanup);
       reply.raw.on('close', cleanup);
@@ -102,32 +120,3 @@ export const hostEventRoutes: FastifyPluginAsync = async (app) => {
     },
   );
 };
-
-function frameOf(delivery: RollEventDelivery): string {
-  return [
-    `id: ${delivery.id}`,
-    `event: ${delivery.event.type}`,
-    `data: ${JSON.stringify(delivery.event)}`,
-    '',
-    '',
-  ].join('\n');
-}
-
-function requestedLastEventId(request: FastifyRequest): string | null | 'invalid' {
-  const header = request.headers['last-event-id'];
-  const query: unknown = request.query;
-  const fromQuery =
-    typeof query === 'object' && query !== null
-      ? (query as Record<string, unknown>)['lastEventId']
-      : undefined;
-  const raw =
-    typeof header === 'string'
-      ? header
-      : Array.isArray(header)
-        ? header[0]
-        : typeof fromQuery === 'string'
-          ? fromQuery
-          : undefined;
-  if (raw === undefined || raw.trim() === '') return null;
-  return isStreamId(raw) ? raw : 'invalid';
-}

@@ -1,8 +1,8 @@
-import type { FastifyInstance, FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
-import { and, asc, eq } from 'drizzle-orm';
+import type { FastifyPluginAsync } from 'fastify';
+import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { ASSET_ROLES, capture as captureSchema, parseVersioned } from '@kino/schemas';
-import { deviceOf, publicRollColumns, rollOf, type PublicRollRow } from '../auth/plugins';
+import { deviceOf, rollOf } from '../auth/plugins';
 import { assertRollAcceptsUploads } from '../rolls/rolls';
 import { assertNotOriginalOverwrite } from '../uploads/objectKeys';
 import {
@@ -18,11 +18,7 @@ import {
   sessionKeyFor,
   type QueuedJob,
 } from '../uploads/uploads';
-import {
-  createProcessingQueue,
-  submitJob,
-  type ProcessingQueue,
-} from '../queue/producer';
+import { submitJob } from '../queue/producer';
 import {
   finishUpload,
   multipartExists,
@@ -30,85 +26,19 @@ import {
   recordPart,
   upsertAsset,
 } from '../uploads/sessions';
-import { publishRollEvent, type RollEvent } from '../events/publish';
 import { newId } from '../ids';
-import { assets, captures, rollDevices, rolls, uploadSessions } from '../db/schema';
+import { assets, captures, rolls, uploadSessions } from '../db/schema';
 import { InternalError, convergeWarning, fail, invalidBody } from './errors';
 
 import { deviceReadRateLimit, deviceUploadRateLimit } from '../plugins/rateLimits';
-
-/**
- * Capture-time provenance (audit #59). `kino.capture` is passthrough by
- * design — a firmware build may send exposure settings, flash state,
- * firmware versions, a calibration version — and everything beyond the
- * typed surface used to be silently dropped at insert. It lands here
- * instead, alongside the device identity as it was at the shutter press
- * (the devices row can be renamed or re-registered later; this cannot).
- */
-const CAPTURE_TYPED_KEYS = new Set([
-  'schema',
-  'version',
-  'id',
-  'captureUuid',
-  'rollId',
-  'deviceId',
-  'mode',
-  'look',
-  'capturedAt',
-  'frameCount',
-  'resolution',
-  'timing',
-  'status',
-  'visible',
-  'assets',
-]);
-
-/**
- * How much of the passthrough remainder is kept: 8 KiB of JSON.
- *
- * The remainder is *unvalidated client input* — `kino.capture` is passthrough by
- * design, so whatever the firmware sends beyond the typed surface lands in a
- * jsonb column verbatim. Without a ceiling, one capture-create could store as
- * much of it as the JSON body limit allows, per capture, and every reader of that
- * row (the metadata job, the host dashboard) pays for it afterwards.
- *
- * 8 KiB is generous against the real thing: the fields this exists for — exposure
- * settings, flash state, firmware versions, a calibration block — are a few
- * hundred bytes. Anything past that is not provenance, it is a payload.
- */
-const MAX_PROVENANCE_BYTES = 8 * 1024;
-
-function captureProvenance(
-  doc: Record<string, unknown>,
-  device: { serial: string; product: string | null; hardwareRevision: string | null },
-): Record<string, unknown> {
-  const extra: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(doc)) {
-    if (!CAPTURE_TYPED_KEYS.has(key)) extra[key] = value;
-  }
-
-  const identity = {
-    device: { serial: device.serial, product: device.product, hardware: device.hardwareRevision },
-  };
-
-  /**
-   * Measured on the serialised remainder, because bytes in the column is the
-   * thing being bounded, and dropped **whole** rather than trimmed key by key: a
-   * half-kept provenance block is a record that looks complete and is not, which
-   * is worse than a record that says plainly what it refused. The device identity
-   * is never part of the measurement — it is the server's own observation and is
-   * kept in every case.
-   */
-  const size = Buffer.byteLength(JSON.stringify(extra), 'utf8');
-  if (size > MAX_PROVENANCE_BYTES) {
-    return {
-      ...identity,
-      extraDropped: { bytes: size, limit: MAX_PROVENANCE_BYTES },
-    };
-  }
-
-  return { ...identity, ...extra };
-}
+import { captureProvenance } from '../captures/provenance';
+import {
+  pathParam,
+  requireCapture,
+  requireUpload,
+  announce,
+  assetStates,
+} from '../captures/deviceAccess';
 
 /**
  * The upload API (03 §16) — everything a camera does after the shutter.
@@ -164,165 +94,7 @@ const initBody = z
   })
   .strict();
 
-type CaptureRow = typeof captures.$inferSelect;
-
-interface CaptureContext {
-  capture: CaptureRow;
-  roll: PublicRollRow;
-}
-
-interface UploadContext extends CaptureContext {
-  session: typeof uploadSessions.$inferSelect;
-  asset: typeof assets.$inferSelect;
-}
-
-function pathParam(request: FastifyRequest, name: string): string | null {
-  const params: unknown = request.params;
-  if (typeof params !== 'object' || params === null) return null;
-  const value = (params as Record<string, unknown>)[name];
-  return typeof value === 'string' && value.length > 0 ? value : null;
-}
-
-/**
- * "Created or joined", the same `OR` `requireDeviceRoll` enforces (03 §17,
- * 07 §25) — repeated here rather than reused because these routes are addressed
- * by *capture* and *upload* id, so the roll is something they discover rather
- * than something the path names.
- */
-function deviceMayOperate(roll: PublicRollRow, joinedBy: string | null, deviceId: string): boolean {
-  return roll.createdByDeviceId === deviceId || joinedBy !== null;
-}
-
-/**
- * Resolves `:captureId` for the authenticated device, or answers the request
- * and returns null. Handlers read as `const ctx = await requireCapture(...); if
- * (ctx === null) return reply;`.
- */
-async function requireCapture(
-  app: FastifyInstance,
-  request: FastifyRequest,
-  reply: FastifyReply,
-): Promise<CaptureContext | null> {
-  const captureId = pathParam(request, 'captureId');
-  if (captureId === null) {
-    void fail(reply, 400, 'CAPTURE_ID_REQUIRED', 'missing :captureId path parameter');
-    return null;
-  }
-
-  const deviceId = deviceOf(request).id;
-  const [row] = await app.db
-    .select({ capture: captures, roll: publicRollColumns, joinedBy: rollDevices.deviceId })
-    .from(captures)
-    .innerJoin(rolls, eq(rolls.id, captures.rollId))
-    .leftJoin(
-      rollDevices,
-      and(eq(rollDevices.rollId, captures.rollId), eq(rollDevices.deviceId, deviceId)),
-    )
-    .where(eq(captures.id, captureId))
-    .limit(1);
-
-  if (row === undefined) {
-    void fail(reply, 404, 'CAPTURE_NOT_FOUND', 'no such capture');
-    return null;
-  }
-  if (!deviceMayOperate(row.roll, row.joinedBy, deviceId)) {
-    void fail(reply, 403, 'DEVICE_NOT_IN_ROLL', 'this device is not part of that roll');
-    return null;
-  }
-  return { capture: row.capture, roll: row.roll };
-}
-
-/** The same, one link further down: `:uploadId` → session → asset → capture → roll. */
-async function requireUpload(
-  app: FastifyInstance,
-  request: FastifyRequest,
-  reply: FastifyReply,
-): Promise<UploadContext | null> {
-  const uploadId = pathParam(request, 'uploadId');
-  if (uploadId === null) {
-    void fail(reply, 400, 'UPLOAD_ID_REQUIRED', 'missing :uploadId path parameter');
-    return null;
-  }
-
-  const deviceId = deviceOf(request).id;
-  const [row] = await app.db
-    .select({
-      session: uploadSessions,
-      asset: assets,
-      capture: captures,
-      roll: publicRollColumns,
-      joinedBy: rollDevices.deviceId,
-    })
-    .from(uploadSessions)
-    .innerJoin(assets, eq(assets.id, uploadSessions.assetId))
-    .innerJoin(captures, eq(captures.id, assets.captureId))
-    .innerJoin(rolls, eq(rolls.id, captures.rollId))
-    .leftJoin(
-      rollDevices,
-      and(eq(rollDevices.rollId, captures.rollId), eq(rollDevices.deviceId, deviceId)),
-    )
-    .where(eq(uploadSessions.id, uploadId))
-    .limit(1);
-
-  if (row === undefined) {
-    void fail(reply, 404, 'UPLOAD_NOT_FOUND', 'no such upload session');
-    return null;
-  }
-  if (!deviceMayOperate(row.roll, row.joinedBy, deviceId)) {
-    void fail(reply, 403, 'DEVICE_NOT_IN_ROLL', 'this device is not part of that roll');
-    return null;
-  }
-  return { session: row.session, asset: row.asset, capture: row.capture, roll: row.roll };
-}
-
-/**
- * Publishes a roll event without letting the event bus decide whether the
- * request succeeded.
- *
- * The row is already committed by the time this runs, so a failed publish costs
- * a guest one push — and the 05 §10 flow has the PWA re-fetching the capture
- * anyway, so a missed notification is a delay, not data loss. Failing the whole
- * upload because Redis blinked would be the worse trade by a wide margin.
- */
-async function announce(app: FastifyInstance, rollId: string, event: RollEvent): Promise<void> {
-  try {
-    await publishRollEvent(app.redis, rollId, event);
-  } catch (err) {
-    app.log.warn({ err, rollId, event: event.type }, 'roll event was not published');
-  }
-}
-
-/** A capture's asset rows, for the state machine and for the status route. */
-async function assetStates(
-  app: FastifyInstance,
-  captureId: string,
-): Promise<{ role: string; frameIndex: number | null; status: string }[]> {
-  return app.db
-    .select({ role: assets.role, frameIndex: assets.frameIndex, status: assets.status })
-    .from(assets)
-    .where(eq(assets.captureId, captureId))
-    .orderBy(asc(assets.role), asc(assets.frameIndex));
-}
-
 export const deviceCaptureRoutes: FastifyPluginAsync = async (app) => {
-  /**
-   * The producer connection, opened on the first capture-complete and closed
-   * with the server.
-   *
-   * Lazy on purpose: most of this API never queues anything, and a `new Queue`
-   * opens a Redis connection the moment it is constructed. Building the server
-   * — which every test suite does — should not cost a connection to a service
-   * that suite may not even need.
-   */
-  let queue: ProcessingQueue | null = null;
-  const processingQueue = (): ProcessingQueue => {
-    queue ??= createProcessingQueue(app.config);
-    return queue;
-  };
-  app.addHook('onClose', async () => {
-    if (queue !== null) await queue.close();
-  });
-
   /**
    * Hands newly queued work to the worker pool.
    *
@@ -339,7 +111,7 @@ export const deviceCaptureRoutes: FastifyPluginAsync = async (app) => {
    */
   async function submit(jobs: readonly QueuedJob[]): Promise<void> {
     if (jobs.length === 0) return;
-    const target = processingQueue();
+    const target = app.processingQueue();
     for (const job of jobs) {
       try {
         await submitJob(target, job.name, job.payload);
@@ -528,7 +300,7 @@ export const deviceCaptureRoutes: FastifyPluginAsync = async (app) => {
     '/api/device/captures/:captureId/status',
     { config: deviceReadRateLimit, preHandler: app.requireDevice },
     async (request, reply) => {
-      const ctx = await requireCapture(app, request, reply);
+      const ctx = await requireCapture(app, request, reply, 'member');
       if (ctx === null) return reply;
 
       // The stored column is a cache that nothing refreshes once the derivative
@@ -560,6 +332,16 @@ export const deviceCaptureRoutes: FastifyPluginAsync = async (app) => {
       if (!parsed.success) return invalidBody(reply, parsed.error);
       const { role, mime, bytes, sha256 } = parsed.data;
       const frameIndex = parsed.data.frameIndex ?? null;
+      // A capture has `frameCount` frames. Unchecked, one capture took any
+      // number of 32 MB originals, and a value past int4 was a 500.
+      if (frameIndex !== null && frameIndex > ctx.capture.frameCount) {
+        return fail(
+          reply,
+          400,
+          'FRAME_INDEX_OUT_OF_RANGE',
+          `frameIndex must be 1..${String(ctx.capture.frameCount)} for this capture`,
+        );
+      }
 
       const key = assetObjectKey(ctx.roll.id, ctx.capture.id, role, frameIndex, mime);
       const asset = await upsertAsset(app, ctx.capture.id, { role, frameIndex, mime, bytes, key });

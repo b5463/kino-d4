@@ -1,10 +1,13 @@
 import fp from 'fastify-plugin';
 import { RollEventBus } from '../events/bus';
+import { StreamRegistry } from '../events/streams';
 
 declare module 'fastify' {
   interface FastifyInstance {
     /** The process-wide subscriber for roll events; see `events/bus.ts`. */
     rollEvents: RollEventBus;
+    /** Open SSE streams of this process: the caps, and closing a roll's guests. */
+    sseStreams: StreamRegistry;
   }
 }
 
@@ -32,6 +35,7 @@ export const eventsPlugin = fp(
 
     const bus = new RollEventBus(subscriber, app.log);
     app.decorate('rollEvents', bus);
+    app.decorate('sseStreams', new StreamRegistry());
     app.addHook('onClose', async () => {
       await bus.close();
     });

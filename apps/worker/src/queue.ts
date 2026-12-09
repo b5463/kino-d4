@@ -15,7 +15,7 @@ import {
   truncateError,
 } from './jobs/events';
 import { errorFields, log } from './log';
-import { markOutsideFailure } from './jobs/outsideFailure';
+import { failRollJobRow, markOutsideFailure } from './jobs/outsideFailure';
 import {
   JOB_LOCK_DURATION_MS,
   JOB_MAX_STALLED_COUNT,
@@ -407,6 +407,15 @@ export function createJobQueue(options: JobQueueOptions): JobQueue {
             ),
           );
         }
+      } else if (isTerminal(err, attempt, attemptLimit)) {
+        // A roll job's row says `failed` only when no attempt is left: written
+        // per attempt, it freed the roll's live index between retries.
+        await failRollJobRow(
+          ctx,
+          job,
+          err,
+          `abandoned after ${attempt}/${attemptLimit} attempts`,
+        );
       }
       // Rethrown so BullMQ, not this function, decides about retrying.
       throw err;

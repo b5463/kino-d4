@@ -110,21 +110,20 @@ describe('the queued-row sweeper', () => {
 /**
  * A database that answers the purge's two questions and refuses everything else.
  *
- * `execute` is the expired-capture query; `transaction` is `dropCaptureRows`.
+ * `execute` is the expired-capture query; `transaction` is the claim plus
+ * `dropCaptureRows`, and its claim always finds the row.
  * `select` throws on purpose — the two roll-level sweeps that run after the
  * capture pass use it, and their failures are supposed to be contained. A fake
  * that let them through would be testing them here by accident.
  */
 function fakePurgeDb(remaining: { id: string; roll_id: string }[]): WorkerDatabase {
   const tx = {
-    execute: async (): Promise<unknown[]> => [],
+    execute: async (): Promise<unknown[]> => [{ id: 'claimed' }],
     insert: () => ({ values: async (): Promise<void> => {} }),
   };
   return {
     execute: async (): Promise<{ id: string; roll_id: string }[]> => [...remaining],
-    transaction: async (fn: (t: typeof tx) => Promise<void>): Promise<void> => {
-      await fn(tx);
-    },
+    transaction: async <T>(fn: (t: typeof tx) => Promise<T>): Promise<T> => fn(tx),
     select: (): never => {
       throw new Error('the fake database has no select');
     },
@@ -164,14 +163,16 @@ describe('purge-trash', () => {
     };
 
     const db = fakePurgeDb(rows);
-    // Purged captures disappear from the selection; the stuck one does not, which
-    // is exactly the shape that used to make this loop non-terminating.
+    // Purged captures disappear from the selection, and the stuck one is
+    // excluded by the query once this run has given up on it (audit F21). The
+    // loop must stop on the empty second pass.
     let pass = 0;
     Object.assign(db, {
       execute: async (): Promise<{ id: string; roll_id: string }[]> => {
         pass += 1;
         if (pass === 1) return [...rows];
-        return [{ id: 'cap_stuck', roll_id: 'roll_1' }];
+        if (pass === 2) return [];
+        throw new Error('the purge loop did not stop');
       },
     });
 
@@ -453,11 +454,18 @@ describe('worker configuration in production', () => {
     expect(config.LOG_LEVEL).toBe('info');
   });
 
-  it('still boots on the dev defaults outside production', () => {
-    // A bench worker with no NODE_ENV set must keep working against the compose
-    // stack; the refusal is aimed at the deployment that says it is production.
-    expect(() => loadWorkerConfig({})).not.toThrow();
+  it('boots on the dev defaults only under a dev NODE_ENV', () => {
     expect(() => loadWorkerConfig({ NODE_ENV: 'development' })).not.toThrow();
+    expect(() => loadWorkerConfig({ NODE_ENV: 'test' })).not.toThrow();
+  });
+
+  it('refuses the dev defaults when NODE_ENV is unset or unfamiliar, like the API', () => {
+    // Unset and `staging` used to boot silently on the published credentials.
+    expect(() => loadWorkerConfig({})).toThrow(/published development default/);
+    expect(() => loadWorkerConfig({ NODE_ENV: 'staging' })).toThrow(
+      /published development default/,
+    );
+    expect(() => loadWorkerConfig({ ...real, NODE_ENV: 'staging' })).not.toThrow();
   });
 
   it('refuses a LOG_LEVEL it does not know', () => {

@@ -1,4 +1,6 @@
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
+import { and, eq } from 'drizzle-orm';
+import { assets } from '../db/schema';
 import { guestReadRateLimit, guestRenderRateLimit } from '../plugins/rateLimits';
 import { rollOf } from '../auth/plugins';
 import {
@@ -7,12 +9,16 @@ import {
   readCaptureDetail,
   readCaptureFeedPage,
 } from '../captures/feed';
-import { createProcessingQueue, submitJob, type ProcessingQueue } from '../queue/producer';
+import { submitJob } from '../queue/producer';
 import { enqueueProcessingJobs, recomputeCaptureStatus, type JobName } from '../uploads/uploads';
 import { convergeWarning, fail } from './errors';
+import { incrWithTtl } from '../auth/counters';
 import {
+  GUEST_MINT_LIMIT,
+  GUEST_MINT_WINDOW_SECONDS,
   ensureGuestId,
   guestIdOf,
+  guestMintKey,
   readReactionState,
   toggleReaction,
 } from '../captures/reactions';
@@ -61,18 +67,6 @@ function requestedRole(request: FastifyRequest): string {
 }
 
 export const guestCaptureRoutes: FastifyPluginAsync = async (app) => {
-  // The producer connection, lazy for the same reason `device-captures.ts`
-  // keeps its own lazy: most guest traffic never queues anything, and building
-  // the server must not cost a Redis connection.
-  let queue: ProcessingQueue | null = null;
-  const processingQueue = (): ProcessingQueue => {
-    queue ??= createProcessingQueue(app.config);
-    return queue;
-  };
-  app.addHook('onClose', async () => {
-    if (queue !== null) await queue.close();
-  });
-
   app.get('/api/rolls/:slug/captures', { config: guestReadRateLimit, preHandler: app.guestRollAccess }, async (request, reply) => {
     const query = queryOf(request);
 
@@ -127,6 +121,19 @@ export const guestCaptureRoutes: FastifyPluginAsync = async (app) => {
         return fail(reply, 409, 'REACTIONS_DISABLED', 'reactions are disabled for this Roll');
       }
 
+      // A cookieless react mints an id. Counted per address before the write,
+      // so a loop without a cookie jar cannot stack hearts or buckets.
+      if (guestIdOf(request) === null) {
+        const mints = await incrWithTtl(
+          app.redis,
+          guestMintKey(request.ip),
+          GUEST_MINT_WINDOW_SECONDS,
+        );
+        if (mints > GUEST_MINT_LIMIT) {
+          return fail(reply, 429, 'RATE_LIMITED', 'too many new guests from this address; retry later');
+        }
+      }
+
       const state = await toggleReaction(
         app.db,
         roll.id,
@@ -178,12 +185,30 @@ export const guestCaptureRoutes: FastifyPluginAsync = async (app) => {
         return fail(reply, 409, 'NOT_A_WIGGLE', 'this capture has no wiggle to render');
       }
 
+      // Already rendered: nothing to queue. Without this an anonymous caller
+      // could re-run the same x264 encode for as long as it liked, since the
+      // job dedupe only holds while a row is still `queued`. A host playback
+      // change re-queues an existing MP4 itself (host-captures.ts), so a ready
+      // asset here is never stale.
+      const [rendered] = await app.db
+        .select({ id: assets.id })
+        .from(assets)
+        .where(
+          and(
+            eq(assets.captureId, detail.captureId),
+            eq(assets.role, role),
+            eq(assets.status, 'ready'),
+          ),
+        )
+        .limit(1);
+      if (rendered !== undefined) return reply.code(200).send({ role, job });
+
       const queued = await enqueueProcessingJobs(app.db, detail.captureId, [job]);
       // Failures are logged, not returned — the `queued` row is committed, and
       // the same trade `device-captures.ts` makes at capture-complete holds.
       for (const item of queued) {
         try {
-          await submitJob(processingQueue(), item.name, item.payload);
+          await submitJob(app.processingQueue(), item.name, item.payload);
         } catch (err) {
           app.log.error({ err, jobKey: item.payload.jobKey }, 'render job was not queued');
         }

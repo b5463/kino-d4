@@ -26,6 +26,7 @@ import {
   hostClearRateLimit,
   hostCreateRateLimit,
   hostPatchRateLimit,
+  hostReadRateLimit,
   hostRotateSlugRateLimit,
 } from '../plugins/rateLimits';
 import { trashRollCaptures } from '../captures/moderation';
@@ -76,8 +77,10 @@ const patchBody = z
   .strict();
 
 export const hostRollRoutes: FastifyPluginAsync = async (app) => {
-  app.get('/api/host/session', { preHandler: app.requireHostToken }, async (request) =>
-    dashboard(app, rollOf(request)),
+  app.get(
+    '/api/host/session',
+    { preHandler: app.requireHostToken, config: hostReadRateLimit },
+    async (request) => dashboard(app, rollOf(request)),
   );
 
   /**
@@ -100,10 +103,11 @@ export const hostRollRoutes: FastifyPluginAsync = async (app) => {
     return reply.code(201).send(created);
   });
 
-  app.get('/api/host/rolls/:rollId', { preHandler: app.requireHost('rollId') }, async (request) => {
-    const roll = rollOf(request);
-    return dashboard(app, roll);
-  });
+  app.get(
+    '/api/host/rolls/:rollId',
+    { preHandler: app.requireHost('rollId'), config: hostReadRateLimit },
+    async (request) => dashboard(app, rollOf(request)),
+  );
 
   app.patch(
     '/api/host/rolls/:rollId',
@@ -212,6 +216,10 @@ export const hostRollRoutes: FastifyPluginAsync = async (app) => {
        * for anyone who loads it, and refusing the host's own state change
        * because Redis blinked is the worse trade.
        */
+      // A new or removed PIN changes who may read: open guest streams end and
+      // reconnect through the gate.
+      if (pin !== undefined) app.sseStreams.closeGuestStreams(roll.id);
+
       const type = movedTo === null ? null : statusRollEvent(movedTo);
       if (type !== null) {
         try {
@@ -238,7 +246,10 @@ export const hostRollRoutes: FastifyPluginAsync = async (app) => {
     '/api/host/rolls/:rollId/regenerate-slug',
     { preHandler: app.requireHost('rollId'), config: hostRotateSlugRateLimit },
     async (request) => {
-      const slug = await regenerateSlug(app.db, rollOf(request));
+      const roll = rollOf(request);
+      const slug = await regenerateSlug(app.db, roll);
+      // Streams opened under the old link end here; they reconnect and 404.
+      app.sseStreams.closeGuestStreams(roll.id);
       return { slug, guestUrl: guestUrlFor(app.config, slug) };
     },
   );

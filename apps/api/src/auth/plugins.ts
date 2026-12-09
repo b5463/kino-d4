@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import fp from 'fastify-plugin';
 import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
@@ -8,10 +7,26 @@ import type { FastifyReply, FastifyRequest, preHandlerHookHandler } from 'fastif
 import '@fastify/cookie';
 import { bearerToken, hashToken, timingSafeHexEqual, tokenScope } from './tokens';
 import { PinVerifierBusyError, verifyPin } from './pins';
-import { clearPinAttempts, pinLockoutOf, recordPinFailure } from './pinLockout';
+import {
+  PIN_ATTEMPT_LIMIT,
+  PIN_LOCKOUT_SECONDS,
+  clearPinAttempts,
+  pinLockoutOf,
+  releasePinAttempt,
+  reservePinAttempt,
+} from './pinLockout';
+import { forgiveSlugMisses, recordSlugMiss, slugGuardState } from './slugGuard';
 import { normalizeSlug } from '../rolls/slug';
 import { captures, rollDevices, rolls } from '../db/schema';
 import { deviceRowFor, pinAttemptRateLimit } from '../plugins/rateLimits';
+import { publicRollColumns } from './context';
+import {
+  pinCookieName,
+  pinFingerprint,
+  PIN_COOKIE_MAX_AGE_SECONDS,
+  guestMayReadRoll,
+} from './pinCookie';
+import { stampRollAccess } from './accessStamp';
 
 /**
  * The three authentication scopes of 05 §12, as Fastify preHandlers.
@@ -35,108 +50,6 @@ import { deviceRowFor, pinAttemptRateLimit } from '../plugins/rateLimits';
  * because it and `guestRollAccess` are two halves of one mechanism: the cookie
  * name and value format need exactly one definition site.
  */
-
-/**
- * The camera behind a device-scoped request.
- *
- * `product` and `hardwareRevision` are here because `requireDevice` has the row
- * in its hand and capture-create needs them: they go into the capture's
- * provenance (audit #59), as they are *now*, and reading them again by primary
- * key was a second lookup of a row this preHandler had already read.
- */
-export interface DeviceIdentity {
-  id: string;
-  serial: string;
-  product: string | null;
-  hardwareRevision: string | null;
-}
-
-/**
- * A roll as it may appear in request context: every column **except** the two
- * credential hashes.
- *
- * `request.roll` is read by route handlers, and the obvious thing for a handler
- * to do is `return rollOf(request)`. If that object carried `hostTokenHash` or
- * `pinHash`, one such line in any future task would serve a credential hash to
- * a guest. Rather than rely on every handler remembering to strip them, the
- * hashes never enter the request in the first place — they are read into a
- * local, compared, and dropped inside the preHandler that needs them.
- *
- * This applies to host and device context too, not just guest: neither has any
- * use for a hash once authentication has already happened.
- */
-export type PublicRollRow = Omit<typeof rolls.$inferSelect, 'hostTokenHash' | 'pinHash'>;
-
-/**
- * A capture as the host moderation routes see it: its identity and its two
- * moderation flags, and nothing else.
- *
- * Deliberately not the whole row. `requireHostCapture` has to read the capture
- * anyway to find out which roll it belongs to, so handing the route the columns
- * it moderates saves a second query — but widening this to the full capture would
- * make the preHandler a general-purpose loader and put the mode, timing and
- * status of every capture on a request that has no use for them.
- */
-export interface HostCapture {
-  id: string;
-  rollId: string;
-  visible: boolean;
-  deletedAt: Date | null;
-}
-
-/**
- * The column list backing `PublicRollRow`.
- *
- * Adding a column to `rolls` without adding it here is a **compile error** at
- * every `request.roll = ...` assignment (the selected row stops satisfying
- * `PublicRollRow`), so the projection cannot silently drift out of date.
- *
- * Exported so route modules can `.returning(publicRollColumns)` from an UPDATE
- * instead of writing a second projection: two copies would mean two places for
- * a credential hash to creep back in, and only one of them has that compile
- * error watching it.
- */
-export const publicRollColumns = {
-  id: rolls.id,
-  slug: rolls.slug,
-  title: rolls.title,
-  status: rolls.status,
-  privacy: rolls.privacy,
-  downloadsEnabled: rolls.downloadsEnabled,
-  reactionsEnabled: rolls.reactionsEnabled,
-  // Not a credential, and needed wherever a guest's access is decided: the
-  // stamp `stampRollAccess` writes is derived from it.
-  accessEpoch: rolls.accessEpoch,
-  createdByDeviceId: rolls.createdByDeviceId,
-  createdAt: rolls.createdAt,
-  closedAt: rolls.closedAt,
-};
-
-declare module 'fastify' {
-  interface FastifyInstance {
-    /** Requires a device token. Only valid on routes under `/api/device/`. */
-    requireDevice: preHandlerHookHandler;
-    /** Requires the authenticated device to have created or joined the roll. */
-    requireDeviceRoll(rollIdParam: string): preHandlerHookHandler;
-    /** Requires the host token of the roll named by `rollIdParam`. */
-    requireHost(rollIdParam: string): preHandlerHookHandler;
-    /** Resolves the owning roll from a host token when no roll id is known yet. */
-    requireHostToken: preHandlerHookHandler;
-    /**
-     * Requires the host token of the roll that **owns the capture** named by
-     * `captureIdParam`. Sets `request.capture` as well as `request.roll`.
-     */
-    requireHostCapture(captureIdParam: string): preHandlerHookHandler;
-    /** Resolves `:slug` to a roll, enforcing the PIN gate when there is one. */
-    guestRollAccess: preHandlerHookHandler;
-  }
-
-  interface FastifyRequest {
-    device: DeviceIdentity | null;
-    roll: PublicRollRow | null;
-    capture: HostCapture | null;
-  }
-}
 
 /** Error body shape, mirroring the device protocol's own errors (04 §18). */
 function fail(reply: FastifyReply, status: number, code: string, message: string): FastifyReply {
@@ -233,237 +146,6 @@ function scoped(scope: AuthScope, handler: preHandlerHookHandler): preHandlerHoo
 }
 
 const pinBody = z.object({ pin: z.string().min(1).max(64) });
-
-const pinCookieName = (rollId: string): string => `kino_pin_${rollId}`;
-
-/**
- * The cookie's payload. It is derived from the roll's *current* `pinHash`, so
- * changing a roll's PIN silently invalidates every session issued under the old
- * one — which is what a host who rotates a leaked PIN expects to happen.
- *
- * It carries no secret: the stored hash is already salted scrypt output, and
- * this is a truncated digest of it. The cookie's unforgeability comes from
- * @fastify/cookie's signature, not from this value.
- */
-function pinFingerprint(rollId: string, pinHash: string | null): string {
-  return createHash('sha256').update(`${rollId}:${pinHash ?? ''}`).digest('hex').slice(0, 32);
-}
-
-/** Thirty days: a roll outlives its event, and re-typing the PIN each visit is hostile. */
-const PIN_COOKIE_MAX_AGE_SECONDS = 30 * 24 * 60 * 60;
-
-function pinCookieAccepted(
-  request: FastifyRequest,
-  rollId: string,
-  pinHash: string | null,
-): boolean {
-  const raw = request.cookies[pinCookieName(rollId)];
-  if (raw === undefined) return false;
-
-  const unsigned = request.unsignCookie(raw);
-  if (!unsigned.valid || unsigned.value === null) return false;
-
-  return timingSafeHexEqual(unsigned.value, pinFingerprint(rollId, pinHash));
-}
-
-/**
- * "May this anonymous request read this roll?" — the whole guest rule, as one
- * function, keyed on the roll **row** rather than on a slug.
- *
- * `guestRollAccess` below is the slug-shaped front door and calls this. Task
- * 20's `GET /api/assets/:assetId/content` has no slug to key on — it derives the
- * roll from the asset — and calls the same function rather than growing a second
- * copy of the cookie name, the fingerprint derivation or the `privacy === 'pin'`
- * test. Two copies of an access rule is how one of them ends up a version
- * behind.
- *
- * The caller passes `pinHash` explicitly, from a local it drops immediately, so
- * this can never be handed something that carries the hash onward.
- */
-export function guestMayReadRoll(
-  request: FastifyRequest,
-  roll: { id: string; privacy: string },
-  pinHash: string | null,
-): boolean {
-  return roll.privacy !== 'pin' || pinCookieAccepted(request, roll.id, pinHash);
-}
-
-/* ------------------------------------------------------- the access stamp -- */
-
-/**
- * The second cookie, and the one that makes "regenerate guest slug" mean
- * something to an **asset**.
- *
- * Rotating the slug takes the old link out of service, but `GET
- * /api/assets/:assetId/content` is addressed by asset id and derives the roll
- * from the asset — so every id the leaked link already handed out would keep
- * working. This cookie carries each roll's `access_epoch`; regenerating a slug
- * bumps that number, which invalidates every stamp issued under the old link in
- * exactly the way a new PIN invalidates every PIN cookie.
- *
- * ## ONE cookie for every roll, not one cookie per roll
- *
- * It used to be `kino_roll_<rollId>`, path `/`, thirty days — a *new cookie per
- * roll a phone had ever opened*. Each one is a 30-character name and a signed
- * 32-hex value, so around 130 bytes on the wire, and path `/` means every
- * request carries all of them: not just the API calls, but every asset tile in
- * the gallery. A phone that had been to a dozen parties sent 1.5 kB of dead
- * stamps with each of the hundreds of tile requests one gallery screen makes,
- * and a phone that had been to fifty tipped the request over the header limit
- * and got a **431** — the roll simply stopped loading, permanently, with nothing
- * a guest could do about it and nothing on the server to explain it.
- *
- * So the epochs are folded into one cookie: `<rollId>:<epoch>` pairs, newest
- * first, capped at `MAX_STAMPED_ROLLS`. The size is now bounded by that cap
- * rather than by how many parties the phone's owner has been to, and it cannot
- * grow past it however long the browser keeps the cookie.
- *
- * ## What replaced the fingerprint, and why the security property is unchanged
- *
- * The old value was a truncated sha256 of `<rollId>:<epoch>`; this one is the
- * pair itself. Nothing is lost, because the fingerprint was never what made the
- * stamp unforgeable — the **signature** is, and `@fastify/cookie` signs this
- * cookie exactly as it signed that one. An epoch is not a secret either: it is a
- * small counter a guest could guess in one try. What the guest cannot do is
- * produce a signed cookie saying so, and that is the whole of the control.
- *
- * The check is therefore still "is the stamp this request carries the epoch the
- * roll is on now", and a stale or missing stamp is refused exactly as before.
- */
-const ACCESS_COOKIE = 'kino_rolls';
-
-/** The legacy per-roll cookie name, cleared on sight. See `stampRollAccess`. */
-const LEGACY_ACCESS_PREFIX = 'kino_roll_';
-
-/**
- * How many rolls one phone's stamp remembers: sixteen.
- *
- * The cookie is around 45 bytes per entry, so sixteen is roughly 750 bytes —
- * comfortably inside every browser's 4 kB per-cookie limit with the signature
- * on top, and small enough to ride along on an asset tile without being the
- * reason a request is large.
- *
- * Sixteen rather than four because eviction has a real cost: a guest whose
- * stamp for a roll has been dropped and who then fetches an asset of that roll
- * without loading its page again is refused, and their fix is to open the roll
- * link once more. Sixteen live rolls is far past what any one phone has open at
- * a time, and the ones it forgets first are the ones it has not opened for
- * longest.
- */
-const MAX_STAMPED_ROLLS = 16;
-
-/** `<rollId>:<epoch>` pairs, `~`-separated — neither character occurs in an id. */
-const ENTRY_SEPARATOR = '~';
-const FIELD_SEPARATOR = ':';
-
-/** The stamps a request carries, newest first, or empty when there are none. */
-function readStamps(request: FastifyRequest): { rollId: string; epoch: number }[] {
-  const raw = request.cookies[ACCESS_COOKIE];
-  if (raw === undefined) return [];
-
-  const unsigned = request.unsignCookie(raw);
-  if (!unsigned.valid || unsigned.value === null) return [];
-
-  const stamps: { rollId: string; epoch: number }[] = [];
-  for (const entry of unsigned.value.split(ENTRY_SEPARATOR)) {
-    const cut = entry.lastIndexOf(FIELD_SEPARATOR);
-    if (cut <= 0) continue;
-    const epoch = Number(entry.slice(cut + 1));
-    // A malformed entry is dropped rather than failing the whole cookie: one
-    // bad pair must not cost a guest the stamps beside it.
-    if (!Number.isSafeInteger(epoch) || epoch < 0) continue;
-    stamps.push({ rollId: entry.slice(0, cut), epoch });
-  }
-  return stamps;
-}
-
-/**
- * Hands the current stamp to a guest that has just resolved the roll through
- * its slug.
- *
- * Holding the current slug **is** the grant: that is the whole of guest
- * authorization for an unlisted roll (plus the PIN where there is one), and this
- * only writes down which generation of the link was used. Set on every guest
- * roll read rather than only when the epoch is non-zero, so a guest who was
- * browsing before the first revocation is holding a stale stamp afterwards
- * rather than no stamp at all.
- *
- * This roll goes to the front and its previous entry is dropped, so re-opening a
- * roll refreshes both its epoch and its place in the eviction order.
- */
-export function stampRollAccess(
-  request: FastifyRequest,
-  reply: FastifyReply,
-  roll: { id: string; accessEpoch: number },
-): void {
-  const kept = readStamps(request)
-    .filter((stamp) => stamp.rollId !== roll.id)
-    .slice(0, MAX_STAMPED_ROLLS - 1);
-  const value = [{ rollId: roll.id, epoch: roll.accessEpoch }, ...kept]
-    .map((stamp) => `${stamp.rollId}${FIELD_SEPARATOR}${String(stamp.epoch)}`)
-    .join(ENTRY_SEPARATOR);
-
-  reply.setCookie(ACCESS_COOKIE, value, {
-    signed: true,
-    httpOnly: true,
-    sameSite: 'lax',
-    // `/`, not `/api/rolls/`: the asset route this stamp exists for lives
-    // outside the slug space, which is the whole reason it needs a cookie.
-    path: '/',
-    secure: 'auto',
-    maxAge: PIN_COOKIE_MAX_AGE_SECONDS,
-  });
-
-  /**
-   * Expire whatever per-roll cookies this phone is still carrying.
-   *
-   * Without this a browser that already holds forty of them keeps sending them
-   * for the rest of their thirty days, so the fix would only help phones that
-   * have never opened a roll — i.e. not the ones with the problem. The names are
-   * read off this request, so it clears exactly what is there and nothing else,
-   * and the path has to match the one they were set with or the browser ignores
-   * the deletion.
-   */
-  for (const name of Object.keys(request.cookies)) {
-    if (name.startsWith(LEGACY_ACCESS_PREFIX)) reply.clearCookie(name, { path: '/' });
-  }
-}
-
-/**
- * "Has this guest been let in since the link was last revoked?"
- *
- * ### Enforced only once a roll has actually been revoked
- *
- * `accessEpoch === 0` means the host has never regenerated the slug, and such a
- * roll answers exactly as it did before this cookie existed — no stamp needed.
- * That is not laziness, it is the only way to add the control without breaking
- * every client that fetches an asset it was told about: a `<img src>` for a
- * cross-site API origin sends no `SameSite=Lax` cookie at all, so requiring the
- * stamp everywhere would blank the gallery for any deployment whose web app and
- * API are not the same site (every dev bench, where roll-web runs on its own
- * localhost port).
- *
- * The consequence is stated rather than hidden: until a host presses regenerate,
- * a leaked asset id is still readable by anyone holding it, exactly as before.
- * Once they do, both a stale stamp and a missing one are refused — which is the
- * moment the host asked for. A deployment that serves the web app and the API
- * from one site (production behind Caddy) gets a working gallery through the new
- * link; one that does not needs the roll re-opened from a first-party page, and
- * has no other way to carry the stamp.
- */
-export function guestHasRollAccess(
-  request: FastifyRequest,
-  roll: { id: string; accessEpoch: number },
-): boolean {
-  if (roll.accessEpoch === 0) return true;
-
-  // A plain equality, not a constant-time one: the cookie's signature is what
-  // makes the stamp unforgeable, and an epoch is a small public counter — there
-  // is no secret here for a timing difference to leak.
-  return readStamps(request).some(
-    (stamp) => stamp.rollId === roll.id && stamp.epoch === roll.accessEpoch,
-  );
-}
 
 /**
  * Whether this request carries the host token of the roll whose hash is passed.
@@ -740,14 +422,25 @@ export const authPlugin = fp(
         return fail(reply, 400, 'SLUG_REQUIRED', 'missing :slug path parameter');
       }
 
+      // Every guest slug route is a slug oracle, so the miss counters live
+      // here and not on one route. A locked caller gets the miss answer before
+      // the roll table is touched. See routes/guest-rolls.ts.
+      const guard = await slugGuardState(app.redis, request.ip, slug);
+      if (guard.locked) {
+        return fail(reply, 404, 'ROLL_NOT_FOUND', 'no roll with that slug');
+      }
+
       const [row] = await app.db
         .select({ ...publicRollColumns, pinHash: rolls.pinHash })
         .from(rolls)
         .where(eq(rolls.slug, slug))
         .limit(1);
       if (row === undefined) {
+        await recordSlugMiss(app.redis, request.ip, slug);
         return fail(reply, 404, 'ROLL_NOT_FOUND', 'no roll with that slug');
       }
+      // Found, whether or not the PIN gate then refuses: that is a hit.
+      if (guard.hasMisses) await forgiveSlugMisses(app.redis, request.ip);
 
       // `pinHash` stays local. What lands on the request is the projection
       // without it, so a handler returning `rollOf(request)` cannot leak it.
@@ -781,14 +474,23 @@ export const authPlugin = fp(
         return fail(reply, 400, 'SLUG_REQUIRED', 'missing :slug path parameter');
       }
 
+      // 404 / 400 / 401 here tell an unknown slug from a real one, so this
+      // route counts misses exactly as `guestRollAccess` does.
+      const guard = await slugGuardState(app.redis, request.ip, slug);
+      if (guard.locked) {
+        return fail(reply, 404, 'ROLL_NOT_FOUND', 'no roll with that slug');
+      }
+
       const [row] = await app.db
         .select({ id: rolls.id, privacy: rolls.privacy, pinHash: rolls.pinHash })
         .from(rolls)
         .where(eq(rolls.slug, slug))
         .limit(1);
       if (row === undefined) {
+        await recordSlugMiss(app.redis, request.ip, slug);
         return fail(reply, 404, 'ROLL_NOT_FOUND', 'no roll with that slug');
       }
+      if (guard.hasMisses) await forgiveSlugMisses(app.redis, request.ip);
       if (row.privacy !== 'pin') {
         return fail(reply, 400, 'ROLL_HAS_NO_PIN', 'this roll is not PIN protected');
       }
@@ -815,6 +517,21 @@ export const authPlugin = fp(
         );
       }
 
+      const lockedOut = (): FastifyReply => {
+        reply.header('retry-after', String(PIN_LOCKOUT_SECONDS));
+        return fail(
+          reply,
+          429,
+          'PIN_LOCKED',
+          `too many wrong PINs for this roll; try again in ${PIN_LOCKOUT_SECONDS} seconds`,
+        );
+      };
+
+      // Counted before it is verified: guesses queued on the verifier would
+      // otherwise all pass the read above before the first failure is written.
+      const attempts = await reservePinAttempt(app.redis, row.id);
+      if (attempts > PIN_ATTEMPT_LIMIT) return lockedOut();
+
       // The submitted PIN is never logged and never echoed: Task 14's request
       // serializer is an allow-list that excludes bodies, and this reply says
       // only whether it matched.
@@ -826,21 +543,14 @@ export const authPlugin = fp(
         // with a retry hint is the honest answer; the alternative is a request
         // that sits in a queue until the client gives up.
         if (!(err instanceof PinVerifierBusyError)) throw err;
+        await releasePinAttempt(app.redis, row.id);
         reply.header('retry-after', '2');
         return fail(reply, 503, 'PIN_VERIFIER_BUSY', 'too many PIN checks at once; retry shortly');
       }
 
       if (!opened) {
-        const failed = await recordPinFailure(app.redis, row.id);
-        if (failed.locked) {
-          reply.header('retry-after', String(failed.retryAfter));
-          return fail(
-            reply,
-            429,
-            'PIN_LOCKED',
-            `too many wrong PINs for this roll; try again in ${failed.retryAfter} seconds`,
-          );
-        }
+        // The attempt that reaches the limit says so itself.
+        if (attempts >= PIN_ATTEMPT_LIMIT) return lockedOut();
         return fail(reply, 401, 'INVALID_PIN', 'that PIN does not open this roll');
       }
 
@@ -871,22 +581,7 @@ export const authPlugin = fp(
   { name: 'kino-auth', dependencies: ['kino-db', 'kino-redis'] },
 );
 
-/** Narrows `request.device` after `requireDevice`, failing loudly if it is absent. */
-export function deviceOf(request: FastifyRequest): DeviceIdentity {
-  if (request.device === null) throw new Error('route is missing the requireDevice preHandler');
-  return request.device;
-}
-
-/** Narrows `request.roll` after any preHandler that resolves one. */
-export function rollOf(request: FastifyRequest): PublicRollRow {
-  if (request.roll === null) throw new Error('route is missing a roll-resolving preHandler');
-  return request.roll;
-}
-
-/** Narrows `request.capture` after `requireHostCapture`. */
-export function captureOf(request: FastifyRequest): HostCapture {
-  if (request.capture === null) {
-    throw new Error('route is missing the requireHostCapture preHandler');
-  }
-  return request.capture;
-}
+// Split by concern (audit SPLITS); re-exported so existing imports keep working.
+export * from './context';
+export * from './pinCookie';
+export * from './accessStamp';

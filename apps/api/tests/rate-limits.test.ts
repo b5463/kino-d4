@@ -35,7 +35,7 @@ beforeAll(async () => app.ready(), 60_000);
 afterAll(async () => app.close(), 60_000);
 
 describe('shared production rate limits', () => {
-  it('limits PIN attempts per address AND roll, not per address alone', async () => {
+  it('limits PIN attempts per address alone, so a fresh slug buys no fresh budget', async () => {
     // Sixty a minute, not five: behind the relay a whole venue is one address,
     // and a crowd typing the right PIN at the doors must not 429 itself.
     await exhaust(
@@ -48,15 +48,21 @@ describe('shared production rate limits', () => {
       RATE_LIMITS.pinAttempt.max,
     );
 
-    // The same address against a DIFFERENT roll still has its full budget: the
-    // key carries the slug, so one roll cannot spend another's.
+    // A DIFFERENT slug from the same address is refused too. Keyed per slug,
+    // each guess at a new slug got a fresh 60 a minute, and the route's
+    // 404 / 400 / 401 was an unmetered slug oracle (audit finding 2).
     const other = await app.inject({
       method: 'POST',
       url: '/api/rolls/RATE02/pin',
       headers: { 'x-forwarded-for': ip(1) },
       payload: { pin: '0000' },
     });
-    expect(other.statusCode).not.toBe(429);
+    expect(other.statusCode).toBe(429);
+    await app.redis.del(
+      guestMissKey(ip(1), 'RATE01'),
+      guestSweepKey(ip(1)),
+      guestMissIndexKey(ip(1)),
+    );
   });
 
   it('limits public guest reads to 300 requests per minute and IP', async () => {

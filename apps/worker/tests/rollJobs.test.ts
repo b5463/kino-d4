@@ -14,8 +14,14 @@ import { createJobRuntime, type JobRuntime } from '../src/context';
 import { assets, auditEvents, captures, exportJobs } from '../src/db/schema';
 import { ROLL_HANDLERS } from '../src/jobs';
 import { exportRoll, MissingExportJobError } from '../src/jobs/exportRoll';
-import { markOutsideFailure } from '../src/jobs/outsideFailure';
-import { PURGE_AUDIT_ACTION, purgeTrash, TRASH_GRACE_DAYS } from '../src/jobs/purgeTrash';
+import { failRollJobRow, markOutsideFailure } from '../src/jobs/outsideFailure';
+import {
+  PURGE_AUDIT_ACTION,
+  PURGE_BATCH,
+  purgeTrash,
+  runPurge,
+  TRASH_GRACE_DAYS,
+} from '../src/jobs/purgeTrash';
 import {
   createEraser,
   EraseCommandError,
@@ -139,6 +145,15 @@ function zipEntryNames(body: Buffer): string[] {
     at = body.indexOf(SIGNATURE, at + 46 + nameLength + extraLength + commentLength);
   }
   return names;
+}
+
+/** The BullMQ job the queue's terminal branch hands `failRollJobRow`. */
+function killedExport(jobId: string) {
+  return {
+    id: `${jobId}~export-roll`,
+    name: 'export-roll',
+    data: { rollId, jobKey: `${jobId}:export-roll` },
+  } as unknown as Parameters<typeof failRollJobRow>[1];
 }
 
 async function claimExport(status = 'queued'): Promise<string> {
@@ -279,10 +294,18 @@ describe('export-roll', () => {
       .select()
       .from(exportJobs)
       .where(eq(exportJobs.id, jobId));
-    expect(row?.status).toBe('failed');
+    // Not `failed`: BullMQ still has attempts left, and the retry must be able
+    // to claim the row. The terminal attempt fails it (failRollJobRow).
+    expect(row?.status).toBe('running');
+    await failRollJobRow(
+      runtime.ctx,
+      killedExport(jobId),
+      new Error('not confirmed by storage'),
+      'abandoned after 3/3 attempts',
+    );
   });
 
-  it('marks the row failed on error, freeing the one-live-export index', async () => {
+  it('keeps the row claimable after a failed attempt, fails it on the last', async () => {
     const jobId = await claimExport();
 
     // An asset row whose object was never stored: the ZIP build reads it and the
@@ -293,12 +316,31 @@ describe('export-roll', () => {
       exportRoll({ rollId, jobKey: `${jobId}:export-roll` }, runtime.ctx),
     ).rejects.toThrow();
 
-    const [row] = await runtime.ctx.db
-      .select()
-      .from(exportJobs)
-      .where(eq(exportJobs.id, jobId));
+    const read = async () =>
+      (await runtime.ctx.db.select().from(exportJobs).where(eq(exportJobs.id, jobId)))[0];
+
+    // Audit F11: the handler used to write `failed` here, and the retry then
+    // found no live row and gave up with attempts unspent.
+    expect((await read())?.status).toBe('running');
+    await expect(
+      exportRoll({ rollId, jobKey: `${jobId}:export-roll` }, runtime.ctx),
+    ).rejects.not.toBeInstanceOf(MissingExportJobError);
+
+    // The queue's terminal branch is what fails the row.
+    await failRollJobRow(
+      runtime.ctx,
+      killedExport(jobId),
+      new Error('read failed'),
+      'abandoned after 3/3 attempts',
+    );
+    const row = await read();
     expect(row?.status).toBe('failed');
-    expect(row?.error).toBeTruthy();
+    expect(row?.error).toContain('abandoned after 3/3 attempts');
+
+    // A stale retry of a finished row is refused, not re-run.
+    await expect(
+      exportRoll({ rollId, jobKey: `${jobId}:export-roll` }, runtime.ctx),
+    ).rejects.toBeInstanceOf(MissingExportJobError);
 
     // `export_jobs_roll_live` covers queued|running only, so a failed row leaves
     // the roll free to export again — which is the point of marking it.
@@ -500,6 +542,97 @@ describe('purge-trash', () => {
       .from(auditEvents)
       .where(eq(auditEvents.target, half));
     expect(audit).toHaveLength(1);
+  });
+
+  it('leaves a capture restored after the batch was read', async () => {
+    const first = await newCapture('race-a', { deletedDaysAgo: TRASH_GRACE_DAYS + 5 });
+    const restored = await newCapture('race-b', { deletedDaysAgo: TRASH_GRACE_DAYS + 4 });
+
+    // Audit F14: the host restores `restored` while the purge is busy with
+    // `first`, after both were read as expired.
+    const erased: string[] = [];
+    const eraser = createEraser(config);
+    const racing: MediaEraser = {
+      eraseCapture: async (roll, captureId) => {
+        erased.push(captureId);
+        if (captureId === first) {
+          await runtime.ctx.db
+            .update(captures)
+            .set({ deletedAt: null })
+            .where(eq(captures.id, restored));
+        }
+        return eraser.eraseCapture(roll, captureId);
+      },
+      close: () => {
+        eraser.close();
+      },
+    };
+    try {
+      await runPurge(racing, runtime.ctx, rollId);
+    } finally {
+      racing.close();
+    }
+
+    expect(erased).toContain(first);
+    expect(erased).not.toContain(restored);
+    expect(
+      await runtime.ctx.db.select().from(captures).where(eq(captures.id, restored)),
+    ).toHaveLength(1);
+    expect(
+      await runtime.ctx.statObject(`rolls/${rollId}/captures/${restored}/original/cam-01.jpg`),
+    ).not.toBeNull();
+  });
+
+  it('gets past a full batch of captures it cannot erase', async () => {
+    // Audit F21: PURGE_BATCH + 1 stuck captures, older than one good one. The
+    // old loop re-read the same stuck batch and stopped before the good one.
+    const stuckPrefix = `cap_t25x_${RUN}_stuck_`;
+    await runtime.ctx.db.execute(sql`
+      insert into captures
+        (id, capture_uuid, roll_id, device_id, mode, look, captured_at, frame_count,
+         resolution, timing, status, visible, deleted_at)
+      select ${stuckPrefix} || n, gen_random_uuid(), ${rollId}, ${deviceId}, 'wiggle', null,
+             '2026-08-14T19:00:00Z', 2, '1600x1200', null, 'ready', true,
+             now() - ((${String(TRASH_GRACE_DAYS + 30)})::int * interval '1 day')
+        from generate_series(1, ${PURGE_BATCH + 1}) as n
+    `);
+    const good = await newCapture('after-stuck', {
+      deletedDaysAgo: TRASH_GRACE_DAYS + 1,
+      storeObjects: false,
+    });
+
+    const failing: MediaEraser = {
+      eraseCapture: async (_roll, captureId) => {
+        if (captureId.startsWith(stuckPrefix)) throw new Error('bucket said no');
+        return 0;
+      },
+      close: () => undefined,
+    };
+    try {
+      const result = await runPurge(failing, runtime.ctx, rollId);
+      expect(result.failures).toBe(PURGE_BATCH + 1);
+      expect(result.captures).toBe(1);
+    } finally {
+      await runtime.ctx.db.execute(sql`delete from captures where id like ${`${stuckPrefix}%`}`);
+    }
+    expect(await runtime.ctx.db.select().from(captures).where(eq(captures.id, good))).toHaveLength(
+      0,
+    );
+  });
+});
+
+describe('the worker database session', () => {
+  it('caps statements and idle transactions (audit F27)', async () => {
+    const [timeout] = Array.from(
+      await runtime.ctx.db.execute<{ statement_timeout: string }>(sql`show statement_timeout`),
+    );
+    const [idle] = Array.from(
+      await runtime.ctx.db.execute<{ idle_in_transaction_session_timeout: string }>(
+        sql`show idle_in_transaction_session_timeout`,
+      ),
+    );
+    expect(timeout?.statement_timeout).toBe('2min');
+    expect(idle?.idle_in_transaction_session_timeout).toBe('2min');
   });
 });
 

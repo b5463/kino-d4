@@ -25,7 +25,8 @@ services:
       POSTGRES_USER: kino
       POSTGRES_PASSWORD: kino
       POSTGRES_DB: kino
-    ports: ['5435:5432']
+    # Loopback only: these are the published default credentials.
+    ports: ['127.0.0.1:5435:5432']
     volumes: [pgdata:/var/lib/postgresql/data]
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U kino -d kino']
@@ -35,7 +36,7 @@ services:
 
   redis:
     image: redis:7-alpine
-    ports: ['6380:6379']
+    ports: ['127.0.0.1:6380:6379']
     healthcheck:
       test: ['CMD', 'redis-cli', 'ping']
       interval: 5s
@@ -64,7 +65,7 @@ services:
       # the policy. Pinned so dev and prod reclaim orphaned parts on one clock.
       MINIO_API_STALE_UPLOADS_EXPIRY: 24h
       MINIO_API_STALE_UPLOADS_CLEANUP_INTERVAL: 6h
-    ports: ['9000:9000', '9001:9001']
+    ports: ['127.0.0.1:9000:9000', '127.0.0.1:9001:9001']
     volumes: [miniodata:/data]
     healthcheck:
       test: ['CMD', 'mc', 'ready', 'local']

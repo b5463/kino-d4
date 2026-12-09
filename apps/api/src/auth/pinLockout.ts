@@ -1,4 +1,5 @@
 import type { Redis } from 'ioredis';
+import { incrWithTtl } from './counters';
 
 /**
  * Per-**roll** PIN attempt counting, which is the control the PIN gate was
@@ -67,6 +68,8 @@ export async function pinLockoutOf(redis: Redis, rollId: string): Promise<PinLoc
     return { locked: false, retryAfter: 0 };
   }
   const ttl = await redis.ttl(key);
+  // A count with no TTL would lock the roll for good. Re-arm it.
+  if (ttl === -1) await redis.expire(key, PIN_LOCKOUT_SECONDS);
   return { locked: true, retryAfter: ttl > 0 ? ttl : PIN_LOCKOUT_SECONDS };
 }
 
@@ -80,11 +83,28 @@ export async function pinLockoutOf(redis: Redis, rollId: string): Promise<PinLoc
  */
 export async function recordPinFailure(redis: Redis, rollId: string): Promise<PinLockout> {
   const key = pinAttemptKey(rollId);
-  const attempts = await redis.incr(key);
-  if (attempts === 1) await redis.expire(key, PIN_LOCKOUT_SECONDS);
+  const attempts = await incrWithTtl(redis, key, PIN_LOCKOUT_SECONDS);
   return attempts >= PIN_ATTEMPT_LIMIT
     ? { locked: true, retryAfter: PIN_LOCKOUT_SECONDS }
     : { locked: false, retryAfter: 0 };
+}
+
+/**
+ * Counts one attempt **before** it is verified and returns the new count.
+ *
+ * Counting after `verifyPin` let every guess already waiting on a scrypt slot
+ * (4 running, 32 queued) pass the lockout check before the first failure was
+ * written. Counted first, the caller refuses any attempt whose count is past
+ * the limit without verifying it. A correct PIN clears the count; a verifier
+ * that was too busy to run gives the attempt back with `releasePinAttempt`.
+ */
+export async function reservePinAttempt(redis: Redis, rollId: string): Promise<number> {
+  return incrWithTtl(redis, pinAttemptKey(rollId), PIN_LOCKOUT_SECONDS);
+}
+
+/** The attempt was never verified, so it is not a wrong answer. */
+export async function releasePinAttempt(redis: Redis, rollId: string): Promise<void> {
+  await redis.decr(pinAttemptKey(rollId));
 }
 
 /** A correct PIN clears the roll's count. See the note above on why. */

@@ -1,5 +1,10 @@
 import type { FastifyInstance, FastifyPluginAsync, FastifyRequest } from 'fastify';
 import { and, eq } from 'drizzle-orm';
+import {
+  hostModerateRateLimit,
+  hostPlaybackRateLimit,
+  hostReadRateLimit,
+} from '../plugins/rateLimits';
 import { z } from 'zod';
 import { WIGGLE_FPS_MAX, WIGGLE_FPS_MIN } from '@kino/media';
 // The moderation verbs use `captureOf`, not `rollOf`: the capture carries the id
@@ -24,11 +29,7 @@ import {
   type JobName,
   type QueuedJob,
 } from '../uploads/uploads';
-import {
-  createProcessingQueue,
-  resubmitJob,
-  type ProcessingQueue,
-} from '../queue/producer';
+import { resubmitJob } from '../queue/producer';
 import { publishRollEvent, type RollEvent } from '../events/publish';
 
 /**
@@ -97,20 +98,6 @@ const playbackBody = z
 
 export const hostCaptureRoutes: FastifyPluginAsync = async (app) => {
   /**
-   * Producer connection for the playback re-renders — lazy for the same
-   * reason `device-captures.ts` is: most requests through this plugin never
-   * queue anything, and building the server must not cost a Redis connection.
-   */
-  let queue: ProcessingQueue | null = null;
-  const processingQueue = (): ProcessingQueue => {
-    queue ??= createProcessingQueue(app.config);
-    return queue;
-  };
-  app.addHook('onClose', async () => {
-    if (queue !== null) await queue.close();
-  });
-
-  /**
    * Re-submits newly queued render jobs, clearing each one's retained BullMQ
    * entry first (`resubmitJob`) — these jobs have run before by definition.
    * Failures are logged, not returned: the `queued` rows and the playback
@@ -119,7 +106,7 @@ export const hostCaptureRoutes: FastifyPluginAsync = async (app) => {
    */
   async function resubmit(jobs: readonly QueuedJob[]): Promise<void> {
     if (jobs.length === 0) return;
-    const target = processingQueue();
+    const target = app.processingQueue();
     for (const job of jobs) {
       try {
         await resubmitJob(target, job.name, job.payload);
@@ -138,7 +125,7 @@ export const hostCaptureRoutes: FastifyPluginAsync = async (app) => {
    */
   app.get(
     '/api/host/rolls/:rollId/captures',
-    { preHandler: app.requireHost('rollId') },
+    { preHandler: app.requireHost('rollId'), config: hostReadRateLimit },
     async (request, reply) => {
       const query = queryOf(request);
 
@@ -162,7 +149,7 @@ export const hostCaptureRoutes: FastifyPluginAsync = async (app) => {
 
   app.post(
     '/api/host/captures/:captureId/hide',
-    { preHandler: app.requireHostCapture('captureId') },
+    { preHandler: app.requireHostCapture('captureId'), config: hostModerateRateLimit },
     async (request) =>
       announceModeration(
         app,
@@ -173,7 +160,7 @@ export const hostCaptureRoutes: FastifyPluginAsync = async (app) => {
 
   app.post(
     '/api/host/captures/:captureId/unhide',
-    { preHandler: app.requireHostCapture('captureId') },
+    { preHandler: app.requireHostCapture('captureId'), config: hostModerateRateLimit },
     async (request) =>
       announceModeration(
         app,
@@ -188,7 +175,7 @@ export const hostCaptureRoutes: FastifyPluginAsync = async (app) => {
 
   app.delete(
     '/api/host/captures/:captureId',
-    { preHandler: app.requireHostCapture('captureId') },
+    { preHandler: app.requireHostCapture('captureId'), config: hostModerateRateLimit },
     async (request) =>
       announceModeration(app, await trashCapture(app.db, captureOf(request)), (captureId) => ({
         type: 'capture.deleted',
@@ -209,7 +196,7 @@ export const hostCaptureRoutes: FastifyPluginAsync = async (app) => {
    */
   app.post(
     '/api/host/captures/:captureId/restore',
-    { preHandler: app.requireHostCapture('captureId') },
+    { preHandler: app.requireHostCapture('captureId'), config: hostModerateRateLimit },
     async (request) =>
       announceModeration(app, await restoreCapture(app.db, captureOf(request)), (captureId) => ({
         type: 'capture.updated',
@@ -231,7 +218,7 @@ export const hostCaptureRoutes: FastifyPluginAsync = async (app) => {
    */
   app.get(
     '/api/host/captures/:captureId',
-    { preHandler: app.requireHostCapture('captureId') },
+    { preHandler: app.requireHostCapture('captureId'), config: hostReadRateLimit },
     async (request, reply) => {
       const capture = captureOf(request);
       const view = await readHostCapture(
@@ -265,7 +252,8 @@ export const hostCaptureRoutes: FastifyPluginAsync = async (app) => {
    */
   app.patch(
     '/api/host/captures/:captureId/playback',
-    { preHandler: app.requireHostCapture('captureId') },
+    // Tight: every accepted call re-queues two renders.
+    { preHandler: app.requireHostCapture('captureId'), config: hostPlaybackRateLimit },
     async (request, reply) => {
       const parsed = playbackBody.safeParse(request.body);
       if (!parsed.success) return invalidBody(reply, parsed.error);

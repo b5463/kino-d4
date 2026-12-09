@@ -1,0 +1,134 @@
+import type { FastifyRequest } from 'fastify';
+import { isStreamId, type RollEventDelivery } from './publish';
+
+/**
+ * What the guest and host SSE routes share: the wire frame, the resume id, and
+ * the count of streams this process is holding.
+ */
+
+/** One event as an SSE frame. */
+export function frameOf(delivery: RollEventDelivery): string {
+  return [
+    `id: ${delivery.id}`,
+    `event: ${delivery.event.type}`,
+    `data: ${JSON.stringify(delivery.event)}`,
+    '',
+    '',
+  ].join('\n');
+}
+
+/** `Last-Event-ID`, or `?lastEventId=` for a client that cannot set the header. */
+export function requestedLastEventId(request: FastifyRequest): string | null | 'invalid' {
+  const header = request.headers['last-event-id'];
+  const query: unknown = request.query;
+  const fromQuery =
+    typeof query === 'object' && query !== null
+      ? (query as Record<string, unknown>)['lastEventId']
+      : undefined;
+
+  const raw =
+    typeof header === 'string'
+      ? header
+      : Array.isArray(header)
+        ? header[0]
+        : typeof fromQuery === 'string'
+          ? fromQuery
+          : undefined;
+
+  if (raw === undefined || raw.trim() === '') return null;
+  return isStreamId(raw) ? raw : 'invalid';
+}
+
+/**
+ * Open streams per address. A venue is one address, so this is sized for a
+ * party's worth of phones with a few tabs each, not for one browser.
+ */
+export const MAX_STREAMS_PER_IP = 200;
+/** Open streams on one roll. */
+export const MAX_STREAMS_PER_ROLL = 1_000;
+/** Open streams in this process. Each holds a socket, a PassThrough and a timer. */
+export const MAX_STREAMS_PER_PROCESS = 4_000;
+
+export interface StreamLimits {
+  perIp: number;
+  perRoll: number;
+  perProcess: number;
+}
+
+interface OpenStream {
+  ip: string;
+  rollId: string;
+  audience: 'guest' | 'host';
+  close: () => void;
+}
+
+/**
+ * Counts open SSE streams and refuses one past a ceiling.
+ *
+ * The rate limit meters how fast streams are *opened* (300 a minute per guest
+ * key) and nothing bounded how many stay open, so one address could hold
+ * thousands. In-process on purpose: a stream is a socket in this process, and
+ * the count that matters is the one this process pays for.
+ */
+export class StreamRegistry {
+  private readonly streams = new Set<OpenStream>();
+  private readonly byIp = new Map<string, number>();
+  private readonly byRoll = new Map<string, number>();
+
+  constructor(
+    private readonly limits: StreamLimits = {
+      perIp: MAX_STREAMS_PER_IP,
+      perRoll: MAX_STREAMS_PER_ROLL,
+      perProcess: MAX_STREAMS_PER_PROCESS,
+    },
+  ) {}
+
+  get size(): number {
+    return this.streams.size;
+  }
+
+  /**
+   * Registers a stream, or returns null when a ceiling is reached. The returned
+   * function releases the slot; calling it twice is harmless.
+   */
+  admit(stream: OpenStream): (() => void) | null {
+    if (
+      this.streams.size >= this.limits.perProcess ||
+      (this.byIp.get(stream.ip) ?? 0) >= this.limits.perIp ||
+      (this.byRoll.get(stream.rollId) ?? 0) >= this.limits.perRoll
+    ) {
+      return null;
+    }
+
+    this.streams.add(stream);
+    bump(this.byIp, stream.ip, 1);
+    bump(this.byRoll, stream.rollId, 1);
+    return () => {
+      if (!this.streams.delete(stream)) return;
+      bump(this.byIp, stream.ip, -1);
+      bump(this.byRoll, stream.rollId, -1);
+    };
+  }
+
+  /**
+   * Ends every guest stream of a roll. Called when the host regenerates the
+   * slug or changes the PIN: a stream opened under the old link must not keep
+   * delivering the roll's events to someone the host just cut off. The client
+   * reconnects and meets the gate again.
+   */
+  closeGuestStreams(rollId: string): number {
+    let ended = 0;
+    for (const stream of [...this.streams]) {
+      if (stream.rollId !== rollId || stream.audience !== 'guest') continue;
+      stream.close();
+      ended += 1;
+    }
+    return ended;
+  }
+}
+
+function bump(counts: Map<string, number>, key: string, by: number): void {
+  const next = (counts.get(key) ?? 0) + by;
+  if (next <= 0) counts.delete(key);
+  else counts.set(key, next);
+}

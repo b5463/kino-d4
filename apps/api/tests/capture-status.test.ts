@@ -1,12 +1,11 @@
 import { randomBytes, randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { eq, inArray, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { buildServer } from '../src/server';
 import { loadConfig, type ApiConfig } from '../src/config';
 import { newId } from '../src/ids';
 import { derivedKey, originalKey } from '../src/uploads/objectKeys';
-import { CONVERGE_CONCURRENCY } from '../src/uploads/uploads';
 import * as schema from '../src/db/schema';
 
 /**
@@ -578,24 +577,38 @@ describe('a recompute that fails does not fail the read', () => {
   });
 });
 
-describe('the bounded fan-out converges every row', () => {
+describe('a page converges as one set, not one transaction per capture', () => {
   /**
-   * More unsettled captures on one page than `CONVERGE_CONCURRENCY` allows in
-   * flight, so the bounded map has to come back for the rest. An off-by-one in the
-   * cursor would leave the tail on `processing`.
+   * The read used to open a four-statement transaction for every unsettled
+   * capture on the page. Seven of them here: all must converge, in one
+   * transaction for the page.
    */
-  it('converges a page larger than the concurrency cap', async () => {
-    expect(CONVERGE_CONCURRENCY).toBeLessThan(7);
-
-    const roll = await createRoll(`Bounded ${RUN}`);
+  it('converges seven unsettled captures in one transaction, not seven', async () => {
+    const roll = await createRoll(`Set-based ${RUN}`);
     const ids: string[] = [];
     for (let n = 0; n < 7; n += 1) {
       ids.push(await seedCapture(roll.rollId, processedCapture()));
     }
 
-    const feed = await guestFeedStatuses(roll.slug);
-    for (const id of ids) expect(feed.get(id)).toBe('ready');
+    const transactions = vi.spyOn(app.db, 'transaction');
+    try {
+      const feed = await guestFeedStatuses(roll.slug);
+      for (const id of ids) expect(feed.get(id)).toBe('ready');
+      expect(transactions).toHaveBeenCalledTimes(1);
+    } finally {
+      transactions.mockRestore();
+    }
+
     for (const id of ids) expect(await storedStatus(id)).toBe('ready');
     expect((await dashboardCounts(roll)).pending).toBe(0);
+  });
+
+  it('leaves a capture that cannot settle where it is, without rewriting it', async () => {
+    const roll = await createRoll(`Unsettled ${RUN}`);
+    // No assets and no jobs: `created`, and it stays `created` on every read.
+    const id = await seedCapture(roll.rollId, { status: 'created' });
+    const feed = await guestFeedStatuses(roll.slug);
+    expect(feed.get(id) ?? 'created').toBe('created');
+    expect(await storedStatus(id)).toBe('created');
   });
 });

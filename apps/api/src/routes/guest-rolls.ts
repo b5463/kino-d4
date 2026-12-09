@@ -1,10 +1,8 @@
-import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyPluginAsync } from 'fastify';
 import { guestReadRateLimit } from '../plugins/rateLimits';
 import { rollOf } from '../auth/plugins';
 import { guestRollView } from '../rolls/rolls';
-import { normalizeSlug } from '../rolls/slug';
 import { visibleCaptureCount } from '../uploads/uploads';
-import { fail } from './errors';
 
 /**
  * The guest's view of a roll (03 §6, 03 §9).
@@ -72,107 +70,16 @@ import { fail } from './errors';
  * a second oracle on top of the first.
  */
 
-/** Guesses at one slug from one address before that pair is locked. */
-const MISS_LIMIT = 10;
-/** Unknown slugs from one address, across all slugs, before the address is locked. */
-const SWEEP_LIMIT = 100;
-/** How long a lock — and the count leading to it — lasts. */
-const MISS_TTL_SECONDS = 60 * 60;
-
-export function guestMissKey(ip: string, slug: string): string {
-  return `roll-misses:${ip}:${slug}`;
-}
-
-export function guestSweepKey(ip: string): string {
-  return `roll-sweep:${ip}`;
-}
-
-/**
- * The slugs this address has missed, so a later hit can forgive all of them.
- *
- * A set rather than a `SCAN` over `roll-misses:<ip>:*`: `SCAN` on a shared
- * Redis walks every key in the keyspace to answer one 200, which is not
- * something a guest read should ever do.
- */
-export function guestMissIndexKey(ip: string): string {
-  return `roll-miss-slugs:${ip}`;
-}
-
-/** The `:slug` this request is about, canonicalised so casing shares one key. */
-function slugOf(request: FastifyRequest): string {
-  const params: unknown = request.params;
-  const raw =
-    typeof params === 'object' && params !== null
-      ? (params as Record<string, unknown>)['slug']
-      : undefined;
-  return typeof raw === 'string' ? normalizeSlug(raw) : '';
-}
-
-const notFound = (reply: FastifyReply): FastifyReply =>
-  fail(reply, 404, 'ROLL_NOT_FOUND', 'no roll with that slug');
+// The counters and their keys live in auth/slugGuard.ts, because every guest
+// slug route needs them: `guestRollAccess` and the PIN route both count.
+export { guestMissIndexKey, guestMissKey, guestSweepKey } from '../auth/slugGuard';
 
 export const guestRollRoutes: FastifyPluginAsync = async (app) => {
-  /** Before the slug is even looked up: a locked caller gets the miss answer. */
-  const refuseLockedAddress = async (
-    request: FastifyRequest,
-    reply: FastifyReply,
-  ): Promise<FastifyReply | undefined> => {
-    const [misses, sweep] = await app.redis.mget(
-      guestMissKey(request.ip, slugOf(request)),
-      guestSweepKey(request.ip),
-    );
-    if (Number(misses) >= MISS_LIMIT || Number(sweep) >= SWEEP_LIMIT) return notFound(reply);
-    return undefined;
-  };
-
-  /**
-   * After the lookup: a 404 is a miss, anything that found the roll — 200, or
-   * the 401 a PIN roll answers — is a hit and clears the count. `onSend`
-   * rather than `onResponse` so the count is updated before the reply leaves,
-   * which is what lets a test read it deterministically.
-   */
-  const countMiss = async (
-    request: FastifyRequest,
-    reply: FastifyReply,
-    payload: unknown,
-  ): Promise<unknown> => {
-    const slug = slugOf(request);
-    const indexKey = guestMissIndexKey(request.ip);
-
-    if (reply.statusCode === 404) {
-      const key = guestMissKey(request.ip, slug);
-      const misses = await app.redis.incr(key);
-      if (misses === 1) await app.redis.expire(key, MISS_TTL_SECONDS);
-
-      // Remembered so a later hit can clear this count too.
-      await app.redis.sadd(indexKey, slug);
-      await app.redis.expire(indexKey, MISS_TTL_SECONDS);
-
-      const sweepKey = guestSweepKey(request.ip);
-      const sweeps = await app.redis.incr(sweepKey);
-      if (sweeps === 1) await app.redis.expire(sweepKey, MISS_TTL_SECONDS);
-    } else if (reply.statusCode === 200 || reply.statusCode === 401) {
-      /**
-       * Every count this address was carrying, not just this slug's. Somebody
-       * who types a working code was fumbling, not sweeping — and the slug that
-       * just resolved has no count of its own to clear, so clearing only that
-       * one would forgive nothing at all.
-       *
-       * The sweep count is untouched on purpose; see the note above.
-       */
-      const missed = await app.redis.smembers(indexKey);
-      const keys = missed.map((code) => guestMissKey(request.ip, code));
-      await app.redis.del(indexKey, ...keys);
-    }
-    return payload;
-  };
-
   app.get(
     '/api/rolls/:slug',
     {
       config: guestReadRateLimit,
-      preHandler: [refuseLockedAddress, app.guestRollAccess],
-      onSend: countMiss,
+      preHandler: app.guestRollAccess,
     },
     async (request) => {
       const roll = rollOf(request);

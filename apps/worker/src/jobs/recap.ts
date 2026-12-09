@@ -2,7 +2,7 @@ import { mkdtemp, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
-import { eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { UnrecoverableError } from 'bullmq';
 import { execa } from 'execa';
 import sharp from 'sharp';
@@ -396,24 +396,27 @@ async function* filmFrames(
  * resulting failure is a retry.
  */
 async function claimRecapRow(db: WorkerDatabase, jobId: string, rollId: string): Promise<void> {
-  await db
+  // An existing row moves only from a live status: a failed attempt leaves it
+  // `running` (the queue writes `failed` after the last one), and a finished
+  // row is not reopened. See `claimExportRow`.
+  const claimed = await db
     .insert(recapJobs)
     .values({ id: jobId, rollId, status: 'running' })
     .onConflictDoUpdate({
       target: recapJobs.id,
       set: { status: 'running', error: null, finishedAt: null },
-    });
+      where: and(eq(recapJobs.rollId, rollId), inArray(recapJobs.status, ['queued', 'running'])),
+    })
+    .returning({ id: recapJobs.id });
+  if (claimed.length === 0) {
+    throw new UnrecoverableError(`recap job ${jobId} of roll ${rollId} is not live`);
+  }
 }
 
-async function finishRecapRow(
-  db: WorkerDatabase,
-  jobId: string,
-  status: 'done' | 'failed',
-  error: string | null,
-): Promise<void> {
+async function finishRecapRow(db: WorkerDatabase, jobId: string): Promise<void> {
   await db
     .update(recapJobs)
-    .set({ status, error, finishedAt: new Date() })
+    .set({ status: 'done', error: null, finishedAt: new Date() })
     .where(eq(recapJobs.id, jobId));
 }
 
@@ -425,102 +428,96 @@ export async function generateRecap(payload: JobPayload, ctx: JobCtx): Promise<v
 
   await claimRecapRow(ctx.db, jobId, rollId);
 
+  // No catch: a failed attempt leaves the row `running`, and the queue writes
+  // `failed` after the last one (queue.ts, `failRollJobRow`).
+  const roll = await loadRoll(ctx.db, rollId);
+  const captures = await loadRollCaptures(ctx.db, rollId, { includeHidden: false });
+
+  const height = await filmHeight(ctx, captures);
+  if (height === 0) throw new EmptyRollError(rollId);
+
+  const card = await renderTitleCard(
+    recapTitleCardText(roll.title, roll.createdAt),
+    RECAP_WIDTH,
+    height,
+  );
+
+  const ffmpegPath = await resolveFfmpegPath();
+  const dir = await mkdtemp(join(tmpdir(), `kino-recap-${jobId}-`));
+  const outputPath = join(dir, 'recap.mp4');
+
+  const counter = { segments: 0 };
   try {
-    const roll = await loadRoll(ctx.db, rollId);
-    const captures = await loadRollCaptures(ctx.db, rollId, { includeHidden: false });
-
-    const height = await filmHeight(ctx, captures);
-    if (height === 0) throw new EmptyRollError(rollId);
-
-    const card = await renderTitleCard(
-      recapTitleCardText(roll.title, roll.createdAt),
-      RECAP_WIDTH,
-      height,
+    await execa(
+      ffmpegPath,
+      [
+        '-hide_banner',
+        '-loglevel',
+        'error',
+        '-y',
+        '-f',
+        'rawvideo',
+        '-pix_fmt',
+        'rgb24',
+        '-video_size',
+        `${String(RECAP_WIDTH)}x${String(height)}`,
+        '-framerate',
+        String(RECAP_FPS),
+        '-i',
+        '-',
+        '-r',
+        String(RECAP_FPS),
+        // No audio: the input is a rawvideo pipe, so this changes no bytes —
+        // it stops a future filter graph from quietly adding a track.
+        '-an',
+        '-c:v',
+        'libx264',
+        '-preset',
+        RECAP_PRESET,
+        // Baseline at level 3.1, the same compatibility trade the wigglegram
+        // MP4 makes and for the same reason — a recap is a file a host sends
+        // to people. See `WIGGLE_MP4_PROFILE`.
+        '-profile:v',
+        WIGGLE_MP4_PROFILE,
+        '-level:v',
+        WIGGLE_MP4_LEVEL,
+        '-pix_fmt',
+        'yuv420p',
+        '-crf',
+        String(RECAP_CRF),
+        // `moov` at the front, so a browser can start playing before the whole
+        // file has arrived — and the reason the output is a seekable file
+        // rather than a pipe, since faststart rewrites the container at the end.
+        '-movflags',
+        '+faststart',
+        outputPath,
+      ],
+      {
+        input: Readable.from(filmFrames(ctx, card, captures, RECAP_WIDTH, height, counter)),
+        timeout: RECAP_TIMEOUT_MS,
+        killSignal: FFMPEG_KILL_SIGNAL,
+      },
     );
 
-    const ffmpegPath = await resolveFfmpegPath();
-    const dir = await mkdtemp(join(tmpdir(), `kino-recap-${jobId}-`));
-    const outputPath = join(dir, 'recap.mp4');
+    if (counter.segments < 2) throw new EmptyRollError(rollId);
 
-    const counter = { segments: 0 };
-    try {
-      await execa(
-        ffmpegPath,
-        [
-          '-hide_banner',
-          '-loglevel',
-          'error',
-          '-y',
-          '-f',
-          'rawvideo',
-          '-pix_fmt',
-          'rgb24',
-          '-video_size',
-          `${String(RECAP_WIDTH)}x${String(height)}`,
-          '-framerate',
-          String(RECAP_FPS),
-          '-i',
-          '-',
-          '-r',
-          String(RECAP_FPS),
-          // No audio: the input is a rawvideo pipe, so this changes no bytes —
-          // it stops a future filter graph from quietly adding a track.
-          '-an',
-          '-c:v',
-          'libx264',
-          '-preset',
-          RECAP_PRESET,
-          // Baseline at level 3.1, the same compatibility trade the wigglegram
-          // MP4 makes and for the same reason — a recap is a file a host sends
-          // to people. See `WIGGLE_MP4_PROFILE`.
-          '-profile:v',
-          WIGGLE_MP4_PROFILE,
-          '-level:v',
-          WIGGLE_MP4_LEVEL,
-          '-pix_fmt',
-          'yuv420p',
-          '-crf',
-          String(RECAP_CRF),
-          // `moov` at the front, so a browser can start playing before the whole
-          // file has arrived — and the reason the output is a seekable file
-          // rather than a pipe, since faststart rewrites the container at the end.
-          '-movflags',
-          '+faststart',
-          outputPath,
-        ],
-        {
-          input: Readable.from(filmFrames(ctx, card, captures, RECAP_WIDTH, height, counter)),
-          timeout: RECAP_TIMEOUT_MS,
-          killSignal: FFMPEG_KILL_SIGNAL,
-        },
-      );
+    const name = `recap/${jobId}.mp4`;
+    const key = await ctx.putRollDerivedFile(rollId, name, outputPath, 'video/mp4');
 
-      if (counter.segments < 2) throw new EmptyRollError(rollId);
-
-      const name = `recap/${jobId}.mp4`;
-      const key = await ctx.putRollDerivedFile(rollId, name, outputPath, 'video/mp4');
-
-      // Same rule as the export: the row does not say `done` until storage
-      // agrees the file is there. A recap row claiming success over a missing
-      // object is a host told their film is ready and handed nothing.
-      const { size } = await stat(outputPath);
-      const stored = await ctx.statObject(key);
-      if (stored === null || stored !== size) throw new RecapNotDurableError(key);
-    } finally {
-      // Whether the encode worked or not: a failed render is retried, and a
-      // worker that leaked a partial MP4 per attempt fills its disk on the one
-      // roll that never succeeds.
-      await rm(dir, { recursive: true, force: true });
-    }
-
-    await finishRecapRow(ctx.db, jobId, 'done', null);
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    await finishRecapRow(ctx.db, jobId, 'failed', message.slice(0, 500));
-    // Rethrown so BullMQ, not this function, decides about retrying — and so an
-    // `UnrecoverableError` keeps being one.
-    throw err;
+    // Same rule as the export: the row does not say `done` until storage
+    // agrees the file is there. A recap row claiming success over a missing
+    // object is a host told their film is ready and handed nothing.
+    const { size } = await stat(outputPath);
+    const stored = await ctx.statObject(key);
+    if (stored === null || stored !== size) throw new RecapNotDurableError(key);
+  } finally {
+    // Whether the encode worked or not: a failed render is retried, and a
+    // worker that leaked a partial MP4 per attempt fills its disk on the one
+    // roll that never succeeds.
+    await rm(dir, { recursive: true, force: true });
   }
+
+  await finishRecapRow(ctx.db, jobId);
 }
 
 /** Where the recap of one job would be, for a caller that has the ids. */

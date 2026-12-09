@@ -29,10 +29,21 @@ export interface JobRuntime {
   close(): Promise<void>;
 }
 
+export const WORKER_STATEMENT_TIMEOUT_MS = 120_000;
+export const WORKER_IDLE_IN_TRANSACTION_MS = 120_000;
+
 export function createJobRuntime(config: WorkerConfig): JobRuntime {
   const client = postgres(config.DATABASE_URL, {
     max: 10,
     connect_timeout: 5,
+    // A hung query or an abandoned transaction otherwise holds a job slot and a
+    // pooled connection for good. Longer than the API's 15 s / 20 s: an export
+    // reads a whole roll, and the trash purge holds a capture's row lock while
+    // storage erases its objects.
+    connection: {
+      statement_timeout: WORKER_STATEMENT_TIMEOUT_MS,
+      idle_in_transaction_session_timeout: WORKER_IDLE_IN_TRANSACTION_MS,
+    },
     onnotice: () => {},
   });
   const db = drizzle(client, { schema });

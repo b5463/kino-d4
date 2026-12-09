@@ -23,6 +23,9 @@ export interface WorkerConfig {
   LOG_LEVEL: LogLevel;
 }
 
+/** The API's list (apps/api/src/config.ts): the only NODE_ENVs the dev defaults may run under. */
+const DEV_ENVIRONMENTS: ReadonlySet<string> = new Set(['development', 'test']);
+
 /** Host ports 5435/6380/9000 — see the port comments in the compose file. */
 const DEFAULTS: WorkerConfig = {
   DATABASE_URL: 'postgres://kino:kino@localhost:5435/kino',
@@ -173,11 +176,12 @@ export function loadWorkerConfig(env: NodeJS.ProcessEnv = process.env): WorkerCo
    * not a password, it is a placeholder. A production process that boots on one
    * is either talking to nothing or talking to something it should not be, and
    * both are worse than a refusal at startup. Same rule as the API's
-   * `COOKIE_SECRET` check, narrowed to the literal instruction: only
-   * `NODE_ENV=production` refuses, so a bench worker with no NODE_ENV set keeps
-   * booting on the compose stack the way it always has.
+   * `COOKIE_SECRET` check: only a provably dev NODE_ENV (development, test) may
+   * use them. It used to refuse only on `production`, so a worker started with
+   * NODE_ENV unset or `staging` ran on the published defaults silently.
+   * `npm run dev` sets development (src/dev.ts) and vitest sets test.
    */
-  if (env['NODE_ENV'] === 'production') {
+  if (!DEV_ENVIRONMENTS.has(env['NODE_ENV'] ?? '')) {
     const defaulted = CREDENTIAL_KEYS.filter((key) => config[key] === DEFAULTS[key]);
     if (defaulted.length > 0) {
       // Names, never values — the same rule as the URL check below.

@@ -6,6 +6,27 @@ KINO has no published release yet. Changes intended for the first release collec
 
 ### Changed
 
+- **API 0.4.0, worker 0.3.0, infra: audit fixes (#283).** Guest, PIN and
+  device rate limits can no longer be dodged by new slugs, minted guest ids or
+  random tokens; host routes and healthz are limited. A camera uploads only to
+  its own captures (403 DEVICE_NOT_CAPTURE_OWNER); a frame index past the
+  capture's frame count gets 400 FRAME_INDEX_OUT_OF_RANGE. SSE streams are
+  capped per IP, roll and process, and close when the PIN or slug changes. The
+  host sees hidden and trashed captures and downloads originals. Lock counters
+  keep their expiry; a PIN attempt is counted before verify. Concurrent upload
+  re-inits and parts no longer corrupt a multipart upload (one API process).
+  Clearing a roll inserts audit rows 2,000 at a time. Capture status is
+  recomputed once per page in one transaction. Guest render returns the ready
+  asset instead of queuing a new job. Worker: export and recap rows go to
+  failed only after the last attempt; purge re-checks a capture under lock and
+  gets past stuck ones; DB statement and idle timeouts of 2 min; default
+  credentials refused outside dev and test; an identical MP4 is not
+  re-encoded; optional scoped MinIO account (WORKER_S3_ACCESS_KEY/SECRET).
+  Migration 0015 adds four purge and reaper indexes. Infra: Caddy trusts the
+  tunnel's forwarded client IP; dev ports bind to 127.0.0.1; the Redis
+  password is kept off the command line. Deploy: run `db:migrate`, recreate
+  Caddy and Redis. Tests: api 380, worker 136.
+
 - **Shared packages: audit fixes (#283).** kdp 0.2.2, test-fixtures 0.1.2,
   simulator-engine 0.1.1, hardware-profiles 0.1.2, media 0.3.1, three-assets
   0.1.1. kdp: the client survives a non-JSON event or error reply and a

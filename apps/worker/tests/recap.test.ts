@@ -300,17 +300,16 @@ describe('generate-recap', () => {
     expect(rows[0]?.finishedAt).not.toBeNull();
   });
 
-  it('is idempotent: a re-run lands on the same key and the same single row', async () => {
+  it('refuses a stale re-run of a finished job, leaving the file and the row', async () => {
     const key = recapObjectKey(rollId, recapId);
     const before = await objectBytes(key);
 
-    await generateRecap({ rollId, jobKey }, runtime.ctx);
+    // Audit F11: the claim moves only a queued or running row, so a duplicate
+    // delivery cannot reopen a done recap.
+    await expect(generateRecap({ rollId, jobKey }, runtime.ctx)).rejects.toThrow(/is not live/);
 
     const after = await objectBytes(key);
-    // Same geometry, same segment count, same file size class — the render is a
-    // function of the roll, not of how many times it has run.
-    expect(after.length).toBeGreaterThan(0);
-    expect(Math.abs(after.length - before.length)).toBeLessThan(before.length);
+    expect(after.equals(before)).toBe(true);
 
     const rows = await runtime.ctx.db
       .select()

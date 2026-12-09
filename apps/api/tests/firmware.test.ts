@@ -147,4 +147,16 @@ describe('firmware catalog API', () => {
     expect(response.statusCode).toBe(500);
     expect(response.json()).toMatchObject({ code: 'INVALID_FIRMWARE_FILE' });
   });
+
+  it('answers 404, not 500, for a target named after an Object.prototype key', async () => {
+    const release = `1.0.${RUN.slice(0, 2)}`;
+    for (const target of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) {
+      const response = await proxyApp.inject({
+        method: 'GET',
+        url: `/api/firmware/releases/${release}/files/${target}?channel=stable`,
+      });
+      expect(response.statusCode, target).toBe(404);
+      expect(response.json()).toMatchObject({ code: 'FIRMWARE_TARGET_NOT_FOUND' });
+    }
+  });
 });

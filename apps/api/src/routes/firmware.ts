@@ -157,7 +157,11 @@ export const firmwareRoutes: FastifyPluginAsync = async (app) => {
         request.log.error({ release: params.release }, 'stored firmware manifest is invalid');
         return fail(reply, 500, 'INVALID_FIRMWARE_MANIFEST', 'stored firmware manifest is invalid');
       }
-      const image = parsed.data.targets[params.target ?? ''];
+      // Own keys only: `targets.constructor` is defined on a plain object.
+      const target = params.target ?? '';
+      const image = Object.hasOwn(parsed.data.targets, target)
+        ? parsed.data.targets[target]
+        : undefined;
       if (image === undefined || !safeFile(image.file)) {
         return fail(reply, 404, 'FIRMWARE_TARGET_NOT_FOUND', 'no such firmware target');
       }

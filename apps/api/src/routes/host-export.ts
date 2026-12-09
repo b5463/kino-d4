@@ -13,11 +13,13 @@ import {
   readExportJob,
   signExportUrl,
 } from '../exports/exports';
-import { createProcessingQueue, submitJob, type ProcessingQueue } from '../queue/producer';
+import { submitJob } from '../queue/producer';
 import { fail } from './errors';
 import {
   hostExportDownloadRateLimit,
   hostExportEstimateRateLimit,
+  hostExportRateLimit,
+  hostReadRateLimit,
 } from '../plugins/rateLimits';
 
 /**
@@ -44,26 +46,9 @@ function paramOf(request: FastifyRequest, name: string): string {
 }
 
 export const hostExportRoutes: FastifyPluginAsync = async (app) => {
-  /**
-   * The producer connection, created on first use and shared thereafter.
-   *
-   * Same pattern and same reason as `device-captures.ts`: BullMQ needs
-   * `maxRetriesPerRequest: null` while the API's shared client is capped at 2 so
-   * a health probe fails fast, and a connection opened at boot would make every
-   * test that never exports hold a Redis client open.
-   */
-  let queue: ProcessingQueue | null = null;
-  const processingQueue = (): ProcessingQueue => {
-    queue ??= createProcessingQueue(app.config);
-    return queue;
-  };
-  app.addHook('onClose', async () => {
-    await queue?.close();
-  });
-
   app.post(
     '/api/host/rolls/:rollId/export',
-    { preHandler: app.requireHost('rollId') },
+    { preHandler: app.requireHost('rollId'), config: hostExportRateLimit },
     async (request, reply) => {
       const roll = rollOf(request);
       const jobId = await claimExportJob(app.db, roll.id);
@@ -79,7 +64,7 @@ export const hostExportRoutes: FastifyPluginAsync = async (app) => {
       // pipeline's fire-and-forget, and deliberately so — a missing thumbnail
       // regenerates on the next capture, a missing export never happens. The
       // retry then rejoins the same `queued` row and submits it properly.
-      await submitJob(processingQueue(), EXPORT_JOB_NAME, {
+      await submitJob(app.processingQueue(), EXPORT_JOB_NAME, {
         rollId: roll.id,
         jobKey: exportJobKey(jobId),
       });
@@ -93,7 +78,7 @@ export const hostExportRoutes: FastifyPluginAsync = async (app) => {
 
   app.get(
     '/api/host/rolls/:rollId/export/:jobId',
-    { preHandler: app.requireHost('rollId') },
+    { preHandler: app.requireHost('rollId'), config: hostReadRateLimit },
     async (request, reply) => {
       const roll = rollOf(request);
       const job = await readExportJob(app.db, roll.id, paramOf(request, 'jobId'));

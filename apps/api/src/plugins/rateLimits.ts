@@ -5,8 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { bearerToken, hashToken, timingSafeHexEqual, tokenScope } from '../auth/tokens';
 import { guestIdOf } from '../captures/reactions';
-import { normalizeSlug } from '../rolls/slug';
-import { devices } from '../db/schema';
+import { devices, rolls } from '../db/schema';
 
 export const RATE_LIMITS = {
   /**
@@ -88,7 +87,8 @@ export const RATE_LIMITS = {
    */
   assetContent: { max: 3_000, timeWindow: '1 minute', groupId: 'asset-content' },
   /**
-   * PIN attempts, keyed by address **and roll** (see `pinAttemptKey` below).
+   * PIN attempts, keyed by address (see `pinAttemptKey` below; the roll left
+   * the key when it turned out to hand an enumerator a bucket per slug).
    *
    * It was five a minute per address, and behind the relay every guest at a
    * venue is one address: thirty phones typing the right PIN at the doors is
@@ -205,7 +205,48 @@ export const RATE_LIMITS = {
    * it is read on load and on a manual refresh, not polled.
    */
   hostExportEstimate: { max: 30, timeWindow: '1 minute', groupId: 'host-export-estimate' },
+  /**
+   * Host reads and moderation taps. These routes had no limit at all, and each
+   * costs at least one roll lookup before the token is even compared.
+   */
+  hostRead: { max: 240, timeWindow: '1 minute', groupId: 'host-read' },
+  hostModerate: { max: 120, timeWindow: '1 minute', groupId: 'host-moderate' },
+  /** Every accepted call re-queues a WebP and an MP4 render. */
+  hostPlayback: { max: 20, timeWindow: '1 minute', groupId: 'host-playback' },
+  /** Starts a ZIP of the whole roll. */
+  hostExport: { max: 6, timeWindow: '1 minute', groupId: 'host-export' },
+  /**
+   * Three backend probes per call. By address; the container healthcheck and
+   * an uptime monitor together stay far below this.
+   */
+  health: { max: 120, timeWindow: '1 minute', groupId: 'health' },
 } as const;
+
+/**
+ * Host token hashes this process has already found in `rolls`. Saves the lookup
+ * on every later request of a host session; a revoked token keeps its own
+ * bucket for a minute, which buys it nothing.
+ */
+const KNOWN_HOST_TTL_MS = 60_000;
+const KNOWN_HOST_MAX = 2_000;
+const knownHostTokens = new Map<string, number>();
+
+async function hostTokenKnown(request: FastifyRequest, tokenHash: string): Promise<boolean> {
+  const now = Date.now();
+  const until = knownHostTokens.get(tokenHash);
+  if (until !== undefined && until > now) return true;
+
+  const [row] = await request.server.db
+    .select({ id: rolls.id })
+    .from(rolls)
+    .where(eq(rolls.hostTokenHash, tokenHash))
+    .limit(1);
+  if (row === undefined) return false;
+
+  if (knownHostTokens.size >= KNOWN_HOST_MAX) knownHostTokens.clear();
+  knownHostTokens.set(tokenHash, now + KNOWN_HOST_TTL_MS);
+  return true;
+}
 
 /**
  * Redis keys never contain a bearer credential, even though the limit is per
@@ -213,15 +254,54 @@ export const RATE_LIMITS = {
  *
  * Per credential and not per address on purpose: behind a tunnel or a venue
  * uplink many clients share one egress address, and four cameras on one uplink
- * share an address but not a token. It hashes whatever bearer is presented — it
- * cannot know whether the token is real, because it runs before authentication —
- * so a route whose allowance is worth stealing decides the *size* of the bucket
- * separately (`deviceUploadMax`).
+ * share an address but not a token.
+ *
+ * Only a token that exists gets its own bucket. This runs before
+ * authentication, and it used to hash whatever bearer was presented: a caller
+ * sending a random token per request never shared a bucket, so every limit
+ * keyed here was a no-op for exactly the traffic it should stop. An unknown,
+ * malformed or wrong-scope token is charged to the address instead.
+ *
+ * The device row is cached on the request (`deviceRowFor`), so `requireDevice`
+ * does not look it up a second time.
  */
-function deviceKey(request: FastifyRequest): string {
+async function deviceKey(request: FastifyRequest): Promise<string> {
   const token = bearerToken(request.headers.authorization);
-  return token === null ? `ip:${request.ip}` : `token:${hashToken(token)}`;
+  if (token === null) return `ip:${request.ip}`;
+
+  const presented = hashToken(token);
+  const scope = tokenScope(token);
+  if (scope === 'kdt') {
+    const row = await deviceRowFor(request, presented);
+    if (row !== null && timingSafeHexEqual(row.tokenHash, presented)) return `token:${presented}`;
+  } else if (scope === 'hrt' && (await hostTokenKnown(request, presented))) {
+    return `token:${presented}`;
+  }
+  return `ip:${request.ip}`;
 }
+
+/**
+ * How many distinct guest ids one address may hold a private bucket for inside
+ * a minute. The id past this number shares the address bucket.
+ *
+ * Ids are minted on demand, so without a ceiling each one was a fresh
+ * allowance: N ids from one address multiplied every guest budget by N. A venue
+ * with more phones than this behind one address degrades to sharing, which is
+ * where it was before guest buckets existed.
+ */
+export const GUEST_BUCKETS_PER_IP = 128;
+
+export function guestBucketKey(ip: string): string {
+  return `guest-buckets:${ip}`;
+}
+
+/** 1 when the id may use its own bucket this minute, 0 when the address is full. */
+const ADMIT_GUEST_BUCKET = `
+if redis.call('SISMEMBER', KEYS[1], ARGV[1]) == 1 then return 1 end
+if redis.call('SCARD', KEYS[1]) >= tonumber(ARGV[2]) then return 0 end
+redis.call('SADD', KEYS[1], ARGV[1])
+if redis.call('TTL', KEYS[1]) < 0 then redis.call('EXPIRE', KEYS[1], 60) end
+return 1`;
 
 /**
  * The guest's own budget where there is one, the source address otherwise.
@@ -238,14 +318,23 @@ function deviceKey(request: FastifyRequest): string {
  * therefore key on their address until they react to something, which is the
  * same behaviour as before this existed.
  */
-function guestKey(request: FastifyRequest): string {
+async function guestKey(request: FastifyRequest): Promise<string> {
   // `@fastify/cookie` decorates `cookies` with null and fills it from its own
   // onRequest hook, so this reads null rather than a jar if the plugin order in
   // `buildServer` ever puts the limiter's hook first. Falling back to the
   // address is the right answer to that, and a great deal better than a
   // TypeError inside a rate limiter — which would 500 every metered route.
   const guestId = request.cookies === null ? null : guestIdOf(request);
-  return guestId === null ? `ip:${request.ip}` : `guest:${guestId}`;
+  if (guestId === null) return `ip:${request.ip}`;
+
+  const admitted = await request.server.redis.eval(
+    ADMIT_GUEST_BUCKET,
+    1,
+    guestBucketKey(request.ip),
+    guestId,
+    String(GUEST_BUCKETS_PER_IP),
+  );
+  return Number(admitted) === 1 ? `guest:${guestId}` : `ip:${request.ip}`;
 }
 
 /**
@@ -348,25 +437,15 @@ export const assetContentRateLimit = {
   rateLimit: { ...RATE_LIMITS.assetContent, keyGenerator: guestKey },
 };
 /**
- * Address plus the roll being unlocked.
+ * The address alone.
  *
- * A guest at a venue is metered against the roll they are actually opening, so
- * the party's own traffic cannot be exhausted by anything else on the same
- * uplink, and an attacker cycling rolls from one address gets a fresh bucket
- * per roll — which is fine, because the per-roll lockout in
- * `auth/pinLockout.ts` is what bounds *that*, and it is indifferent to source.
- *
- * The raw `:slug` is normalised so `ABC123` and `abc123` share one bucket
- * rather than two.
+ * It used to carry the slug too, which gave a caller a fresh 60 a minute for
+ * every slug it tried: the 404 / 400 / 401 of the PIN route was an unmetered
+ * slug oracle. Guessing at one roll's PIN is bounded by the per-roll lockout in
+ * `auth/pinLockout.ts`, so nothing is lost by sharing the bucket across rolls.
  */
 function pinAttemptKey(request: FastifyRequest): string {
-  const params: unknown = request.params;
-  const raw =
-    typeof params === 'object' && params !== null
-      ? (params as Record<string, unknown>)['slug']
-      : undefined;
-  const slug = typeof raw === 'string' ? normalizeSlug(raw) : '';
-  return `ip:${request.ip}:slug:${slug}`;
+  return `ip:${request.ip}`;
 }
 
 export const pinAttemptRateLimit = {
@@ -404,6 +483,23 @@ export const hostRotateSlugRateLimit = {
 export const hostExportDownloadRateLimit = {
   rateLimit: { ...RATE_LIMITS.hostExportDownload, keyGenerator: deviceKey },
 };
+export const hostReadRateLimit = {
+  rateLimit: { ...RATE_LIMITS.hostRead, keyGenerator: deviceKey },
+};
+export const hostModerateRateLimit = {
+  rateLimit: { ...RATE_LIMITS.hostModerate, keyGenerator: deviceKey },
+};
+export const hostPlaybackRateLimit = {
+  rateLimit: { ...RATE_LIMITS.hostPlayback, keyGenerator: deviceKey },
+};
+export const hostExportRateLimit = {
+  rateLimit: { ...RATE_LIMITS.hostExport, keyGenerator: deviceKey },
+};
+/**
+ * `skipOnError`: the counter lives in Redis, and the probe has to report a dead
+ * Redis as its own 503, not fail inside the limiter with a 500.
+ */
+export const healthRateLimit = { rateLimit: { ...RATE_LIMITS.health, skipOnError: true } };
 export const hostExportEstimateRateLimit = {
   rateLimit: { ...RATE_LIMITS.hostExportEstimate, keyGenerator: deviceKey },
 };

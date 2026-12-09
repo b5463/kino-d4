@@ -160,21 +160,43 @@ export async function openSession(
     return { status: 'open', uploadId: id };
   }
 
+  // Claim the row against the upload id this request read. Two re-inits used
+  // to both pass: each aborted, deleted and updated, and the loser's multipart
+  // was left in storage with no row pointing at it.
+  const claimed = await app.db.transaction(async (tx) => {
+    const rows = await tx
+      .update(uploadSessions)
+      .set({
+        s3UploadId: created.UploadId,
+        bytesExpected: opening.bytes,
+        sha256Expected: opening.sha256,
+        partsReceived: 0,
+        status: 'open',
+        // The 24-hour reaper keys on this. A session re-opened today is a new
+        // transfer, whenever its asset was first declared.
+        createdAt: new Date(),
+      })
+      .where(
+        and(
+          eq(uploadSessions.id, existing.id),
+          existing.s3UploadId === null
+            ? isNull(uploadSessions.s3UploadId)
+            : eq(uploadSessions.s3UploadId, existing.s3UploadId),
+        ),
+      )
+      .returning({ id: uploadSessions.id });
+    if (rows.length === 0) return false;
+    await tx.delete(uploadParts).where(eq(uploadParts.uploadId, existing.id));
+    return true;
+  });
+  if (!claimed) {
+    await abortQuietly(app, opening.key, created.UploadId, existing.id);
+    return { status: 'conflict' };
+  }
+
   if (existing.s3UploadId !== null) {
     await abortQuietly(app, opening.asset.objectKey, existing.s3UploadId, existing.id);
   }
-
-  await app.db.delete(uploadParts).where(eq(uploadParts.uploadId, existing.id));
-  await app.db
-    .update(uploadSessions)
-    .set({
-      s3UploadId: created.UploadId,
-      bytesExpected: opening.bytes,
-      sha256Expected: opening.sha256,
-      partsReceived: 0,
-      status: 'open',
-    })
-    .where(eq(uploadSessions.id, existing.id));
   return { status: 'open', uploadId: existing.id };
 }
 
@@ -279,12 +301,29 @@ export async function multipartExists(
  * longer exist, and a `CompleteMultipartUpload` built from them would fail for
  * a second, more confusing reason.
  */
-export async function forgetSweptUpload(app: FastifyInstance, sessionId: string): Promise<void> {
-  await app.db.delete(uploadParts).where(eq(uploadParts.uploadId, sessionId));
-  await app.db
-    .update(uploadSessions)
-    .set({ status: 'failed', partsReceived: 0 })
-    .where(eq(uploadSessions.id, sessionId));
+export async function forgetSweptUpload(
+  app: FastifyInstance,
+  sessionId: string,
+  s3UploadId: string | null,
+): Promise<void> {
+  // Pinned to the multipart that went missing: a re-init may have replaced it
+  // since, and that fresh upload must not be marked failed.
+  await app.db.transaction(async (tx) => {
+    const rows = await tx
+      .update(uploadSessions)
+      .set({ status: 'failed', partsReceived: 0 })
+      .where(
+        and(
+          eq(uploadSessions.id, sessionId),
+          s3UploadId === null
+            ? isNull(uploadSessions.s3UploadId)
+            : eq(uploadSessions.s3UploadId, s3UploadId),
+        ),
+      )
+      .returning({ id: uploadSessions.id });
+    if (rows.length === 0) return;
+    await tx.delete(uploadParts).where(eq(uploadParts.uploadId, sessionId));
+  });
 }
 
 /* ------------------------------------------------------------------ parts -- */
@@ -316,7 +355,41 @@ export type PartOutcome =
  * be a check that has already paid for the bytes it is rejecting, which is
  * exactly the cost the limit exists to avoid.
  */
-export async function recordPart(
+export function recordPart(
+  app: FastifyInstance,
+  session: SessionRow,
+  key: string,
+  partNo: number,
+  body: Buffer,
+): Promise<PartOutcome> {
+  return oneAtATime(session.id, () => recordPartNow(app, session, key, partNo, body));
+}
+
+/**
+ * Runs `work` after every earlier call for the same session has finished.
+ *
+ * The size check below reads the filed total and then uploads. Parts sent
+ * concurrently each read the same total and each passed, so the object could
+ * outgrow what init declared and was only refused at complete, after all of it
+ * had been written and read back. In line, the second part sees the first.
+ *
+ * In-process: the API runs as one process. A second replica would need the
+ * same reservation in the database.
+ */
+const partQueues = new Map<string, Promise<unknown>>();
+
+function oneAtATime<T>(sessionId: string, work: () => Promise<T>): Promise<T> {
+  const before = partQueues.get(sessionId) ?? Promise.resolve();
+  const run = before.then(work, work);
+  const settled = run.catch(() => undefined);
+  partQueues.set(sessionId, settled);
+  void settled.then(() => {
+    if (partQueues.get(sessionId) === settled) partQueues.delete(sessionId);
+  });
+  return run;
+}
+
+async function recordPartNow(
   app: FastifyInstance,
   session: SessionRow,
   key: string,
@@ -351,29 +424,40 @@ export async function recordPart(
     // only between two sessions. Recognised here so the answer is a 409 the
     // camera re-inits on, rather than the 500 it would retry forever.
     if (!isMissingUpload(err)) throw err;
-    await forgetSweptUpload(app, session.id);
+    await forgetSweptUpload(app, session.id, session.s3UploadId);
     return { status: 'swept' };
   }
   if (uploaded.ETag === undefined) {
     throw new Error(`storage did not return an etag for part ${partNo} of ${key}`);
   }
 
-  await app.db
-    .insert(uploadParts)
-    .values({ uploadId: session.id, partNo, bytes: body.length, etag: uploaded.ETag })
-    .onConflictDoUpdate({
-      target: [uploadParts.uploadId, uploadParts.partNo],
-      set: { bytes: body.length, etag: uploaded.ETag },
-    });
-
-  const [counted] = await app.db
-    .select({ total: sql<string>`count(*)` })
-    .from(uploadParts)
-    .where(eq(uploadParts.uploadId, session.id));
-  await app.db
-    .update(uploadSessions)
-    .set({ partsReceived: Number(counted?.total ?? 0) })
-    .where(eq(uploadSessions.id, session.id));
+  // One statement: file the part and recount, but only while the session still
+  // points at the multipart this part went to. A re-init in between replaced
+  // it, and an ETag of the old upload filed against the new one fails complete
+  // with InvalidPart. `for share` makes that re-init wait for this row.
+  const filedRows = await app.db.execute<{ filed: number }>(sql`
+    with live as (
+      select ${uploadSessions.id} from ${uploadSessions}
+      where ${uploadSessions.id} = ${session.id}
+        and ${uploadSessions.s3UploadId} = ${session.s3UploadId}
+      for share
+    ), put as (
+      insert into ${uploadParts} ("upload_id", "part_no", "bytes", "etag")
+      select ${session.id}::text, ${partNo}::int, ${body.length}::bigint, ${uploaded.ETag}::text
+      from live
+      on conflict ("upload_id", "part_no")
+        do update set "bytes" = excluded."bytes", "etag" = excluded."etag"
+      returning "part_no"
+    ), counted as (
+      update ${uploadSessions} set "parts_received" = (
+        select count(*) from ${uploadParts}
+        where ${uploadParts.uploadId} = ${session.id} and ${uploadParts.partNo} <> ${partNo}::int
+      ) + 1
+      where ${uploadSessions.id} = ${session.id} and exists (select 1 from put)
+      returning 1
+    )
+    select count(*)::int as filed from put`);
+  if ((filedRows[0]?.filed ?? 0) === 0) return { status: 'swept' };
 
   return { status: 'recorded' };
 }
@@ -515,7 +599,7 @@ export async function finishUpload(
      * settled under the lock. Only on a missing object is it really swept.
      */
     if (!(await storedObjectExists(app, asset.objectKey))) {
-      await forgetSweptUpload(app, session.id);
+      await forgetSweptUpload(app, session.id, session.s3UploadId);
       return { status: 'swept' };
     }
   }

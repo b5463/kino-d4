@@ -7,6 +7,23 @@
 # so the response the browser actually receives arrived over https and the
 # header applies to that connection. The API's own copy is the one that is
 # conditional on request.protocol, because the API cannot know.
+#
+# trusted_proxies: the only peer this Caddy ever sees is the tunnel container
+# (cloudflared or frpc) on the Compose network. Without it Caddy throws away the
+# X-Forwarded-For and X-Forwarded-Proto that peer delivered and writes the
+# container's own address, so the API saw one private address for every client:
+# every per-address limit was one global bucket and Secure cookies lost the flag.
+# Check after a deploy: `request.ip` in an API log line is a public address.
+#
+# client_ip_headers is left at its default (X-Forwarded-For). CF-Connecting-IP
+# would be believed from any client under the relay shape, where no Cloudflare
+# edge strips it.
+{
+	servers {
+		trusted_proxies static private_ranges
+	}
+}
+
 :80 {
 	encode zstd gzip {
 		# An explicit allow list instead of Caddy's default, whose `text/*` entry

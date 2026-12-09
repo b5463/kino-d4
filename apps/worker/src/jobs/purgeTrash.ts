@@ -127,18 +127,33 @@ async function expiredCaptures(
   db: WorkerDatabase,
   rollId: string | null,
   limit: number,
+  skip: ReadonlySet<string>,
 ): Promise<ExpiredCapture[]> {
+  // The ids this run already gave up on are excluded in the query. Filtered
+  // afterwards, 100 stuck captures at the head filled every batch and nothing
+  // newer was ever purged.
+  const skipped =
+    skip.size === 0
+      ? sql``
+      : sql`and id not in (${sql.join(
+          [...skip].map((id) => sql`${id}`),
+          sql`, `,
+        )})`;
   const rows = await db.execute<ExpiredCapture>(sql`
     select id, roll_id
       from captures
      where deleted_at is not null
        and deleted_at < now() - (${TRASH_GRACE_DAYS} * interval '1 day')
        ${rollId === null ? sql`` : sql`and roll_id = ${rollId}`}
+       ${skipped}
      order by deleted_at asc
      limit ${limit}
   `);
   return Array.from(rows);
 }
+
+/** Row-level statements only: the caller owns the transaction. */
+type PurgeTx = Pick<WorkerDatabase, 'execute' | 'insert'>;
 
 /**
  * Drops every row that belongs to a capture, and records the purge, atomically.
@@ -153,43 +168,41 @@ async function expiredCaptures(
  * spelling those through the query builder would mean mirroring four more tables
  * into this workspace's schema to no benefit.
  */
-async function dropCaptureRows(db: WorkerDatabase, capture: ExpiredCapture): Promise<void> {
-  await db.transaction(async (tx) => {
-    await tx.execute(sql`
-      delete from upload_parts
-       where upload_id in (
-         select us.id from upload_sessions us
-           join assets a on a.id = us.asset_id
-          where a.capture_id = ${capture.id})
-    `);
-    await tx.execute(sql`
-      delete from upload_sessions
-       where asset_id in (select id from assets where capture_id = ${capture.id})
-    `);
-    await tx.execute(sql`delete from reactions where capture_id = ${capture.id}`);
-    await tx.execute(sql`delete from processing_events where capture_id = ${capture.id}`);
-    await tx.execute(sql`delete from assets where capture_id = ${capture.id}`);
+async function dropCaptureRows(tx: PurgeTx, capture: ExpiredCapture): Promise<void> {
+  await tx.execute(sql`
+    delete from upload_parts
+     where upload_id in (
+       select us.id from upload_sessions us
+         join assets a on a.id = us.asset_id
+        where a.capture_id = ${capture.id})
+  `);
+  await tx.execute(sql`
+    delete from upload_sessions
+     where asset_id in (select id from assets where capture_id = ${capture.id})
+  `);
+  await tx.execute(sql`delete from reactions where capture_id = ${capture.id}`);
+  await tx.execute(sql`delete from processing_events where capture_id = ${capture.id}`);
+  await tx.execute(sql`delete from assets where capture_id = ${capture.id}`);
 
-    /*
-     * The audit row is written in the same transaction as the deletions, for the
-     * same reason `claimExportJob` does it: a trail that can lose entries when a
-     * later statement fails reads as authoritative while being incomplete.
-     *
-     * `target` is the capture id — the only durable name the capture has left
-     * once its rows are gone. The object count goes in the action's payload
-     * position, which `audit_events` does not have, so it goes to the log instead
-     * of being smuggled into a text column nobody parses.
-     */
-    await tx.insert(auditEvents).values({
-      id: newId('aud'),
-      rollId: capture.roll_id,
-      actor: 'system',
-      action: PURGE_AUDIT_ACTION,
-      target: capture.id,
-    });
-
-    await tx.execute(sql`delete from captures where id = ${capture.id}`);
+  /*
+   * The audit row is written in the same transaction as the deletions, for the
+   * same reason `claimExportJob` does it: a trail that can lose entries when a
+   * later statement fails reads as authoritative while being incomplete.
+   *
+   * `target` is the capture id — the only durable name the capture has left
+   * once its rows are gone. The object count goes in the action's payload
+   * position, which `audit_events` does not have, so it goes to the log instead
+   * of being smuggled into a text column nobody parses.
+   */
+  await tx.insert(auditEvents).values({
+    id: newId('aud'),
+    rollId: capture.roll_id,
+    actor: 'system',
+    action: PURGE_AUDIT_ACTION,
+    target: capture.id,
   });
+
+  await tx.execute(sql`delete from captures where id = ${capture.id}`);
 }
 
 /**
@@ -221,20 +234,41 @@ async function dropCaptureRows(db: WorkerDatabase, capture: ExpiredCapture): Pro
  * `PURGE_MAX_PER_RUN` still bounds the run. A failure here costs one capture a
  * day, not the platform its retention.
  *
- * @returns the objects erased, or `null` when this capture could not be erased.
+ * ## Claimed before it is erased
+ *
+ * The batch was selected before the run started on it, and a host can restore
+ * a capture in between (`restoreCapture` sets `deleted_at` back to null). The
+ * capture row is therefore locked and re-checked against the grace period in
+ * the same transaction that erases and deletes it. A restore that lands first
+ * makes the re-check miss, and the capture is left alone; one that lands after
+ * the lock waits, then finds no row.
+ *
+ * @returns the objects erased, `'restored'` when the capture left the trash
+ *          before it was claimed, or `null` when it could not be erased.
  */
 async function purgeOneCapture(
   eraser: MediaEraser,
   db: WorkerDatabase,
   capture: ExpiredCapture,
-): Promise<number | null> {
+): Promise<number | 'restored' | null> {
   try {
-    // Objects first. If this throws, the rows stay and the next run tries
-    // again — see the re-entrancy note above.
-    const objects = await eraser.eraseCapture(capture.roll_id, capture.id);
-    await dropCaptureRows(db, capture);
-    log.debug('purged capture', { captureId: capture.id, rollId: capture.roll_id, objects });
-    return objects;
+    return await db.transaction(async (tx) => {
+      const claimed = await tx.execute(sql`
+        select id from captures
+         where id = ${capture.id}
+           and deleted_at is not null
+           and deleted_at < now() - (${TRASH_GRACE_DAYS} * interval '1 day')
+         for update
+      `);
+      if (Array.from(claimed).length === 0) return 'restored' as const;
+
+      // Objects first. If this throws, the transaction rolls back, the rows
+      // stay and the next run tries again; see the re-entrancy note above.
+      const objects = await eraser.eraseCapture(capture.roll_id, capture.id);
+      await dropCaptureRows(tx, capture);
+      log.debug('purged capture', { captureId: capture.id, rollId: capture.roll_id, objects });
+      return objects;
+    });
   } catch (err) {
     log.error('could not purge capture; its rows are kept for the next run', {
       captureId: capture.id,
@@ -275,18 +309,22 @@ export async function runPurge(
     const skip = new Set<string>();
 
     while (result.captures + result.failures < PURGE_MAX_PER_RUN) {
-      const batch = await expiredCaptures(
+      const todo = await expiredCaptures(
         ctx.db,
         rollId,
         Math.min(PURGE_BATCH, PURGE_MAX_PER_RUN - result.captures - result.failures),
+        skip,
       );
-      const todo = batch.filter((capture) => !skip.has(capture.id));
       // Either nothing is expired, or everything still expired is something this
       // run has already failed on. Both mean this pass is finished.
       if (todo.length === 0) break;
 
       for (const capture of todo) {
         const objects = await purgeOneCapture(eraser, ctx.db, capture);
+        if (objects === 'restored') {
+          skip.add(capture.id);
+          continue;
+        }
         if (objects === null) {
           result.failures += 1;
           skip.add(capture.id);

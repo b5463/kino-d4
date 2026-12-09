@@ -1,6 +1,7 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { and, desc, eq, isNotNull, or } from 'drizzle-orm';
 import { z } from 'zod';
+import { incrWithTtl } from '../auth/counters';
 import { deviceOf, rollOf } from '../auth/plugins';
 import { createRoll, guestUrlFor } from '../rolls/rolls';
 import { SLUG_PATTERN, normalizeSlug } from '../rolls/slug';
@@ -181,8 +182,7 @@ export const deviceRollRoutes: FastifyPluginAsync = async (app) => {
       .where(eq(rolls.slug, parsed.data.slug))
       .limit(1);
     if (roll === undefined) {
-      const misses = await app.redis.incr(missKey);
-      if (misses === 1) await app.redis.expire(missKey, 60 * 60);
+      const misses = await incrWithTtl(app.redis, missKey, 60 * 60);
       if (misses >= 10) {
         return fail(reply, 429, 'JOIN_LOCKED', 'too many unknown Roll codes; try again later');
       }

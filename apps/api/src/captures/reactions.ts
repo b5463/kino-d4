@@ -23,6 +23,17 @@ export function guestIdOf(request: FastifyRequest): string | null {
     : null;
 }
 
+/**
+ * Guest ids one address may mint in an hour. An id is one heart per capture
+ * and one rate-limit bucket, so minting has to cost something.
+ */
+export const GUEST_MINT_LIMIT = 240;
+export const GUEST_MINT_WINDOW_SECONDS = 60 * 60;
+
+export function guestMintKey(ip: string): string {
+  return `guest-mints:${ip}`;
+}
+
 /** Creates a session-only anonymous id the first time this browser reacts. */
 export function ensureGuestId(request: FastifyRequest, reply: FastifyReply): string {
   const existing = guestIdOf(request);

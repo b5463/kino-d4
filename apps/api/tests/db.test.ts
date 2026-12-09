@@ -187,6 +187,27 @@ describe('migrations', () => {
       'UNIQUE NULLS NOT DISTINCT (capture_id, role, frame_index)',
     ]);
   });
+
+  it('create the purge and reaper indexes (0015)', async () => {
+    const rows = await client<{ indexname: string; indexdef: string }[]>`
+      select indexname, indexdef
+        from pg_indexes
+       where schemaname = 'public'
+         and indexname in ('captures_trash_deleted_at', 'processing_events_failures',
+                           'upload_sessions_asset', 'upload_sessions_status_created')
+       order by indexname
+    `;
+
+    expect(rows.map((row) => row.indexname)).toEqual([
+      'captures_trash_deleted_at',
+      'processing_events_failures',
+      'upload_sessions_asset',
+      'upload_sessions_status_created',
+    ]);
+    // Partial: only the trash, only the failures.
+    expect(rows[0]?.indexdef).toContain('WHERE (deleted_at IS NOT NULL)');
+    expect(rows[1]?.indexdef).toMatch(/WHERE \(status = ANY/);
+  });
 });
 
 describe('idempotency anchors (05§9)', () => {

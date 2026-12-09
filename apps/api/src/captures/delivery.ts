@@ -372,8 +372,10 @@ export async function deliverAsset(
   }
 
   // 03 §11. Same answer for hidden and for deleted, and the same answer as for
-  // an asset id that was never real: a guest is not told which it was.
-  if (!asset.captureVisible || asset.captureDeletedAt !== null) {
+  // an asset id that was never real: a guest is not told which it was. The
+  // host's moderation list shows hidden and trashed captures, so the host reads
+  // them.
+  if (!isHost && (!asset.captureVisible || asset.captureDeletedAt !== null)) {
     return refuse(404, 'ASSET_NOT_FOUND', 'no such asset');
   }
 
@@ -385,7 +387,8 @@ export async function deliverAsset(
   }
 
   const attachment = download || ALWAYS_ATTACHMENT_ROLES.has(asset.role);
-  if (attachment && downloadGated(asset.role) && !asset.downloadsEnabled) {
+  // The switch is the host's rule for guests; it does not lock the host out.
+  if (!isHost && attachment && downloadGated(asset.role) && !asset.downloadsEnabled) {
     return refuse(403, 'DOWNLOADS_DISABLED', 'the host has turned downloads off for this roll');
   }
 

@@ -4,10 +4,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { UnrecoverableError } from 'bullmq';
 import { ZipFile } from 'yazl';
-import { assets, exportJobs } from '../db/schema';
+import { assets, captures, exportJobs } from '../db/schema';
 import { exportObjectKey } from '../storage/derived';
 import { log } from '../log';
 import { jobRowIdOf, loadRollCaptures, requireRollId } from './roll';
@@ -53,8 +53,9 @@ import type { JobCtx, JobPayload, WorkerDatabase } from './types';
  * when the object is missing, which to a host is a finished job that produced
  * nothing and no way to tell that from a broken service. So the order is: write
  * the ZIP to a temp file, upload it, HEAD it, compare the length, and only then
- * write `done`. A failure at any point leaves the row `failed`, which frees
- * `export_jobs_roll_live` so the host's next press claims a fresh row.
+ * write `done`. A failure on the last attempt leaves the row `failed` (the
+ * queue writes it), which frees `export_jobs_roll_live` so the host's next press
+ * claims a fresh row. Between attempts the row stays `running`.
  */
 
 /** The job's `export_jobs` row is gone, so there is nothing to export into. */
@@ -117,16 +118,39 @@ const EXPORT_HEADROOM = 1.05;
  * this fit" would cost more than the export. The column is written by the upload
  * path from the length it actually stored, so it is the same number.
  */
-async function plannedBytes(
-  db: WorkerDatabase,
-  captureIds: readonly string[],
-): Promise<number> {
-  if (captureIds.length === 0) return 0;
+async function plannedBytes(db: WorkerDatabase, rollId: string): Promise<number> {
+  // Joined on the roll, not an id list: one bind per capture failed past about
+  // 65,000 captures (PostgreSQL's bind limit). Same set as `loadRollCaptures`
+  // with hidden captures included: the roll's captures not in the trash.
   const [row] = await db
     .select({ total: sql<string>`coalesce(sum(${assets.bytes}), 0)` })
     .from(assets)
-    .where(and(inArray(assets.captureId, [...captureIds]), eq(assets.status, READY)));
+    .innerJoin(captures, eq(captures.id, assets.captureId))
+    .where(
+      and(eq(captures.rollId, rollId), isNull(captures.deletedAt), eq(assets.status, READY)),
+    );
   return Number(row?.total ?? 0);
+}
+
+/** Every ready asset of the roll's live captures, by capture, in one query. */
+async function readyAssetsByCapture(
+  db: WorkerDatabase,
+  rollId: string,
+): Promise<Map<string, string[]>> {
+  const rows = await db
+    .select({ captureId: assets.captureId, objectKey: assets.objectKey })
+    .from(assets)
+    .innerJoin(captures, eq(captures.id, assets.captureId))
+    .where(
+      and(eq(captures.rollId, rollId), isNull(captures.deletedAt), eq(assets.status, READY)),
+    );
+  const byCapture = new Map<string, string[]>();
+  for (const row of rows) {
+    const keys = byCapture.get(row.captureId) ?? [];
+    keys.push(row.objectKey);
+    byCapture.set(row.captureId, keys);
+  }
+  return byCapture;
 }
 
 /**
@@ -190,34 +214,37 @@ function addLazyEntry(zip: ZipFile, ctx: JobCtx, key: string, entry: string): vo
 /**
  * Claims the row for this attempt.
  *
- * `running` from wherever it was, including `failed`: a retry of the same BullMQ
- * job is the same unit of work on the same row, and leaving it `failed` while the
- * job is plainly running would be a lie the polling host reads. The row id is in
- * the WHERE together with the roll id, so a job cannot move a row that belongs to
- * another roll however its payload is spelled.
+ * `running` only from a live status (`queued`, or `running` left by an earlier
+ * attempt of this job). A failed attempt no longer writes `failed` (the queue
+ * does that once the attempts run out), so the row stays live between retries
+ * and `export_jobs_roll_live` keeps a second export of the roll out. A row that
+ * is already `done` or `failed` is not moved back. The row id is in the WHERE
+ * together with the roll id, so a job cannot move a row that belongs to another
+ * roll however its payload is spelled.
  *
- * No row means the API never claimed one or something deleted it, and neither is
- * repaired by waiting — hence `UnrecoverableError`.
+ * No live row means the API never claimed one, something deleted it, or it is
+ * finished; none of that is repaired by waiting, hence `UnrecoverableError`.
  */
 async function claimExportRow(db: WorkerDatabase, jobId: string, rollId: string): Promise<void> {
   const claimed = await db
     .update(exportJobs)
     .set({ status: 'running', error: null, finishedAt: null })
-    .where(and(eq(exportJobs.id, jobId), eq(exportJobs.rollId, rollId)))
+    .where(
+      and(
+        eq(exportJobs.id, jobId),
+        eq(exportJobs.rollId, rollId),
+        inArray(exportJobs.status, [...EXPORT_LIVE_STATUSES]),
+      ),
+    )
     .returning({ id: exportJobs.id });
 
   if (claimed.length === 0) throw new MissingExportJobError(jobId, rollId);
 }
 
-async function finishExportRow(
-  db: WorkerDatabase,
-  jobId: string,
-  status: 'done' | 'failed',
-  error: string | null,
-): Promise<void> {
+async function finishExportRow(db: WorkerDatabase, jobId: string): Promise<void> {
   await db
     .update(exportJobs)
-    .set({ status, error, finishedAt: new Date() })
+    .set({ status: 'done', error: null, finishedAt: new Date() })
     .where(eq(exportJobs.id, jobId));
 }
 
@@ -256,8 +283,8 @@ async function writeZip(
    *
    * Destroying the source with the error is what turns yazl's event into a
    * rejected `pipeline`, which is the only path this function has for failing —
-   * and failing is what moves the `export_jobs` row to `failed` and frees
-   * `export_jobs_roll_live` for the host's next press.
+   * and failing is what, on the last attempt, moves the `export_jobs` row to
+   * `failed` and frees `export_jobs_roll_live` for the host's next press.
    */
   zip.on('error', (err: Error) => {
     (zip.outputStream as Readable).destroy(err);
@@ -268,24 +295,20 @@ async function writeZip(
   const drained = pipeline(zip.outputStream, createWriteStream(path));
 
   try {
+    // One query for the roll, not one per capture.
+    const keysByCapture = await readyAssetsByCapture(ctx.db, rollId);
     for (const captureId of captureIds) {
-      const rows = await ctx.db
-        .select({ objectKey: assets.objectKey, role: assets.role, frameIndex: assets.frameIndex })
-        .from(assets)
-        .where(and(eq(assets.captureId, captureId), eq(assets.status, READY)));
+      const keys = keysByCapture.get(captureId) ?? [];
 
       // Sorted by key so the archive's order is a function of the roll and not of
       // whatever order PostgreSQL felt like returning.
-      for (const row of [...rows].sort((a, b) => a.objectKey.localeCompare(b.objectKey))) {
-        const entry = exportEntryPath(rollId, row.objectKey);
+      for (const objectKey of [...keys].sort((a, b) => a.localeCompare(b))) {
+        const entry = exportEntryPath(rollId, objectKey);
         if (entry === null) {
-          log.warn('export asset is not under this roll; skipped', {
-            rollId,
-            objectKey: row.objectKey,
-          });
+          log.warn('export asset is not under this roll; skipped', { rollId, objectKey });
           continue;
         }
-        addLazyEntry(zip, ctx, row.objectKey, entry);
+        addLazyEntry(zip, ctx, objectKey, entry);
         written.push(entry);
       }
     }
@@ -308,59 +331,51 @@ export async function exportRoll(payload: JobPayload, ctx: JobCtx): Promise<void
 
   await claimExportRow(ctx.db, jobId, rollId);
 
+  // No catch here: a failed attempt leaves the row `running` and the queue
+  // writes `failed` when the last attempt fails (queue.ts, `failRollJobRow`).
+  const rollCaptures = await loadRollCaptures(ctx.db, rollId, { includeHidden: true });
+
+  const captureIds = rollCaptures.map((capture) => capture.id);
+  const dir = await mkdtemp(join(tmpdir(), `kino-export-${jobId}-`));
+  const zipPath = join(dir, 'export.zip');
+
   try {
-    const captures = await loadRollCaptures(ctx.db, rollId, { includeHidden: true });
+    // Before a single byte is written, and after the directory exists so the
+    // question is about the filesystem the ZIP will actually land on.
+    const needed = Math.ceil((await plannedBytes(ctx.db, rollId)) * EXPORT_HEADROOM);
+    await assertSpaceFor(dir, needed);
 
-    const captureIds = captures.map((capture) => capture.id);
-    const dir = await mkdtemp(join(tmpdir(), `kino-export-${jobId}-`));
-    const zipPath = join(dir, 'export.zip');
+    const entries = await writeZip(
+      ctx,
+      rollId,
+      zipPath,
+      captureIds,
+    );
 
-    try {
-      // Before a single byte is written, and after the directory exists so the
-      // question is about the filesystem the ZIP will actually land on.
-      const needed = Math.ceil((await plannedBytes(ctx.db, captureIds)) * EXPORT_HEADROOM);
-      await assertSpaceFor(dir, needed);
+    const key = await ctx.putRollDerivedFile(
+      rollId,
+      `exports/${jobId}.zip`,
+      zipPath,
+      'application/zip',
+    );
 
-      const entries = await writeZip(
-        ctx,
-        rollId,
-        zipPath,
-        captureIds,
-      );
-
-      const key = await ctx.putRollDerivedFile(
-        rollId,
-        `exports/${jobId}.zip`,
-        zipPath,
-        'application/zip',
-      );
-
-      /*
-       * Durable before done. The length is compared, not merely the object's
-       * existence: a truncated upload leaves an object at the key, and a HEAD that
-       * only asked "is something there" would sign a link to a broken archive.
-       */
-      const { size } = await stat(zipPath);
-      const stored = await ctx.statObject(key);
-      if (stored === null || stored !== size) {
-        throw new ExportNotDurableError(key, size, stored);
-      }
-
-      log.info('export written', { jobId, rollId, entries: entries.length, bytes: size, key });
-    } finally {
-      await rm(dir, { recursive: true, force: true });
+    /*
+     * Durable before done. The length is compared, not merely the object's
+     * existence: a truncated upload leaves an object at the key, and a HEAD that
+     * only asked "is something there" would sign a link to a broken archive.
+     */
+    const { size } = await stat(zipPath);
+    const stored = await ctx.statObject(key);
+    if (stored === null || stored !== size) {
+      throw new ExportNotDurableError(key, size, stored);
     }
 
-    await finishExportRow(ctx.db, jobId, 'done', null);
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    // `failed` rather than left `running`, and that is what frees
-    // `export_jobs_roll_live`: a row stuck in `running` would lock the roll out of
-    // exporting again for as long as it sat there, which for a host who lost a
-    // 4 GB download is forever.
-    await finishExportRow(ctx.db, jobId, 'failed', message.slice(0, 500));
-    throw err;
+    log.info('export written', { jobId, rollId, entries: entries.length, bytes: size, key });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
   }
+
+  await finishExportRow(ctx.db, jobId);
 }
 
 /** Where the ZIP of one job would be, for a caller that has the ids. */

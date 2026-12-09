@@ -1,0 +1,290 @@
+import { randomBytes, randomUUID } from 'node:crypto';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { eq, inArray } from 'drizzle-orm';
+import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
+import { buildServer } from '../src/server';
+import { loadConfig } from '../src/config';
+import { newId } from '../src/ids';
+import { newToken } from '../src/auth/tokens';
+import { incrWithTtl } from '../src/auth/counters';
+import { guestMissIndexKey, guestMissKey, guestSweepKey } from '../src/auth/slugGuard';
+import {
+  PIN_ATTEMPT_LIMIT,
+  PIN_LOCKOUT_SECONDS,
+  pinAttemptKey,
+  pinLockoutOf,
+} from '../src/auth/pinLockout';
+import { PinVerifierBusyError, hashPin } from '../src/auth/pins';
+import { GUEST_MINT_LIMIT, guestMintKey } from '../src/captures/reactions';
+import { GUEST_BUCKETS_PER_IP, RATE_LIMITS, guestBucketKey } from '../src/plugins/rateLimits';
+import * as schema from '../src/db/schema';
+
+/**
+ * Abuse limits from the #283 audit: slug misses on every guest slug route (2),
+ * guest-id bucket and mint caps (4), unknown bearers charged to the address
+ * (5), limits on the host routes and healthz (8), counters that cannot lose
+ * their TTL (13), PIN attempts counted before they are verified (16) and the
+ * PIN hash behind the verifier slots (24). Real Redis and Postgres.
+ */
+const RUN = randomBytes(4).toString('hex');
+const app: FastifyInstance = buildServer({ ...loadConfig(), TRUST_PROXY: true, LOG_LEVEL: 'silent' });
+const SERIAL = `KD4-ABUSE-${RUN}`;
+const PIN = '4821';
+
+const suffix = randomBytes(2).readUInt16BE(0);
+const ip = (offset: number): string => `10.${(suffix >> 8) & 255}.${suffix & 255}.${offset}`;
+const bearer = (token: string): Record<string, string> => ({ authorization: `Bearer ${token}` });
+
+const createdRollIds: string[] = [];
+const redisKeys: string[] = [];
+let device: { deviceId: string; deviceToken: string };
+let roll: { rollId: string; slug: string; hostToken: string };
+let pinRoll: { rollId: string; slug: string };
+let captureId = '';
+
+async function createRoll(body: Record<string, unknown>): Promise<typeof roll> {
+  const res = await app.inject({
+    method: 'POST',
+    url: '/api/device/rolls',
+    headers: bearer(device.deviceToken),
+    payload: { title: `Abuse ${RUN}`, ...body },
+  });
+  expect(res.statusCode).toBe(201);
+  const created = res.json<typeof roll>();
+  createdRollIds.push(created.rollId);
+  return created;
+}
+
+const remaining = (res: LightMyRequestResponse): number =>
+  Number(res.headers['x-ratelimit-remaining']);
+
+beforeAll(async () => {
+  await app.ready();
+  const registered = await app.inject({
+    method: 'POST',
+    url: '/api/studio/devices/register',
+    headers: bearer(app.config.PROVISIONING_TOKEN),
+    payload: { serial: SERIAL, product: 'KINO D4', hardwareRevision: 'v1' },
+  });
+  expect(registered.statusCode).toBe(200);
+  device = registered.json();
+  roll = await createRoll({});
+  pinRoll = await createRoll({ pin: PIN });
+
+  captureId = newId('cap');
+  await app.db.insert(schema.captures).values({
+    id: captureId,
+    captureUuid: randomUUID(),
+    rollId: roll.rollId,
+    deviceId: device.deviceId,
+    mode: 'single',
+    capturedAt: new Date(),
+    frameCount: 1,
+    resolution: '1600x1200',
+    status: 'ready',
+    visible: true,
+  });
+}, 60_000);
+
+afterAll(async () => {
+  const offsets = Array.from({ length: 30 }, (_unused, n) => n);
+  await app.redis.del(
+    ...redisKeys,
+    pinAttemptKey(pinRoll.rollId),
+    ...offsets.flatMap((n) => [
+      guestSweepKey(ip(n)),
+      guestMissIndexKey(ip(n)),
+      guestMintKey(ip(n)),
+      guestBucketKey(ip(n)),
+    ]),
+  );
+  await app.db.delete(schema.reactions).where(eq(schema.reactions.captureId, captureId));
+  await app.db.delete(schema.captures).where(eq(schema.captures.id, captureId));
+  await app.db.delete(schema.auditEvents).where(inArray(schema.auditEvents.rollId, createdRollIds));
+  await app.db.delete(schema.rollDevices).where(inArray(schema.rollDevices.rollId, createdRollIds));
+  await app.db.delete(schema.rolls).where(inArray(schema.rolls.id, createdRollIds));
+  await app.db.delete(schema.devices).where(eq(schema.devices.serial, SERIAL));
+  await app.close();
+}, 60_000);
+
+describe('slug misses on every guest slug route (finding 2)', () => {
+  it('counts an unknown slug on the PIN route, and locks the pair after ten', async () => {
+    const slug = 'ZZZZZ3';
+    redisKeys.push(guestMissKey(ip(1), slug));
+    for (let n = 0; n < 10; n += 1) {
+      const res = await app.inject({
+        method: 'POST',
+        url: `/api/rolls/${slug}/pin`,
+        headers: { 'x-forwarded-for': ip(1) },
+        payload: { pin: '0000' },
+      });
+      expect(res.statusCode).toBe(404);
+    }
+    expect(await app.redis.get(guestMissKey(ip(1), slug))).toBe('10');
+    expect(Number(await app.redis.get(guestSweepKey(ip(1))))).toBe(10);
+  });
+
+  it('counts an unknown slug on the capture list and the event stream too', async () => {
+    const slug = 'ZZZZZ4';
+    redisKeys.push(guestMissKey(ip(2), slug));
+    for (const url of [`/api/rolls/${slug}/captures`, `/api/rolls/${slug}/events`]) {
+      const res = await app.inject({ method: 'GET', url, headers: { 'x-forwarded-for': ip(2) } });
+      expect(res.statusCode).toBe(404);
+    }
+    expect(await app.redis.get(guestMissKey(ip(2), slug))).toBe('2');
+  });
+
+  it('meters PIN attempts per address alone, so a new slug buys no new budget', async () => {
+    const first = await app.inject({
+      method: 'POST',
+      url: `/api/rolls/${pinRoll.slug}/pin`,
+      headers: { 'x-forwarded-for': ip(3) },
+      payload: { pin: '9999' },
+    });
+    const second = await app.inject({
+      method: 'POST',
+      url: '/api/rolls/ZZZZZ5/pin',
+      headers: { 'x-forwarded-for': ip(3) },
+      payload: { pin: '9999' },
+    });
+    expect(remaining(second)).toBe(remaining(first) - 1);
+    await app.redis.del(pinAttemptKey(pinRoll.rollId), guestMissKey(ip(3), 'ZZZZZ5'));
+  });
+});
+
+describe('guest ids cannot multiply guest budgets (finding 4)', () => {
+  it(`gives at most ${GUEST_BUCKETS_PER_IP} ids per address their own bucket`, async () => {
+    const from = ip(4);
+    const get = (cookie?: string): Promise<LightMyRequestResponse> =>
+      app.inject({
+        method: 'GET',
+        url: `/api/rolls/${roll.slug}`,
+        headers: { 'x-forwarded-for': from, ...(cookie === undefined ? {} : { cookie }) },
+      });
+    const cookieFor = (): string => `kino_guest=${app.signCookie(newId('guest'))}`;
+
+    const byAddress = await get();
+    expect(remaining(byAddress)).toBe(RATE_LIMITS.guestRead.max - 1);
+
+    for (let n = 0; n < GUEST_BUCKETS_PER_IP; n += 1) {
+      const own = await get(cookieFor());
+      expect(remaining(own), `id ${n + 1}`).toBe(RATE_LIMITS.guestRead.max - 1);
+    }
+    // One id too many shares the address bucket, already one request down.
+    const shared = await get(cookieFor());
+    expect(remaining(shared)).toBe(RATE_LIMITS.guestRead.max - 2);
+  }, 60_000);
+
+  it('refuses a cookieless react once the address has minted its hourly ids', async () => {
+    const from = ip(5);
+    await app.redis.set(guestMintKey(from), String(GUEST_MINT_LIMIT), 'EX', 60);
+    const url = `/api/rolls/${roll.slug}/captures/${captureId}/react`;
+
+    const minted = await app.inject({ method: 'POST', url, headers: { 'x-forwarded-for': from } });
+    expect(minted.statusCode).toBe(429);
+
+    // A guest who already holds an id is not minting one.
+    const cookie = `kino_guest=${app.signCookie(newId('guest'))}`;
+    const holder = await app.inject({
+      method: 'POST',
+      url,
+      headers: { 'x-forwarded-for': from, cookie },
+    });
+    expect(holder.statusCode).toBe(200);
+  });
+});
+
+describe('an unknown bearer is charged to the address (finding 5)', () => {
+  it('shares one bucket across random device tokens from one address', async () => {
+    const get = (): Promise<LightMyRequestResponse> =>
+      app.inject({
+        method: 'GET',
+        url: '/api/device/rolls/current',
+        headers: { ...bearer(newToken('kdt').token), 'x-forwarded-for': ip(6) },
+      });
+    const first = await get();
+    const second = await get();
+    expect(first.statusCode).toBe(401);
+    expect(remaining(second)).toBe(remaining(first) - 1);
+  });
+
+  it('keeps a real device token on its own bucket', async () => {
+    const get = (headers: Record<string, string>): Promise<LightMyRequestResponse> =>
+      app.inject({
+        method: 'GET',
+        url: '/api/device/rolls/current',
+        headers: { ...headers, 'x-forwarded-for': ip(7) },
+      });
+    await get(bearer(newToken('kdt').token));
+    const real = await get(bearer(device.deviceToken));
+    expect(remaining(real)).toBe(RATE_LIMITS.deviceRead.max - 1);
+  });
+});
+
+describe('host routes and healthz carry a limit (finding 8)', () => {
+  it.each([
+    ['GET', '/api/host/session', RATE_LIMITS.hostRead.max],
+    ['GET', '/api/host/rolls/roll_missing', RATE_LIMITS.hostRead.max],
+    ['GET', '/api/host/rolls/roll_missing/captures', RATE_LIMITS.hostRead.max],
+    ['POST', '/api/host/captures/cap_missing/hide', RATE_LIMITS.hostModerate.max],
+    ['PATCH', '/api/host/captures/cap_missing/playback', RATE_LIMITS.hostPlayback.max],
+    ['POST', '/api/host/rolls/roll_missing/export', RATE_LIMITS.hostExport.max],
+    ['GET', '/api/healthz', RATE_LIMITS.health.max],
+  ] as const)('%s %s', async (method, url, max) => {
+    const res = await app.inject({ method, url, headers: { 'x-forwarded-for': ip(8) } });
+    expect(res.headers['x-ratelimit-limit']).toBe(String(max));
+  });
+});
+
+describe('counters keep their TTL (finding 13)', () => {
+  it('re-arms a counter that lost its TTL on the next increment', async () => {
+    const key = `audit-counter:${RUN}`;
+    redisKeys.push(key);
+    await app.redis.set(key, '5');
+    expect(await app.redis.ttl(key)).toBe(-1);
+    expect(await incrWithTtl(app.redis, key, 60)).toBe(6);
+    expect(await app.redis.ttl(key)).toBeGreaterThan(0);
+  });
+
+  it('does not leave a PIN lockout with no TTL locked for good', async () => {
+    const key = pinAttemptKey(pinRoll.rollId);
+    await app.redis.set(key, String(PIN_ATTEMPT_LIMIT));
+    expect((await pinLockoutOf(app.redis, pinRoll.rollId)).locked).toBe(true);
+    const ttl = await app.redis.ttl(key);
+    expect(ttl).toBeGreaterThan(0);
+    expect(ttl).toBeLessThanOrEqual(PIN_LOCKOUT_SECONDS);
+    await app.redis.del(key);
+  });
+});
+
+describe('PIN attempts are counted before they are verified (finding 16)', () => {
+  it('verifies fewer wrong PINs than the limit, however many arrive at once', async () => {
+    await app.redis.del(pinAttemptKey(pinRoll.rollId));
+    const results = await Promise.all(
+      Array.from({ length: 40 }, () =>
+        app.inject({
+          method: 'POST',
+          url: `/api/rolls/${pinRoll.slug}/pin`,
+          headers: { 'x-forwarded-for': ip(9) },
+          payload: { pin: '0000' },
+        }),
+      ),
+    );
+    const wrong = results.filter((res) => res.statusCode === 401).length;
+    const locked = results.filter((res) => res.statusCode === 429).length;
+    expect(wrong).toBeLessThan(PIN_ATTEMPT_LIMIT);
+    expect(locked).toBeGreaterThan(0);
+    await app.redis.del(pinAttemptKey(pinRoll.rollId));
+  }, 60_000);
+});
+
+describe('hashing a PIN takes a verifier slot (finding 24)', () => {
+  it('refuses hashes past the slots and the waiting line', async () => {
+    const outcomes = await Promise.allSettled(Array.from({ length: 40 }, () => hashPin('1234')));
+    const busy = outcomes.filter(
+      (outcome) => outcome.status === 'rejected' && outcome.reason instanceof PinVerifierBusyError,
+    );
+    expect(busy.length).toBeGreaterThan(0);
+    expect(outcomes.filter((outcome) => outcome.status === 'fulfilled').length).toBeGreaterThan(0);
+  }, 60_000);
+});
