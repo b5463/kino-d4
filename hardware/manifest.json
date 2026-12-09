@@ -10,7 +10,19 @@
   "artifacts": {
     "bom": {
       "path": "hardware/BOM.csv",
-      "revision": 2
+      "revision": 3
+    },
+    "bomD1Stack": {
+      "path": "hardware/BOM-D1-STACK.csv",
+      "revision": 1
+    },
+    "production": {
+      "path": "hardware/PRODUCTION.md",
+      "revision": 1
+    },
+    "unitRecordTemplate": {
+      "path": "hardware/builds/UNIT-RECORD-TEMPLATE.md",
+      "revision": 1
     },
     "wiring": {
       "path": "hardware/WIRING.md",
@@ -43,8 +55,8 @@
     "devCarrierD1": {
       "path": "hardware/pcb/kino-d4-dev-carrier",
       "revision": 1,
-      "status": "d1-design-released-manual-checks-before-order",
-      "fabricationReleased": false
+      "status": "d1-built-on-bench-since-2026-12-01",
+      "fabricationReleased": true
     }
   },
   "compatibility": {

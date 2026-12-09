@@ -9,6 +9,7 @@ Start with the question you need answered. The repository contains working contr
 | What is KINO? | [Project README](../README.md) |
 | What hardware is in D4 V1? | [Hardware reference](HARDWARE.md) |
 | How do I wire, assemble, and accept a physical unit? | [Hardware build package](../hardware/README.md) |
+| Which parts make one unit, and how is a new unit flashed, tested and recorded? | [D1 stack parts list](../hardware/BOM-D1-STACK.csv), [flash and test procedure](../hardware/PRODUCTION.md), [unit record template](../hardware/builds/UNIT-RECORD-TEMPLATE.md) |
 | What did the hardware go through to get here (every board and body revision, with pictures)? | [Making of](MAKING_OF.md) |
 | How do the applications and packages fit together? | [Architecture](ARCHITECTURE.md) |
 | How do I install, run, test, or change it? | [Development guide](DEVELOPMENT.md) |

@@ -245,6 +245,8 @@ Seller-supplied limits for the fitted harness:
 
 The 1S protection board is sold as 10 A. That number does not raise the camera's system rating. The battery harness remains the tighter sustained-current limit.
 
+This section describes the first D4-V1 concept. The D1 stack on the bench has never run on a battery: it is powered from the carrier's USB-C, and the 505573 pouch does not fit the carrier body's battery bay (56.4 × 49.4 × 6.3 mm). The cell, the charger path and the measurements that settle them are OPEN-01 in [`hardware/README.md`](../hardware/README.md#open-items).
+
 An F3A fast axial fuse sits near battery positive. The SW6106 carrier supplies the 5 V rail and supports an 18 W-class power-bank design. The exact purchased carrier is roughly 28 × 28 mm and about 11.36 mm high according to seller data. Measure it before final CAD.
 
 ## Camera power switching

@@ -55,10 +55,12 @@ def bom():
             w.writerow([value, ','.join(refs), fp, lcsc, mpn, len(refs), 'basic' if basic else 'extended'])
     with (FAB / 'BOM-D1-HANDFIT.csv').open('w', newline='', encoding='utf-8') as f:
         w = csv.writer(f)
-        w.writerow(['Designator', 'Value', 'Part', 'Note'])
+        # Qty is pieces per designator: a XIAO socket is two 1x07 strips ('2x ...'); a LINK row is one header
+        # with its shunt.
+        w.writerow(['Designator', 'Qty', 'Value', 'Part', 'Note'])
         for p in PARTS:
             if p['fit'] == 'hand':
-                w.writerow([p['ref'], p['value'], p['mpn'], p['note']])
+                w.writerow([p['ref'], 2 if p['mpn'].startswith('2x ') else 1, p['value'], p['mpn'], p['note']])
     return {'smt_lines': len(groups), 'smt_parts': len(smt), 'extended_lines': sum(1 for k in groups if not next(p['basic'] for p in smt if p['ref'] in groups[k])),
             'handfit_parts': sum(1 for p in PARTS if p['fit'] == 'hand')}
 
@@ -93,8 +95,9 @@ Assembly: SMT on the BOTTOM face only ("SIDE B" on the legend). {summary['cpl'][
 {summary['bom']['smt_lines']} BOM lines, {summary['bom']['extended_lines']} from the extended library.
 Placement coordinates: the Gerber frame (KiCad absolute origin, the board outline at x 49.3 to 167.7, y -120.1 to -49.3), Y up, mm. Rotations are KiCad's: check the assembler's preview
 for the SOT-23-6 switches (U200-U500), the diodes and the LEDs before confirming.
-Hand-fit after assembly (BOM-D1-HANDFIT.csv): XIAO sockets, the P4 JP1 socket, the C6 and remote headers,
-the four LINK headers, the shutter switch.
+Hand-fit after assembly (BOM-D1-HANDFIT.csv): eight 1x07 XIAO sockets, the 2x13 P4 JP1 socket, the C6 service header,
+the four LINK headers with their shunts, the 1812 polyfuse, the JST XH power (6-way) and shutter (2-way) sockets,
+three wire loops. No remote header and no switch on this board.
 The JLC order number goes on the text JLCJLCJLCJLC on the bottom silk.
 Checks at release: DRC {summary['checks']['drc_violations']} violations, {summary['checks']['unconnected']} unconnected,
 ERC {summary['checks']['erc_violations']} violations.

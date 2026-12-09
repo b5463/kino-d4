@@ -13,7 +13,7 @@ The [14-sheet schematic](KINO_D4_Carrier_A0.kicad_sch) is the current electrical
 | File | Purpose |
 |---|---|
 | [Release review](A02-RELEASE.md) | Release matrix (PASS / FAIL / MANUAL), resolved findings, manual checks before ordering, bring-up tests |
-| [Fab package](outputs/fab-a02/) | `fab_a02.py`: Gerbers with job file, Excellon drill, `KINO_D4_Carrier_A0_2-gerbers.zip`, placement file and grouped fab BOM |
+| [Fab package](outputs/fab-a02/) | `fab_a02.py`: Gerbers with job file, Excellon drill, `KINO_D4_Carrier_A0_2-gerbers.zip`, placement file and grouped fab BOM. The script always writes the zip. This board was never ordered and the manual checks in the release review are not done: do not upload the zip. The board that was built is [dev carrier D1](../kino-d4-dev-carrier/README.md) |
 | [Assembly front](outputs/A02-ASSEMBLY-FRONT.svg) / [back](outputs/A02-ASSEMBLY-BACK.svg) | References, courtyards and outline; rear view mirrored |
 | [Front power detail](outputs/A02-POWER-FRONT.png) / [back power detail](outputs/A02-POWER-BACK.png) | Pack entry, charger and boost region |
 | [A0.2 verification](outputs/VERIFICATION-A02.json) / [routing audit](outputs/A02-ROUTING-AUDIT.json) | Counts, geometry and capture-transfer evidence, with board digest |
