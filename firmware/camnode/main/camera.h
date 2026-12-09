@@ -131,7 +131,7 @@ bool camsensor_is_preview_resolution(const char *resolution);
 /**
  * What one camsensor_capture_by() call did, in the node's own esp_timer domain.
  *
- * This exists for the stale-frame question firmware/SYNC_FEASIBILITY.md
+ * This exists for the stale-frame question firmware/docs/history/SYNC_FEASIBILITY.md
  * raises. With fb_count=1 the driver captures one frame after the buffer is
  * released and then stalls, so a later fb_get() can return that already-queued
  * frame immediately - a photograph of the moment after the PREVIOUS readout

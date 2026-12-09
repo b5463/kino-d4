@@ -37,8 +37,9 @@
  * #280: one plate and five ruled rows, edge to edge. SHOOT is the top 192 px
  * of the panel in the launch shade; under it LOOK, GALLERY, ROLL, SETTINGS
  * and POWER are 56 px rows (6.6 mm) the panel's full width, each under a 2 px
- * ink rule, and 8 px of ink closes the page. Nothing is on one hand's side:
- * every target runs from bezel to bezel.
+ * ink rule. The page closes on the same 2 px rule: POWER's face takes the
+ * 6 px left over, where 8 px of solid ink used to stand, four times any other
+ * rule. Nothing is on one hand's side: every target runs from bezel to bezel.
  */
 #define MZ_M PAGE_M                 /* the one left edge, and the right one */
 #define MZ_PAD 24
@@ -258,7 +259,8 @@ static void menu_item(int i, int x, int y, int w, int h, bool down, bool with_wo
   fill(x, y, w, h, menu_face(i, down));
   if (i > 0) {
     fill(x, y, w, MZ_RULE, K_INK);
-    if (h > MZ_ROW_H) fill(x, y + MZ_ROW_H, w, h - MZ_ROW_H, K_INK);
+    /* POWER's rect runs to the foot: the closing rule is its last MZ_RULE px. */
+    if (h > MZ_ROW_H) fill(x, y + h - MZ_RULE, w, MZ_RULE, K_INK);
   }
   menu_words(i, x, y, w, h, menu_ink(i, down), with_word, true);
 }

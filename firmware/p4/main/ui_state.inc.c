@@ -566,3 +566,5 @@ static const faces_cascade_t *faces_cascade(void) {
 /* Item index reserved for the header's Back target on every detail screen.
  * Kept out of the 0..N-1 range so a screen's own items can be plain indices. */
 #define IT_BACK 200
+/* The header chip, on every screen with a header but STATUS: it opens STATUS. */
+#define IT_CHIP 202

@@ -492,7 +492,7 @@ static void drain_rx(channel_t *ch) {
  * (2026-12-01), again whenever the camera bank has been power-cycled and
  * whenever a channel has gone a long time without an answer. A node's
  * power cycle holds its TX line, this port's RX, at 0 V for the 1500 ms
- * the bank is off: a continuous break at 921600, the receive FIFO
+ * the bank is off: a continuous break, the receive FIFO
  * overflowing for a second and a half, and when the node came back and
  * answered, the port read nothing, for ever. Every node answered the
  * moment the P4 restarted, which reinstalls the drivers; no node had
@@ -500,22 +500,13 @@ static void drain_rx(channel_t *ch) {
  * a boot does, and costs the channel's 33 KB ring for the duration of the
  * call. Caller holds ch->lock, or is camlink_init.
  *
- * The RX interrupt at 32 of the 128 FIFO bytes, not the driver's 120 (#158):
- * every note in this file about "1.39 ms of FIFO slack" assumed the ISR
- * is asked for the first byte. It is not: UART_FULL_THRESH_DEFAULT is 120
- * (esp_driver_uart/src/uart.c), so on a continuous 8 KB chunk the ISR has
- * 8 bytes - 87 us at 921600 - before the FIFO overflows. Measured with a
- * 1 ms timer probe on this core (isr_watch.c), interrupt gaps of 1.5-2.9 ms
- * happen constantly: a cache writeback for the compositor, a gallery tile
- * decode, a worker's card write, on either core, and none of them can be
- * pinned away because the stall is the shared cache's, not one core's
- * interrupt mask. 32 gives the ISR 96 bytes, ~1.04 ms, and took the
- * four-camera capture burst from ~1 lost chunk tail per capture to 0.15-
- * 0.65. What remains is the >1.4 ms stalls, which capture.c now keeps out
- * of the transfer window entirely. Costs ~2,900 interrupts/s per channel
- * under a full transfer instead of ~770. No event queue, and no IRAM
- * interrupt flag: both were tried on 2026-08-29 and both are worse (see
- * sdkconfig.defaults for the bisect that settled the IRAM one).
+ * The RX interrupt fires at 32 of the 128 FIFO bytes (#158), not the
+ * driver's default 120. That leaves the ISR 96 bytes before an overflow:
+ * 1.04 ms at 921600 baud, 0.19 ms at 5 Mbaud (NL_BAUD_PREFERRED). Longer
+ * stalls come from cache writebacks on either core, so capture.c keeps card
+ * writes and decodes out of the transfer window. Costs ~2,900 interrupts/s
+ * per channel under a full transfer at 921600. No event queue and no IRAM
+ * interrupt flag: both measured worse (sdkconfig.defaults).
  */
 static esp_err_t channel_install(channel_t *ch) {
   const uart_config_t config = {
@@ -658,23 +649,6 @@ esp_err_t camlink_init(void) {
      * boot failure: three unwired nodes must never stop the one that is
      * wired from working. */
     esp_err_t err = channel_install(ch);
-    /*
-     * The RX interrupt at 32 of the 128 FIFO bytes, not the driver's 120 (#158).
-     *
-     * Every note in this file about "1.39 ms of FIFO slack" assumed the ISR
-     * is asked for the first byte. It is not: UART_FULL_THRESH_DEFAULT is 120
-     * (esp_driver_uart/src/uart.c), so on a continuous 8 KB chunk the ISR has
-     * 8 bytes - 87 us at 921600 - before the FIFO overflows. Measured with a
-     * 1 ms timer probe on this core (isr_watch.c), interrupt gaps of 1.5-2.9 ms
-     * happen constantly: a cache writeback for the compositor, a gallery tile
-     * decode, a worker's card write, on either core, and none of them can be
-     * pinned away because the stall is the shared cache's, not one core's
-     * interrupt mask. 32 gives the ISR 96 bytes, ~1.04 ms, and took the
-     * four-camera capture burst from ~1 lost chunk tail per capture to 0.15-
-     * 0.65. What remains is the >1.4 ms stalls, which capture.c now keeps out
-     * of the transfer window entirely. Costs ~2,900 interrupts/s per channel
-     * under a full transfer instead of ~770.
-     */
     if (err != ESP_OK) {
       klog(ch->tag, "uart%d unavailable: %s", (int)ch->uart, esp_err_to_name(err));
       continue;

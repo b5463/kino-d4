@@ -8,7 +8,7 @@
 #include "node_internal.h"
 #include "node_link/node_link.h"
 
-static const char *TAG = "node_server";
+static const char *TAG = "node_baud";
 
 /*
  * The link's speed, and the deadline a provisional one lives under.

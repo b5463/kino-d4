@@ -73,7 +73,7 @@ static void look_set_mono(bool mono) {
  * slot is the pair's page-side edge for both hands.
  */
 static int lk_pair_inner_x(void) { return from_hand(PAGE_M + 2 * GRID, LK_PICK_BTN); }
-static int lk_pair_outer_x(void) { return from_hand(PAGE_M + 2 * GRID + LK_PICK_BTN + GRID, LK_PICK_BTN); }
+static int lk_pair_outer_x(void) { return from_hand(PAGE_M + 2 * GRID + LK_PICK_BTN + PAIR_GAP, LK_PICK_BTN); }
 static int lk_next_x(void) { return s_right_hand ? lk_pair_inner_x() : lk_pair_outer_x(); }
 static int lk_prev_x(void) { return s_right_hand ? lk_pair_outer_x() : lk_pair_inner_x(); }
 static int lk_text_x0(void) {

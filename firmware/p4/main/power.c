@@ -3,6 +3,7 @@
 #include "cam_link.h"
 
 #include "board_d4v1.h"
+#include "capture.h"
 #include "config_store.h"
 #include "display.h"
 #include "driver/gpio.h"
@@ -10,8 +11,11 @@
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "fw_update.h"
 #include "hardware_validation.h"
 #include "klog.h"
+#include "maint.h"
+#include "pure.h"
 #include "taskmon.h"
 #include "ui_motion.h" /* SLEEP_SHOW_WAIT_MS, SLEEP_WIND_MS: the hand-over ui.c draws inside */
 #include "usb_link.h"
@@ -192,7 +196,8 @@ static void power_task(void *arg) {
      * a setting that only takes effect after a reboot. */
     const int dim_s = config_int("body.autoDimS", 30);
     const int sleep_s = config_int("body.sleepS", 120);
-    const int cam_s = config_int("body.camIdleTimeoutS", 300);
+    /* 0 is never; anything else is at least 30 s (pure_cam_idle_s). */
+    const int cam_s = pure_cam_idle_s(config_int("body.camIdleTimeoutS", 300));
 
     /* Sample the activity counter before deciding anything.
      *
@@ -324,7 +329,13 @@ static void power_task(void *arg) {
      * puts them back, and the sweep's ladder finds the nodes at 921600.
      */
     const bool want_bank = !s_force_sleep && (cam_s <= 0 || idle < (uint32_t)cam_s);
-    if (want_bank != s_cam_bank) {
+    /* The rail stays up under a capture, an update and maintenance: the cut
+     * would take the nodes out from under a frame or an image in flight. Asked
+     * only on the pass that would cut, and again 500 ms later. capture_busy()
+     * last: it is the one that touches the capture lock. */
+    const bool hold_bank = !want_bank && s_cam_bank &&
+                           (maint_active() || fw_update_busy() || capture_busy());
+    if (want_bank != s_cam_bank && !hold_bank) {
       if (want_bank) {
         cam_bank(true);
         camlink_bank_on();
@@ -369,7 +380,7 @@ esp_err_t power_init(void) {
   s_ready = true;
   ESP_LOGI(TAG, "POWER_READY dim %ds, sleep %ds, cam idle %ds, cam power %s",
            config_int("body.autoDimS", 30), config_int("body.sleepS", 120),
-           config_int("body.camIdleTimeoutS", 300),
+           pure_cam_idle_s(config_int("body.camIdleTimeoutS", 300)),
            s_cam_pwr_ready ? "pin driven" : "unassigned");
   klog("P4", "power up");
   TaskHandle_t h = NULL;

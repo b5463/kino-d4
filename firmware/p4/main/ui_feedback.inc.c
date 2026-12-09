@@ -1,7 +1,7 @@
 /* ui.c, part: capture strip, lens hint, card pill, timer state. Included by ui.c only. */
 
 /* ------------------------------------------------------------------ */
-/* Capture feedback and toast                                          */
+/* Capture strip, lens hint, card pill, self-timer state               */
 /* ------------------------------------------------------------------ */
 
 /**
@@ -177,7 +177,9 @@ static const char *sh_card_pill(const storage_status_t *sd) {
   /* capture.c's default too. Unparseable reserves for the largest frame,
    * as there. */
   if (!pure_parse_resolution(config_str("wiggle.resolution", "1600x1200"), &w, &h)) w = h = 0;
-  if (sd->free_bytes < pure_capture_reserve_bytes(4, w, h)) return "CARD FULL. DELETE PHOTOS IN GALLERY";
+  /* capture.c's SD_FULL line, in the pill's capitals: one wording for one fact. */
+  if (sd->free_bytes < pure_capture_reserve_bytes(4, w, h))
+    return "CARD FULL. DELETE PHOTOS OR CHANGE THE CARD";
   return NULL;
 }
 

@@ -1724,8 +1724,8 @@ esp_err_t gallery_init(void) {
    * SPIRAM allocations and one rendered line is 72 bytes. */
   /* CPU1, with ui_task and the viewfinder decoders (#158): every thumbnail
    * and frame decode in this task syncs the cache over a PSRAM tile inside a
-   * critical section, and CPU0 owns the camera link ISRs with 1.39 ms of FIFO
-   * slack. A rescan after a capture used to decode a page of tiles while the
+   * critical section, and CPU0 owns the camera link ISRs with 96 bytes of FIFO
+   * slack (cam_link.c). A rescan after a capture used to decode a page of tiles while the
    * finder was pulling four frames. */
   /* 5 KB, not 4: the 4 KB stack measured 1,324 B minimum free idle and
    * 1,248 B while the upload queue drained a hundred parked captures under

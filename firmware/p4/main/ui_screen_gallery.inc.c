@@ -61,7 +61,7 @@ _Static_assert(G_Y0 + G_PITCH + G_TILE_H + G_BLOCK <= UI_H - 2,
                "the bottom row's well runs into the window frame");
 _Static_assert(G_STRIP >= 18 && G_STRIP < G_TILE_H / 4,
                "the facts strip does not hold a line of type, or eats the picture");
-_Static_assert(2 * PAGE_M + 3 * HD_BTN_W + 2 * HD_BTN_GAP + G_PG_GAP + HD_CAP_PAD + 320 <= UI_W,
+_Static_assert(2 * PAGE_M + 3 * HD_BTN_W + 2 * HD_BTN_GAP + PAIR_GAP + HD_CAP_PAD + 320 <= UI_W,
                "the paging buttons run into the GALLERY caption and its count");
 
 static void gal_origin(int slot, int *x, int *y) {

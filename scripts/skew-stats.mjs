@@ -21,7 +21,7 @@
 // the set is what the eye sees.
 //
 // WHY MANUAL ENTRY: the ground truth for this measurement is a photograph of a
-// millisecond timing reference (firmware/SYNC_FEASIBILITY.md, "Recommended M2
+// millisecond timing reference (firmware/docs/history/SYNC_FEASIBILITY.md, "Recommended M2
 // measurement"). Reading those digits with OCR would add a dependency and a
 // failure mode to the one number the whole architecture decision rests on. A
 // human reads the frames and types them in; this script only does arithmetic.
@@ -168,7 +168,7 @@ function main() {
   console.log('  This is FRAME-level skew as photographed. It is not dispatchSpreadUs,');
   console.log('  and it is not exposure-window overlap — a rolling shutter integrates');
   console.log('  per row. The acceptance decision is photographic (see');
-  console.log('  firmware/FIRMWARE_ROADMAP.md section 10), not this number alone.');
+  console.log('  firmware/docs/history/FIRMWARE_ROADMAP.md section 10), not this number alone.');
 }
 
 main();

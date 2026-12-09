@@ -516,7 +516,8 @@ The *brute-force* limits are three wrong-PIN counters in
 - **Per roll and IPv6 /48 (`addressGroupKey`): 15 wrong PINs in 15 minutes.**
   One IPv6 site holds 65 536 /64s; without this one host moving between them
   gets a fresh five each time. The whole /48 is then refused, and only it.
-  IPv4 has no group counter.
+  IPv4 has no group counter. Subscribers who share a /48 share the fifteen;
+  that was chosen over letting one /48 trip the roll lock for everyone.
 - **Per roll, all addresses: 50 wrong PINs in 15 minutes**, the backstop
   against a guesser spread over many networks. The roll then refuses every
   PIN for 2 minutes, and until the window ends each further wrong PIN locks it
@@ -525,8 +526,10 @@ The *brute-force* limits are three wrong-PIN counters in
 Only verified wrong PINs count: a refused address or /48 adds nothing to the
 roll count. One /48 can put at most 15 into it and one IPv4 address at most 5,
 so tripping the roll lock takes four /48s or ten IPv4 addresses. A correct PIN
-forgives the wrong PINs its own address still has counted, on all three
-counters, and nobody else's.
+clears its own address count only; the /48 and roll counts keep every wrong
+PIN, so a guest behind a shared address cannot wipe a guesser's failures from
+the backstop. The accepted cost: someone who knows the PIN can mix wrong PINs
+with right ones and still push the roll count to its limit.
 
 The roll counter used to be the only one, at ten, and anyone with the link
 could hold the PIN screen shut for every new guest with ten wrong PINs every

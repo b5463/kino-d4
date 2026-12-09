@@ -10,7 +10,7 @@ The words on the glass are not here. They are in [`docs/DEVICE_COPY.md`](../docs
 
 | File | What it holds |
 |---|---|
-| `firmware/p4/main/ui.c` | Every screen, the hit test, the moves, the UI task. No NVS and no filesystem: the Twin compiles it to wasm. |
+| `firmware/p4/main/ui.c` | The includes, the launch shade (`ui_set_launch_index()`), and the #include list of its parts (The parts of `ui.c`, below): every screen, the hit test, the moves, the UI task. No NVS and no filesystem: the Twin compiles it to wasm. |
 | `firmware/p4/main/ui.h` | `ui_start()`, `ui_set_launch_index()`, `ui_liveness()`, and the screen over KDP: `ui_shot_ask()`, `ui_tap_post()`, `ui_key_post()`, `ui_plate_post()`. |
 | `firmware/p4/main/ui_theme.h` | `RGB()`, the launch shade names, the type roles and `K_PAIRS`. |
 | `firmware/p4/main/ui_palette.h` | Generated from the palette JSON by `scripts/gen-device-palette.mjs`. Never edited by hand. |
@@ -24,26 +24,65 @@ The words on the glass are not here. They are in [`docs/DEVICE_COPY.md`](../docs
 | `firmware/p4/host_preview/preview.c` | Renders every screen for both hands and audits them. |
 | `firmware/p4/twin_ui/twin_ui.c` | The same `ui.c` in KINO Twin. |
 
+### The parts of `ui.c`
+
+`ui.c` is one translation unit. It #includes these parts in this order, each once; a part sees everything above it and none compiles on its own. "`ui.c`" elsewhere in this file means the unit: a name is in whichever part the table says.
+
+| Part, under `firmware/p4/main/` | What it holds |
+|---|---|
+| `ui_layout.inc.c` | The grid, header and button metrics, `from_hand()`, list and photo-well geometry. |
+| `ui_state.inc.c` | Screen and dialog tables, canvas window helpers, per-pass caches, the display-list recorder, the UI statics. |
+| `ui_draw_shape.inc.c` | Primitives: `px_set()`, `fill()`, `mix()`, contrast, severity words, `frame()`, `outline()`. |
+| `ui_draw_surface.inc.c` | Surfaces, the scrim and its PIE path, the focus ring, `draw_bits()`. |
+| `ui_draw_text.inc.c` | Audit hooks, glyph blend, `text()` and its fit and wrap helpers. |
+| `ui_marks_controls.inc.c` | The four-mark, `mask_blit()`, marks, the shared controls (`ctl_face()`), config writes, `toast()`, flash and mode, easing. |
+| `ui_start_mark.inc.c` | The start's mark drawing. |
+| `ui_anim.inc.c` | Card lock, KDP block, plate, render callbacks, the move driver, cadence and ramp reports. |
+| `ui_anim_start.inc.c` | The start's state machine, move starts, `anim_tick()`, power-down. |
+| `ui_chrome.inc.c` | The header, its readings and its chip, rows, fact rows, toggle, segments, `human_bytes()`. |
+| `ui_screen_menu.inc.c` | The menu: geometry, words, `draw_menu()`. |
+| `ui_finder.inc.c` | SHOOT statics and layout, the finder views, `sh_blit()`, the finder measurement task, `draw_finder_one()`. |
+| `ui_displaylist.inc.c` | `blit_rows()`, `blit_half()`, `dl_exec()`, `dl_replay()`, `dl_profile()`, `ui_render()`. |
+| `ui_screen_shoot.inc.c` | `shoot_look_name()`, `sh_panel()`, `draw_shoot()`. |
+| `ui_screen_look.inc.c` | LOOK: layout, look plumbing, `draw_look()`. |
+| `ui_screen_gallery.inc.c` | GALLERY: the grid, `draw_gallery()`. |
+| `ui_screen_photo.inc.c` | PHOTO: open and release. |
+| `ui_photo_wiggle.inc.c` | PHOTO: the match task and the wiggle player. |
+| `ui_photo_actions.inc.c` | PHOTO: pixels, favourite, send to Roll, pin, stepping. |
+| `ui_photo_draw.inc.c` | PHOTO: `draw_photo()`. |
+| `ui_screen_roll.inc.c` | ROLL: the QR, `draw_roll()`. |
+| `ui_screen_settings.inc.c` | Settings tables and summaries, STATUS, SETTINGS, DISPLAY, SOUND. |
+| `ui_screen_system.inc.c` | CONNECTION, STORAGE, ABOUT, POWER. |
+| `ui_dialog.inc.c` | Dialogs: spec, geometry, `draw_dialog()`. |
+| `ui_feedback.inc.c` | Capture strip, lens hint, card pill, self-timer state. |
+| `ui_feedback_banner.inc.c` | Sleep mark, banners, landing inks, the capture banner. |
+| `ui_feedback_toast.inc.c` | Toast, calibration task, `draw_screen()`. |
+| `ui_nav.inc.c` | `draw_placed()`, `render_start()`, `open_frame()`, `go()` and `go_back()`, `item_count()`. |
+| `ui_hit.inc.c` | Hit testing. |
+| `ui_input.inc.c` | `dialog_commit()`, `activate()`, shutter and timer, the key queue. |
+| `ui_task_polls.inc.c` | Liveness, `ui_boot()`, first start, undo, storage events, boot bench, sleep-safe state, polls. |
+| `ui_task.inc.c` | The KDP half, `ui_touch()`, the plate and shot pass, `ui_pass()`, `ui_task()`, `ui_start()`. |
+
 ## Screen map
 
 Logical space is `UI_W` x `UI_H`, 800 x 480 px, landscape. The panel's own long axis is vertical; `gfx.c` turns each tile on the way out.
 
 | Screen | Opened from | Back goes to | What it does |
 |---|---|---|---|
-| `SCR_MENU` | Boot, and Back from the top level | stays | The SHOOT plate across the top 192 rows of the glass and five rows under it, bezel to bezel: LOOK, GALLERY, ROLL, SETTINGS, POWER. Each row carries its index (`01`..`05`) and, at its right edge, the look in use, the photo count or the firmware version. |
-| `SCR_SHOOT` | The SHOOT plate | `SCR_MENU` | The four streams, a quarter of the panel each, edge to edge. A MENU button on the hand's side. A 34 px status bar at the foot with the look, the mode, the flash when one is fitted (`capture_has_flash()`; D4-V1 has none, so no flash panel and no gap, and the look's panel takes the room), the four (with a count such as 3/4 beside them only when one is missing), STUDIO while Studio talks, and the card only when it is missing or under `COND_CARD_LOW_SHOTS` photographs left and the card pill is not saying it (during the count, which hides the pill, the bar keeps it); a press on the decisions opens LOOK. Outermost at the bar's hand end, the TIMER panel: TIMER OFF in `K_INK_QUIET` or TIMER 10 S in `K_INK`, its own target in the same `SH_LOOK_HIT_H` band, out to the hand's edge. The look's panel takes what is left and cuts a long name with an ellipsis. A pane with no picture says NO PICTURE over a 248 x 52 RESTART THE CAMERAS button; the button is the target, not the pane. |
+| `SCR_MENU` | Boot, and Back from the top level | stays | The SHOOT plate across the top 192 rows of the glass and five rows under it, bezel to bezel: LOOK, GALLERY, ROLL, SETTINGS, POWER. The page closes on one `MZ_RULE` px rule; POWER's face takes the 6 px above it. Each row carries its index (`01`..`05`) and, at its right edge, the look in use, the photo count or the firmware version. |
+| `SCR_SHOOT` | The SHOOT plate | `SCR_MENU` | The four streams, a quarter of the panel each, edge to edge. A MENU button on the hand's side. A 34 px status bar at the foot with the look, the mode, the flash when one is fitted (`capture_has_flash()`; D4-V1 has none, so no flash panel and no gap, and the look's panel takes the room), the four (with a count such as 3/4 beside them only when one is missing), STUDIO while Studio talks, and the card only when it is missing or under `COND_CARD_LOW_SHOTS` photographs left and the card pill is not saying it (during the count, which hides the pill, the bar keeps it); a press on the decisions opens LOOK. Outermost at the bar's hand end, the TIMER panel: TIMER OFF in `K_INK_QUIET` or TIMER 10 S in `K_INK`, its own target in the same `SH_LOOK_HIT_H` band, out to the hand's edge. The look's panel takes what is left and cuts a long name with an ellipsis. A pane with no picture says NO PICTURE over a 248 x 52 RESTART THE CAMERAS button; the button is the target, not the pane. At the far top corner from MENU, the VIEW button (`SH_IT_VIEW`, `sh_view_x()`): its words are the view that is up (`FINDER_NAMES`), a tap goes to the next and writes `shoot.finder` (`finder_view()`). 1 LENS, the default, is the aiming lens (`match_ref()`) the width of the glass above the bar, from its finer preview when it has one. 4 LENSES is the four panes. LIVE is the bench view: the four lenses stepped as the photograph would play them, each shifted by its measured correction, with one line of numbers at the top. 1 LENS and LIVE draw the pin box, the window the next photograph is pinned on: a face on the aiming lens when one is found, else the middle of the frame, a `K_INK` outline between two of `K_GROUND`. Under it (above it when the box reaches the bar) one depth line on a `K_FACE` panel: GOOD DEPTH, FLAT. STEP CLOSER under `FM_FLAT_PX` tile pixels between the box's plane and the far plane, TOO CLOSE. STEP BACK over `FM_MUCH_PX`, or NOTHING TO PIN. AIM AT A FACE when the box did not match between the aiming lens and its neighbour (`CAL_MIN_CONF`). The measurement runs on its own task every `FM_PERIOD_MS`, never while a photograph is in flight; a reading older than 2 s draws no box and no line. |
 | `SCR_LOOK` | The LOOK row, or the SHOOT bar | `SCR_MENU`, or `SCR_SHOOT` when opened from it | The look picker, COLOUR or B&W, WIGGLE or QUAD, FLASH AUTO, ON or OFF only with a flash fitted (`capture_has_flash()`: with none the row is two columns, MODE nearer the hand, and no FLASH item is drawn or hit; FN steps nothing), and in QUAD which lens: ALL, or a lens as the four-mark with its cell lit (`lens_glyph()`), no camera numbers. |
 | `SCR_GALLERY` | The GALLERY row | `SCR_MENU` | Three by two tiles of 252 x 189 px, the page pair in the header, `n / N` beside the title. |
 | `SCR_PHOTO` | A gallery tile, and after a shot | `SCR_GALLERY`; `SCR_SHOOT` after a shot | The photograph in a 600 x 450 well, playing. A 162 px column on the hand's side: the facts, previous and next, DELETE, SEND TO ROLL, FAVOURITE. The facts lead with the date, NO DATE when the clock never was (`pure_epoch_plausible()`), then the mode, then PHOTO 37, the place in the gallery (`photo_pos()`), all in `K_TYPE_CAPTION` and no wider than `PH_FACT_W`; no capture number. Previous and next cross gallery pages: past a page's edge the page turns, the photograph stays up, and the near end of the new page opens once the gallery task has read it (`photo_seek_poll()`; the grid after `PHOTO_SEEK_MAX_US`). A page turn owed when the sleep starts waits for the wake, as the review clock after a shot does: neither paints over the wind-down. Only the roll's two ends are dead. A horizontal swipe on the well steps it too, leftwards to the next for either hand (`pure_swipe_dir()`, judged on the lift); while it is down it presses nothing. |
 | `SCR_ROLL` | The ROLL row | `SCR_MENU` | The QR a guest scans, the address, the code, one word for the connection, and the counts from the card. |
 | `SCR_SETTINGS` | The SETTINGS row | `SCR_MENU` | Six rows: Display, Sound, Connection, Storage, About, Status. |
 | `SCR_DISPLAY` | Settings | `SCR_SETTINGS` | Dim after, sleep after, how long a shot stays up, camera idle. |
-| `SCR_SOUND` | Settings | `SCR_SETTINGS` | The shutter sound, button and shutter sound on or off, volume. |
-| `SCR_CONNECTION` | Settings | `SCR_SETTINGS` | Six facts at a 42 px pitch, and the time-zone pair. |
-| `SCR_STORAGE` | Settings | `SCR_SETTINGS` | Card, free space, photos, the used bar, DELETE ALL PHOTOS, FORMAT CARD. |
+| `SCR_SOUND` | Settings | `SCR_SETTINGS` | The shutter sound in a `SN_PICK_H` px row with its picker pair at the hand's end, button and shutter sound on or off, volume. No row index: none of the rows opens a screen. Frames and notes start at `PAGE_M`, type at `PAGE_M` + `INSET_TEXT`; the pair, the switches and the volume band end on one edge, `INSET_TEXT` inside the margin. |
+| `SCR_CONNECTION` | Settings | `SCR_SETTINGS` | Six facts at a 42 px pitch, and the time-zone pair: two framed 64 x 52 buttons at the hand's end, - left of +, the zone reading on the far side. |
+| `SCR_STORAGE` | Settings | `SCR_SETTINGS` | Card, free space, photos (a dash with no card mounted), the used bar, DELETE ALL PHOTOS, FORMAT CARD. Both rows are destructive rows (`ROW_DANGER`). |
 | `SCR_ABOUT` | Settings | `SCR_SETTINGS` | The unit's facts, each camera's firmware and sensor, MADE BY and the ODD JOBS mark, a help QR. |
-| `SCR_STATUS` | Settings | `SCR_SETTINGS` | Every condition, worst first. RESTART THE CAMERAS, and MEASURE AGAIN once the four have been measured. |
-| `SCR_POWER` | The POWER row | `SCR_MENU` | Restart, Shut down (drawn disabled: the slide is the switch), Factory reset. |
+| `SCR_STATUS` | Settings, and the header chip on any screen | `SCR_SETTINGS` | Every condition, worst first, as readings: no fill, a hairline between them. Directly under the last one (`sts_action_y()`), the actions as framed controls: RESTART THE CAMERAS, and MEASURE CAMERAS AGAIN under it once the four have been measured. An action the page has no room for is not drawn. |
+| `SCR_POWER` | The POWER row | `SCR_MENU` | Restart, Shut down (drawn disabled: the slide is the switch), Factory reset (a destructive row). RESTART and FACTORY RESET confirmed while a photograph is in flight or anything holds the capture (`capture_busy()`) do nothing and toast Wait for the photo to save. |
 
 Rules that hold on every screen:
 
@@ -52,14 +91,15 @@ Rules that hold on every screen:
 - A screen sets `s_list_top` while it draws, and the hit test reads it afterwards. A rectangle the hit test computes on its own is the bug `ui.c` kept finding.
 - After a good shot on SHOOT the photograph opens for review, for the longer of `shoot.displayAfterShotS` and `MOTION_REVIEW_MIN_S`, plus `MOTION_REVIEW_TAIL_MS`, then returns to the finder as a back move. `-1` holds it until a touch. While its clock runs and nothing has touched it, the shutter fires and the finder slides back in; `shutter_now()` acknowledges the report still up first. With TIMER 10 S on, that press starts the count, which runs on the finder. A report that lands while the self-timer counts opens no review: it stays on SHOOT's banner, and the count's end acknowledges it. A touch stops the clock, and the shutter then only opens the finder. BACK and a confirmed DELETE end on SHOOT, DELETE with the undo toast; the next photograph clears that toast. The clock never carries an open dialog off. Under HOLD the first press acknowledges and the next opens the finder. PHOTO opened from GALLERY has none of this. On PHOTO the capture strip is a card inside the photo well (`PH_STRIP_Y`), clear of the column, and a toast sits above it.
 
-Dialogs are questions and nothing else. Seven exist: `DLG_RESTART`, `DLG_DELETE`, `DLG_DELETE_ALL`, `DLG_FORMAT`, `DLG_FACTORY`, `DLG_WELCOME` and `DLG_UPDATED`. Focus starts on the safe action, the lower row: Cancel, or Keep on `DLG_DELETE` (`dlg_safe_word()`). What a question is about sits between its title and its sentence: DELETE shows the photograph, its gallery tile at half size (`photo_thumb()` through `blit_half()`, a 2 x 2 integer mean; nothing is decoded for it, and with no tile in memory at the open the question is drawn without it), and DELETE ALL and FORMAT CARD show the photographs they take in `K_TYPE_TITLE` (`dlg_count()`). The room is fixed when the question opens (`dialog_open()`) and does not change while it is up, so no row moves under a finger: a tile dropped since the open leaves its box in `K_OFF`, the one field left on a dialog, and the count line is kept empty until the card is counted. `dlg_content_poll()` repaints the question when its tile or its count changes. A sleep closes an open question with the safe action; the two notes stay. Something the camera is doing, rather than asking, is a strip or a row, never a dialog.
+Dialogs are questions, and two notes. Seven exist: `DLG_RESTART`, `DLG_DELETE`, `DLG_DELETE_ALL`, `DLG_FORMAT`, `DLG_FACTORY`, `DLG_WELCOME` and `DLG_UPDATED`. A question has two rows and focus starts on the safe action, the lower row: Cancel, or Keep on `DLG_DELETE` (`dlg_safe_word()`). The two notes, `DLG_WELCOME` and `DLG_UPDATED`, ask nothing and have one row, GOT IT or OK (`dlg_rows()`). What a question is about sits between its title and its sentence: DELETE shows the photograph, its gallery tile at half size (`photo_thumb()` through `blit_half()`, a 2 x 2 integer mean; nothing is decoded for it, and with no tile in memory at the open the question is drawn without it), and DELETE ALL and FORMAT CARD show the photographs they take in `K_TYPE_TITLE` (`dlg_count()`). The room is fixed when the question opens (`dialog_open()`) and does not change while it is up, so no row moves under a finger: a tile dropped since the open leaves its box in `K_OFF`, the one field left on a dialog, and the count line is kept empty until the card is counted. `dlg_content_poll()` repaints the question when its tile or its count changes. A sleep closes an open question with the safe action; the two notes stay. Something the camera is doing, rather than asking, is a strip or a row, never a dialog.
 
 ## The hand
 
 The shutter sits on the body's top wall at the +X end. The right hand holds that end, and the only digit free for the glass is the right thumb, pivoting at the panel's right edge. It reaches about 45 mm, the right 400 px.
 
 - Chrome goes on the hand's side. `body.hand` is read once per frame into `s_right_hand`, and every rectangle with a side is an inset from the hand's edge through `from_hand()`. A left-handed shooter is a config write, not a layout.
-- Back is a 52 px square at the hand's edge of the header. On GALLERY the page pair sits inward of it. PREV is always the left of a pair, on GALLERY, PHOTO and LOOK: the slots mirror with the hand, reading order does not.
+- Back is a 52 px square at the hand's edge of the header. On GALLERY the page pair sits inward of it. PREV is always the left of a pair, on GALLERY, PHOTO, LOOK and SOUND, and - the left of + on CONNECTION: the slots mirror with the hand, reading order does not. The two buttons of a pair are `PAIR_GAP` apart on every screen.
+- The header chip is a target (`IT_CHIP`, `hd_chip_at()`): its words and 13 px each side, the band's height, kept inside the title's side of the bar so it never reaches Back or the page pair. It opens STATUS and inverts under a finger. The rest of the band goes back. On STATUS it is a reading.
 - The photo column and the finder's MENU button sit on the hand's side too. The menu has no side since #280: the plate and the rows run the panel's full width.
 - `HEAD_H` is fixed at 62 px on every detail screen.
 - Every touch target is at least 52 px in both directions: 6.1 mm at 8.5 px/mm. On SHOOT and PHOTO, where chrome sits on a picture, the target reaches `HIT_SLOP` past the drawn button.
@@ -106,7 +146,7 @@ Since #280 the ground is blue, 1A22E0, and the ink is MAO's F1ECE2. The camera n
 | `K_GROUND` | 1A22E0 | 0x191C | 1.00 | Every screen's face, the finder, the photograph, the start, sleep. |
 | `K_SCRIM` | 000000 | 0x0000 | 2.39 | The scrim over a screen, the panel going dark. |
 | `K_SURFACE` | 2028E6 | 0x215C | 1.05 | One step off the page. Little is still filled with it since #280: `K_TOAST` points at it but the toast is drawn inverted. |
-| `K_ROW` | 2831F0 | 0x299E | 1.19 | A row face where one is still filled: STATUS's condition rows, SOUND's switch rows, the time-zone pair. |
+| `K_ROW` | 2831F0 | 0x299E | 1.19 | Kept for the name and for `K_PAIRS`. Nothing is filled with it: STATUS's conditions and the time-zone pair were the last. |
 | `K_RULE` | 4B53FF | 0x4A9F | 1.63 | The hairline between facts, the frame of a dead control, the outline of the photograph's well. |
 | `K_OFF` | 3038C8 | 0x31D9 | 1.08 | An empty four-mark cell, a segment under a finger, a dialog's photograph while it is not in memory. Only `K_INK` goes on it. |
 | `K_EDGE` | B9BCFF | 0xBDFF | 5.01 | The edge of a thing you can press. 3.37 on `K_OFF`. |
@@ -152,19 +192,19 @@ The SHOOT plate changes colour on each start. `K_LAUNCH` holds four shades: acid
 
 | Event or state | Fill | Ink |
 |---|---|---|
-| A list row at rest | `K_GROUND`, a 2 px `K_INK` rule under it; a page-wide row's rule runs to both bezels | `K_INK`, its index in `dim_ink()` |
-| A button at rest (Back, pager, picker, MENU, the photo column) | `K_GROUND`, a 2 px `K_INK` frame (`ctl_face()`) | `K_INK` |
+| A list row at rest | `K_GROUND`, a 2 px `K_INK` rule under it; a page-wide row's rule, and its fill under a finger, run to both bezels | `K_INK`, its index in `dim_ink()` |
+| A button at rest (Back, pager, picker, the time-zone pair, a STATUS action, MENU, VIEW, the photo column) | `K_GROUND`, a 2 px `K_INK` frame (`ctl_face()`) | `K_INK` |
 | A control under a finger | `K_ON` | `K_ON_INK` |
 | A dead control | `K_GROUND`, a 1 px `K_RULE` frame | `dim_ink(K_INK_QUIET, K_GROUND)` |
 | Selected segment, toggle on, the LOOK target | `K_SEL` | `K_SEL_INK` |
 | A segment that is not the live one | `K_GROUND`; `K_OFF` under a finger | `K_INK` |
 | Disabled row | `K_GROUND`, no chevron | `dim_ink(K_INK, K_GROUND)` |
-| Destructive row at rest | `K_GROUND`, its rule in `K_FAULT_INK` | `K_FAULT_INK` |
+| Destructive row at rest (DELETE ALL PHOTOS, FORMAT CARD, FACTORY RESET, a dialog's erasing action) | `K_GROUND`, its rule in `K_FAULT_INK` | `K_FAULT_INK`; `dim_ink()` when disabled |
 | Destructive row pressed, DELETE pressed | `K_FAULT` | `K_GROUND` |
-| Card pill and lens hint on SHOOT | `K_FAULT` pill | `K_GROUND` |
+| Card pill and lens hint on SHOOT | `K_FAULT` pill, centred, and never closer than `GRID` to MENU or VIEW | `K_GROUND` |
 | First-use hint on SHOOT | `K_INK` pill | `K_GROUND` |
 | Severity on a STATUS row: PROBLEM, CHECK, NOTE | a 4 px bar beside the row | `K_FAULT_INK`, `K_INK`, `K_INK_QUIET`, always with the word |
-| The header chip | none | `K_FAULT_INK` on a FAULT, `K_INK` on a WARN; the readings beside it `K_INK_QUIET` |
+| The header chip | none; `K_ON` under a finger | `K_FAULT_INK` on a FAULT, `K_INK` on a WARN, `K_ON_INK` under a finger; the readings beside it `K_INK_QUIET` |
 | Toast | `K_ON` | `K_ON_INK` |
 | Menu rows | `K_GROUND`, a `MZ_RULE` px `K_INK` rule; `K_ON` under a finger | `K_INK`; `K_ON_INK` under a finger |
 | SHOOT plate | `K_ACCENT`; `K_ACCENT_DOWN` under a finger | `K_ACCENT_INK` |
@@ -228,6 +268,8 @@ One set of numbers for every screen. A stack of rows is checked against the page
 | `R_PILL` | h / 2 | As `R_CARD`: a pill is drawn square. |
 | `ROW_H` | 64 | A list row's pitch on a detail screen. |
 | `ROW_GAP` | 8 | Between list rows. The row's rule sits at the top of the gap. |
+| `PAIR_GAP` | 8 | Between the two buttons of a pair: GALLERY's pages, PHOTO, LOOK, SOUND, the time zone. |
+| `SN_PICK_H` | 64 | SOUND's picker row: its 52 px buttons 6 px clear of the rule above and below. |
 | `LIST_TOP_DEFAULT` | 79 | Where a list starts when it fills the body. A shorter body is centred by `body_top()`. |
 | `MZ_CARD_W` | 800 | The SHOOT plate: the panel's full width, `MZ_CARD_H` tall. |
 | `MZ_ROW_W` | 800 | A menu row: the panel's full width. |
@@ -416,4 +458,4 @@ On the bench, for a change to drawing or memory:
 
 ## Earlier documents
 
-D4_UI.md and WORLD.md under `firmware/`, and the UI half of `firmware/D4_INTERACTION.md` described interfaces that were built, looked at and replaced. The first two files are removed; the third points here. Their text is in git history at `acbd722`.
+D4_UI.md and WORLD.md under `firmware/`, and the UI half of `firmware/docs/history/D4_INTERACTION.md` described interfaces that were built, looked at and replaced. The first two files are removed; the third points here. Their text is in git history at `acbd722`.

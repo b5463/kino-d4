@@ -1567,7 +1567,7 @@ by the 112.4 ms frame period. The dominant term is free-running sensor phase.
 **Against the target.** `gradeSkew()` in `packages/kdp/src/protocol/timing.ts`
 calls under 2 ms usable and over 10 ms "not a synchronized capture", for
 *effective exposure*. Frame-start spread alone is a median of 42 ms and a p95
-of 103 ms. `firmware/SYNC_FEASIBILITY.md` already records that the V1 exposure
+of 103 ms. `firmware/docs/history/SYNC_FEASIBILITY.md` already records that the V1 exposure
 target is unreachable on free-running OV3660s; this run measures the gap at
 n=100 under the shipping condition rather than inferring it.
 

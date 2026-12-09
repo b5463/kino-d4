@@ -38,6 +38,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "pure.h"
 #include "roll_queue.h"
 
 /**
@@ -62,7 +63,44 @@
  */
 #define ROLL_HTTP_CARD_YIELD_DETAIL "the card went to a capture"
 
+/*
+ * The device token and the server it was issued by.
+ *
+ * The token is sent to one origin only (scheme, host, port: pure_api_origin),
+ * recorded in NVS beside it. network.apiBase is writable over USB, and without
+ * this a SET_CONFIG naming another server had the camera hand that server its
+ * bearer token on the next upload. When the API base in effect moves to
+ * another origin the stored credential is erased and the camera has to be
+ * registered again. A token with no origin on record (stored before 0.4.77)
+ * takes the base in effect at boot.
+ *
+ * The default build has no HTTP client and sends the token nowhere, so there
+ * these are no-ops and a token it stores is bound by the first radio image.
+ */
+
+/** The API base in effect before a config change, for roll_http_base_changed. */
+typedef struct {
+  char base[PURE_API_BASE_MAX + 1];
+} roll_http_base_mark_t;
+
 #ifdef KINO_RADIO
+
+/** Take the mark before anything that can change network.apiBase. */
+void roll_http_base_mark(roll_http_base_mark_t *m);
+/**
+ * After it. `credential_new`: the same change stored a new token, which is
+ * bound to the base now in effect. Otherwise a stored token whose origin is
+ * not the new base's is erased.
+ */
+void roll_http_base_changed(const roll_http_base_mark_t *m, bool credential_new);
+/** Record the base in effect as the origin of the token just stored. */
+void roll_http_credential_bind(void);
+/** Once at boot, after roll_state_init(): bind a token with no origin on
+ *  record, erase one whose origin is not the base in effect. */
+void roll_http_credential_boot(void);
+/** True when the stored token may be sent to `base`. Erases it when not;
+ *  false also when there is none. Every authenticated request asks. */
+bool roll_http_credential_allowed(const char *base);
 
 /** Largest response body this module keeps. The API's device replies are a
  * handful of fields; anything larger is not a reply we understand and is
@@ -173,6 +211,17 @@ size_t roll_http_file_size_ex(const char *file_path, bool *card_busy);
  * capture asked for the card mid-hash) separately from a read failure. */
 bool roll_http_sha256_file_ex(const char *file_path, size_t offset, size_t len, char *hex,
                               size_t cap, bool *card_busy);
+
+#else /* !KINO_RADIO */
+
+static inline void roll_http_base_mark(roll_http_base_mark_t *m) {
+  if (m != NULL) m->base[0] = '\0';
+}
+static inline void roll_http_base_changed(const roll_http_base_mark_t *m, bool credential_new) {
+  (void)m;
+  (void)credential_new;
+}
+static inline void roll_http_credential_boot(void) {}
 
 #endif /* KINO_RADIO */
 

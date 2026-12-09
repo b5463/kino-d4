@@ -13,6 +13,8 @@ import { addressGroupKey, addressKey } from '../net/addressKey';
  *    without this a single host that moves between them gets a fresh five each
  *    time. At 15 the whole /48 is refused, and only it. IPv4 has no group
  *    counter: the group would be the address itself.
+ *    Accepted cost: subscribers who share a /48 share 15 wrong PINs per roll
+ *    per 15 min, chosen over letting one /48 trip the roll lock for everyone.
  *
  * 3. Per roll, the backstop against a guesser spread over many networks: 50.
  *    The roll then refuses every PIN for two minutes, and until the window
@@ -23,12 +25,12 @@ import { addressGroupKey, addressKey } from '../net/addressKey';
  * it and one IPv4 address at most 5: reaching 50 takes four /48s or ten IPv4
  * addresses.
  *
- * A correct PIN forgives the wrong PINs its own address still has counted: the
- * address count is cleared and the same number comes off the group and roll
- * counts. So a crowd on one venue address that fumbles now and then does not
- * lock itself out, and a caller who knows the PIN cannot build up the roll
- * count by mixing wrong PINs with right ones. Nobody else's failures are
- * forgiven: guests arriving during an attack do not reset the backstop.
+ * A correct PIN clears its own address count and nothing else, so a crowd on
+ * one venue address that fumbles now and then does not lock itself out. The
+ * group and roll counts keep every wrong PIN: behind a shared address a
+ * guest's correct PIN must not wipe a guesser's failures from the backstop.
+ * Accepted cost: someone who knows the PIN can mix wrong PINs with right ones,
+ * never lock his own address, and still push the roll count to its limit.
  *
  * The roll counter used to be the only one, at ten: anyone with the link could
  * post ten wrong PINs every fifteen minutes and keep every new guest out.
@@ -218,23 +220,9 @@ end
 if rollLocked then return {-2, tonumber(ARGV[5])} end
 return {1, 0}`;
 
-/**
- * A correct PIN: the address's count is cleared and the same number comes off
- * the group and roll counts. DECRBY keeps a key's TTL. A roll lock already set
- * runs its two minutes.
- */
+/** A correct PIN: the address's count is cleared, the group's and the roll's are not. */
 const SUCCEED = `${LUA_RELEASE}
-local function forgive(key, n)
-  local have = tonumber(redis.call('GET', key) or '0')
-  if have <= 0 then return end
-  if n >= have then redis.call('DEL', key) else redis.call('DECRBY', key, n) end
-end
-local mine = tonumber(redis.call('GET', KEYS[1]) or '0')
-if mine > 0 then
-  redis.call('DEL', KEYS[1])
-  forgive(KEYS[3], mine)
-  if grouped then forgive(KEYS[6], mine) end
-end
+redis.call('DEL', KEYS[1])
 releaseAll()
 return 1`;
 
@@ -315,7 +303,7 @@ export async function recordPinFailure(
   return lockOf(await run(redis, FAIL, rollId, ip));
 }
 
-/** A correct PIN: forgives this address's wrong PINs on the roll and releases its slots. */
+/** A correct PIN: clears this address's count on the roll and releases its slots. */
 export async function recordPinSuccess(redis: Redis, rollId: string, ip: string): Promise<void> {
   await run(redis, SUCCEED, rollId, ip);
 }

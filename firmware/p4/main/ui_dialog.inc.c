@@ -81,8 +81,8 @@ static void dialog_spec(dlg_spec_t *d) {
   }
 }
 
-/* The safe answer, the lower row. On DELETE it says what it does to the
- * photograph on the question: KEEP, not a CANCEL that names nothing. */
+/* The safe answer, a question's lower row. On DELETE it says what it does to
+ * the photograph on the question: KEEP, not a CANCEL that names nothing. */
 static const char *dlg_safe_word(void) {
   if (s_dialog == DLG_DELETE) return "Keep";
   return "Cancel";
@@ -98,9 +98,14 @@ static const char *dlg_safe_word(void) {
  */
 static void dialog_open(dialog_t d) {
   s_dialog = d;
-  s_dlg_focus = 0;
+  /* On the safe row; a note has one row, item 1. */
+  s_dlg_focus = (d == DLG_WELCOME || d == DLG_UPDATED) ? 1 : 0;
   s_dlg_thumb = d == DLG_DELETE && photo_thumb() != NULL;
 }
+
+/* The two notes ask nothing: one row, GOT IT or OK, and it closes the note.
+ * A CANCEL under it offered a choice that did not exist. */
+static int dlg_rows(void) { return (s_dialog == DLG_WELCOME || s_dialog == DLG_UPDATED) ? 1 : 2; }
 
 /* DELETE's room for the photograph: kept from the open (dialog_open()). */
 static bool dlg_thumb_on(void) { return s_dialog == DLG_DELETE && s_dlg_thumb; }
@@ -153,18 +158,18 @@ static int dlg_extra_h(void) {
   if (dlg_erasure()) return K_TYPE_TITLE->line_h;
   return 0;
 }
-/* Title, the extra, question, optional line, then the two rows and the
- * bottom pad. */
+/* Title, the extra, question, optional line, then the rows (dlg_rows()) and
+ * the bottom pad. */
 #define DLG_H(sub) (DLG_TOP + K_TYPE_CAPTION->line_h + GRID + dlg_extra_h() + K_TYPE_BODY_L->line_h + \
-                    ((sub) ? K_TYPE_BODY->line_h + GRID : 0) + 3 * GRID + 2 * DLG_ROW_H + DLG_ROW_GAP + \
-                    DLG_PAD)
+                    ((sub) ? K_TYPE_BODY->line_h + GRID : 0) + 3 * GRID + dlg_rows() * DLG_ROW_H + \
+                    (dlg_rows() - 1) * DLG_ROW_GAP + DLG_PAD)
 _Static_assert(GALLERY_TILE_W / 2 <= DLG_W - 2 * DLG_PAD, "the photograph is wider than the question");
 #define DLG_Y(sub) ((UI_H - DLG_H(sub)) / 2)
 #define DLG_ROW_X (dlg_x() + DLG_PAD)
 #define DLG_ROW_W (DLG_W - 2 * DLG_PAD)
 /* Row POSITION `i`, top to bottom. The item at a position is dlg_item_at(). */
 #define DLG_ROW_Y(sub, i) \
-  (DLG_Y(sub) + DLG_H(sub) - DLG_PAD - (2 - (i)) * DLG_ROW_H - (1 - (i)) * DLG_ROW_GAP)
+  (DLG_Y(sub) + DLG_H(sub) - DLG_PAD - (dlg_rows() - (i)) * DLG_ROW_H - (dlg_rows() - 1 - (i)) * DLG_ROW_GAP)
 /*
  * Cancel is the BOTTOM row. A thumb coming up from its rest at the foot of
  * the panel reaches the bottom row first, and the row it reaches first has to
@@ -232,6 +237,8 @@ static void draw_dialog(void) {
    */
   draw_row_face(DLG_ROW_X, DLG_ROW_W, DLG_ROW_Y(sub, 0), DLG_ROW_H, 1, false, s_dlg_focus == 1,
                 s_pressed == 1, true, d.go, NULL, true, d.destructive ? ROW_DANGER : ROW_PLAIN);
+  /* A note has no second row. */
+  if (dlg_rows() < 2) return;
   /* One step lighter than a list row: the dialog's own face is close to the
    * row tone, and Cancel has to read as a row on it. KEEP on DELETE. */
   draw_row_face(DLG_ROW_X, DLG_ROW_W, DLG_ROW_Y(sub, 1), DLG_ROW_H, 0, false, s_dlg_focus == 0,

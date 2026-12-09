@@ -416,7 +416,8 @@ were written against. What the D4-V1 does differently from the reference device:
   `rebooting` until its `HELLO` returns the version named at `BEGIN` (`ready`), and after 40 s of
   silence cycles the camera bank once so the node's bootloader can roll back; 95 s is `error`.
 - Both images boot with rollback armed (`CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE`). The P4 confirms
-  itself once the panel and the host link are up; a node confirms itself when it answers its first
+  itself on the first host `HELLO` it answers, or 45 s after boot once the panel has drawn a frame
+  (45 s alone when the panel never came up); a node confirms itself when it answers its first
   `HELLO`. An image that never gets there is rolled back on the next reset.
 - `GET_CAPABILITIES` now reports `xiaoProxyUpdate: true` and, additively, `firmwareUpdate: true`.
 - A node still on the single-app partition table has no slot to write and refuses `BEGIN` with
@@ -492,7 +493,7 @@ It is a blocking edge counter, not the async job the contract once described —
 see [`commands.md`](commands.md#sync_bench--0x46). `STORAGE_BENCH` (`0x4c`) is
 dispatched too.
 
-Every family above is on `firmware/FIRMWARE_ROADMAP.md`. None is an accidental
+Every family above is on `firmware/docs/history/FIRMWARE_ROADMAP.md`. None is an accidental
 omission, and none is a protocol disagreement — the wire contract is agreed,
 the behaviour is simply not built yet.
 

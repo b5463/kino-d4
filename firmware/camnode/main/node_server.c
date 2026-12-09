@@ -1,4 +1,4 @@
-﻿// Node-link server: answers the P4 over UART using KDP framing with the
+// Node-link server: answers the P4 over UART using KDP framing with the
 // node_link command namespace. Single-threaded — one request at a time is
 // the link's design; the P4 correlates by sequence id.
 #include "node_server.h"

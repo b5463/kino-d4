@@ -9,7 +9,8 @@
  *
  * ## Why the frames are fetched concurrently
  *
- * The node link runs at 921600 baud, about 92 KB/s. A UXGA JPEG is 200-400 KB,
+ * The node link runs at 921600 baud at its slowest, about 92 KB/s (5 Mbaud is
+ * preferred, NL_BAUD_PREFERRED). A UXGA JPEG is 200-400 KB,
  * so pulling one frame takes two to four seconds. Done in turn, four cameras
  * would be twelve seconds and the last frame would be a different moment, a
  * different pose and possibly a different room. Each camera has its own UART,
@@ -191,7 +192,7 @@ typedef struct {
    * A scheduler and UART-queueing metric. It is NOT exposure skew, not
    * synchronization, and not comparable with anything a sensor did: the nodes
    * expose when their command arrives rather than on the trigger edge, and
-   * their rolling shutters free-run. firmware/SYNC_FEASIBILITY.md establishes
+   * their rolling shutters free-run. firmware/docs/history/SYNC_FEASIBILITY.md establishes
    * that exposure timing has to be measured separately and photographically.
    * The name stays one that cannot be mistaken for skew.
    */

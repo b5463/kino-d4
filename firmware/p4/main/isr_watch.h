@@ -2,8 +2,9 @@
 /*
  * Interrupt-blackout watch (#158).
  *
- * The camera links have no flow control and a 128-byte RX FIFO: 1.39 ms at
- * 921600 baud. Any window in which the link ISR cannot run for longer than
+ * The camera links have no flow control and a 128-byte RX FIFO with the
+ * interrupt at 32: 96 bytes of slack, 1.04 ms at 921600 baud and 0.19 ms at
+ * 5 Mbaud. Any window in which the link ISR cannot run for longer than
  * that loses the tail of whatever chunk is in flight, on every camera that is
  * receiving, with a clean CRC because the frame never finishes. Two such
  * windows have been found by arithmetic and fixed (the compositor's cache

@@ -10,7 +10,7 @@ The person holding the camera has read nothing and will not phone anyone. Each l
 
 ## Header chip
 
-The chip names the worst open condition when it is a PROBLEM or a CHECK, red on a PROBLEM. A NOTE never reaches the header; STATUS lists it. No chip when nothing is worse than a NOTE.
+The chip names the worst open condition when it is a PROBLEM or a CHECK, red on a PROBLEM. A NOTE never reaches the header; STATUS lists it. No chip when nothing is worse than a NOTE. A tap on the chip opens STATUS.
 
 | Text | When |
 |---|---|
@@ -75,7 +75,7 @@ Severity words: PROBLEM stops photographs, CHECK does not yet, NOTE is informati
 
 The lens word in "A lens is not answering" is one of `first` / `second` / `third` / `fourth`, counted from the left as the camera is held.
 
-The rows at the foot of STATUS:
+The actions under the list on STATUS, each a framed button:
 
 | Title | Detail | When |
 |---|---|---|
@@ -115,13 +115,13 @@ The rows at the foot of STATUS:
 | `CARD OUT. PUT IT BACK` | The card pill: the card was pulled while running. |
 | `CARD CANNOT BE READ` | The card pill: a card is in the slot and did not mount. |
 | `CARD FAILED. CHANGE THE CARD` | The card pill: the card failed its write test. |
-| `CARD FULL. DELETE PHOTOS IN GALLERY` | The card pill: less room than capture.c reserves for one photograph. The shutter is refused there, and the pill pulses. |
+| `CARD FULL. DELETE PHOTOS OR CHANGE THE CARD` | The card pill: less room than capture.c reserves for one photograph. The shutter is refused there, and the pill pulses. The same words as the strip's line after that shutter. |
 | `CHECK THE SECOND LENS` | On SHOOT, one pane was lit and then went a third as bright as the rest for a second while the others stayed lit. The word is one of `FIRST` / `SECOND` / `THIRD` / `FOURTH`. |
 | `10` .. `1`, `SELF-TIMER.  PRESS TO CANCEL` | The self-timer counting down over a ring of ten dots, after a shutter press with TIMER 10 S. Either key or a tap that lands on the picture cancels it. A thumb already resting there does not. |
 | `SAVED` | Every lens that answered is on the card. Its cells land in the shade; a lens left out stays an outline. |
 | `SAVED, 1 CAMERA MISSED` | A partial photograph; the red cell is the lens that lost its frame. |
 | `No card. Put one in.` | Shutter with no card. |
-| `Card full. Delete photos or change the card.` | Shutter with no room. |
+| `Card full. Delete photos or change the card.` | Shutter with no room. The card pill's words. |
 | `No lens answered. Try a restart.` | No camera node answered the probe. |
 | `The lenses did not wake. Try a restart.` | The camera bank did not come back after a cycle. |
 | `Card error. Photo not saved.` | The capture folder could not be made, or META.JSON would not commit and the half-made folder was removed. Both end with nothing on the card, so both say so; the log and the KDP reply separate the causes. |
@@ -163,7 +163,7 @@ The rows at the foot of STATUS:
 | Not measured. Aim at a busier scene | The measurement found a flat scene. |
 | The next photo measures the cameras | MEASURE AGAIN pressed. |
 | The cameras are starting | RESTART THE CAMERAS on STATUS within 7 s of the last restart. Nothing is switched. |
-| Wait for the photo to save | RESTART THE CAMERAS while a photograph is being taken or one is queued. Nothing is switched: the cycle would lose that photograph. |
+| Wait for the photo to save | RESTART THE CAMERAS while a photograph is being taken or one is queued. Nothing is switched: the cycle would lose that photograph. Also RESTART or FACTORY RESET confirmed then, or while a bench command holds the capture: the question closes and the camera does not restart. |
 | Sent to the roll | SEND TO ROLL queued the photograph. |
 | Could not send. Try again later | SEND TO ROLL could not queue it. |
 | No active roll | SEND TO ROLL with no Roll joined. |
@@ -185,12 +185,12 @@ The look's own name is also toasted when a look is picked.
 
 ## Dialogs
 
-Every dialog has two rows: the action on top, the safe answer under it, where the thumb reaches first. The safe answer is CANCEL, and KEEP on DELETE, which names what it does to the photograph. A sleep closes an open question with its safe answer, the lower row. Nothing is said: the camera wakes without the question. FIRST START and UPDATED stay up over a sleep: they ask nothing and show once, so a note put down unread is still there at the wake.
+A question has two rows: the action on top, the safe answer under it, where the thumb reaches first. The safe answer is CANCEL, and KEEP on DELETE, which names what it does to the photograph. FIRST START and UPDATED are notes: one row, and it closes the note. A sleep closes an open question with its safe answer, the lower row. Nothing is said: the camera wakes without the question. FIRST START and UPDATED stay up over a sleep: they ask nothing and show once, so a note put down unread is still there at the wake.
 
 | Title | Question | Line | Buttons | When |
 |---|---|---|---|---|
-| FIRST START | Take a photograph first. | It measures the cameras. See STATUS. | GOT IT / CANCEL | The first boot, once. |
-| UPDATED | KINO has been updated. | Now on <version>. Nothing to do. | OK / CANCEL | The first boot on a new version, once. |
+| FIRST START | Take a photograph first. | It measures the cameras. See STATUS. | GOT IT | The first boot, once. |
+| UPDATED | KINO has been updated. | Now on <version>. Nothing to do. | OK | The first boot on a new version, once. |
 | RESTART | Restart the camera? | KINO restarts and opens the menu. | RESTART / CANCEL | POWER > RESTART |
 | FACTORY RESET | Reset the camera? | Settings, networks and roll are erased. | RESET / CANCEL | POWER > FACTORY RESET |
 | DELETE | Delete this photo? | N frame(s). Undo for 30 s after. | DELETE / KEEP | PHOTO > DELETE. The photograph itself sits between the title and the question, its gallery tile at half size, when that tile is in memory as the question opens. The room is fixed at the open: a tile dropped while it is up leaves an empty grey box. The toast after it offers UNDO for those 30 s. |
@@ -319,7 +319,7 @@ calls and fails when one of them is not in this table.
 
 | Text | When |
 |---|---|
-| `Shutter sound` | The picker row naming the chosen sound. |
+| `Shutter sound` | The picker row naming the chosen sound, with its two buttons at the hand's end. |
 | `CLICK` / `CHEAP DIGI` / `TINY BEEP` / `MECHANICAL` / `SILENT` | The five built-in sounds; a clip from the card shows its own name. |
 | `Play shutter sound` / `Play button sound` | The two toggles. |
 | `VOLUME` | The three-segment band. |
@@ -343,8 +343,8 @@ calls and fails when one of them is not in this table.
 | `Captures upload to the active roll.` | A network is saved and a Roll is joined. |
 | `No radio on this body. Photos leave over USB-C.` | The no-radio build. |
 | `Radio fitted, no route to it yet. Photos leave over USB-C.` | The radio build on a body whose coprocessor is not reachable. |
-| `TIME ZONE   UTC+01:00` | The TIME ZONE band, in quiet ink until the zone is set. |
-| `+` / `-` | Its two buttons, half an hour a press. |
+| `TIME ZONE   UTC+01:00` | The TIME ZONE band, in quiet ink until the zone is set. On the far side from the hand. |
+| `+` / `-` | Its two buttons, half an hour a press: a framed pair at the hand's end, `-` on the left. |
 
 ### SETTINGS > STORAGE
 
@@ -352,9 +352,9 @@ calls and fails when one of them is not in this table.
 |---|---|
 | `Card` | `29.7 GB` or `None`. |
 | `Free space` | `12.3 GB` or `850 MB`, in whole units, with `12.3 GB  LOW` under 5 % free. |
-| `Photos` | `120`, or `DELETING 120 OF 500` while DELETE ALL runs. |
-| `Delete all photos` | The row that opens DELETE ALL. |
-| `Format card` | The row that opens FORMAT CARD, with `Erases every photo`, `The card cannot be read` when a card is in the slot and not mounted, or `No card in the slot` when the slot is empty. |
+| `Photos` | `120`, or `DELETING 120 OF 500` while DELETE ALL runs. A dash with no card mounted. |
+| `Delete all photos` | The row that opens DELETE ALL. In the fault ink, like every row that erases. |
+| `Format card` | The row that opens FORMAT CARD, with `Erases every photo`, `Erases the card so KINO can read it` when a card is in the slot and not mounted, or `No card in the slot` when the slot is empty. In the fault ink. |
 | `17.4 GB used` | Under the gauge. |
 | `FAT32, write test pass` | At its right: the card's format and whether the boot write test passed. |
 | `The card cannot be read` / `No card in the slot` | No card mounted: a card is in the slot, or none is. |
@@ -384,7 +384,7 @@ calls and fails when one of them is not in this table.
 |---|---|
 | `Restart` | The row that opens RESTART, with `Opens the menu after`. |
 | `Shut down` | The row; it toasts, because the slide is the only way off. With `Hold the power slide`. |
-| `Factory reset` | The row that opens the confirm. |
+| `Factory reset` | The row that opens the confirm. In the fault ink. |
 | `Settings, networks, roll` | Under it: what a reset erases. Photographs are not on the list. |
 
 ## The start

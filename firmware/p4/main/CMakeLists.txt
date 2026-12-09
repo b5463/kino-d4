@@ -4,11 +4,6 @@
 set(kino_srcs
   "main.c" "usb_link.c" "storage.c" "cam_link.c" "kdp_server.c" "hardware_validation.c"
     "hwv_rules.c"
-  # mesh3d.c is NOT here: 493 lines that no translation unit calls. Nothing
-  # includes mesh3d.h any more (ui.c's include went in #234) and nothing
-  # references a symbol from it, so the object was compiled, linked and then
-  # dropped by --gc-sections at best. The source stays on disk; it is not in
-  # the image, the host renderer or the Twin.
   "klog.c" "display.c" "touch.c" "ui.c" "gfx.c" "board_i2c.c"
   "audio.c" "config_store.c" "power.c" "lid.c" "viewfinder.c" "buttons.c" "clock.c" "capture.c"
   "pure.c" "faces.c" "taskmon.c" "meta.c" "thumb.c" "gallery.c" "gallery_index.c" "net_link.c"

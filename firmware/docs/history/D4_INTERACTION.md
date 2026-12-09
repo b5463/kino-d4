@@ -14,7 +14,7 @@ argument that lost.
 
 ## What shipped instead
 
-One interface. Its current spec is [UI_DIRECTION.md](UI_DIRECTION.md).
+One interface. Its current spec is [UI_DIRECTION.md](../../UI_DIRECTION.md).
 
 ## Why the guest half lost
 
@@ -60,5 +60,5 @@ specimen sheet as a method.
 
 ---
 
-*The original text is in the history at `firmware/D4_INTERACTION.md` before
+*The original text is in the history at `firmware/docs/history/D4_INTERACTION.md` before
 2026-09-18 if the argument is ever wanted in full.*

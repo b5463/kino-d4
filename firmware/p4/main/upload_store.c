@@ -373,10 +373,9 @@ bool upload_store_save(const rq_job_t *job) {
    * gives — META.JSON with no UPLOAD.JSON reconciles as ENQUEUE, and the server
    * is idempotent on captureUuid, so the cost is one redundant registration. */
   unlink(dst);
-  if (rename(tmp, dst) != 0) {
-    unlink(tmp);
-    return false;
-  }
+  /* One retry, and the temp file stays when both fail: after the unlink it is
+   * the only copy of the record. The next save writes over it. */
+  if (rename(tmp, dst) != 0 && rename(tmp, dst) != 0) return false;
   return true;
 }
 

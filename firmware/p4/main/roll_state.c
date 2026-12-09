@@ -29,6 +29,9 @@ static const char *TAG = "roll_state";
  * its stack frame. A single blob holding both would put one there per frame. */
 #define CRED_NS "kino_rollsec"
 #define CRED_KEY "device"
+/* The origin (pure_api_origin) the token was issued for, beside it. A string
+ * key of its own, so a record from before 0.4.77 reads as "none recorded". */
+#define CRED_ORIGIN_KEY "origin"
 
 /* One blob per record rather than JSON. A JSON document is the thing that
  * leaked in the first place, and a fixed struct cannot grow a field that
@@ -419,6 +422,9 @@ esp_err_t roll_state_set_credential(const char *device_id, const char *device_to
   copy_field(rec.device_id, sizeof rec.device_id, device_id);
   copy_field(rec.device_token, sizeof rec.device_token, device_token);
 
+  /* A new token has no origin until the caller binds one (roll_http.h): the
+   * old one's must not vouch for it. */
+  (void)nvs_erase_key(h, CRED_ORIGIN_KEY);
   err = nvs_set_blob(h, CRED_KEY, &rec, sizeof rec);
   if (err == ESP_OK) err = nvs_commit(h);
   nvs_close(h);
@@ -489,6 +495,33 @@ esp_err_t roll_state_apply_credential_to(esp_err_t (*sink)(const char *device_id
    * only frame that ever held it, before returning to a caller that therefore
    * cannot log it. */
   memset(&rec, 0, sizeof rec);
+  return err;
+}
+
+bool roll_state_ready(void) { return s_ready; }
+
+bool roll_state_credential_origin(char *out, size_t cap) {
+  if (out == NULL || cap == 0) return false;
+  out[0] = '\0';
+  nvs_handle_t h;
+  if (open_ns(CRED_NS, NVS_READONLY, &h) != ESP_OK) return false;
+  size_t len = cap;
+  const esp_err_t err = nvs_get_str(h, CRED_ORIGIN_KEY, out, &len);
+  nvs_close(h);
+  if (err != ESP_OK) out[0] = '\0';
+  return err == ESP_OK && out[0] != '\0';
+}
+
+esp_err_t roll_state_set_credential_origin(const char *origin) {
+  if (origin == NULL || origin[0] == '\0' || strlen(origin) >= PURE_API_ORIGIN_MAX) {
+    return ESP_ERR_INVALID_ARG;
+  }
+  nvs_handle_t h;
+  esp_err_t err = open_ns(CRED_NS, NVS_READWRITE, &h);
+  if (err != ESP_OK) return err;
+  err = nvs_set_str(h, CRED_ORIGIN_KEY, origin);
+  if (err == ESP_OK) err = nvs_commit(h);
+  nvs_close(h);
   return err;
 }
 

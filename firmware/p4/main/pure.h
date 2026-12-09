@@ -1191,4 +1191,87 @@ pure_screen_page_t pure_screen_page(uint32_t shot, uint32_t held, uint32_t total
  */
 bool pure_screen_tap_ok(double x, double y, double hold_ms, int w, int h);
 
+/* ------------------------------------------------------------------ */
+/* Running-image confirmation                                          */
+/* ------------------------------------------------------------------ */
+
+/* A new P4 image is confirmed (rollback cancelled) this long after boot at
+ * the earliest, unless a host has said HELLO first. */
+#define PURE_FW_CONFIRM_MS 45000
+
+/**
+ * True when the running image has shown enough to cancel rollback. Asked from
+ * the KDP server's loop, so that task being alive is the caller's own proof.
+ * `hello`: a host HELLO was answered. Otherwise PURE_FW_CONFIRM_MS of uptime
+ * and at least one frame on the panel; a body whose panel never came up
+ * (`display_up` false) confirms on uptime alone, or it would roll back for ever.
+ */
+bool pure_fw_confirm_due(int64_t uptime_ms, bool hello, bool display_up, uint32_t frames);
+
+/* ------------------------------------------------------------------ */
+/* Camera bank idle cut                                                */
+/* ------------------------------------------------------------------ */
+
+/* The shortest idle time the camera bank is cut after. A shorter one cuts
+ * the rail between two frames of the same sitting. */
+#define PURE_CAM_IDLE_MIN_S 30
+
+/** body.camIdleTimeoutS as power.c uses it: 0 or less is "never" and stays 0,
+ *  anything else is at least PURE_CAM_IDLE_MIN_S. */
+int pure_cam_idle_s(int configured);
+
+/* ------------------------------------------------------------------ */
+/* Boot orphan sweep                                                   */
+/* ------------------------------------------------------------------ */
+
+/* What a stat() or fopen() proved about a file. Only ENOENT proves absence:
+ * EIO, ENOMEM or a card that stopped answering prove nothing. */
+typedef enum {
+  PURE_FILE_PRESENT = 0,
+  PURE_FILE_ABSENT,
+  PURE_FILE_UNKNOWN,
+} pure_file_state_t;
+
+/** `ok`: the call succeeded. `err`: errno when it did not. */
+pure_file_state_t pure_file_state(bool ok, int err);
+
+typedef enum {
+  PURE_META_TMP_ABSENT = 0, /* ENOENT */
+  PURE_META_TMP_WHOLE,      /* read in full and parses as a JSON object */
+  PURE_META_TMP_TORN,       /* read in full and does not: an interrupted write */
+  PURE_META_TMP_UNKNOWN,    /* could not be opened, read or judged */
+} pure_meta_tmp_t;
+
+typedef enum {
+  PURE_SWEEP_KEEP = 0, /* META.JSON is there: a finished capture */
+  PURE_SWEEP_RESTORE,  /* rename the whole META.TMP to META.JSON */
+  PURE_SWEEP_REMOVE,   /* provably no document: an interrupted capture */
+  PURE_SWEEP_STOP,     /* nothing proved: leave the folder, end the sweep */
+} pure_sweep_act_t;
+
+/**
+ * What the boot sweep does with one capture folder. It removes only when
+ * META.JSON is proved absent and META.TMP is proved absent or torn; anything
+ * it could not read stops the sweep with the folder untouched.
+ */
+pure_sweep_act_t pure_sweep_decide(pure_file_state_t meta_json, pure_meta_tmp_t meta_tmp);
+
+/* ------------------------------------------------------------------ */
+/* API origin                                                          */
+/* ------------------------------------------------------------------ */
+
+/** Room for any origin of a valid API base: the base plus a written-out port. */
+#define PURE_API_ORIGIN_MAX (PURE_API_BASE_MAX + 8)
+
+/**
+ * The origin of an API base as `scheme://host:port`: host in lower case, the
+ * default port (443, 80) written out, leading zeros dropped. False when `base`
+ * fails pure_api_base_ok(), its port is not 1..65535, or `out` is too small.
+ * The device token is bound to this string (roll_http.h).
+ */
+bool pure_api_origin(const char *base, char *out, size_t cap);
+
+/** True when both are valid API bases with the same origin. */
+bool pure_api_same_origin(const char *a, const char *b);
+
 #endif

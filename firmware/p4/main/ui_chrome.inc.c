@@ -31,7 +31,7 @@ static bool hd_paging(screen_t s) { return s == SCR_GALLERY && gallery_pages() >
 
 /** How much of the bar the button cluster takes, plate gap included. */
 static int hd_cluster_w(screen_t s) {
-  return HD_BTN_W + HD_BTN_GAP + (hd_paging(s) ? 2 * HD_BTN_W + G_PG_GAP + HD_BTN_GAP : 0);
+  return HD_BTN_W + HD_BTN_GAP + (hd_paging(s) ? 2 * HD_BTN_W + PAIR_GAP + HD_BTN_GAP : 0);
 }
 
 /*
@@ -64,6 +64,10 @@ static int hd_cluster_w(screen_t s) {
  */
 #define BAR_READ_GAP 26 /* between two readings of the same group */
 #define BAR_GROUP_GAP 40 /* between the title and the readings */
+/* Where the last header drew its chip, x0..x1; equal when it drew none. Set
+ * by the draw and read by the hit test, the same rule as s_list_top. */
+static int s_chip_x0, s_chip_x1;
+#define CHIP_SLOP 13 /* the target past the chip's words, each side: half a reading gap */
 
 /**
  * The readout: everything on the right of the header bar, laid by one
@@ -107,10 +111,8 @@ static int chrome_state(int left, int right, int y, uint16_t ink, const char *fi
   /* The chip exists only when a WARN or a FAULT does, so an unmarked bar
    * means a camera with nothing to act on - which is the reading that has to
    * be trustworthy for the mark to be worth anything. A NOTE (the clock on
-   * UTC, the cameras not measured) stays on STATUS. It is not a target: the
-   * whole band goes back on every screen that has one, and a control inside a
-   * band that does something else is how a user learns to trust neither. The
-   * route is SETTINGS, which lists them. */
+   * UTC, the cameras not measured) stays on STATUS. The chip is a target:
+   * it opens STATUS (hd_chip_at()); the rest of the band still goes back. */
   /* The worst condition's short name, not its severity: "PROBLEM" said a lens
    * was down and a card was missing in one word. Red on a FAULT, the ink on a
    * WARN, so the one reading that asks for something is not in the quiet ink
@@ -157,11 +159,21 @@ static int chrome_state(int left, int right, int y, uint16_t ink, const char *fi
 
   /* And place them, right to left, in spatial order. */
   int x = right;
+  s_chip_x0 = s_chip_x1 = 0;
   AUDIT_ALIGN(1); /* packed from the right: no left edge */
   for (int i = 4; i >= 0; i--) {
     if (!it[i].keep) continue;
     x -= it[i].w;
-    text(K_TYPE_CAPTION, x, y, it[i].s, i == 1 ? sev_ink(worst->sev) : ink);
+    if (i == 1) {
+      /* Under a finger the chip inverts, like every control. */
+      const bool down = s_pressed == IT_CHIP && s_dialog == DLG_NONE;
+      s_chip_x0 = x;
+      s_chip_x1 = x + it[i].w;
+      if (down) fill(x - GRID, HD_BTN_Y, it[i].w + 2 * GRID, HD_BTN, K_ON);
+      text(K_TYPE_CAPTION, x, y, it[i].s, down ? K_ON_INK : sev_ink(worst->sev));
+    } else {
+      text(K_TYPE_CAPTION, x, y, it[i].s, ink);
+    }
     x -= BAR_READ_GAP;
   }
   AUDIT_ALIGN(-1);
@@ -188,6 +200,23 @@ static int hd_plate_right(screen_t s) {
 
 /** Where chrome_state() ends on a header screen: just short of the buttons. */
 static int head_state_right(screen_t s) { return hd_plate_right(s) - 4; }
+
+/*
+ * Whether x is on the header chip's target: its words and CHIP_SLOP each
+ * side, 52 px at least, kept inside the plate so it never reaches Back or
+ * the page pair. The band is HEAD_H tall. Not on STATUS: the chip opens it.
+ */
+static bool hd_chip_at(screen_t s, int x) {
+  if (s == SCR_STATUS || s_chip_x1 <= s_chip_x0) return false;
+  int x0 = s_chip_x0 - CHIP_SLOP, x1 = s_chip_x1 + CHIP_SLOP;
+  if (x1 - x0 < BTN_SQ) {
+    x0 = (s_chip_x0 + s_chip_x1 - BTN_SQ) / 2;
+    x1 = x0 + BTN_SQ;
+  }
+  if (x1 > hd_plate_right(s)) x1 = hd_plate_right(s);
+  if (x0 < hd_plate_x(s)) x0 = hd_plate_x(s);
+  return x >= x0 && x < x1;
+}
 
 /* What the screen wants at the two ends of the readout group, set before
  * draw_header() runs - it lays the whole group and nothing else may. */
@@ -286,13 +315,14 @@ static void group_box(int x, int y, int w, int h, const char *legend, uint16_t i
  * illegible one.
  */
 /*
- * What a row does, which sets its inks. Every row is K_ROW at rest; only the
- * press and the words differ.
+ * What a row does, which sets its inks. Every row is the page at rest; only
+ * the press, the rule and the words differ.
  *
  *   ROW_PLAIN    a list row, and a dialog's action that loses nothing. At
- *                rest K_INK on K_ROW; pressed the launch shade with its ink.
- *   ROW_DANGER   a dialog's action that erases. At rest red words on K_ROW;
- *                pressed the red fill with the ground's ink (5.1:1).
+ *                rest K_INK and a K_INK rule; pressed K_ON with K_ON_INK.
+ *   ROW_DANGER   a row or a dialog's action that erases: DELETE ALL PHOTOS,
+ *                FORMAT CARD, FACTORY RESET. At rest K_FAULT_INK words and
+ *                rule; pressed the K_FAULT fill with the ground's ink.
  *   ROW_CANCEL   the way out of a dialog: K_INK on K_OFF, one step up from
  *                the dialog's own surface so it reads as a row on it.
  *
@@ -316,9 +346,11 @@ static void draw_row_face(int x, int w, int y, int h, int idx, bool numbered, bo
   const uint16_t face = !pressed ? K_GROUND : tone == ROW_DANGER ? K_FAULT : K_ON;
   const uint16_t lit_ink = K_GROUND;
   const bool lit = pressed;
-  fill(x, y, w, h, face);
-  if (w >= UI_W - 2 * PAGE_M) fill(0, y + h, UI_W, 2, tone == ROW_DANGER ? K_FAULT_INK : K_INK);
-  else fill(x, y + h, w, 2, tone == ROW_DANGER ? K_FAULT_INK : K_INK);
+  /* A page-wide row runs to both bezels: its rule, and its fill under a
+   * finger. They disagreed: the fill stopped at the page margin. */
+  const bool wide = w >= UI_W - 2 * PAGE_M;
+  fill(wide ? 0 : x, y, wide ? UI_W : w, h, face);
+  fill(wide ? 0 : x, y + h, wide ? UI_W : w, 2, tone == ROW_DANGER ? K_FAULT_INK : K_INK);
 
   /* The second voice, measured against the row's OWN tone rather than set to
    * a fixed grey. A row can be K_ROW or K_OFF at rest, and one grey cannot be

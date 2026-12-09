@@ -13,7 +13,7 @@ and Milestone 1B, which is closed: its plan
 ([`MILESTONE_1B_PLAN.md`](docs/history/MILESTONE_1B_PLAN.md)), bench procedure
 ([`BENCH_M1B.md`](docs/history/BENCH_M1B.md)) and report
 ([`MILESTONE_1B_REPORT.md`](docs/history/MILESTONE_1B_REPORT.md)).
-[`FIRMWARE_ROADMAP.md`](FIRMWARE_ROADMAP.md) is a historical plan from 0.3.0.
+[`FIRMWARE_ROADMAP.md`](docs/history/FIRMWARE_ROADMAP.md) is a historical plan from 0.3.0.
 
 ## Layout
 

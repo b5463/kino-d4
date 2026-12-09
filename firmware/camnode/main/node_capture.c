@@ -11,7 +11,7 @@
 #include "node_link/node_link.h"
 #include "node_server.h"
 
-static const char *TAG = "node_server";
+static const char *TAG = "node_capture";
 
 /* A photograph must start this long after the last encoding change: one
  * frame period at the slowest photograph size, with margin. See the

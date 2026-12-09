@@ -349,6 +349,9 @@ typedef struct {
   int complete;  /* had META.JSON - left alone */
   int removed;   /* orphans containing only expected files, deleted */
   int preserved; /* orphans holding something unexpected, kept for inspection */
+  /* 0 or 1: a folder whose META.JSON or META.TMP could not be read (any errno
+   * but ENOENT, a short read, no memory). Kept, and the sweep stopped there. */
+  int unread;
   /* Capture-shaped directories the sweep never looked inside, because the time
    * budget or the directory cap ran out. Not a fault and not damage: they are
    * examined on the next boot. Nonzero means the card holds more captures than
@@ -365,6 +368,10 @@ typedef struct {
  * the JPEGs inside it.
  *
  * Conservative on every axis that matters:
+ *   - a folder is removed only when ENOENT proves META.JSON absent and
+ *     META.TMP is absent (ENOENT) or was read whole and is not a JSON object
+ *     (pure_sweep_decide). Any other failure keeps the folder and ends the
+ *     sweep for this boot.
  *   - only directories whose names pass storage_is_capture_dirname()
  *   - only ever unlinks the names in STORAGE_CAPTURE_FILES and
  *     STORAGE_CAPTURE_INTERNAL_FILES
@@ -381,6 +388,14 @@ typedef struct {
  * Every action is logged. Valid captures are never touched.
  */
 void storage_sweep_orphans(storage_sweep_t *out);
+
+/**
+ * Rename a whole META.TMP in capture folder `dir` to META.JSON: the boot
+ * sweep's recovery step, for a rewrite whose rename failed. True when
+ * META.JSON is in place afterwards. META.JSON must be absent (FAT rename does
+ * not replace) and the caller must hold the card.
+ */
+bool storage_meta_tmp_restore(const char *dir);
 
 /* ------------------------------------------------------------------ */
 /* Local media: how many photographs the card holds                    */

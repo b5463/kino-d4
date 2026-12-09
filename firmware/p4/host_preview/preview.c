@@ -281,7 +281,11 @@ static const char *g_hand = "right";
  * default unless a scene sets it. */
 static const char *g_resolution = "1600x1200";
 
+/* shoot.finder: the view SHOOT is drawn in. The firmware's default. */
+static const char *g_finder = "one";
+
 const char *config_str(const char *path, const char *fallback) {
+  if (strcmp(path, "shoot.finder") == 0) return g_finder;
   if (g_first_seen && strcmp(path, "body.lastVersion") == 0) return KINO_FW_VERSION;
   if (strcmp(path, "body.name") == 0) return g_body_name;
   if (strcmp(path, "wiggle.resolution") == 0) return g_resolution;
@@ -658,7 +662,9 @@ int gallery_capture_files(const char *id, bool *has_thumb, uint8_t *slots, int c
  * anything else draws. */
 static int g_page = 1;
 int gallery_page(void) { return g_page; }
-int gallery_pages(void) { return 3; }
+/* gallery.c's own arithmetic. It was a fixed 3, so an empty gallery read
+ * 0 PHOTOS beside 2 / 3. */
+int gallery_pages(void) { return g_fake_total > 0 ? (g_fake_total + GALLERY_PAGE - 1) / GALLERY_PAGE : 1; }
 void gallery_turn(int delta) {
   int want = g_page + delta;
   if (want < 0) want = 0;
@@ -1477,6 +1483,10 @@ static const struct {
     {SCR_GALLERY, G_IT_NEXT, "GALLERY page on"},
     {SCR_LOOK, LK_IT_PREV, "LOOK previous"},
     {SCR_LOOK, LK_IT_NEXT, "LOOK next"},
+    {SCR_SOUND, SN_IT_PREV, "SOUND previous"},
+    {SCR_SOUND, SN_IT_NEXT, "SOUND next"},
+    {SCR_CONNECTION, CN_IT_TZ_MINUS, "TIME ZONE minus"},
+    {SCR_CONNECTION, CN_IT_TZ_PLUS, "TIME ZONE plus"},
 };
 
 /* Previous/next pairs: PREV's centre left of NEXT's, whichever hand. */
@@ -1488,6 +1498,8 @@ static const struct {
     {SCR_PHOTO, P_IT_PREV, P_IT_NEXT, "PHOTO pair"},
     {SCR_GALLERY, G_IT_PREV, G_IT_NEXT, "GALLERY pair"},
     {SCR_LOOK, LK_IT_PREV, LK_IT_NEXT, "LOOK pair"},
+    {SCR_SOUND, SN_IT_PREV, SN_IT_NEXT, "SOUND pair"},
+    {SCR_CONNECTION, CN_IT_TZ_MINUS, CN_IT_TZ_PLUS, "TIME ZONE pair"},
 };
 
 #define FINDING_MAX 96
@@ -1660,7 +1672,7 @@ static int g_ppm_n;
  * reviewer approves, the way the golden hashes are (make check). CI checks
  * the files on disk against `preview --ppms`, which is twice this.
  */
-#define PPMS_PER_HAND 267
+#define PPMS_PER_HAND 278
 /* Set when the capture landing under the review move is not in the shade
  * when it should be (scenes(), capture_review_stash). Fails the run. */
 static bool g_land_failed;
@@ -1737,19 +1749,20 @@ void ui_audit_edge(int x) {
 static const struct {
   screen_t sc;
   int max;
+  bool left_only; /* the allowance holds for the left hand alone */
   const char *why;
 } EDGE_ALLOW[] = {
-    {SCR_LOOK, 5, "the title, the card's type, and two or three control columns, each with a caption"},
-    /* Seen once the menu's SHOOT stopped holding the edge count off (#283):
-     * the note under the list is set at the page margin, 2 px left of the
-     * title. Allowed so the run stays green; the layout question is open. */
-    {SCR_SOUND, 4, "the title, the rows' index and name, and the note under the list at the page margin"},
+    {SCR_LOOK, 5, false, "the title, the card's type, and two or three control columns, each with a caption"},
+    /* The right hand is on three: the title, the type at 34, the notes at
+     * the margin. For the left the picker pair takes the row's near end, so
+     * SHUTTER SOUND starts past it, as LOOK's name does. */
+    {SCR_SOUND, 4, true, "left hand: SHUTTER SOUND starts past the picker pair"},
 };
 
 static void edges_judge(const char *name) {
   int max = EDGES_MAX;
   for (size_t i = 0; i < sizeof EDGE_ALLOW / sizeof EDGE_ALLOW[0]; i++) {
-    if (EDGE_ALLOW[i].sc == s_screen) max = EDGE_ALLOW[i].max;
+    if (EDGE_ALLOW[i].sc == s_screen && !(EDGE_ALLOW[i].left_only && s_right_hand)) max = EDGE_ALLOW[i].max;
   }
   if (g_edge_n > max && s_dialog == DLG_NONE) {
     char msg[96];
@@ -4204,6 +4217,32 @@ static void scenes(void) {
   SHOT(SCR_CONNECTION, "settings_connection_studio");
   g_usb_link = false;
 
+  /* The finder's other two views, and the pin box with each depth word.
+   * The measurement is set the way finder_measure_poll() leaves it: the
+   * measuring task does not run here. */
+  g_finder = "four";
+  SHOT(SCR_SHOOT, "shoot_view_four");
+  {
+    const fm_t fm0 = s_fm;
+    s_fm = (fm_t){.valid = true, .at_us = esp_timer_get_time(), .took_ms = 180, .ref = match_ref(),
+                  .win = {112, 64, 208, 176}, .face = true, .have = 0xE, .depth_ok = true,
+                  .near_dx = 4.0f, .far_dx = 22.0f, .conf = 0.9f};
+    s_fm.have = (uint8_t)(0xF & ~(1u << s_fm.ref)); /* the other three matched */
+    g_finder = "live";
+    SHOT(SCR_SHOOT, "shoot_view_live");
+    g_finder = "one";
+    s_fm.at_us = esp_timer_get_time();
+    SHOT(SCR_SHOOT, "shoot_depth_good");
+    s_fm.far_dx = 6.0f; /* 2 px of depth: under FM_FLAT_PX */
+    s_fm.at_us = esp_timer_get_time();
+    SHOT(SCR_SHOOT, "shoot_depth_flat");
+    s_fm.conf = 0.0f; /* the box's plane did not match */
+    s_fm.depth_ok = false;
+    s_fm.at_us = esp_timer_get_time();
+    SHOT(SCR_SHOOT, "shoot_nothing_to_pin");
+    s_fm = fm0;
+  }
+
   /* The back button held down, over a bright scene. It is the only control on
    * the screen and its press was an ink change on a fade until 0.4.17. */
   s_pressed = SH_IT_BACK;
@@ -4772,6 +4811,21 @@ static void scenes(void) {
   g_after_shot_s = 2;
   g_cam_idle_s = 300;
   SHOT(SCR_SOUND, "settings_sound");
+  /* On a launch row other than 0: K_SEL is the ink on row 0 and acid on the
+   * other three, so the live segment, the switch and the LOOK target are a
+   * different colour on three starts in four. */
+  ui_set_launch_index(1);
+  SHOT(SCR_SOUND, "settings_sound_launch_1");
+  SHOT(SCR_DISPLAY, "settings_display_launch_1");
+  SHOT(SCR_LOOK, "look_launch_1");
+  ui_set_launch_index(0);
+  /* The header chip under a finger, and its target: it opens STATUS. */
+  s_pressed = IT_CHIP;
+  SHOT(SCR_SETTINGS, "settings_chip_pressed");
+  s_pressed = -1;
+  review_expect(s_chip_x1 > s_chip_x0 && hit_test((s_chip_x0 + s_chip_x1) / 2, HEAD_H / 2) == IT_CHIP,
+                "the header chip is not a target");
+  review_expect(hit_test(hd_btn_x() + HD_BTN_W / 2, HEAD_H / 2) == IT_BACK, "the chip's target took Back");
   /* A custom clip in the picker: the longest name the row has to fit, and the
    * only proof the card's clips reach the built-ins' list at all. */
   g_shutter_sound = "snd-polaroid";
@@ -4865,7 +4919,32 @@ static void scenes(void) {
   draw_screen();
   shot("power_factory_confirm");
   s_dialog = DLG_NONE;
+  /* A restart confirmed while a photograph is being taken: refused, said. */
+  {
+    const capture_stage_t st0 = g_stage;
+    g_stage = CAPTURE_READING;
+    s_dialog = DLG_RESTART;
+    dialog_commit();
+    review_expect(strcmp(s_toast, "Wait for the photo to save") == 0, "RESTART mid-capture was not refused");
+    s_toast[0] = '\0';
+    s_dialog = DLG_FACTORY;
+    dialog_commit();
+    review_expect(strcmp(s_toast, "Wait for the photo to save") == 0, "FACTORY RESET mid-capture was not refused");
+    s_toast[0] = '\0';
+    g_stage = st0;
+  }
+  /* The two notes: one row each, nothing to cancel. */
+  s_screen = SCR_MENU;
+  scan_conditions();
+  dialog_open(DLG_WELCOME);
+  draw_screen();
+  shot("dialog_first_start");
+  dialog_open(DLG_UPDATED);
+  draw_screen();
+  shot("dialog_updated");
+  s_dialog = DLG_NONE;
   s_screen = SCR_STORAGE;
+  scan_conditions();
   dialog_open(DLG_FORMAT);
   draw_screen();
   shot("settings_storage_format_confirm");

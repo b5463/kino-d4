@@ -103,6 +103,8 @@ bool upload_store_decode(const char *text, size_t len, const char *uuid, rq_job_
  * the new one and never half of either. Returns false when the card refused
  * any step; the caller must treat that as a reason to stop uploading, because
  * a step that landed and was not written down is a step this queue repeats.
+ * A rename that fails twice leaves the new record as UPLOAD.TMP: after the
+ * unlink it is the only copy, and the next save writes over it.
  */
 bool upload_store_save(const rq_job_t *job);
 

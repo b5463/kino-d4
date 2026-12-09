@@ -37,6 +37,12 @@
 #define CN_NOTE_Y (CN_TZ_Y + CN_TZ_H + GRID)
 #define CN_NOTE_H 24 /* K_TYPE_BODY's line; the renderer's safe-area audit checks the drawn box */
 _Static_assert(CN_NOTE_Y + CN_NOTE_H <= UI_H - PAGE_M, "the CONNECTION note runs off the page");
+/* The zone pair at the hand's end of its band, - left of + for both hands,
+ * PAIR_GAP between. They sat one at each far edge, whichever hand. */
+static int cn_tz_inner_x(void) { return from_hand(PAGE_M, CN_TZ_BTN); }
+static int cn_tz_outer_x(void) { return from_hand(PAGE_M + CN_TZ_BTN + PAIR_GAP, CN_TZ_BTN); }
+static int cn_tz_plus_x(void) { return s_right_hand ? cn_tz_inner_x() : cn_tz_outer_x(); }
+static int cn_tz_minus_x(void) { return s_right_hand ? cn_tz_outer_x() : cn_tz_inner_x(); }
 
 /*
  * How many networks are saved, as wifi_saved_refresh() last read it. The count
@@ -168,16 +174,20 @@ static void draw_connection(void) {
     char zone[32];
     snprintf(zone, sizeof zone, "TIME ZONE   UTC%c%02d:%02d", off < 0 ? '-' : '+', abs(off) / 60,
              abs(off) % 60);
-    round_rect(LIST_X, CN_TZ_Y, CN_TZ_BTN, CN_TZ_H, UI_R,
-               s_pressed == CN_IT_TZ_MINUS ? K_OFF : K_ROW);
-    text_mid(K_TYPE_BODY_L, LIST_X + CN_TZ_BTN / 2, CN_TZ_Y + (CN_TZ_H - K_TYPE_BODY_L->line_h) / 2, "-",
-             K_INK);
-    round_rect(LIST_X + LIST_W - CN_TZ_BTN, CN_TZ_Y, CN_TZ_BTN, CN_TZ_H, UI_R,
-               s_pressed == CN_IT_TZ_PLUS ? K_OFF : K_ROW);
-    text_mid(K_TYPE_BODY_L, LIST_X + LIST_W - CN_TZ_BTN / 2, CN_TZ_Y + (CN_TZ_H - K_TYPE_BODY_L->line_h) / 2,
-             "+", K_INK);
-    text_mid(K_TYPE_CAPTION, UI_W / 2, CN_TZ_Y + (CN_TZ_H - K_TYPE_CAPTION->line_h) / 2, zone,
-             clock_offset_known() ? K_INK : K_INK_QUIET);
+    /* Framed like every other button, inverted under a finger. */
+    const int mx = cn_tz_minus_x(), px = cn_tz_plus_x();
+    const int gy = CN_TZ_Y + (CN_TZ_H - K_TYPE_BODY_L->line_h) / 2;
+    const uint16_t mi = ctl_face(mx, CN_TZ_Y, CN_TZ_BTN, CN_TZ_H, UI_R,
+                                 s_pressed == CN_IT_TZ_MINUS ? CTL_DOWN : CTL_REST, K_GROUND);
+    text_mid(K_TYPE_BODY_L, mx + CN_TZ_BTN / 2, gy, "-", mi);
+    const uint16_t pi = ctl_face(px, CN_TZ_Y, CN_TZ_BTN, CN_TZ_H, UI_R,
+                                 s_pressed == CN_IT_TZ_PLUS ? CTL_DOWN : CTL_REST, K_GROUND);
+    text_mid(K_TYPE_BODY_L, px + CN_TZ_BTN / 2, gy, "+", pi);
+    /* The reading on the far side, on the facts' own edge. */
+    const int zy = CN_TZ_Y + (CN_TZ_H - K_TYPE_CAPTION->line_h) / 2;
+    const uint16_t zi = clock_offset_known() ? K_INK : K_INK_QUIET;
+    if (s_right_hand) text(K_TYPE_CAPTION, LIST_X, zy, zone, zi);
+    else text_right(K_TYPE_CAPTION, LIST_X + LIST_W, zy, zone, zi);
   }
 }
 
@@ -283,23 +293,27 @@ static void draw_storage(void) {
   const bool low = sd.mounted && sd.free_bytes < (512ull << 20);
   snprintf(freerow, sizeof freerow, "%s%s", sd.mounted ? freeb : "-", low ? "  LOW" : "");
   fact_row(LIST_X, LIST_W, LIST_Y + ST_FACT_H, ST_FACT_H, "Free space", freerow, true, false);
-  fact_row(LIST_X, LIST_W, LIST_Y + 2 * ST_FACT_H, ST_FACT_H, "Photos", wiping ? busy : cnt, true,
-           true);
+  /* No count without a card: the index can still hold the last card's. */
+  fact_row(LIST_X, LIST_W, LIST_Y + 2 * ST_FACT_H, ST_FACT_H, "Photos",
+           !sd.mounted ? "-" : wiping ? busy : cnt, sd.mounted, true);
   /* Both destructive rows are live only with a card mounted, and neither is
    * live while the other is running: a FORMAT pressed into a running wipe
    * would be two things deleting the same directory. */
-  draw_row_at(LIST_X, LIST_W, ST_ACT_Y(0), ROW_H - ROW_GAP, 3, false,
-              foc(SCR_STORAGE, ST_IT_DELETE_ALL), s_pressed == ST_IT_DELETE_ALL,
-              sd.mounted && !wiping && media > 0, "Delete all photos", NULL, true);
+  /* Both erase: the danger tone, as their dialogs' action rows. */
+  draw_row_face(LIST_X, LIST_W, ST_ACT_Y(0), ROW_H - ROW_GAP, 3, false,
+                foc(SCR_STORAGE, ST_IT_DELETE_ALL), s_pressed == ST_IT_DELETE_ALL,
+                sd.mounted && !wiping && media > 0, "Delete all photos", NULL, true, ROW_DANGER);
   /* Live with a card in the slot, mounted or not: a card the camera cannot
    * read is the one this row exists for. storage_format() mounts an
    * unreadable card by formatting it. */
-  draw_row_at(LIST_X, LIST_W, ST_ACT_Y(1), ROW_H - ROW_GAP, 4, false,
-              foc(SCR_STORAGE, ST_IT_FORMAT), s_pressed == ST_IT_FORMAT, sd.present && !wiping,
-              "Format card",
-              sd.mounted ? "Erases every photo"
-                         : (sd.present ? "The card cannot be read" : "No card in the slot"),
-              true);
+  /* Unmounted, the line says what a format does for that card: the reason
+   * it is not read is already above the rows. */
+  draw_row_face(LIST_X, LIST_W, ST_ACT_Y(1), ROW_H - ROW_GAP, 4, false,
+                foc(SCR_STORAGE, ST_IT_FORMAT), s_pressed == ST_IT_FORMAT, sd.present && !wiping,
+                "Format card",
+                sd.mounted ? "Erases every photo"
+                           : (sd.present ? "Erases the card so KINO can read it" : "No card in the slot"),
+                true, ROW_DANGER);
 
   /*
    * The 145 px under the list.
@@ -644,6 +658,8 @@ static void draw_power(void) {
    * one. The slide is the switch. */
   draw_row(PW_IT_SHUTDOWN, foc(SCR_POWER, PW_IT_SHUTDOWN), s_pressed == PW_IT_SHUTDOWN, false,
            "Shut down", "Hold the power slide", false);
-  draw_row(PW_IT_RESET, foc(SCR_POWER, PW_IT_RESET), s_pressed == PW_IT_RESET, true,
-           "Factory reset", "Settings, networks, roll", true);
+  /* It erases: the danger tone, as STORAGE's two rows. */
+  draw_row_face(LIST_X, LIST_W, LIST_Y + PW_IT_RESET * ROW_H, ROW_H - ROW_GAP, PW_IT_RESET, true,
+                foc(SCR_POWER, PW_IT_RESET), s_pressed == PW_IT_RESET, true, "Factory reset",
+                "Settings, networks, roll", true, ROW_DANGER);
 }

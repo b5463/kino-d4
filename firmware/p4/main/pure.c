@@ -1,5 +1,6 @@
 #include "pure.h"
 
+#include <errno.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -917,4 +918,72 @@ static bool whole_in(double v, double lo, double hi) {
 bool pure_screen_tap_ok(double x, double y, double hold_ms, int w, int h) {
   return whole_in(x, 0, (double)w - 1) && whole_in(y, 0, (double)h - 1) &&
          whole_in(hold_ms, PURE_SCREEN_TAP_HOLD_MIN_MS, PURE_SCREEN_TAP_HOLD_MAX_MS);
+}
+
+bool pure_fw_confirm_due(int64_t uptime_ms, bool hello, bool display_up, uint32_t frames) {
+  if (hello) return true;
+  if (uptime_ms < PURE_FW_CONFIRM_MS) return false;
+  return !display_up || frames > 0;
+}
+
+int pure_cam_idle_s(int configured) {
+  if (configured <= 0) return 0;
+  return configured < PURE_CAM_IDLE_MIN_S ? PURE_CAM_IDLE_MIN_S : configured;
+}
+
+pure_file_state_t pure_file_state(bool ok, int err) {
+  if (ok) return PURE_FILE_PRESENT;
+  return err == ENOENT ? PURE_FILE_ABSENT : PURE_FILE_UNKNOWN;
+}
+
+pure_sweep_act_t pure_sweep_decide(pure_file_state_t meta_json, pure_meta_tmp_t meta_tmp) {
+  if (meta_json == PURE_FILE_PRESENT) return PURE_SWEEP_KEEP;
+  if (meta_json != PURE_FILE_ABSENT) return PURE_SWEEP_STOP;
+  switch (meta_tmp) {
+    case PURE_META_TMP_WHOLE: return PURE_SWEEP_RESTORE;
+    case PURE_META_TMP_ABSENT:
+    case PURE_META_TMP_TORN: return PURE_SWEEP_REMOVE;
+    default: return PURE_SWEEP_STOP;
+  }
+}
+
+bool pure_api_origin(const char *base, char *out, size_t cap) {
+  if (out == NULL || cap == 0) return false;
+  out[0] = '\0';
+  if (!pure_api_base_ok(base)) return false;
+  const bool tls = strncmp(base, "https://", 8) == 0;
+  const char *host = base + (tls ? 8 : 7);
+  const char *colon = strchr(host, ':');
+  const size_t host_len = colon != NULL ? (size_t)(colon - host) : strlen(host);
+  unsigned long port = tls ? 443 : 80;
+  if (colon != NULL) {
+    port = 0;
+    for (const char *c = colon + 1; *c != '\0'; c++) {
+      port = port * 10 + (unsigned long)(*c - '0');
+      if (port > 65535) return false;
+    }
+    if (port == 0) return false;
+  }
+  const int head = snprintf(out, cap, "%s", tls ? "https://" : "http://");
+  if (head < 0 || (size_t)head + host_len >= cap) {
+    out[0] = '\0';
+    return false;
+  }
+  for (size_t i = 0; i < host_len; i++) {
+    const char c = host[i];
+    out[head + i] = (c >= 'A' && c <= 'Z') ? (char)(c - 'A' + 'a') : c;
+  }
+  const size_t at = (size_t)head + host_len;
+  const int tail = snprintf(out + at, cap - at, ":%lu", port);
+  if (tail < 0 || (size_t)tail >= cap - at) {
+    out[0] = '\0';
+    return false;
+  }
+  return true;
+}
+
+bool pure_api_same_origin(const char *a, const char *b) {
+  char oa[PURE_API_ORIGIN_MAX], ob[PURE_API_ORIGIN_MAX];
+  return pure_api_origin(a, oa, sizeof oa) && pure_api_origin(b, ob, sizeof ob) &&
+         strcmp(oa, ob) == 0;
 }

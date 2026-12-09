@@ -480,10 +480,9 @@ static int item_count(screen_t s) {
     case SCR_STORAGE: return ST_IT_COUNT;
     case SCR_POWER: return PW_IT_COUNT;
     case SCR_STATUS: {
-      const int n = conditions_count();
       int count = 0;
       for (int k = 0; k < sts_action_count(); k++)
-        if (sts_action_y(n < 6 ? n : 6, k) >= 0) count++;
+        if (sts_action_y(k) >= 0) count++;
       return count;
     }
     default: return 0;

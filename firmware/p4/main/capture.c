@@ -55,43 +55,16 @@ static const char *TAG = "capture";
  * something is wrong rather than merely slow. */
 #define NODE_CAPTURE_TIMEOUT_MS 4000
 
-/*
- * One chunk is 8192 B, about 89 ms of line time at 921600 baud, so this is
- * 2.8 times the cost of the thing it waits for.
- *
- * ("Eleven times" was written when this was 1000 ms and never re-derived as
- * the value came down through 400 to 250.)
- *
- * It was 4000 ms, sized on a bench run where a chunk read arrived 8075 bytes
- * of 8192 at 1528 ms and roughly every chunk needed a retry. That run has been
- * superseded: the compositor was blacking out the link ISR, and once that was
- * fixed the losses went away with it. A chunk now either arrives or is gone,
- * so a long budget only makes a doomed frame take longer to admit it - and the
- * budget is spent four times over, once per camera, on every failing capture.
- *
- * 400 ms, not 1000, since the four-camera transport bench (2026-09-02). With
- * all four channels streaming at once the RX FIFO loses the tail of a chunk
- * near the 8192-byte boundary - the historical offset-8192 loss, back under
- * concurrency: 107 of 112 READ timeouts held ~8.0-8.1 KB of the 8192 with
- * disc 0B, i.e. the node sent the chunk and the last ~120 bytes were dropped.
- * Those bytes are already gone, so the read only ever waits out the whole
- * timeout and the retry (same offset, uart flushed, node still holds the
- * frame) gets them. A chunk that does arrive does so in ~120 ms even under
- * four-way load, so 400 ms is >3x the healthy time and a lost tail now costs
- * 400 ms to retry instead of 1000 - the difference between cam2's 458 KB
- * frame finishing inside the budget and being abandoned at 98%.
- *
- * 250 since #158: a lost tail is never coming, so this timeout IS the price
- * of every retry, and the healthy chunk under four-way load measures ~120 ms
- * (latencyMaxMs 122 in CAMERA_LINK_STATS). Twice that is still a real
- * margin for a slow node; three times was paying for nothing. */
+/* How long one chunk read waits. A lost chunk tail never arrives, so this is
+ * the price of every retry. 250 ms is twice the ~120 ms a healthy 8192 B
+ * chunk takes under four-way load at 921600 baud, the slowest rate the link
+ * runs at; at 5 Mbaud (NL_BAUD_PREFERRED) a chunk is 16 ms of line time. */
 #define CHUNK_READ_TIMEOUT_MS 250
 
 /* Attempts after the first. Two: measured captures now need zero, so this is
  * for a genuine glitch, and three attempts at CHUNK_READ_TIMEOUT_MS bounds a
  * bad chunk at 750 ms - the _Static_assert below is what holds that against
- * the frame budget. (This said "three attempts at 1000 ms bounds a bad chunk
- * at 3 s"; the timeout is 250, so the real bound is 750 ms.) */
+ * the frame budget. */
 #define CHUNK_RETRIES 2
 
 /*
@@ -107,7 +80,8 @@ static const char *TAG = "capture";
  *
  * 8 s is what a frame costs plus room to be unlucky. A 241 KB frame - the
  * largest this firmware asks for, QXGA at quality 95 - is 30 chunks, about
- * 2.7 s of line time at 921600 baud, so this is roughly 3x a full-size
+ * 2.7 s of line time at 921600 baud, the link's slowest rate, so this is
+ * roughly 3x a full-size
  * transfer and about 15x a 50 KB one.
  *
  * It was 25 s, chosen from a run where captures took 18-35 s because roughly a
@@ -381,9 +355,16 @@ static void gpio_setup(void) {
 #endif
 }
 
+/* config_str() returns a slot of a four-slot ring every task shares. What a
+ * capture reads it keeps for seconds, so it takes a copy. */
+static void cfg_str(const char *path, const char *fallback, char *out, size_t cap) {
+  if (config_str_copy(path, out, cap) == 0) snprintf(out, cap, "%s", fallback);
+}
+
 /** Decide whether this shot uses the flash. */
 static bool flash_wanted(const char *mode) {
-  const char *how = config_str("shoot.flashMode", "auto");
+  char how[8];
+  cfg_str("shoot.flashMode", "auto", how, sizeof how);
   if (strcmp(how, "off") == 0) return false;
   if (strcmp(how, "on") == 0) return true;
   /* "auto" has nothing to be automatic about: the D4 V1 has no ambient light
@@ -616,7 +597,7 @@ static void do_frame(worker_t *w) {
 
   /*
    * The stale-frame signature, flagged the moment it appears rather than left
-   * for someone to notice in a table. firmware/SYNC_FEASIBILITY.md predicts
+   * for someone to notice in a table. firmware/docs/history/SYNC_FEASIBILITY.md predicts
    * that with fb_count=1 a capture after a release returns an ALREADY QUEUED
    * frame instantly - a photograph of the moment after the previous readout.
    *
@@ -1533,7 +1514,7 @@ esp_err_t capture_fire(const char *source, capture_report_t *out) {
   snprintf(r.source, sizeof r.source, "%s", source != NULL ? source : "unknown");
   r.status = "failed";
   r.clock_source = clock_source_str();
-  snprintf(r.mode, sizeof r.mode, "%s", config_str("mode", "wiggle"));
+  cfg_str("mode", "wiggle", r.mode, sizeof r.mode);
   /* The looks in force, snapshotted now like roll_id below: MEDIA_LIST reads
    * META's recipeIds, and until 0.4.9 nothing wrote them, so every photograph
    * listed as recipe-less whatever look took it. Quad keeps one entry per
@@ -1560,8 +1541,7 @@ esp_err_t capture_fire(const char *source, capture_report_t *out) {
    * the pixels of every other path - a 72-241 KB frame instead of a 50-150 KB
    * one, on a link that costs about 89 ms per 8192-byte chunk - and nothing in
    * the report said why the capture had got slower. */
-  snprintf(r.resolution, sizeof r.resolution, "%s",
-           config_str("wiggle.resolution", "1600x1200"));
+  cfg_str("wiggle.resolution", "1600x1200", r.resolution, sizeof r.resolution);
   clock_iso8601(r.captured_at, sizeof r.captured_at);
   r.captured_at_ms = clock_now_ms();
 
@@ -1709,7 +1689,8 @@ esp_err_t capture_fire(const char *source, capture_report_t *out) {
    * thumbnails at all - the default preview camera is cam2. */
   s_thumb_cam = -1;
   {
-    const char *want = config_str("shoot.viewfinder", "cam2");
+    char want[8];
+    cfg_str("shoot.viewfinder", "cam2", want, sizeof want);
     const int wanted = (want[0] == 'c' && want[1] == 'a' && want[2] == 'm')
                            ? want[3] - '1'
                            : -1;
@@ -1845,7 +1826,8 @@ esp_err_t capture_fire(const char *source, capture_report_t *out) {
    * hwv_mark_validated writes NVS, and an ESP-IDF flash write runs
    * spi_flash_disable_interrupts_caches_and_other_cpu(): every link UART
    * interrupt on both cores is off for 0.5-0.8 ms on a page write and 30-45 ms
-   * on a sector erase. The RX FIFO is 128 bytes - 1.39 ms at 921600 baud - and
+   * on a sector erase. The link ISR has 96 bytes of RX FIFO in hand - 1.04 ms
+   * at 921600 baud, 0.19 ms at 5 Mbaud (cam_link.c channel_install) - and
    * RTS/CTS are not wired, so a mark fired from cam1's worker eats bytes out of
    * cam2's in-flight chunk. Each item only ever writes once per device, but on
    * a four-camera rig that one write lands inside a sibling's transfer. Nothing
@@ -1918,8 +1900,8 @@ esp_err_t capture_fire(const char *source, capture_report_t *out) {
    * thumb_write is a full-resolution hardware JPEG decode plus a PPA scale, and
    * the esp_cache_msync calls around those run over multi-megabyte PSRAM
    * buffers - cache maintenance that blocks interrupts in bursts. Run inside a
-   * worker it did that while up to three siblings were mid-chunk, against 1.39
-   * ms of FIFO slack, and it also held back that worker's done bit so every
+   * worker it did that while up to three siblings were mid-chunk, against 96
+   * bytes of FIFO slack (cam_link.c), and it also held back that worker's done bit so every
    * other camera waited for a picture none of them needed.
    *
    * The buffer is the thumbnail camera's staging frame, which its worker left
@@ -2068,7 +2050,7 @@ static void publish_busy(const char *source) {
   memset(&r, 0, sizeof r);
   r.request_us = esp_timer_get_time();
   snprintf(r.source, sizeof r.source, "%s", source != NULL ? source : "unknown");
-  snprintf(r.mode, sizeof r.mode, "%s", config_str("mode", "wiggle"));
+  cfg_str("mode", "wiggle", r.mode, sizeof r.mode);
   r.clock_source = clock_source_str();
   clock_iso8601(r.captured_at, sizeof r.captured_at);
   r.captured_at_ms = clock_now_ms();
@@ -2221,7 +2203,7 @@ esp_err_t capture_init(const char *device_id) {
      * Right-size all four after M1 / Gate A, from four live channels. Do not
      * trim this on a channel count of one. */
     /* Priority 5. Raising these to 8 was tried on 2026-08-29 on the theory
-     * that the worker was being preempted for longer than the 1.39 ms the RX
+     * that the worker was being preempted for longer than the RX
      * FIFO tolerates, and it changed nothing - 0/5 either way - so the
      * difference between this path and CAMERA_TEST is not scheduling. */
     /*
@@ -2232,7 +2214,7 @@ esp_err_t capture_init(const char *device_id) {
      * mid-chunk - by design, so the card works during the transfers - and the
      * SD driver's cache writeback of that buffer runs in a critical section:
      * interrupts off on the running core for a millisecond or more, against
-     * 1.39 ms of RX FIFO. camlink_init() runs from app_main on CPU0, so an
+     * 96 bytes of RX FIFO (cam_link.c). camlink_init() runs from app_main on CPU0, so an
      * unpinned worker landing there took the tail off its siblings' chunks:
      * the 0.4.25 bench log shows READ timeouts holding 8055-8168 of ~8210 B
      * with nothing discarded, clustered at late offsets right where the first

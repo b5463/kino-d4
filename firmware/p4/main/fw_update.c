@@ -4,6 +4,7 @@
 
 #include "cam_link.h"
 #include "capture.h"
+#include "display.h"
 #include "esp_ota_ops.h"
 #include "esp_partition.h"
 #include "esp_private/system_internal.h"
@@ -12,6 +13,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
+#include "gfx.h"
 #include "klog.h"
 #include "maint.h"
 #include "mbedtls/sha256.h"
@@ -64,6 +66,10 @@ static struct {
 } s;
 
 static target_t s_t[FW_T_COUNT];
+/* A verified P4 image is in the boot slot and the restart is on its way.
+ * fw_update_busy() reports it until the reset, so no capture starts in the
+ * 800 ms the FW_END reply is given to leave. */
+static volatile bool s_rebooting;
 static uint32_t s_next_id = 100;
 
 static const char *const NAMES[FW_T_COUNT] = {"p4", "cam1", "cam2", "cam3", "cam4"};
@@ -195,7 +201,7 @@ esp_err_t fw_update_begin(fw_target_t t, uint32_t size, const char *sha256_hex,
     return ESP_ERR_INVALID_SIZE;
   }
   xSemaphoreTake(s.lock, portMAX_DELAY);
-  if (s.open) {
+  if (s.open || s_rebooting) {
     xSemaphoreGive(s.lock);
     refuse(why, "BUSY", "An update session is already open");
     return ESP_ERR_INVALID_STATE;
@@ -447,6 +453,8 @@ esp_err_t fw_update_end(bool *verified, fw_refusal_t *why) {
      * app's own checksum. A rejected image never becomes the boot slot. */
     esp_err_t err = esp_ota_end(s.handle);
     mbedtls_sha256_free(&s.sha);
+    /* Before the session closes, so busy never reads false in between. */
+    s_rebooting = err == ESP_OK;
     s.open = false;
     if (err != ESP_OK) {
       set_error(t, err == ESP_ERR_OTA_VALIDATE_FAILED ? "Image failed validation"
@@ -459,6 +467,7 @@ esp_err_t fw_update_end(bool *verified, fw_refusal_t *why) {
     s_t[t].state = "applying";
     err = esp_ota_set_boot_partition(s.part);
     if (err != ESP_OK) {
+      s_rebooting = false;
       set_error(t, "Could not select the new slot");
       xSemaphoreGive(s.lock);
       refuse(why, "FLASH_WRITE", "Could not select the new slot");
@@ -471,7 +480,12 @@ esp_err_t fw_update_end(bool *verified, fw_refusal_t *why) {
       const esp_timer_create_args_t args = {.callback = restart_cb, .name = "fw-restart"};
       esp_timer_create(&args, &s.restart);
     }
-    if (s.restart != NULL) esp_timer_start_once(s.restart, FW_P4_RESTART_DELAY_US);
+    if (s.restart == NULL ||
+        esp_timer_start_once(s.restart, FW_P4_RESTART_DELAY_US) != ESP_OK) {
+      /* No restart is coming from here: do not hold the shutter for one. */
+      s_rebooting = false;
+      klog(TAG_P4, "restart timer unavailable; the new image boots on the next reset");
+    }
     xSemaphoreGive(s.lock);
     if (verified != NULL) *verified = true;
     return ESP_OK;
@@ -518,9 +532,67 @@ void fw_update_abort(void) {
   xSemaphoreGive(s.lock);
 }
 
-bool fw_update_busy(void) { return s.open; }
+bool fw_update_busy(void) { return s.open || s_rebooting; }
+
+bool restart_safe_now(void) {
+  if (fw_update_busy()) return false;
+  const capture_stage_t stage = capture_stage();
+  const bool capturing =
+      stage == CAPTURE_TRIGGERING || stage == CAPTURE_READING || stage == CAPTURE_WRITING;
+  return !pure_restart_refused(capturing, capture_stage_since_us(), esp_timer_get_time(), false);
+}
+
+/*
+ * Confirming the running image (rollback).
+ *
+ * A new image boots PENDING_VERIFY and the bootloader returns to the previous
+ * slot on the next reset unless the image is marked valid. The mark is written
+ * from fw_update_poll(), which runs on the KDP server's loop: reaching it at
+ * all proves that task is alive. The rule is pure_fw_confirm_due(): a host
+ * HELLO answered, or 45 s of uptime with a frame on the panel, or 45 s on a
+ * body whose panel never came up. The nodes do the same on their first HELLO
+ * (camnode node_fw.c).
+ */
+static volatile bool s_hello;
+static bool s_confirm_done;     /* the KDP task only */
+static int64_t s_confirm_retry_us;
+
+void fw_update_note_hello(void) { s_hello = true; }
+
+static void confirm_poll(void) {
+  static const esp_partition_t *running;
+  if (running == NULL) {
+    running = esp_ota_get_running_partition();
+    esp_ota_img_states_t st;
+    if (running == NULL || esp_ota_get_state_partition(running, &st) != ESP_OK ||
+        st != ESP_OTA_IMG_PENDING_VERIFY) {
+      s_confirm_done = true; /* nothing to confirm */
+      return;
+    }
+    klog(TAG_P4, "image in %s is on trial until it is confirmed", running->label);
+  }
+  const int64_t now_us = esp_timer_get_time();
+  if (now_us < s_confirm_retry_us) return;
+  const bool hello = s_hello;
+  const bool panel = display_ready();
+  uint32_t frames = 0;
+  gfx_stats(&frames, NULL);
+  if (!pure_fw_confirm_due(now_us / 1000, hello, panel, frames)) return;
+  const esp_err_t err = esp_ota_mark_app_valid_cancel_rollback();
+  if (err != ESP_OK) {
+    /* Not done: tried again in 10 s. Logged as confirmed, the image rolled
+     * back on the next reset with nothing to say why. */
+    s_confirm_retry_us = now_us + 10 * 1000000LL;
+    klog(TAG_P4, "could not confirm the image in %s: %s", running->label, esp_err_to_name(err));
+    return;
+  }
+  s_confirm_done = true;
+  klog(TAG_P4, "new image in %s confirmed: %s", running->label,
+       hello ? "host HELLO" : panel ? "45 s up, panel drawing" : "45 s up, no panel");
+}
 
 void fw_update_poll(void) {
+  if (!s_confirm_done) confirm_poll();
   /* Unlocked first look: the 100 ms loop asks every pass and nearly every
    * pass the answer is no. The decision is taken again under the lock. */
   if (!s.open || s.lock == NULL) return;
@@ -616,13 +688,3 @@ const char *fw_update_error(fw_target_t t) {
   return strcmp(s_t[t].state, "error") == 0 ? s_t[t].error : "";
 }
 
-void fw_update_mark_healthy(void) {
-  const esp_partition_t *running = esp_ota_get_running_partition();
-  esp_ota_img_states_t st;
-  if (running == NULL || esp_ota_get_state_partition(running, &st) != ESP_OK) return;
-  if (st == ESP_OTA_IMG_PENDING_VERIFY) {
-    const esp_err_t err = esp_ota_mark_app_valid_cancel_rollback();
-    klog(TAG_P4, "new image in %s confirmed%s", running->label,
-         err == ESP_OK ? "" : " (mark failed)");
-  }
-}

@@ -7,8 +7,8 @@
 // the P4 the bytes go into the OTA slot that is not running and the device
 // restarts into it; for a node they go down its UART as NL_CMD_FW_* frames
 // and the node restarts itself. Both sides boot with rollback armed: an image
-// that does not reach a healthy state (the P4 UI up; a node answering HELLO)
-// is rolled back by the bootloader on the next reset, which the P4 forces on
+// that does not reach a healthy state (the P4 45 s up with a frame drawn, or
+// answering a host HELLO; a node answering HELLO) is rolled back by the bootloader on the next reset, which the P4 forces on
 // a node by cycling the camera bank.
 #ifndef KINO_FW_UPDATE_H
 #define KINO_FW_UPDATE_H
@@ -63,13 +63,22 @@ esp_err_t fw_update_end(bool *verified, fw_refusal_t *why);
 /** Drop the open session, if any. Nothing is switched. */
 void fw_update_abort(void);
 
-/** True while a session is open: the shutter is refused and a second BEGIN
- *  waits. */
+/** True while a session is open, and from a verified P4 image until the
+ *  restart it causes: the shutter is refused and a second BEGIN waits. */
 bool fw_update_busy(void);
+
+/**
+ * False while a restart would cut something: an update session, the restart
+ * after one, or a photograph between its trigger and its META.JSON (the same
+ * 30 s stage rule as REBOOT, pure_restart_refused). Any task; ask it right
+ * before esp_restart().
+ */
+bool restart_safe_now(void);
 
 /**
  * End a session no chunk has reached for PURE_FW_IDLE_MS (60 s), through the
  * same teardown as FW_ABORT; the target reports "error" with the reason.
+ * Also confirms a new running image when it is due (fw_update_note_hello).
  * Called on kdp_server's 100 ms read loop, never from an esp_timer, so a host
  * that vanished mid-update cannot hold the shutter off for ever (#242).
  */
@@ -90,10 +99,11 @@ const char *fw_update_state(fw_target_t t);
 const char *fw_update_error(fw_target_t t);
 
 /**
- * The running image is good: the UI is up and the host link answers. With
- * rollback enabled this is what stops the bootloader returning to the
- * previous slot on the next reset. Call once boot has reached that point.
+ * A host HELLO was answered. A new image is confirmed (rollback cancelled) on
+ * the next fw_update_poll() after this, or without it once the body is 45 s
+ * up with a frame on the panel; a body with no panel needs only the 45 s
+ * (pure_fw_confirm_due). There is no other way to confirm an image.
  */
-void fw_update_mark_healthy(void);
+void fw_update_note_hello(void);
 
 #endif

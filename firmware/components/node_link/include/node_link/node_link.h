@@ -163,7 +163,7 @@ typedef enum {
    * ---- RESERVED, NOT IMPLEMENTED ----
    *
    * The arm/trigger flow. Specified here and deliberately unimplemented on
-   * both ends: firmware/SYNC_FEASIBILITY.md (verdict SMALL_DRIVER_EXTENSION)
+   * both ends: firmware/docs/history/SYNC_FEASIBILITY.md (verdict SMALL_DRIVER_EXTENSION)
    * establishes that the mechanism is constructible, and the roadmap holds it
    * for M4 so that it is built against measured skew rather than a prediction.
    * A node that receives either of these today answers UNSUPPORTED_COMMAND,

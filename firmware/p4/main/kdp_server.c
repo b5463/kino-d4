@@ -5,6 +5,7 @@
 // carry sequence 0 and are batched (~10%), never per unit of work.
 #include "kdp_server.h"
 
+#include <errno.h>
 #include <stdarg.h>
 #include <stdatomic.h>
 #include <string.h>
@@ -23,6 +24,7 @@
 #include <unistd.h>
 
 #include "config_store.h"
+#include "roll_http.h"
 #include "roll_state.h"
 #include "cJSON.h"
 #include "gallery.h"
@@ -708,6 +710,8 @@ static void handle_hello(uint32_t seq, cJSON *req) {
    * needs one at all. */
   cJSON_AddStringToObject(json, "clockSource", clock_source_str());
   send_json(KDP_CMD_HELLO, seq, json);
+  /* A host got its answer: that confirms a new image (fw_update.h). */
+  fw_update_note_hello();
 }
 
 static void handle_capabilities(uint32_t seq) {
@@ -1242,6 +1246,10 @@ static void handle_set_config(uint32_t seq, const cJSON *req) {
     send_nack(KDP_CMD_SET_CONFIG, seq, "OUT_OF_MEMORY", "No memory to apply the config");
     return;
   }
+  /* network.apiBase may be in this patch, and the device token must not
+   * follow it to another server (roll_http.h). */
+  roll_http_base_mark_t base_mark;
+  roll_http_base_mark(&base_mark);
   char cred_id[ROLL_DEVICE_ID_LEN];
   char cred_tok[ROLL_DEVICE_TOKEN_LEN];
   const meta_credential_t cred =
@@ -1264,6 +1272,8 @@ static void handle_set_config(uint32_t seq, const cJSON *req) {
   }
   const esp_err_t merr = config_merge(scrubbed);
   cJSON_Delete(scrubbed);
+  /* Whatever the merge said: a token stored above needs its origin. */
+  roll_http_base_changed(&base_mark, cred == META_CRED_OK);
   if (merr != ESP_OK) {
     send_nack(KDP_CMD_SET_CONFIG, seq, "BAD_REQUEST", "Config could not be merged");
     return;
@@ -1319,7 +1329,13 @@ static void handle_save_config(uint32_t seq) {
 }
 
 static void handle_reset_config(uint32_t seq) {
-  if (config_reset() != ESP_OK) {
+  roll_http_base_mark_t base_mark;
+  roll_http_base_mark(&base_mark);
+  const esp_err_t err = config_reset();
+  /* network.apiBase went back to the default: the token stays only if that
+   * is the server it came from. */
+  roll_http_base_changed(&base_mark, false);
+  if (err != ESP_OK) {
     send_nack(KDP_CMD_RESET_CONFIG, seq, "STORAGE_ERROR", "NVS write failed");
     return;
   }
@@ -1632,7 +1648,18 @@ static cJSON *media_meta(const char *id) {
   char *const path = s_meta_path;
   char *const buf = s_meta_buf;
   snprintf(path, sizeof s_meta_path, "%s/%s/META.JSON", CAPTURES_DIR, id);
+  errno = 0;
   FILE *f = fopen(path, "rb");
+  if (f == NULL && errno == ENOENT) {
+    /* A rewrite whose rename failed left the document as a whole META.TMP
+     * (media_meta_write). Put it back now, not at the next boot. */
+    char dir[160];
+    snprintf(dir, sizeof dir, "%s/%s", CAPTURES_DIR, id);
+    if (storage_meta_tmp_restore(dir)) {
+      klog("SD", "capture %.8s: META.JSON restored from META.TMP", id);
+      f = fopen(path, "rb");
+    }
+  }
   if (f == NULL) return NULL;
   const size_t got = fread(buf, 1, sizeof s_meta_buf - 1, f);
   fclose(f);
@@ -2065,9 +2092,11 @@ static void handle_media_delete(uint32_t seq, const cJSON *req) {
  * a full card or a pulled one during a favourite tap left a truncated
  * META.JSON - a capture whose mode, frame count and label are gone for good.
  * Now a failed write leaves the old document whole. What remains is the gap
- * between the unlink and the rename, two directory updates: a power cut
- * there leaves a whole META.TMP and no META.JSON, which the boot sweep puts
- * back in place (storage_sweep_orphans). */
+ * between the unlink and the rename, two directory updates: a power cut or a
+ * failed rename there leaves a whole META.TMP and no META.JSON. It is put
+ * back by the retry below, by the next media_meta() of this capture, or by
+ * the boot sweep (storage_meta_tmp_restore); none of them deletes a folder
+ * that holds a whole META.TMP. */
 static esp_err_t media_meta_write(const char *id, cJSON *meta) {
   char path[160], tmp[160];
   snprintf(path, sizeof path, "%s/%s/META.JSON", CAPTURES_DIR, id);
@@ -2092,7 +2121,12 @@ static esp_err_t media_meta_write(const char *id, cJSON *meta) {
   }
   unlink(path); /* FAT rename will not replace */
   if (rename(tmp, path) != 0 && rename(tmp, path) != 0) {
-    klog("SD", "META.JSON for %.8s: rename into place failed", id);
+    /* The only copy is META.TMP now. The sweep's own step, at once. */
+    char dir[160];
+    snprintf(dir, sizeof dir, "%s/%s", CAPTURES_DIR, id);
+    if (storage_meta_tmp_restore(dir)) return ESP_OK;
+    klog("SD", "META.JSON for %.8s: rename failed (errno %d); the document waits in META.TMP",
+         id, errno);
     return ESP_FAIL;
   }
   return ESP_OK;

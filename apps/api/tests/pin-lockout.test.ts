@@ -149,26 +149,31 @@ describe('per-address PIN lockout', () => {
     expect(await app.redis.exists(pinRollLockKey(rollA.rollId))).toBe(0);
   });
 
-  it('forgives an address its own wrong PINs when it gets in, and nobody else’s', async () => {
+  it('clears the address count when a guest gets in, and keeps the roll and group counts', async () => {
     const from = ip(3);
     const key = pinAddressAttemptKey(rollB.rollId, from);
-    const rollKey = pinRollAttemptKey(rollB.rollId);
-
-    // Somebody else's wrong PIN, which no success of `from` may forgive.
-    expect((await attempt(rollB.slug, '1111', ip(5))).statusCode).toBe(401);
 
     for (let guess = 1; guess < PIN_ADDRESS_ATTEMPT_LIMIT; guess += 1) {
       expect((await attempt(rollB.slug, '1111', from)).statusCode).toBe(401);
     }
     expect(Number(await app.redis.get(key))).toBe(PIN_ADDRESS_ATTEMPT_LIMIT - 1);
-    expect(Number(await app.redis.get(rollKey))).toBe(PIN_ADDRESS_ATTEMPT_LIMIT);
 
     const opened = await attempt(rollB.slug, PIN_B, from);
     expect(opened.statusCode).toBe(200);
     expect(await app.redis.get(key)).toBeNull();
-    // Its four come off the roll count; the other address's one stays, with its TTL.
-    expect(Number(await app.redis.get(rollKey))).toBe(1);
-    expect(await app.redis.ttl(rollKey)).toBeGreaterThan(0);
+    expect(Number(await app.redis.get(pinRollAttemptKey(rollB.rollId)))).toBe(
+      PIN_ADDRESS_ATTEMPT_LIMIT - 1,
+    );
+
+    // The same on IPv6, where there is a group count to keep.
+    const v6 = `2001:db8:${suffix.toString(16)}:b::1`;
+    expect((await attempt(rollB.slug, '1111', v6)).statusCode).toBe(401);
+    expect((await attempt(rollB.slug, PIN_B, v6)).statusCode).toBe(200);
+    expect(await app.redis.get(pinAddressAttemptKey(rollB.rollId, v6))).toBeNull();
+    expect(Number(await app.redis.get(pinGroupAttemptKey(rollB.rollId, v6)))).toBe(1);
+    expect(Number(await app.redis.get(pinRollAttemptKey(rollB.rollId)))).toBe(
+      PIN_ADDRESS_ATTEMPT_LIMIT,
+    );
 
     // So the next wrong answer starts a new count rather than tripping the lock.
     const after = await attempt(rollB.slug, '1111', from);

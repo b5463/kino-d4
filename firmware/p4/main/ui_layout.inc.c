@@ -70,7 +70,7 @@
 #define HD_BTN_W BTN_SQ /* width */
 #define HD_BTN_Y (HD_BAR_Y + (HD_BAR_H - HD_BTN) / 2)
 #define HD_BTN_GAP 8  /* between the button cluster and the plate, and back and the pair */
-#define G_PG_GAP 4    /* between PREV and NEXT, so they read as one control with two ends */
+#define PAIR_GAP GRID /* between the two buttons of a pair, on every screen */
 #define HD_CAP_Y (HD_BAR_Y + 6)
 #define HD_CAP_H (HD_BAR_H - 12)
 /* The caption's own inset. A title that starts on the plate's first pixel is
@@ -115,7 +115,7 @@ static bool at_hand_edge(int x) { return s_right_hand ? x >= UI_W - HAND_EDGE : 
 static int hd_btn_x(void) { return from_hand(PAGE_M, HD_BTN_W); }
 static int hd_pair_inner_x(void) { return from_hand(PAGE_M + HD_BTN_W + HD_BTN_GAP, HD_BTN_W); }
 static int hd_pair_outer_x(void) {
-  return from_hand(PAGE_M + 2 * HD_BTN_W + HD_BTN_GAP + G_PG_GAP, HD_BTN_W);
+  return from_hand(PAGE_M + 2 * HD_BTN_W + HD_BTN_GAP + PAIR_GAP, HD_BTN_W);
 }
 static int hd_prev_x(void) { return s_right_hand ? hd_pair_outer_x() : hd_pair_inner_x(); }
 static int hd_next_x(void) { return s_right_hand ? hd_pair_inner_x() : hd_pair_outer_x(); }

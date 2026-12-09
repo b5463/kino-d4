@@ -981,7 +981,7 @@ esp_err_t upload_queue_start(void) {
   (void)queue_scan(&admitted);
 
   /* Priority 2, below ui (4) and the capture workers (5), deliberately. Gate F
-   * in firmware/FIRMWARE_ROADMAP.md asks for capture timing and CRC error rates
+   * in firmware/docs/history/FIRMWARE_ROADMAP.md asks for capture timing and CRC error rates
    * unchanged with the radio active; the cheapest way to hold that is for this
    * task never to be the one the scheduler picks over a frame. */
   /*

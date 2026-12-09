@@ -116,7 +116,7 @@ typedef struct {
    * than these additions omits them.
    *
    * These exist for the stale-frame question in
-   * firmware/SYNC_FEASIBILITY.md. With fb_count=1 the driver captures one
+   * firmware/docs/history/SYNC_FEASIBILITY.md. With fb_count=1 the driver captures one
    * frame after a release and then stalls, so a later capture can return that
    * already-queued frame instantly: a photograph of the moment after the
    * PREVIOUS readout rather than of the shutter.

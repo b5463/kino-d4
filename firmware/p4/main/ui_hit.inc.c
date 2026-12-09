@@ -12,7 +12,7 @@ static int hit_dialog(int x, int y) {
   dlg_spec_t d;
   dialog_spec(&d);
   const bool sub = d.sub != NULL;
-  for (int i = 0; i < 2; i++) {
+  for (int i = 0; i < dlg_rows(); i++) {
     if (in(x, y, DLG_ROW_X, DLG_ROW_Y(sub, i), DLG_ROW_W, DLG_ROW_H)) return dlg_item_at(i);
   }
   return -1;
@@ -23,14 +23,16 @@ static int hit_dialog(int x, int y) {
  * than any button - except the page pair on the gallery, whose targets run
  * the band's full height and split down the gap between them, with half a
  * cluster gap of slop on either side so a thumb landing on a bevel turns the
- * page rather than leaving the screen.
+ * page rather than leaving the screen. The chip, when one is drawn, is its
+ * own target inside the plate and opens STATUS (hd_chip_at()).
  */
 static int hit_header(screen_t s, int x) {
+  if (hd_chip_at(s, x)) return IT_CHIP;
   if (hd_paging(s)) {
     const int px = hd_prev_x(), nx = hd_next_x();
     const int lo = (px < nx ? px : nx), hi = (px < nx ? nx : px) + HD_BTN_W;
     if (x >= lo - HD_BTN_GAP / 2 && x < hi + HD_BTN_GAP / 2) {
-      const int split = lo + HD_BTN_W + G_PG_GAP / 2;
+      const int split = lo + HD_BTN_W + PAIR_GAP / 2;
       const int left_item = px < nx ? G_IT_PREV : G_IT_NEXT;
       const int right_item = px < nx ? G_IT_NEXT : G_IT_PREV;
       return x < split ? left_item : right_item;
@@ -200,8 +202,8 @@ static int hit_test(int x, int y) {
       const int by = sn_btn_y();
       if (in(x, y, sn_prev_x(), by, SN_BTN, SN_BTN)) return SN_IT_PREV;
       if (in(x, y, sn_next_x(), by, SN_BTN, SN_BTN)) return SN_IT_NEXT;
-      if (in(x, y, LIST_X, LIST_Y + ROW_H, LIST_W, ROW_H)) return SN_IT_SHUTTER;
-      if (in(x, y, LIST_X, LIST_Y + 2 * ROW_H, LIST_W, ROW_H)) return SN_IT_BUTTON;
+      if (in(x, y, LIST_X, SN_ROW_Y(1), LIST_W, ROW_H)) return SN_IT_SHUTTER;
+      if (in(x, y, LIST_X, SN_ROW_Y(2), LIST_W, ROW_H)) return SN_IT_BUTTON;
       for (int i = 0; i < 3; i++)
         if (in(x, y, sn_vol_seg_x(i), sn_vol_band_y(), sn_vol_seg_w(), SN_VOL_H))
           return SN_IT_VOL + i;
@@ -216,18 +218,16 @@ static int hit_test(int x, int y) {
         if (in(x, y, LIST_X, ST_ACT_Y(i), LIST_W, ROW_H)) return i;
       return -1;
 
-    case SCR_STATUS: {
-      const int n = conditions_count();
+    case SCR_STATUS:
       for (int k = 0; k < sts_action_count(); k++) {
-        const int ay = sts_action_y(n < 6 ? n : 6, k);
-        if (ay >= 0 && in(x, y, LIST_X, ay, LIST_W, ROW_H - ROW_GAP)) return k;
+        const int ay = sts_action_y(k);
+        if (ay >= 0 && in(x, y, LIST_X, ay, LIST_W, STS_ACT_H)) return k;
       }
       return -1;
-    }
 
     case SCR_CONNECTION:
-      if (in(x, y, LIST_X, CN_TZ_Y, CN_TZ_BTN, CN_TZ_H)) return CN_IT_TZ_MINUS;
-      if (in(x, y, LIST_X + LIST_W - CN_TZ_BTN, CN_TZ_Y, CN_TZ_BTN, CN_TZ_H)) return CN_IT_TZ_PLUS;
+      if (in(x, y, cn_tz_minus_x(), CN_TZ_Y, CN_TZ_BTN, CN_TZ_H)) return CN_IT_TZ_MINUS;
+      if (in(x, y, cn_tz_plus_x(), CN_TZ_Y, CN_TZ_BTN, CN_TZ_H)) return CN_IT_TZ_PLUS;
       return -1;
 
     case SCR_POWER:

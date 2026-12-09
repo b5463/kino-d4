@@ -575,7 +575,7 @@ export const authPlugin = fp(
         return fail(reply, 401, 'INVALID_PIN', 'that PIN does not open this roll');
       }
 
-      // Forgives this address's wrong PINs on the roll. See `pinLockout.ts`.
+      // Clears this address's count on the roll; the group and roll counts stay.
       await recordPinSuccess(app.redis, row.id, request.ip);
 
       reply.setCookie(pinCookieName(row.id), pinFingerprint(row.id, row.pinHash), {

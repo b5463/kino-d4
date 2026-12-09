@@ -261,11 +261,21 @@ static void draw_screen(void) {
     }
     if (pill == NULL && s_lens_hint[0] != '\0') pill = s_lens_hint;
     if (pill != NULL) {
-      const int w = text_w(K_TYPE_CAPTION, pill) + 32, h = 30;
+      int w = text_w(K_TYPE_CAPTION, pill) + 32;
+      const int h = 30;
+      /* Centred on the panel, and GRID clear of the two buttons it sits
+       * between: the longest line gives up padding and centre for that. */
+      const int bx = sh_back_x(), vx = sh_view_x();
+      const int lo = (bx < vx ? bx + SH_BACK_W : vx + SH_VIEW_W) + GRID;
+      const int hi = (bx < vx ? vx : bx) - GRID;
+      if (w > hi - lo) w = hi - lo;
+      int x = (UI_W - w) / 2, cx = UI_W / 2;
+      if (x < lo) x = lo, cx = x + w / 2;
+      if (x + w > hi) x = hi - w, cx = x + w / 2;
       /* The ground's ink on the red, 5.1:1; K_INK on it is 3.4:1 (#176).
        * The pulse grows the pill round its words, which stay put. */
-      round_rect((UI_W - w) / 2 - g, 12 - g, w + 2 * g, h + 2 * g, UI_R + g, teach ? K_INK : K_FAULT);
-      text_mid(K_TYPE_CAPTION, UI_W / 2, 12 + (h - K_TYPE_CAPTION->line_h) / 2, pill, K_GROUND);
+      round_rect(x - g, 12 - g, w + 2 * g, h + 2 * g, UI_R + g, teach ? K_INK : K_FAULT);
+      text_mid(K_TYPE_CAPTION, cx, 12 + (h - K_TYPE_CAPTION->line_h) / 2, pill, K_GROUND);
     }
   }
   char update[32];

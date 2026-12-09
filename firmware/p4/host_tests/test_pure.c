@@ -8,6 +8,7 @@
  *
  *   make -C firmware/p4/host_tests test
  */
+#include <errno.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -1750,6 +1751,105 @@ static void test_screen_tap(void) {
   CHECK(PURE_SCREEN_TAP_HOLD_MS < PURE_TAP_MAX_MS, "the default hold is not a tap");
 }
 
+/* ------------------------------------------------------------------ */
+/* 0.4.77: image confirmation, bank idle clamp, orphan sweep, origin    */
+/* ------------------------------------------------------------------ */
+
+static void test_fw_confirm(void) {
+  CHECK(PURE_FW_CONFIRM_MS == 45000, "the confirm delay is %d ms, not 45 s", PURE_FW_CONFIRM_MS);
+  CHECK(!pure_fw_confirm_due(2000, false, true, 1), "confirmed 2 s into boot");
+  CHECK(!pure_fw_confirm_due(44999, false, true, 100), "confirmed a millisecond early");
+  CHECK(pure_fw_confirm_due(45000, false, true, 1), "not confirmed at 45 s with a frame drawn");
+  CHECK(!pure_fw_confirm_due(45000, false, true, 0), "confirmed with a panel and no frame");
+  CHECK(!pure_fw_confirm_due(3600000, false, true, 0), "an hour without a frame confirmed");
+  CHECK(pure_fw_confirm_due(45000, false, false, 0), "a body with no panel never confirms");
+  CHECK(!pure_fw_confirm_due(44999, false, false, 0), "a body with no panel confirmed early");
+  CHECK(pure_fw_confirm_due(1500, true, true, 0), "a host HELLO did not confirm");
+  CHECK(pure_fw_confirm_due(1500, true, false, 0), "a host HELLO did not confirm a headless body");
+}
+
+static void test_cam_idle(void) {
+  CHECK(pure_cam_idle_s(0) == 0, "0 (never) became a timeout");
+  CHECK(pure_cam_idle_s(-5) == 0, "a negative value became a timeout");
+  CHECK(pure_cam_idle_s(1) == 30, "1 s not raised to 30");
+  CHECK(pure_cam_idle_s(29) == 30, "29 s not raised to 30");
+  CHECK(pure_cam_idle_s(30) == 30, "30 s changed");
+  CHECK(pure_cam_idle_s(300) == 300, "the 300 s default changed");
+}
+
+static void test_sweep_decide(void) {
+  CHECK(pure_file_state(true, 0) == PURE_FILE_PRESENT, "a file that opened is not present");
+  CHECK(pure_file_state(true, ENOENT) == PURE_FILE_PRESENT, "a stale errno outvoted success");
+  CHECK(pure_file_state(false, ENOENT) == PURE_FILE_ABSENT, "ENOENT is not absence");
+  CHECK(pure_file_state(false, EIO) == PURE_FILE_UNKNOWN, "EIO read as absence");
+  CHECK(pure_file_state(false, ENOMEM) == PURE_FILE_UNKNOWN, "ENOMEM read as absence");
+  CHECK(pure_file_state(false, 0) == PURE_FILE_UNKNOWN, "a failure with no errno read as absence");
+
+  /* META.JSON present: never touched, whatever META.TMP is. */
+  for (int t = PURE_META_TMP_ABSENT; t <= PURE_META_TMP_UNKNOWN; t++) {
+    CHECK(pure_sweep_decide(PURE_FILE_PRESENT, (pure_meta_tmp_t)t) == PURE_SWEEP_KEEP,
+          "a finished capture not kept (tmp %d)", t);
+    /* META.JSON unreadable: nothing is proved, nothing is deleted. */
+    CHECK(pure_sweep_decide(PURE_FILE_UNKNOWN, (pure_meta_tmp_t)t) == PURE_SWEEP_STOP,
+          "a failed stat did not stop the sweep (tmp %d)", t);
+  }
+  CHECK(pure_sweep_decide(PURE_FILE_ABSENT, PURE_META_TMP_WHOLE) == PURE_SWEEP_RESTORE,
+        "a whole META.TMP not restored");
+  CHECK(pure_sweep_decide(PURE_FILE_ABSENT, PURE_META_TMP_ABSENT) == PURE_SWEEP_REMOVE,
+        "a folder with neither document not removed");
+  CHECK(pure_sweep_decide(PURE_FILE_ABSENT, PURE_META_TMP_TORN) == PURE_SWEEP_REMOVE,
+        "a torn META.TMP not removed");
+  CHECK(pure_sweep_decide(PURE_FILE_ABSENT, PURE_META_TMP_UNKNOWN) == PURE_SWEEP_STOP,
+        "an unreadable META.TMP deleted the capture");
+}
+
+static void test_api_origin(void) {
+  char o[PURE_API_ORIGIN_MAX];
+  CHECK(pure_api_origin("https://roll.example.com", o, sizeof o) &&
+            strcmp(o, "https://roll.example.com:443") == 0, "https default port: %s", o);
+  CHECK(pure_api_origin("http://192.168.1.20", o, sizeof o) &&
+            strcmp(o, "http://192.168.1.20:80") == 0, "http default port: %s", o);
+  CHECK(pure_api_origin("https://Roll.Example.COM:0443", o, sizeof o) &&
+            strcmp(o, "https://roll.example.com:443") == 0, "case and leading zero: %s", o);
+  CHECK(!pure_api_origin("https://a.example:65536", o, sizeof o) && o[0] == '\0', "port 65536 accepted");
+  CHECK(!pure_api_origin("https://a.example:0", o, sizeof o), "port 0 accepted");
+  CHECK(pure_api_origin("https://a.example:65535", o, sizeof o), "port 65535 refused");
+  CHECK(!pure_api_origin("https://a.example/api", o, sizeof o), "a base with a path accepted");
+  CHECK(!pure_api_origin("ftp://a.example", o, sizeof o), "ftp accepted");
+  CHECK(!pure_api_origin("", o, sizeof o), "an empty base accepted");
+  CHECK(!pure_api_origin(NULL, o, sizeof o), "NULL accepted");
+  char small[12];
+  CHECK(!pure_api_origin("https://roll.example.com", small, sizeof small) && small[0] == '\0',
+        "an origin written into a buffer it does not fit");
+  CHECK(!pure_api_origin("https://a.example", NULL, 0), "a NULL buffer accepted");
+
+  /* The longest valid base still fits. */
+  char longest[PURE_API_BASE_MAX + 1];
+  memset(longest, 'a', sizeof longest);
+  memcpy(longest, "https://", 8);
+  longest[PURE_API_BASE_MAX] = '\0';
+  CHECK(pure_api_base_ok(longest) && pure_api_origin(longest, o, sizeof o) &&
+            strlen(o) == PURE_API_BASE_MAX + 4, "the longest base has no origin");
+
+  CHECK(pure_api_same_origin("https://roll.example.com", "https://roll.example.com:443"),
+        "the default port is a different origin");
+  CHECK(pure_api_same_origin("https://roll.example.com", "https://ROLL.example.com"),
+        "host case is a different origin");
+  CHECK(pure_api_same_origin("http://10.0.0.2:3000", "http://10.0.0.2:3000"), "identical bases differ");
+  CHECK(!pure_api_same_origin("https://roll.example.com", "http://roll.example.com"),
+        "http and https are one origin");
+  CHECK(!pure_api_same_origin("https://roll.example.com", "https://roll.example.com:8443"),
+        "another port is the same origin");
+  CHECK(!pure_api_same_origin("https://roll.example.com", "https://roll.example.com.evil.test"),
+        "a longer host is the same origin");
+  CHECK(!pure_api_same_origin("https://roll.example.com", "https://evil.test"), "another host is the same origin");
+  CHECK(!pure_api_same_origin("http://10.0.0.2:80", "https://10.0.0.2:80"), "scheme ignored on one port");
+  CHECK(!pure_api_same_origin("", ""), "two empty bases are an origin");
+  CHECK(!pure_api_same_origin(NULL, "https://roll.example.com"), "NULL is an origin");
+  CHECK(!pure_api_same_origin("https://roll.example.com/", "https://roll.example.com"),
+        "an invalid base matched");
+}
+
 int main(void) {
   test_sync_classify();
   test_quality();
@@ -1788,6 +1888,10 @@ int main(void) {
   test_restart_refused();
   test_screen_page();
   test_screen_tap();
+  test_fw_confirm();
+  test_cam_idle();
+  test_sweep_decide();
+  test_api_origin();
 
   if (failures != 0) {
     printf("p4 host tests: %d of %d checks FAILED\n", failures, checks);

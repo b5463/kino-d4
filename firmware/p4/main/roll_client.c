@@ -146,6 +146,8 @@ bool roll_client_ensure_registered(roll_http_out_t *out) {
     const char *token = roll_client_str(reply, "deviceToken");
     if (device_id != NULL && token != NULL) {
       ok = roll_state_set_credential(device_id, token) == ESP_OK;
+      /* Issued by the base this request went to. */
+      if (ok) roll_http_credential_bind();
       if (ok) snprintf(registered_id, sizeof registered_id, "%s", device_id);
       if (!ok) rq_redact(out->detail, sizeof out->detail, "the credential would not store");
     }

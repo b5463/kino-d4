@@ -108,7 +108,7 @@ _Static_assert(K_LAUNCH_N == K_LAUNCH_DOWN_N && K_LAUNCH_N == K_LAUNCH_INK_N && 
 #include "ui_chrome.inc.c"
 #include "ui_screen_menu.inc.c"
 #include "ui_finder.inc.c"
-#include "ui_dl_replay.inc.c"
+#include "ui_displaylist.inc.c"
 #include "ui_screen_shoot.inc.c"
 #include "ui_screen_look.inc.c"
 #include "ui_screen_gallery.inc.c"

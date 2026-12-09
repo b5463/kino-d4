@@ -3,14 +3,14 @@
 Dependency-ordered plan from firmware 0.3.0 to a physically validated KINO D4, then toward
 product-ready firmware. Derived from the Phase 1 baseline audit of HEAD `7a6066a`.
 
-**Status:** historical. Written as a plan at firmware 0.3.0 and not maintained since. Much of it has been built and some of it was dropped; the current firmware version is in `firmware/VERSION`. For current state read [`README.md`](README.md), [`HARDWARE_VALIDATION.md`](HARDWARE_VALIDATION.md) and the contract. Two files named below do not exist: `scripts/bake-xp-icons.mjs` and `firmware/SYNC_MEASUREMENT.md`.
-**Companion documents:** [`HARDWARE_VALIDATION.md`](HARDWARE_VALIDATION.md) (bench evidence),
-[`FIRMWARE_START_PLAN.md`](docs/history/FIRMWARE_START_PLAN.md) (original tree plan),
-[`../firmware-contract/README.md`](../firmware-contract/README.md) (protocol + deviations D1–D14).
+**Status:** historical. Written as a plan at firmware 0.3.0 and not maintained since. Much of it has been built and some of it was dropped; the current firmware version is in `firmware/VERSION`. For current state read [`README.md`](../../README.md), [`HARDWARE_VALIDATION.md`](../../HARDWARE_VALIDATION.md) and the contract. Two files named below do not exist: `scripts/bake-xp-icons.mjs` and `firmware/SYNC_MEASUREMENT.md`.
+**Companion documents:** [`HARDWARE_VALIDATION.md`](../../HARDWARE_VALIDATION.md) (bench evidence),
+[`FIRMWARE_START_PLAN.md`](FIRMWARE_START_PLAN.md) (original tree plan),
+[`../firmware-contract/README.md`](../../../firmware-contract/README.md) (protocol + deviations D1–D14).
 
 **Baseline drift at time of writing.** A concurrent workstream replaced the home-screen icon set
 with baked Windows XP (Luna) artwork (`icons_xp.h`, `scripts/bake-xp-icons.mjs`, `icons.c` −431
-lines net). Two consequences: `mesh3d.c` is **not** orphaned (still drives the STATUS screen at
+lines net). Two consequences: `mesh3d.c` (deleted in 0.4.77, unused by then) is **not** orphaned (still drives the STATUS screen at
 `ui.c:517`), and there is now a release-blocking licensing item (§14) that sits off the engineering
 critical path.
 
@@ -366,7 +366,7 @@ Read `firmware/camnode/managed_components/espressif__esp32_camera` (2.1.7, pinne
 5. What is the OV3660 frame period at UXGA with XCLK 16 MHz / PCLK 8 MHz (measured on the standalone
    bench)? **This number bounds the best-case skew** and can be derived now.
 
-**Output:** `firmware/SYNC_FEASIBILITY.md` with a verdict of *achievable in driver* / *achievable
+**Output:** `firmware/docs/history/SYNC_FEASIBILITY.md` with a verdict of *achievable in driver* / *achievable
 with fork* / *achievable only via sensor registers* / *not achievable*, plus the frame-period figure.
 
 **This is the single highest-value task in M0.** It costs a day of reading and can save weeks of
@@ -452,7 +452,7 @@ bench work pointed in the wrong direction.
   `P4` by temporarily failing the panel.
 - ≥5 pure functions under host test, including both historical bug sites.
 - CI runs 4 build/test jobs including `host_preview` and the size gate.
-- `firmware/SYNC_FEASIBILITY.md` exists with a verdict and a frame-period number.
+- `firmware/docs/history/SYNC_FEASIBILITY.md` exists with a verdict and a frame-period number.
 - `node_link.h` carries ARM/TRIGGER opcodes and shapes, unimplemented and documented as such.
 - A capture attempt with <reserve free space returns `SD_FULL`; a boot with a planted orphan folder
   cleans or completes it.
@@ -1386,7 +1386,7 @@ PHASE 14 — Studio MEDIA_*                                 ◄ CHECKPOINT 12b
 
 PHASE 15 — STALE-FRAME CHECK          ◄◄ GATE. DO THIS BEFORE ANY SKEW WORK ►►
 
-    firmware/SYNC_FEASIBILITY.md predicts, from driver source, that with
+    firmware/docs/history/SYNC_FEASIBILITY.md predicts, from driver source, that with
     fb_count=1 a capture after a release returns an ALREADY QUEUED frame
     immediately: a photograph of the moment just after the PREVIOUS readout
     rather than of the shutter. The first capture after a release is fresh;
@@ -1828,7 +1828,7 @@ Exact execution order. Items 1–9 need no camera hardware.
 
 | # | Action | Item | HW | Effort | Rationale |
 |---|---|---|---|---|---|
-| **1** | Read `esp32-camera` 2.1.7 in `managed_components`; answer the five M0.D questions; write `firmware/SYNC_FEASIBILITY.md` with a verdict and the OV3660 UXGA frame period | M0.D | `NOW` | S | **Highest-value action available.** Can redirect the architecture for a day's reading, and its output shapes M2 and M4 |
+| **1** | Read `esp32-camera` 2.1.7 in `managed_components`; answer the five M0.D questions; write `firmware/docs/history/SYNC_FEASIBILITY.md` with a verdict and the OV3660 UXGA frame period | M0.D | `NOW` | S | **Highest-value action available.** Can redirect the architecture for a day's reading, and its output shapes M2 and M4 |
 | **2** | Move `buttons_init()` and `power_init()` out of the `display_init()` success branch in `main.c`; make `power.c`'s backlight calls tolerate an absent panel | M0.A | `NOW` | XS | Five lines. Removes a failure mode that will bite during the bring-up sessions that disturb the panel |
 | **3** | Create `firmware/p4/host_tests/`; cover `capture_quality_to_sensor`, `clock_iso8601`/`clock_set` bounds, `scale_sixteenths`, `capture_meta_json` field set, `media_summary` key mapping | M0.B | `NOW` | S | Both defects that have already shipped lived in exactly these functions, and no existing test could catch either |
 | **4** | Add `host_preview`, the new host tests, and a firmware size gate to `.github/workflows/firmware.yml` | M0.C | `NOW` | XS | Locks in #3 and guards the renderer, currently unguarded |

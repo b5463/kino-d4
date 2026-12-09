@@ -233,7 +233,7 @@ static void draw_roll(void) {
    * and then only what is useful right now: nothing waiting reads "All
    * uploaded" and when the last one landed; work in flight reads a count, a
    * bar and "Uploading now"; work waiting with no way to send it reads the
-   * count and "Saved safely on camera". No queue internals reach a guest at a
+   * count and "saved on the camera". No queue internals reach a guest at a
    * party. */
   const int64_t now = esp_timer_get_time() / 1000;
   const bool server_quiet = online && q.server_state == UPLOAD_SERVER_UNREACHABLE;

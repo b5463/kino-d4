@@ -26,6 +26,7 @@
 #include "esp_timer.h"
 #include "hardware_validation.h"
 #include "hwv_rules.h"
+#include "klog.h"
 #include "mbedtls/sha256.h"
 #include "net_hosted.h"
 #include "net_link.h"
@@ -222,6 +223,91 @@ bool roll_http_ready(char *why, size_t cap) {
 /* The bearer header                                                  */
 /* ------------------------------------------------------------------ */
 
+/* ------------------------------------------------------------------ */
+/* The token's origin                                                 */
+/* ------------------------------------------------------------------ */
+
+/* network.apiBase changed origin before roll_state was up (KDP answers a
+ * second before it). A token with no recorded origin cannot then be given to
+ * the base in effect: nobody knows it was issued there. */
+static bool s_base_moved_early;
+
+static void credential_drop(const char *issued_for, const char *now) {
+  (void)roll_state_clear_credential();
+  ESP_LOGW(TAG, "device credential erased: issued for %s, API base is now %s", issued_for, now);
+  klog("P4", "device credential erased: issued for %s, base is now %s. Register again",
+       issued_for, now);
+}
+
+bool roll_http_credential_allowed(const char *base) {
+  char is[PURE_API_ORIGIN_MAX], rec[PURE_API_ORIGIN_MAX];
+  if (!pure_api_origin(base, is, sizeof is)) return false;
+  if (!roll_state_has_credential()) return false;
+  if (!roll_state_credential_origin(rec, sizeof rec)) {
+    if (s_base_moved_early) {
+      credential_drop("an earlier API base", is);
+      return false;
+    }
+    /* Stored before 0.4.77: it belongs to the base in effect. Not sent until
+     * that is on record. */
+    if (roll_state_set_credential_origin(is) != ESP_OK) return false;
+    klog("P4", "device credential bound to %s", is);
+    return true;
+  }
+  if (strcmp(rec, is) == 0) return true;
+  credential_drop(rec, is);
+  return false;
+}
+
+void roll_http_credential_bind(void) {
+  char base[PURE_API_BASE_MAX + 1], is[PURE_API_ORIGIN_MAX];
+  if (!roll_state_has_credential()) return;
+  if (!roll_http_api_base(base, sizeof base) || !pure_api_origin(base, is, sizeof is)) return;
+  if (roll_state_set_credential_origin(is) == ESP_OK) {
+    klog("P4", "device credential bound to %s", is);
+  }
+}
+
+void roll_http_credential_boot(void) {
+  char base[PURE_API_BASE_MAX + 1];
+  if (roll_http_api_base(base, sizeof base)) (void)roll_http_credential_allowed(base);
+}
+
+void roll_http_base_mark(roll_http_base_mark_t *m) {
+  if (m == NULL) return;
+  if (!roll_http_api_base(m->base, sizeof m->base)) m->base[0] = '\0';
+}
+
+void roll_http_base_changed(const roll_http_base_mark_t *m, bool credential_new) {
+  if (credential_new) {
+    /* Studio registered with the server it also names in this patch. */
+    roll_http_credential_bind();
+    return;
+  }
+  char now[PURE_API_BASE_MAX + 1];
+  char was[PURE_API_ORIGIN_MAX], is[PURE_API_ORIGIN_MAX], rec[PURE_API_ORIGIN_MAX];
+  const bool had = m != NULL && pure_api_origin(m->base, was, sizeof was);
+  const bool has = roll_http_api_base(now, sizeof now) && pure_api_origin(now, is, sizeof is);
+  if (had == has && (!had || strcmp(was, is) == 0)) return; /* same origin */
+  if (!roll_state_ready()) {
+    if (had) s_base_moved_early = true;
+    return;
+  }
+  if (!roll_state_has_credential()) return;
+  if (roll_state_credential_origin(rec, sizeof rec)) {
+    /* With no usable base now nothing is sent; the record waits for the next
+     * base and is judged against it. */
+    if (has && strcmp(rec, is) != 0) credential_drop(rec, is);
+    return;
+  }
+  /* No origin on record: the token belongs to the base it lived under. */
+  if (had && has) {
+    credential_drop(was, is);
+  } else {
+    (void)roll_state_set_credential_origin(had ? was : is);
+  }
+}
+
 /** The one frame that holds the device token. roll_state wipes its copy
  * before returning and this builds the header and nothing else. */
 static esp_err_t attach_bearer(const char *device_id, const char *device_token, void *ctx) {
@@ -277,7 +363,11 @@ static esp_http_client_handle_t open_client(const char *method, const char *path
   }
 
   if (authenticate) {
-    const esp_err_t err = roll_state_apply_credential_to(attach_bearer, client);
+    /* To the origin the token was issued for and nowhere else: `base` is the
+     * string the URL above was built from. */
+    const esp_err_t err = roll_http_credential_allowed(base)
+                              ? roll_state_apply_credential_to(attach_bearer, client)
+                              : ESP_ERR_NOT_FOUND;
     if (err != ESP_OK) {
       esp_http_client_cleanup(client);
       /* 401 rather than 0, so rq_classify_status() halts the queue instead of

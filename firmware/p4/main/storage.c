@@ -1,6 +1,7 @@
 #include "storage.h"
 
 #include <dirent.h>
+#include <errno.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -1030,7 +1031,7 @@ esp_err_t storage_capture_frame_end(storage_capture_t *c) {
    * That time is not just slow. SDMMC DMA out of PSRAM does its cache
    * writeback in a critical section with interrupts off, while the other
    * cameras are still pushing bytes into a 128-byte UART RX FIFO with no flow
-   * control — 1.39 ms of slack at 921600 baud. A card transaction that buys
+   * control — 96 bytes of slack (cam_link.c). A card transaction that buys
    * nothing is a chance to destroy another camera's in-flight frame.
    *
    * The guarantee is unchanged: when this returns ESP_OK the frame is on the
@@ -1084,7 +1085,7 @@ esp_err_t storage_capture_commit(storage_capture_t *c, const char *meta_json) {
    * META.JSON that passed that test. The rename is one directory-entry
    * update, so the marker either exists whole or not at all; a leftover
    * META.TMP is an interrupted commit. The boot sweep renames it to META.JSON
-   * when it parses whole (meta_tmp_recover) and removes the folder when it
+   * when it parses whole (meta_tmp_probe) and removes the folder when it
    * does not; storage_capture_delete() unlinks it by name.
    */
   char tmp[80], path[80];
@@ -1270,28 +1271,56 @@ static void sweep_cursor_store(uint32_t at) {
   nvs_close(nvs);
 }
 
-/* META.TMP in `dir` parses as a JSON object: rename it to META.JSON. A torn
- * write does not parse, and stays an interrupted capture. 4 KB is the cap
- * every META.JSON reader on this card uses. */
-static bool meta_tmp_recover(const char *dir) {
-  char tmp[80], path[80];
+/* What META.TMP in `dir` is. WHOLE parses as a JSON object; TORN was read in
+ * full and does not, which is an interrupted write. Anything that could not
+ * be opened, read or allocated for is UNKNOWN, never TORN: the sweep deletes
+ * on TORN. 4 KB is the cap every META.JSON reader on this card uses. */
+static pure_meta_tmp_t meta_tmp_probe(const char *dir) {
+  char tmp[80];
   snprintf(tmp, sizeof tmp, "%s/META.TMP", dir);
-  snprintf(path, sizeof path, "%s/META.JSON", dir);
+  errno = 0;
   FILE *f = fopen(tmp, "rb");
-  if (f == NULL) return false;
+  if (f == NULL) return errno == ENOENT ? PURE_META_TMP_ABSENT : PURE_META_TMP_UNKNOWN;
   /* PSRAM: a plain malloc of 4 KB lands in internal SRAM here
    * (SPIRAM_MALLOC_ALWAYSINTERNAL 16384), the pool that runs short. */
   char *buf = heap_caps_malloc(4096, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
   if (buf == NULL) buf = malloc(4096);
-  size_t n = 0;
-  if (buf != NULL) n = fread(buf, 1, 4096, f);
+  if (buf == NULL) {
+    fclose(f);
+    return PURE_META_TMP_UNKNOWN;
+  }
+  const size_t n = fread(buf, 1, 4096, f);
+  const bool read_failed = ferror(f) != 0;
   fclose(f);
-  if (buf == NULL) return false;
-  cJSON *doc = n > 0 && n < 4096 ? cJSON_ParseWithLength(buf, n) : NULL;
+  if (read_failed) {
+    free(buf);
+    return PURE_META_TMP_UNKNOWN;
+  }
+  const bool sized = n > 0 && n < 4096;
+  cJSON *doc = sized ? cJSON_ParseWithLength(buf, n) : NULL;
   free(buf);
   const bool whole = cJSON_IsObject(doc);
   cJSON_Delete(doc);
-  return whole && rename(tmp, path) == 0;
+  if (whole) return PURE_META_TMP_WHOLE;
+  /* cJSON says NULL for no memory as well as for bad JSON. A 4 KB document
+   * parses in a few kilobytes of nodes; with less than 32 KB free the
+   * failure proves nothing about the file. */
+  if (sized && heap_caps_get_free_size(MALLOC_CAP_DEFAULT) < 32 * 1024) {
+    return PURE_META_TMP_UNKNOWN;
+  }
+  return PURE_META_TMP_TORN;
+}
+
+static bool meta_tmp_rename(const char *dir) {
+  char tmp[80], path[80];
+  snprintf(tmp, sizeof tmp, "%s/META.TMP", dir);
+  snprintf(path, sizeof path, "%s/META.JSON", dir);
+  return rename(tmp, path) == 0;
+}
+
+bool storage_meta_tmp_restore(const char *dir) {
+  if (dir == NULL) return false;
+  return meta_tmp_probe(dir) == PURE_META_TMP_WHOLE && meta_tmp_rename(dir);
 }
 
 void storage_sweep_orphans(storage_sweep_t *out) {
@@ -1306,6 +1335,7 @@ void storage_sweep_orphans(storage_sweep_t *out) {
   const uint32_t skip_to = sweep_cursor_load();
   uint32_t seen = 0;
   int looked_at = 0;
+  bool halted = false; /* a folder could not be read: no more deletes this boot */
   struct dirent *e;
   while ((e = readdir(d)) != NULL) {
     if (e->d_name[0] == '.') continue;
@@ -1317,7 +1347,7 @@ void storage_sweep_orphans(storage_sweep_t *out) {
     /* Both bounds counted, not just hit: a sweep that stopped early used to
      * look exactly like a sweep that found nothing more, so the one card that
      * needed attention was the one the log said least about. */
-    if (looked_at >= SWEEP_MAX_DIRS || esp_timer_get_time() >= deadline) {
+    if (halted || looked_at >= SWEEP_MAX_DIRS || esp_timer_get_time() >= deadline) {
       s.skipped++;
       continue;
     }
@@ -1338,17 +1368,39 @@ void storage_sweep_orphans(storage_sweep_t *out) {
     char meta[80];
     snprintf(meta, sizeof meta, "%s/KINO/CAPTURES/%s/META.JSON", MOUNT, name);
     struct stat st;
-    if (stat(meta, &st) == 0) {
-      s.complete++;
-      continue; /* a real capture; never touched */
-    }
+    /* Only ENOENT proves a document is not there. A stat that failed on EIO,
+     * an fopen that failed, a read cut short or no memory to parse with used
+     * to read as "no META" and the photograph was deleted for it. */
+    errno = 0;
+    const bool have_meta = stat(meta, &st) == 0;
+    const pure_file_state_t meta_is = pure_file_state(have_meta, errno);
+    const pure_meta_tmp_t tmp_is =
+        meta_is == PURE_FILE_ABSENT ? meta_tmp_probe(dir) : PURE_META_TMP_UNKNOWN;
+    pure_sweep_act_t act = pure_sweep_decide(meta_is, tmp_is);
     /* A whole META.TMP is a finished document that lost its rename: a commit
      * fsyncs it before the unlink, and a META.JSON rewrite (favourite, pivot)
      * writes it whole first. Put it in place rather than delete a photograph
-     * for a power cut between two directory updates. */
-    if (meta_tmp_recover(dir)) {
+     * for a power cut between two directory updates. A rename that fails
+     * leaves the whole document where the next boot finds it. */
+    if (act == PURE_SWEEP_RESTORE && !meta_tmp_rename(dir)) act = PURE_SWEEP_STOP;
+    if (act == PURE_SWEEP_KEEP) {
+      s.complete++;
+      continue; /* a real capture; never touched */
+    }
+    if (act == PURE_SWEEP_RESTORE) {
       s.complete++;
       klog("SD", "capture %.8s: META.JSON restored from META.TMP", name);
+      continue;
+    }
+    if (act == PURE_SWEEP_STOP) {
+      /* The card or the heap is not answering straight. The folder stays,
+       * nothing after it is examined, and the cursor moves past it so the
+       * next boot carries on behind it. */
+      s.unread++;
+      halted = true;
+      ESP_LOGW(TAG, "capture %s could not be read (errno %d); sweep stopped", name, errno);
+      klog("SD", "capture %.8s unreadable (errno %d): kept, sweep stopped for this boot", name,
+           errno);
       continue;
     }
 

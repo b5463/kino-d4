@@ -954,8 +954,8 @@ esp_err_t viewfinder_init(void) {
      * Pinned to CPU1, away from the link ISRs (#158).
      *
      * camlink_init() runs from app_main on CPU0, so that core owns the four
-     * UART interrupts, and the UART FIFO is 128 bytes - 1.39 ms of wire at
-     * 921600. jpeg_decoder_process() syncs the cache over the staging JPEG
+     * UART interrupts, and the link ISR has 96 bytes of FIFO in hand - 1.04 ms at
+     * 921600 baud, 0.19 ms at 5 Mbaud. jpeg_decoder_process() syncs the cache over the staging JPEG
      * and the 153 KB tile, and esp_cache_msync does that inside a critical
      * section: interrupts off on the running core for a millisecond or two.
      * With one camera that decode only ever landed on its own idle link. With

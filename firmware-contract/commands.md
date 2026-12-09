@@ -304,6 +304,11 @@ not exposure alignment.** See [Timing](#timing).
   device). `schemaVersion` absent is tolerated.
 - Studio always sends `SET_CONFIG` then `SAVE_CONFIG`. A `SET_CONFIG` that is never saved must not
   survive a reboot.
+- The Roll device token is bound to the origin (scheme, host, port) of the API base it was issued
+  for and is sent nowhere else. A `SET_CONFIG` or `RESET_CONFIG` that moves `network.apiBase` to
+  another origin erases the stored device credential (`hasDeviceToken` reads `false`), saved or
+  not, unless the same patch carries a new `roll.credentials` pair; the camera must be registered
+  again for the new server (firmware 0.4.77).
 
 `KinoConfig` has five sections — `mode`, `wiggle`, `quad`, `shoot`, `body` — fully typed in
 `types.ts`. Not reproduced here; the interfaces are the contract.

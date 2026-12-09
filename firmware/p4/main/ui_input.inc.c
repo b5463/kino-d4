@@ -4,11 +4,24 @@
 /* Activation                                                          */
 /* ------------------------------------------------------------------ */
 
+/*
+ * A restart cuts a photograph between the lenses and the card. Refused while
+ * one is in flight or queued, or anything else holds the capture (a bench
+ * capture over KDP, a probe sweep): the same line RESTART THE CAMERAS gives.
+ */
+static bool restart_refused(void) {
+  if (!capture_in_flight() && !capture_busy()) return false;
+  toast("Wait for the photo to save");
+  audio_warning();
+  return true;
+}
+
 static void dialog_commit(void) {
   const dialog_t d = s_dialog;
   s_dialog = DLG_NONE;
   switch (d) {
     case DLG_RESTART:
+      if (restart_refused()) break;
       config_save();
       /* What the camera is doing, not a farewell. It said GOOD NIGHT and
        * then came straight back up, which reads as a shutdown that failed. */
@@ -94,6 +107,7 @@ static void dialog_commit(void) {
       break;
     }
     case DLG_FACTORY:
+      if (restart_refused()) break;
       ui_render(render_restarting, NULL);
       factory_reset_erase();
       vTaskDelay(pdMS_TO_TICKS(MOTION_RESTARTING_MS));
@@ -123,6 +137,13 @@ static void activate(int item) {
   }
 
   if (item == IT_BACK) { go_back(); return; }
+  if (item == IT_CHIP) {
+    /* The chip names the worst condition; STATUS lists them all. Back from
+     * there is SETTINGS, with its STATUS row in focus. */
+    s_focus[SCR_SETTINGS] = 5;
+    go(SCR_STATUS, MOTION_OPEN_MS);
+    return;
+  }
 
   switch (s_screen) {
     case SCR_MENU:

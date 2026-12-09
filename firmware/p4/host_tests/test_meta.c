@@ -187,7 +187,7 @@ static void test_meta_timing_honesty(void) {
    * All three contract skews must be null. This firmware cannot observe
    * exposure alignment at all: the nodes expose when their command arrives
    * rather than on the trigger edge, and their rolling shutters free-run
-   * (firmware/SYNC_FEASIBILITY.md). A number in any of these fields means
+   * (firmware/docs/history/SYNC_FEASIBILITY.md). A number in any of these fields means
    * either new hardware appeared or somebody wrote a dispatch figure into a
    * synchronization field - and only one of those may happen quietly.
    */

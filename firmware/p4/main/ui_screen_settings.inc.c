@@ -130,14 +130,24 @@ static void settings_summary(int i, char *out, size_t cap) {
  */
 #define STS_IT_RESTART_CAMS 0
 #define STS_IT_REMEASURE 1
-/* The action rows hang from the bottom: RESTART THE CAMERAS always - half of
- * every support call ends with "turn it off and on", and the camera bank
- * cycle is that for the four lenses - and MEASURE AGAIN above it once there
- * is a measurement to redo. Row k's top edge, or -1 when the list above
- * leaves it no room. */
-static int sts_action_y(int rows, int k) {
-  const int y = UI_H - PAGE_M - (k + 1) * (ROW_H - ROW_GAP) - k * ROW_GAP;
-  return LIST_TOP_DEFAULT + rows * ROW_H <= y - 8 ? y : -1;
+/* The actions are framed controls directly under the list: RESTART THE
+ * CAMERAS always - half of every support call ends with "turn it off and
+ * on", and the camera bank cycle is that for the four lenses - and MEASURE
+ * CAMERAS AGAIN under it once there is a measurement to redo. They hung from
+ * the foot as bare type, 150 px from the list they belong to. */
+#define STS_ACT_H (ROW_H - ROW_GAP)
+/* Where the list ends: the last condition row's foot, or the second line of
+ * NOTHING TO REPORT. */
+static int sts_body_bottom(void) {
+  const int n = conditions_count();
+  if (n == 0) return UI_H / 2 + GRID + 24; /* K_TYPE_BODY's line */
+  return LIST_TOP_DEFAULT + (n < 6 ? n : 6) * ROW_H - ROW_GAP;
+}
+/* Action k's top edge, or -1 when the list leaves it no room on the page.
+ * Draw and hit test both read this. */
+static int sts_action_y(int k) {
+  const int y = sts_body_bottom() + 2 * GRID + k * ROW_H;
+  return y + STS_ACT_H <= UI_H - PAGE_M ? y : -1;
 }
 static int sts_action_count(void) { return config_bool("body.calibration.done", false) ? 2 : 1; }
 static int64_t s_cams_restart_us; /* when RESTART THE CAMERAS was pressed; the banner's clock */
@@ -168,16 +178,21 @@ static void cams_restart(void) {
   s_cams_restart_us = s_cams_boot_us = s_shoot_since_us = esp_timer_get_time();
   audio_done();
 }
-static void draw_status_action(int rows) {
+static void draw_status_action(void) {
   const int n = sts_action_count();
   for (int k = 0; k < n; k++) {
-    const int y = sts_action_y(rows, k);
+    const int y = sts_action_y(k);
     if (y < 0) continue;
     const bool restart = k == STS_IT_RESTART_CAMS;
-    draw_row_at(LIST_X, LIST_W, y, ROW_H - ROW_GAP, k, false, foc(SCR_STATUS, k), s_pressed == k,
-                true, restart ? "Restart the cameras" : "Measure cameras again",
-                restart ? "Switches the four lenses off and on" : "The next photograph measures them",
-                true);
+    const bool down = s_pressed == k;
+    /* The one frame on the screen: the frame is what says press. */
+    const uint16_t ink = ctl_face(LIST_X, y, LIST_W, STS_ACT_H, UI_R, down ? CTL_DOWN : CTL_REST, K_GROUND);
+    const int tx = LIST_X + INSET_TEXT;
+    text(K_TYPE_LABEL, tx, y + 6, restart ? "RESTART THE CAMERAS" : "MEASURE CAMERAS AGAIN", ink);
+    text(K_TYPE_BODY, tx, y + 6 + K_TYPE_LABEL->line_h - 4,
+         restart ? "Switches the four lenses off and on" : "The next photograph measures them",
+         down ? ink : dim_ink(K_INK, K_GROUND));
+    if (foc(SCR_STATUS, k)) focus_inset(LIST_X, y, LIST_W, STS_ACT_H, ink);
   }
 }
 
@@ -191,8 +206,8 @@ static void draw_status(void) {
      * opened at the moment the last condition clears. */
     s_list_top = LIST_TOP_DEFAULT;
     text_mid(K_TYPE_TITLE, UI_W / 2, UI_H / 2 - K_TYPE_TITLE->line_h, "NOTHING TO REPORT", K_INK);
-    text_mid(K_TYPE_BODY, UI_W / 2, UI_H / 2 + 8, "The camera has no complaints.", K_INK_QUIET);
-    draw_status_action(0);
+    text_mid(K_TYPE_BODY, UI_W / 2, UI_H / 2 + GRID, "The camera has no complaints.", K_INK_QUIET);
+    draw_status_action();
     return;
   }
 
@@ -211,7 +226,10 @@ static void draw_status(void) {
     const cond_t *c = conditions_at(i);
     const int y = LIST_Y + i * ROW_H;
     const int h = ROW_H - ROW_GAP;
-    round_rect(LIST_X, y, LIST_W, h, UI_R, K_ROW);
+    /* A reading, not a control: no plate under it. A filled row looked
+     * pressable and nothing happened. A hairline to the next one, as
+     * between facts. */
+    if (i < rows - 1) fill(LIST_X, y + h + ROW_GAP / 2, LIST_W, 1, K_RULE);
 
     /* The severity twice, in one colour: a bar down the row's edge, which
      * reads across the room, and the word at the right, which reads up
@@ -238,9 +256,9 @@ static void draw_status(void) {
      * all - a fault a person can do nothing about is a log line. */
     char det[64];
     text_fit(det, sizeof det, K_TYPE_BODY, c->detail, LIST_W - 2 * INSET_TEXT - 70);
-    text(K_TYPE_BODY, tx, y + 6 + K_TYPE_LABEL->line_h - 4, det, dim_ink(K_INK, K_ROW));
+    text(K_TYPE_BODY, tx, y + 6 + K_TYPE_LABEL->line_h - 4, det, dim_ink(K_INK, K_GROUND));
   }
-  draw_status_action(rows);
+  draw_status_action();
 }
 
 static void draw_settings(void) {
@@ -500,24 +518,38 @@ static void snd_step(int delta) {
 #define SN_IT_VOL 4
 #define SN_IT_COUNT 7
 
-/* The picker's two buttons, at the right-hand end of the row. 44, not 36:
- * they were the last two controls on the interface under the thumb floor,
- * and the 58 px row has room for them. */
-#define SN_BTN BTN_SQ /* 6.1 mm on this glass, the most a 58 px row holds */
+#define SN_BTN BTN_SQ /* 6.1 mm on this glass */
 #define SN_VOL_H 52 /* the volume band, at the same floor as DISPLAY's */
+/* The picker row's face: its buttons 6 px clear of the row above and of its
+ * own rule. In a 56 px face their frame sat 2 px over the rule. */
+#define SN_PICK_PAD 6
+#define SN_PICK_H (SN_BTN + 2 * SN_PICK_PAD)
+/* Row i's top: the picker row, then the two switch rows at the list pitch. */
+#define SN_ROW_Y(i) (LIST_Y + ((i) > 0 ? SN_PICK_H + ROW_GAP + ((i) - 1) * ROW_H : 0))
 
-/* The picker's two buttons and the value beside them, right-aligned in the
- * row the same way a toggle is. */
-static int sn_next_x(void) { return LIST_X + LIST_W - 14 - SN_BTN; }
-static int sn_prev_x(void) { return sn_next_x() - 6 - SN_BTN; }
-static int sn_btn_y(void) { return LIST_Y + (ROW_H - ROW_GAP - SN_BTN) / 2; }
+/* The picker pair at the hand's end of its row, PREV left of NEXT for both
+ * hands, as LOOK's. Its far edge is INSET_TEXT in from the page margin: the
+ * one edge the switches and the volume band end on too. */
+static int sn_pair_inner_x(void) { return from_hand(PAGE_M + INSET_TEXT, SN_BTN); }
+static int sn_pair_outer_x(void) { return from_hand(PAGE_M + INSET_TEXT + SN_BTN + PAIR_GAP, SN_BTN); }
+static int sn_next_x(void) { return s_right_hand ? sn_pair_inner_x() : sn_pair_outer_x(); }
+static int sn_prev_x(void) { return s_right_hand ? sn_pair_outer_x() : sn_pair_inner_x(); }
+static int sn_btn_y(void) { return SN_ROW_Y(0) + SN_PICK_PAD; }
+/* Where the picker row's words run: from the type edge to the pair, or for
+ * the left hand from past the pair to the type's far edge. */
+static int sn_pick_text_x(void) {
+  return s_right_hand ? LIST_X + INSET_TEXT : sn_pair_outer_x() + SN_BTN + 3 * GRID;
+}
+static int sn_pick_text_w(void) {
+  return (s_right_hand ? sn_pair_outer_x() - 2 * GRID : LIST_X + LIST_W - INSET_TEXT) - sn_pick_text_x();
+}
 /* The VOLUME band. The group box starts at sn_vol_y(), the three segments sit
  * 24 px into it, and the draw and the hit test both read them from here - the
  * convention the picker buttons above already keep, and the one this band
  * skipped. */
 #define SN_VOL_X (LIST_X + INSET_TEXT) /* on the VOLUME legend's edge, as DISPLAY's bands are */
 #define SN_VOL_W (LIST_W - 2 * INSET_TEXT)
-static int sn_vol_y(void) { return LIST_Y + 3 * ROW_H + 26; }
+static int sn_vol_y(void) { return SN_ROW_Y(3) + 18; }
 static int sn_vol_band_y(void) { return sn_vol_y() + 24; }
 static int sn_vol_seg_w(void) { return SN_VOL_W / 3; }
 static int sn_vol_seg_x(int i) { return SN_VOL_X + i * sn_vol_seg_w(); }
@@ -557,21 +589,33 @@ static void draw_sound(void) {
     if (pos[0] != '\0') snprintf(clip, sizeof clip, "%s   %s", name, pos);
     else snprintf(clip, sizeof clip, "%s", name);
   }
-  draw_row(0, false, false, true, "Shutter sound", clip, false);
+  /* No index on this screen's rows: none of them is a destination, and the
+   * number made a second type edge. The picker row is drawn here, not by
+   * draw_row(): it is taller, and its words give way to the pair. */
+  {
+    const int py = SN_ROW_Y(0), tx = sn_pick_text_x();
+    fill(0, py + SN_PICK_H, UI_W, 2, K_INK);
+    const int ty = py + (SN_PICK_H - (K_TYPE_LABEL->line_h - 4 + K_TYPE_BODY->line_h)) / 2;
+    text(K_TYPE_LABEL, tx, ty, "SHUTTER SOUND", K_INK);
+    const ui_font_t *vf = text_face(K_TYPE_BODY, clip);
+    char v[KDP_SOUND_NAME_MAX + 32];
+    text_fit(v, sizeof v, vf, clip, sn_pick_text_w());
+    text(vf, tx, ty + K_TYPE_LABEL->line_h - 4 + K_TYPE_BODY->ascent - vf->ascent, v, dim_ink(K_INK, K_GROUND));
+  }
   {
     const int by = sn_btn_y(), nx = sn_next_x(), px = sn_prev_x();
     const bool pd = s_pressed == SN_IT_PREV, nd = s_pressed == SN_IT_NEXT;
-    picker_pair(px, nx, by, UI_R - 2, K_ROW, true, pd, nd);
+    picker_pair(px, nx, by, UI_R, K_GROUND, true, pd, nd);
     if (foc(SCR_SOUND, SN_IT_PREV)) focus_inset(px, by, SN_BTN, SN_BTN, K_INK);
     if (foc(SCR_SOUND, SN_IT_NEXT)) focus_inset(nx, by, SN_BTN, SN_BTN, K_INK);
   }
 
-  draw_row(1, foc(SCR_SOUND, SN_IT_SHUTTER), s_pressed == SN_IT_SHUTTER, true,
-           "Play shutter sound", NULL, false);
-  draw_toggle(LIST_X + LIST_W - INSET_TEXT - 52, LIST_Y + ROW_H + (ROW_H - ROW_GAP - 28) / 2, shut, false);
-  draw_row(2, foc(SCR_SOUND, SN_IT_BUTTON), s_pressed == SN_IT_BUTTON, true,
-           "Play button sound", NULL, false);
-  draw_toggle(LIST_X + LIST_W - INSET_TEXT - 52, LIST_Y + 2 * ROW_H + (ROW_H - ROW_GAP - 28) / 2, ui, false);
+  draw_row_at(LIST_X, LIST_W, SN_ROW_Y(1), ROW_H - ROW_GAP, 1, false, foc(SCR_SOUND, SN_IT_SHUTTER),
+              s_pressed == SN_IT_SHUTTER, true, "Play shutter sound", NULL, false);
+  draw_toggle(LIST_X + LIST_W - INSET_TEXT - 52, SN_ROW_Y(1) + (ROW_H - ROW_GAP - 28) / 2, shut, false);
+  draw_row_at(LIST_X, LIST_W, SN_ROW_Y(2), ROW_H - ROW_GAP, 2, false, foc(SCR_SOUND, SN_IT_BUTTON),
+              s_pressed == SN_IT_BUTTON, true, "Play button sound", NULL, false);
+  draw_toggle(LIST_X + LIST_W - INSET_TEXT - 52, SN_ROW_Y(2) + (ROW_H - ROW_GAP - 28) / 2, ui, false);
 
   const int y = sn_vol_y();
   /* The one control on this screen that sat outside the list well, under a
