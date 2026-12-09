@@ -90,9 +90,10 @@ static inline float motion_by_hand(float t) {
 
 /* ---- the start (#245) --------------------------------------------------
  *
- * The ODD JOBS mark, the four cameras answering under it, and the four
- * becoming the SHOOT card's mark as the menu builds round them. Times from
- * the first frame. A cell fills when its own camera answers, never before
+ * The ODD JOBS mark on the launch shade, the glass in four quarters cutting
+ * to the page as the four cameras answer, and the menu landing in steps
+ * (#280). Every change is a cut. Times from the first frame. A cell is a
+ * quarter: it cuts when its own camera answers, never before
  * MOTION_START_CELL_FROM_MS and never within MOTION_START_CELL_GAP_MS of the
  * cell before it. The build starts MOTION_START_SETTLE_MS after the last
  * cell is in, never before MOTION_START_MIN_HOLD_MS. A camera silent at
@@ -104,26 +105,20 @@ static inline float motion_by_hand(float t) {
  * MOTION_START_LATE_FILL_MS; one that answers later than that is left an
  * outline, and the menu's next camera read fills its cell on the card.
  */
-#define MOTION_START_MARK_IN_MS 450    /* the mark, ground to ink */
-#define MOTION_START_SLOTS_FROM_MS 250 /* the four outlines under it */
-#define MOTION_START_SLOTS_IN_MS 300
+#define MOTION_START_SLOTS_FROM_MS 250 /* the four quarters' lens numbers cut in */
 #define MOTION_START_CELL_FROM_MS 450 /* the first a cell can fill */
 #define MOTION_START_CELL_GAP_MS 70   /* the least between two cells' fills */
 #define MOTION_START_CELL_IN_MS 180   /* one cell, outline to filled */
 #define MOTION_START_SETTLE_MS 150
 #define MOTION_START_MIN_HOLD_MS 800
 #define MOTION_START_WAIT_MS 1600
-#define MOTION_START_MISSING_MS 200 /* a silent camera's outline, quiet to ink */
+#define MOTION_START_MISSING_MS 200 /* a silent camera's quarter stands in K_FAULT this long before the build */
 /* The build, on its own clock from the frame it starts. */
-#define MOTION_START_RECEDE_MS 280 /* the mark, ink to ground, lifting */
-#define MOTION_START_RISE_PX 16
-#define MOTION_START_INK_MS 180 /* first half their box to the shade, second half the cells to the card's ink */
-#define MOTION_START_TRAVEL_FROM_MS 120
-#define MOTION_START_TRAVEL_MS 480 /* the cells and their box out to the card */
+#define MOTION_START_TRAVEL_FROM_MS 120 /* the plate's first quarter drops from the top edge */
+#define MOTION_START_TRAVEL_MS 480      /* six steps; the plate takes one a quarter and is whole on the fourth */
 #define MOTION_START_ROWS_FROM_MS 240
-#define MOTION_START_ROWS_MS 580 /* the five rows, staggered */
-#define MOTION_START_WORDS_FROM_MS 580
-#define MOTION_START_WORDS_MS 240 /* the card's words, shade to ink */
+#define MOTION_START_ROWS_MS 580        /* six steps; a row lands on each of the first five, the mark goes on the first */
+#define MOTION_START_WORDS_FROM_MS 580  /* the plate's words cut in */
 #define MOTION_START_BUILD_MS 820
 /* The shortest fill a camera heard during the build gets. */
 #define MOTION_START_LATE_FILL_MS 120
@@ -140,16 +135,13 @@ _Static_assert(MOTION_START_WAIT_MS + MOTION_START_MISSING_MS + MOTION_START_SET
                    MOTION_START_LATE_MS < 30000,
                "the stall guard never cuts a start that is still on time");
 _Static_assert(MOTION_START_ROWS_FROM_MS + MOTION_START_ROWS_MS <= MOTION_START_BUILD_MS &&
-                   MOTION_START_WORDS_FROM_MS + MOTION_START_WORDS_MS <= MOTION_START_BUILD_MS &&
-                   MOTION_START_TRAVEL_FROM_MS + MOTION_START_TRAVEL_MS <= MOTION_START_BUILD_MS &&
-                   MOTION_START_RECEDE_MS <= MOTION_START_BUILD_MS,
+                   MOTION_START_WORDS_FROM_MS < MOTION_START_BUILD_MS &&
+                   MOTION_START_TRAVEL_FROM_MS + MOTION_START_TRAVEL_MS <= MOTION_START_BUILD_MS,
                "every beat of the build ends inside it");
+_Static_assert(MOTION_START_TRAVEL_FROM_MS + 3 * (MOTION_START_TRAVEL_MS / 6) <= MOTION_START_WORDS_FROM_MS,
+               "the plate is whole before its words land");
 _Static_assert(MOTION_START_LATE_FILL_MS <= MOTION_START_CELL_IN_MS && MOTION_START_LATE_FILL_MS < MOTION_START_CUT_MS,
                "a late fill is a compressed fill, and fits a finger's build");
-_Static_assert(MOTION_START_INK_MS <= MOTION_START_TRAVEL_FROM_MS + MOTION_START_TRAVEL_MS,
-               "the cells reach the card's ink before they land");
-_Static_assert(MOTION_START_INK_MS / 2 <= MOTION_START_TRAVEL_FROM_MS,
-               "the shade's frame round the cells is whole before it travels");
 _Static_assert(MOTION_START_WAIT_MS + MOTION_START_MISSING_MS + MOTION_START_SETTLE_MS +
                        MOTION_START_BUILD_MS <= 3000,
                "a start with a silent camera lands the menu inside 3 s");

@@ -2786,38 +2786,27 @@ static int lerpi(int a, int b, float e) {
 /* ------------------------------------------------------------------ */
 
 /*
- * The start (#245): the ODD JOBS mark, the four cameras answering under it,
- * and the four becoming the SHOOT card's mark as the menu builds round them.
+ * The start (#245, redrawn twice under #280): the ODD JOBS mark on the launch
+ * shade, the glass in four quarters that cut to the page as the four cameras
+ * answer, and the menu landing in steps. render_start() has the picture.
  *
- * It replaced the boot field, a lattice of 900 glyphs that grew over 3.8 s
- * and coloured a quadrant per camera, and the menu cascade after it. The
- * field said which camera answered in colour alone and ended on a menu that
- * cut in. This says it with the four cells the menu card already uses, and
- * the cells it ends on are the card's own.
- *
- * Monochrome until the build: the mark and the cells are K_INK on K_GROUND,
- * a slot not yet answered is a K_INK_QUIET outline, a camera given up on is
- * that outline in K_INK. The launch shade arrives once, as the card growing
- * out of the cells' own box: the start's one colour event.
+ * The first start was a boot field, a lattice of 900 glyphs that grew over
+ * 3.8 s and coloured a quadrant per camera. It said which camera answered in
+ * colour alone and ended on a menu that cut in. The second was the mark over
+ * four small cells that travelled into the SHOOT card's mark, all fades and
+ * eases; the owner asked for something else entirely.
  *
  * The mark is the 128 px bake with its box on the panel's centre. It sat on
  * its coverage centroid across, because the symbol is heavier on its right
- * than its box, which put the box 18 px left of centre: on the glass, with
- * the cells centred under it, that read as a mark off centre (#280). The
- * centroid still places it down the panel, where it is within a pixel of the
- * box's middle. The cells sit ST_MARK_GAP under its box, 2 x 2, CAM1 top
- * left, in the card's order.
+ * than its box, which put the box 18 px left of centre, and that read as a
+ * mark off centre (#280). The centroid still places it down the panel, where
+ * it is within a pixel of the box's middle.
  */
 #define ST_MARK_W UI_MARK_ODD_JOBS_128_W
 #define ST_MARK_H UI_MARK_ODD_JOBS_128_H
 #define ST_MARK_X ((UI_W - ST_MARK_W) / 2)
 #define ST_MARK_Y (UI_H / 2 - (UI_MARK_ODD_JOBS_128_CY_Q8 + 128) / 256)
-#define ST_CELL0 24    /* a cell under the mark */
-#define ST_GAP0 6      /* between two of them */
-#define ST_KEY0 2      /* a cell's outline at that size */
-#define ST_MARK_GAP 40 /* the mark's box foot to the cells' top */
-_Static_assert(ST_MARK_Y + ST_MARK_H + ST_MARK_GAP + 2 * ST_CELL0 + ST_GAP0 <= UI_H - 24,
-               "the cells under the mark run off the panel");
+#define ST_NUM_SC 2 /* a quarter's lens number: K_TYPE_TITLE at this multiple */
 
 /*
  * a to b at k (0..255), each channel rounded to nearest.
@@ -10408,6 +10397,28 @@ static void draw_stash_copy(void) { blit_rows(gfx_stash_px(), UI_W, 0, 0, UI_W, 
  * rest, the card's face, its words in K_ACCENT_INK and the cells where
  * menu_words() puts the four-mark. host_preview checks it on both hands.
  */
+/* The mark through a view: draw_placed() clips it to one quarter. */
+static uint16_t s_st_mark_ink;
+static void draw_start_mark(void) { odd_mark(0, s_st_mark_ink); }
+
+/*
+ * #280, the third start. Nothing fades and nothing travels: every change is a
+ * cut on its own frame.
+ *
+ * The wait. The whole glass is the launch shade with the ODD JOBS mark on its
+ * centre in the shade's ink. The glass is four quarters, one a lens, CAM1 top
+ * left, each with its number in its outer corner. A quarter cuts to the page
+ * when its lens answers, and the mark is cut where the quarters meet: the
+ * shade's ink over a quarter still waiting, K_INK over one that is in. A
+ * lens silent at MOTION_START_WAIT_MS cuts its quarter to K_FAULT. So the
+ * four-mark is the size of the glass, and a lens is told by its place, its
+ * number and its cut, not by a colour alone.
+ *
+ * The build. The numbers go. The plate drops from the top edge in four steps
+ * of a quarter of its height, the mark goes as the first row lands, the rows
+ * land one a step from the top, the plate's four-mark lands with its last
+ * step and its words last.
+ */
 static void render_start(void *ctx) {
   const int32_t ms = *(const int32_t *)ctx;
   const float b = s_anim.st_exit < 0 ? -1.0f
@@ -10418,115 +10429,61 @@ static void render_start(void *ctx) {
   int cx, cy, cw, ch;
   menu_rect(0, &cx, &cy, &cw, &ch);
 
-  /* The mark: up out of the ground, and away again, lifting, as the build
-   * starts. */
-  float mk = span01((float)ms, 0.0f, (float)MOTION_START_MARK_IN_MS);
-  int rise = 0;
-  if (b >= 0.0f) {
-    const float r = span01(b, 0.0f, (float)MOTION_START_RECEDE_MS);
-    mk *= 1.0f - r;
-    rise = lerpi(0, MOTION_START_RISE_PX, r);
-  }
-  const int mk8 = (int)(mk * 255.0f + 0.5f);
-  if (mk8 > 0) odd_mark(-rise, fade_in(K_INK, mk8));
-
-  /* Where the four are under the mark, and where the card's four-mark is. */
-  const int g0 = 2 * ST_CELL0 + ST_GAP0;
-  const int gx0 = UI_W / 2 - g0 / 2, gy0 = ST_MARK_Y + ST_MARK_H + ST_MARK_GAP;
-  int gx1, gy1;
-  card_mark_at(cx, cy, cw, &gx1, &gy1);
-
-  /* The colour event, in two halves so the cells always stand out from what
-   * is under them. First their box turns from the ground to the shade and
-   * grows a gap's width out past the grid, while the cells stay cream: cream
-   * on a pink frame. Then, on full pink, the cells turn to the card's ink.
-   * The two never run at once, so cells and gaps never meet in one mauve.
-   * Then the box travels out to the card and the cells to its four-mark. */
-  const float gk = b >= 0.0f ? span01(b, 0.0f, (float)MOTION_START_INK_MS * 0.5f) : 0.0f;
-  const float ck = b >= 0.0f ? span01(b, (float)MOTION_START_INK_MS * 0.5f, (float)MOTION_START_INK_MS) : 0.0f;
-  const int gk8 = (int)(gk * 255.0f + 0.5f), ck8 = (int)(ck * 255.0f + 0.5f);
-  const float tv = b >= 0.0f ? span01(b, (float)MOTION_START_TRAVEL_FROM_MS,
-                                       (float)(MOTION_START_TRAVEL_FROM_MS + MOTION_START_TRAVEL_MS))
-                             : 0.0f;
-  const uint16_t gnd = mix_even(K_GROUND, K_ACCENT, gk8);
-  int band_foot = 0; /* the band's lower edge; the rows stay under it */
-  if (gk8 > 0) {
-    /* The frame is whole before the travel starts (ui_motion.h), so the
-     * travel always leaves from the padded box. */
-    const int pad = lerpi(0, ST_GAP0, gk);
-    /* #280: a band, not a box. It opens across the glass from the cells in
-     * the first 2/5 of the travel and then climbs to the plate at full
-     * width, over the mark; the box that grew to the plate on a diagonal
-     * spent the middle of the build as a small card adrift on the page. */
-    const float tw = span01(b, (float)MOTION_START_TRAVEL_FROM_MS,
-                            (float)MOTION_START_TRAVEL_FROM_MS + 0.4f * (float)MOTION_START_TRAVEL_MS);
-    const int fx = lerpi(gx0 - pad, cx, tw), fy = lerpi(gy0 - pad, cy, tv);
-    const int fw = lerpi(g0 + 2 * pad, cw, tw), fh = lerpi(g0 + 2 * pad, ch, tv);
-    int r = UI_R;
-    if (r > fw / 2) r = fw / 2;
-    if (r > fh / 2) r = fh / 2;
-    round_rect(fx, fy, fw, fh, r, gnd);
-    band_foot = fy + fh;
-  }
-
-  /* The five rows, wiped in where they stand behind a hard edge, the bottom
-   * row first: they follow the band up the glass, and none shows above the
-   * band's foot. They flew in from the right, top row first, and the band
-   * crossed them half arrived (#280). Half the span is one row's wipe and
-   * the other half the stagger between the first and the last. */
-  if (b > (float)MOTION_START_ROWS_FROM_MS) {
-    float t = (b - (float)MOTION_START_ROWS_FROM_MS) / (float)MOTION_START_ROWS_MS;
-    if (t > 1.0f) t = 1.0f;
-    const float travel = 0.5f, step = (1.0f - travel) / 4.0f;
-    for (int i = 1; i < 6; i++) {
-      float local = (t - step * (float)(5 - i)) / travel;
-      if (local <= 0.0f) continue;
-      if (local > 1.0f) local = 1.0f;
-      int x, y, w, h;
-      menu_rect(i, &x, &y, &w, &h);
-      const int wipe = (int)(ease_ui(local) * (float)w);
-      const int top = y > band_foot ? y : band_foot;
-      if (wipe <= 0 || top >= y + h) continue;
-      draw_placed(draw_menu, 0, 0, x, top, wipe > w ? w : wipe, y + h - top);
+  if (b < 0.0f) {
+    const int qw = UI_W / 2, qh = UI_H / 2;
+    const bool numbered = ms >= MOTION_START_SLOTS_FROM_MS;
+    const bool waited = ms >= MOTION_START_WAIT_MS;
+    for (int k = 0; k < 4; k++) {
+      const int qx = (k % 2) * qw, qy = (k / 2) * qh;
+      const bool in = start_cell_k(k, ms) > 0.0f;
+      const bool lost = !in && waited && ((s_anim.st_missing >> k) & 1u);
+      const uint16_t face = in ? K_GROUND : lost ? K_FAULT : K_ACCENT;
+      const uint16_t ink = in ? K_INK : lost ? K_GROUND : K_ACCENT_INK;
+      fill(qx, qy, qw, qh, face);
+      if (numbered) {
+        char n[4];
+        snprintf(n, sizeof n, "%02d", k + 1);
+        const int nw = ST_NUM_SC * text_w(K_TYPE_TITLE, n), nh = ST_NUM_SC * K_TYPE_TITLE->line_h;
+        text_big(K_TYPE_TITLE, k % 2 ? UI_W - MZ_PAD - nw : MZ_PAD, k / 2 ? UI_H - PAGE_M - nh : PAGE_M, n,
+                 ink, ST_NUM_SC);
+      }
+      s_st_mark_ink = ink;
+      draw_placed(draw_start_mark, 0, 0, qx, qy, qw, qh);
     }
-  }
-  const float wk = b >= 0.0f ? span01(b, (float)MOTION_START_WORDS_FROM_MS,
-                                       (float)(MOTION_START_WORDS_FROM_MS + MOTION_START_WORDS_MS))
-                             : 0.0f;
-  if (wk > 0.0f) {
-    menu_words(0, cx, cy, cw, ch, mix_even(K_ACCENT, K_ACCENT_INK, (int)(wk * 255.0f + 0.5f)), true, false);
+    return;
   }
 
-  /* The four, CAM1 top left. A filled cell is a camera that answered; an
-   * outline in K_INK_QUIET one not yet heard; an outline in K_INK one given
-   * up on at MOTION_START_WAIT_MS. Outlines land as the card's 3 px outline
-   * cells, filled cells as its filled ones. */
-  const int cell = lerpi(ST_CELL0, MZ_MARK_CELL, tv), gap = lerpi(ST_GAP0, MZ_MARK_GAP, tv);
-  const int gx = lerpi(gx0, gx1, tv), gy = lerpi(gy0, gy1, tv);
-  const int kl = lerpi(ST_KEY0, MZ_MARK_KEY, tv);
-  const uint16_t ink = mix_even(K_INK, K_ACCENT_INK, ck8);
-  const uint16_t quiet = mix_even(K_INK_QUIET, K_ACCENT_INK, ck8);
-  const float slots = span01((float)ms, (float)MOTION_START_SLOTS_FROM_MS,
-                             (float)(MOTION_START_SLOTS_FROM_MS + MOTION_START_SLOTS_IN_MS));
-  const int slots8 = (int)(slots * 255.0f + 0.5f);
-  const float lost_k = span01((float)ms, (float)MOTION_START_WAIT_MS,
-                              (float)(MOTION_START_WAIT_MS + MOTION_START_MISSING_MS));
-  for (int k = 0; k < 4; k++) {
-    const float fk = start_cell_k(k, ms);
-    if (fk <= 0.0f && slots8 <= 0) continue;
-    const int x = gx + (k % 2) * (cell + gap), y = gy + (k / 2) * (cell + gap);
-    const float lost = (s_anim.st_missing >> k) & 1u ? lost_k : 0.0f;
-    const float edge = fk > lost ? fk : lost;
-    /* On the ground, up through the greys; on the card's box, straight. */
-    const int fk8 = (int)(fk * 255.0f + 0.5f);
-    if (fk8 > 0) fill(x, y, cell, cell, gk8 == 0 ? fade_in(ink, fk8) : mix_even(gnd, ink, fk8));
-    const uint16_t edge_ink = mix_even(quiet, ink, (int)(edge * 255.0f + 0.5f));
-    const uint16_t line = gk8 == 0 ? fade_in(edge_ink, slots8) : mix_even(gnd, edge_ink, slots8);
-    fill(x, y, cell, kl, line);
-    fill(x, y + cell - kl, cell, kl, line);
-    fill(x, y + kl, kl, cell - 2 * kl, line);
-    fill(x + cell - kl, y + kl, kl, cell - 2 * kl, line);
+  /* The plate: a quarter of its height a step, from the top edge. */
+  const int step = MOTION_START_TRAVEL_MS / 6;
+  int n = b < (float)MOTION_START_TRAVEL_FROM_MS ? 0 : 1 + (int)((b - (float)MOTION_START_TRAVEL_FROM_MS) / (float)step);
+  if (n > 4) n = 4;
+  if (n > 0) fill(cx, cy, cw, n < 4 ? ch * n / 4 : ch, K_ACCENT);
+  if (b < (float)MOTION_START_ROWS_FROM_MS + (float)(MOTION_START_ROWS_MS / 6)) odd_mark(0, K_INK);
+
+  /* The rows, one a step, each whole on the frame it lands. */
+  for (int i = 1; i < 6; i++) {
+    if (b < (float)MOTION_START_ROWS_FROM_MS + (float)(i * (MOTION_START_ROWS_MS / 6))) continue;
+    int x, y, w, h;
+    menu_rect(i, &x, &y, &w, &h);
+    draw_placed(draw_menu, 0, 0, x, y, w, h);
   }
+  if (n < 4) return;
+
+  /* The plate's four-mark, as menu_words() puts it: a lens that answered is
+   * a filled cell, one that did not an outline. A lens heard during the
+   * build fills over what is left of it (start_cell_k()). */
+  int gx, gy;
+  card_mark_at(cx, cy, cw, &gx, &gy);
+  for (int k = 0; k < 4; k++) {
+    const int x = gx + (k % 2) * (MZ_MARK_CELL + MZ_MARK_GAP), y = gy + (k / 2) * (MZ_MARK_CELL + MZ_MARK_GAP);
+    const int fk8 = (int)(start_cell_k(k, ms) * 255.0f + 0.5f);
+    if (fk8 > 0) fill(x, y, MZ_MARK_CELL, MZ_MARK_CELL, mix_even(K_ACCENT, K_ACCENT_INK, fk8));
+    fill(x, y, MZ_MARK_CELL, MZ_MARK_KEY, K_ACCENT_INK);
+    fill(x, y + MZ_MARK_CELL - MZ_MARK_KEY, MZ_MARK_CELL, MZ_MARK_KEY, K_ACCENT_INK);
+    fill(x, y + MZ_MARK_KEY, MZ_MARK_KEY, MZ_MARK_CELL - 2 * MZ_MARK_KEY, K_ACCENT_INK);
+    fill(x + MZ_MARK_CELL - MZ_MARK_KEY, y + MZ_MARK_KEY, MZ_MARK_KEY, MZ_MARK_CELL - 2 * MZ_MARK_KEY, K_ACCENT_INK);
+  }
+  if (b >= (float)MOTION_START_WORDS_FROM_MS) menu_words(0, cx, cy, cw, ch, K_ACCENT_INK, true, false);
 }
 
 /*

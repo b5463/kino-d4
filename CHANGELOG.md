@@ -122,15 +122,23 @@ KINO has no published release yet. Changes intended for the first release collec
   over 20 ms. The menu's pixels are unchanged. Opens were 56 to 63 fps
   with a 49.2 ms gap on three of eight before #280 and are 60 to 62 fps
   with none.
-- **Firmware 0.4.74: the start is redrawn, and its mark is on the centre
+- **Firmware 0.4.74: a new start, all cuts, and its mark is on the centre
   (#280).** The ODD JOBS mark sat on its coverage centroid, which put its
   box 18 px left of the panel's centre; the box is on the centre now, at
-  the start, at sleep and at power-down. The build no longer grows a small
-  box to the plate on a diagonal while five rows fly in from the right.
-  The cells' box opens across the glass into a band, the band climbs over
-  the mark to the SHOOT plate, and the rows wipe in from the left where
-  they stand, the bottom row first, none above the band's foot. The spans
-  in `ui_motion.h` are unchanged, and the last frame is still the menu.
+  the start, at sleep and at power-down. The start itself is a different
+  picture. The whole glass is the launch shade with the mark on it. The
+  glass is four quarters, one a lens, each with its number (`01` to `04`)
+  in its outer corner; a quarter cuts to the blue page when its lens
+  answers, and the mark changes ink where the quarters meet. A lens silent
+  at 1.6 s cuts its quarter to `K_FAULT`. Then the SHOOT plate drops from
+  the top edge in four steps, the rows land one a step, and the plate's
+  mark and words cut in. Nothing fades and nothing travels. The mark and
+  the four small cells under it, the box that grew into the plate and the
+  rows that flew in are gone, and with them `MOTION_START_MARK_IN_MS`,
+  `MOTION_START_SLOTS_IN_MS`, `MOTION_START_RECEDE_MS`,
+  `MOTION_START_RISE_PX`, `MOTION_START_INK_MS` and
+  `MOTION_START_WORDS_MS`. When the menu lands is unchanged, and the last
+  frame is still the menu.
 - **Firmware 0.4.74: the soft shutter is off the finder (#279).** The SHOOT
   button of 0.4.70 stood in for a shutter switch that is now fitted. The
   button, its hit test and `ui.softShutter` are removed; the key and

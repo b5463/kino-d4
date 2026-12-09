@@ -87,7 +87,11 @@ test('Twin hand walk: the device UI for the hand on the shutter', async ({ page 
   // The menu: the SHOOT plate is the top 192 rows of the glass, bezel to
   // bezel, and the five rows sit under it. Both points are on the plate, clear
   // of SHOOT (set from the left margin) and of the mark at the right margin.
-  const isMenu = async (): Promise<boolean> => near(await px(560, 20), CARD) && near(await px(660, 100), CARD);
+  // The third probe is the rule under the first row (y 248..249). The start
+  // fills the whole glass with the launch shade while the lenses answer, and
+  // the plate's two probes alone would take that for the menu.
+  const isMenu = async (): Promise<boolean> =>
+    near(await px(560, 20), CARD) && near(await px(660, 100), CARD) && near(await px(700, 248), INK);
   // Every detail screen draws one 2 px rule under its header, y 60..61; the menu, SHOOT and PHOTO do not.
   const hasHeader = async (): Promise<boolean> => near(await px(400, 60), INK, 12);
   // SHOOT: the page under the MENU plate and along the bar, and no header
