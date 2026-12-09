@@ -1,6 +1,6 @@
 # Studio specification — production functionality
 
-What Studio is (the professional companion for KINO hardware, in the 2000s-utility design language defined by `PRODUCT.md` and `kino_dev_spec_pack/06`), what exists, and what the audit found missing. Normative: `apps/studio/src`.
+What Studio is (the professional companion for KINO hardware, in the 2000s-utility design language defined by `PRODUCT.md` and `docs/specs/platform/06`), what exists, and what the audit found missing. Normative: `apps/studio/src`.
 
 ## Module inventory (audited)
 

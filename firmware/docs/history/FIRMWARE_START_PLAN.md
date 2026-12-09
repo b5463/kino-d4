@@ -160,7 +160,7 @@ four-camera assumption a later milestone would have to undo.
 Milestone 1 grew a bench-validation stage before the four-node work:
 [`MILESTONE_1B_PLAN.md`](MILESTONE_1B_PLAN.md) (tasks and pass criteria),
 [`BENCH_M1B.md`](BENCH_M1B.md) (physical procedure),
-[`HARDWARE_VALIDATION.md`](HARDWARE_VALIDATION.md) (what our unit has proven).
+[`HARDWARE_VALIDATION.md`](../../HARDWARE_VALIDATION.md) (what our unit has proven).
 It adds the `benchDiagnostics` KDP group (`0x47`–`0x4b`), a measured
 CAMERA_TEST with three-way checksum verification, the `/KINO/CAPTURES/<uuid>/`
 layout, the soak loop, and the per-unit hardware-validation registry.

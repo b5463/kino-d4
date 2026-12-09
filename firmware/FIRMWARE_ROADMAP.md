@@ -5,7 +5,7 @@ product-ready firmware. Derived from the Phase 1 baseline audit of HEAD `7a6066a
 
 **Status:** planning document. Nothing here is implemented.
 **Companion documents:** [`HARDWARE_VALIDATION.md`](HARDWARE_VALIDATION.md) (bench evidence),
-[`FIRMWARE_START_PLAN.md`](FIRMWARE_START_PLAN.md) (original tree plan),
+[`FIRMWARE_START_PLAN.md`](docs/history/FIRMWARE_START_PLAN.md) (original tree plan),
 [`../firmware-contract/README.md`](../firmware-contract/README.md) (protocol + deviations D1–D14).
 
 **Baseline drift at time of writing.** A concurrent workstream replaced the home-screen icon set

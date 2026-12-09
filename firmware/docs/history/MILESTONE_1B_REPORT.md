@@ -73,7 +73,7 @@ record.
 
 [`BENCH_M1B.md`](BENCH_M1B.md): P4-only → SD → CAM1 safe bring-up → capture
 ×10 → soak 100 → soak 500. Each stage records into
-[`HARDWARE_VALIDATION.md`](HARDWARE_VALIDATION.md).
+[`HARDWARE_VALIDATION.md`](../../HARDWARE_VALIDATION.md).
 
 ## Hardware validation status
 

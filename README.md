@@ -249,8 +249,8 @@ A trigger spread under 100 µs can still hide 10 to 30 ms between real exposures
 | [`firmware-contract`](firmware-contract) | The contract camera firmware must implement, and every recorded deviation from it |
 | [`hardware`](hardware) | BOM, wiring, assembly, acceptance tests, two released printable bodies, and the Rev1 mainboard schematic |
 | [`infra`](infra/README.md) | Compose files, the deploy script, backups, and the load and latency harnesses |
-| [`kino_dev_spec_pack`](kino_dev_spec_pack) | Permanent Studio and Roll product specifications |
-| [`kino_twin_spec`](kino_twin_spec) | The 3D twin and virtual-device specification |
+| [`docs/specs/platform`](docs/specs/platform) | Permanent Studio and Roll product specifications |
+| [`docs/specs/twin`](docs/specs/twin) | The 3D twin and virtual-device specification |
 
 ## Read the right thing
 

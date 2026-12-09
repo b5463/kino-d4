@@ -4,9 +4,9 @@ Production firmware for the KINO D4 camera: one ESP32-P4 main controller
 (`p4/`), one ESP32-S3 binary shared by all four camera nodes (`camnode/`), and
 the ESP32-C6 radio coprocessor image (`c6/`).
 Both implement the contract in [`firmware-contract/`](../firmware-contract/README.md).
-The plan and audit behind this tree is [`FIRMWARE_START_PLAN.md`](FIRMWARE_START_PLAN.md);
-the current milestone is [`MILESTONE_1B_PLAN.md`](MILESTONE_1B_PLAN.md), its bench
-procedure [`BENCH_M1B.md`](BENCH_M1B.md), and the bench record
+The plan and audit behind this tree is [`FIRMWARE_START_PLAN.md`](docs/history/FIRMWARE_START_PLAN.md);
+the current milestone is [`MILESTONE_1B_PLAN.md`](docs/history/MILESTONE_1B_PLAN.md), its bench
+procedure [`BENCH_M1B.md`](docs/history/BENCH_M1B.md), and the bench record
 [`HARDWARE_VALIDATION.md`](HARDWARE_VALIDATION.md).
 
 ## Layout

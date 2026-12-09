@@ -1,6 +1,6 @@
 # Twin specification — current architecture and accuracy assumptions
 
-What KINO Twin is today, what it faithfully models, and where its accuracy stops. Normative: `apps/twin/src`, `packages/simulator-engine/src`, `packages/hardware-profiles/src`, `packages/test-fixtures/src`. Product intent: `kino_twin_spec/KINO_TWIN_SIMULATOR_SPEC.md`.
+What KINO Twin is today, what it faithfully models, and where its accuracy stops. Normative: `apps/twin/src`, `packages/simulator-engine/src`, `packages/hardware-profiles/src`, `packages/test-fixtures/src`. Product intent: `docs/specs/twin/KINO_TWIN_SIMULATOR_SPEC.md`.
 
 ## Architecture
 

@@ -20,8 +20,8 @@ path = [
   "infra/**",
   "firmware/**",
   "firmware-contract/**",
-  "kino_dev_spec_pack/**",
-  "kino_twin_spec/**",
+  "docs/specs/platform/**",
+  "docs/specs/twin/**",
   "docs/**",
   "hardware/**",
   "scripts/**",
@@ -31,12 +31,6 @@ path = [
   "tools/**",
   "e2e/**",
   "playwright.config.ts",
-  # One critique file is tracked even though `.gitignore` ignores
-  # `.impeccable/` — gitignore does not apply to files already tracked, so the
-  # rule there gives false confidence. Covered here because it IS in the tree
-  # and had no declared license; whether it should be tracked at all is a
-  # separate decision for whoever added it.
-  ".impeccable/**",
 ]
 precedence = "override"
 SPDX-FileCopyrightText = "2026 KINO contributors <https://github.com/b5463/kino-d4/graphs/contributors>"
@@ -46,8 +40,8 @@ SPDX-License-Identifier = "MIT"
 path = [
   "hardware/**",
   "docs/HARDWARE.md",
-  "kino_twin_spec/component-manifest.json",
-  "kino_twin_spec/SOURCES.md",
+  "docs/specs/twin/component-manifest.json",
+  "docs/specs/twin/SOURCES.md",
 ]
 precedence = "override"
 SPDX-FileCopyrightText = "2026 KINO contributors <https://github.com/b5463/kino-d4/graphs/contributors>"

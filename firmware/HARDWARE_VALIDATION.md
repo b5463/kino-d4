@@ -1516,7 +1516,7 @@ storm. The clean numbers are the two tables here.
 the OV3660 module, the ribbon and the connector needs physical swaps, one
 variable at a time, which this session cannot perform. The bench above is the
 comparable measurement each configuration needs; the procedure is in
-`firmware/CAM3_SWAP_MATRIX.md`.
+`firmware/docs/history/CAM3_SWAP_MATRIX.md`.
 
 ### The viewfinder is the sync variable - finder-live baseline, 0.4.37, #165, 2026-09-03
 
@@ -4357,7 +4357,7 @@ A row may also change from a standalone module bench with
 nothing about the pin map it will hang off, the baud it will run, or whether
 the P4 can reach it.
 
-Run the procedure in [`BENCH_M1B.md`](BENCH_M1B.md). After each stage, read
+Run the procedure in [`BENCH_M1B.md`](docs/history/BENCH_M1B.md). After each stage, read
 `GET_HW_VALIDATION` (Studio → Developer → Bench Diagnostics) and copy the
 device's verdicts here with the date, firmware version, wiring revision, and
 failure notes. Issue #66 carries the running record; issue #3 consumes it.

@@ -6,10 +6,10 @@ KINO spans a browser workbench, a binary device protocol, a backend, and unfinis
 
 | Work | Read first |
 |---|---|
-| Studio behavior | [`PRODUCT.md`](PRODUCT.md) and [`kino_dev_spec_pack/02_KINO_STUDIO_SPEC.md`](kino_dev_spec_pack/02_KINO_STUDIO_SPEC.md) |
+| Studio behavior | [`PRODUCT.md`](PRODUCT.md) and [`docs/specs/platform/02_KINO_STUDIO_SPEC.md`](docs/specs/platform/02_KINO_STUDIO_SPEC.md) |
 | Device protocol | [`firmware-contract/README.md`](firmware-contract/README.md) and `packages/kdp/src/protocol/` |
 | Portable documents | `packages/schemas/src/` and [`firmware-contract/schemas.md`](firmware-contract/schemas.md) |
-| API and Roll | [`apps/api/README.md`](apps/api/README.md) and `kino_dev_spec_pack/` |
+| API and Roll | [`apps/api/README.md`](apps/api/README.md) and `docs/specs/platform/` |
 | D4 hardware | [`docs/HARDWARE.md`](docs/HARDWARE.md) and [`hardware/README.md`](hardware/README.md) |
 | Documentation authority | [`docs/README.md`](docs/README.md) |
 

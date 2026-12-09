@@ -4,7 +4,7 @@ Design and documentation only, 2026-09-05. Nothing was soldered, probed,
 written or driven. Firmware 0.4.42 / camnode 0.4.38 unchanged. This answers
 one question: which sensor control signals can be reached on the camera
 hardware D4 has today, and by what. It follows the V2-A audit in
-[`SYNC_FEASIBILITY.md`](SYNC_FEASIBILITY.md) and precedes V2-C, which has not
+[`SYNC_FEASIBILITY.md`](../../SYNC_FEASIBILITY.md) and precedes V2-C, which has not
 started. Issue #165.
 
 ## 1. Exact hardware

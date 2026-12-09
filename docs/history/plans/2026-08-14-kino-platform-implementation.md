@@ -2,13 +2,13 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Build the permanent KINO platform — KINO Studio, KINO Roll, self-hosted backend, and shared KDP/schema contracts — per `kino_dev_spec_pack/`, on top of the existing Studio v0.9.0 codebase.
+**Goal:** Build the permanent KINO platform — KINO Studio, KINO Roll, self-hosted backend, and shared KDP/schema contracts — per `docs/specs/platform/`, on top of the existing Studio v0.9.0 codebase.
 
 **Architecture:** npm-workspaces monorepo with contracts-first shared packages (`@kino/kdp`, `@kino/schemas`, `@kino/test-fixtures`). The existing Studio app moves to `apps/studio` and gains its missing spec features (Roll page, first-class Skew Bench, capability audit). A new Fastify + PostgreSQL + Redis + MinIO backend (`apps/api`), BullMQ media workers (`apps/worker`), and a React PWA (`apps/roll-web`) implement KINO Roll. Hardware-gated phases (real-device bring-up, firmware/flash/power acceptance) are specified as bench procedures, not code tasks.
 
 **Tech Stack:** TypeScript everywhere. Studio: React 19 + Vite + Zustand + Web Serial (existing). Backend: Node 22, Fastify 5, Drizzle ORM, PostgreSQL 16, Redis 7 (BullMQ + pub/sub), MinIO (S3 API), zod. Workers: BullMQ + sharp + ffmpeg. Roll web: React + Vite + vite-plugin-pwa + @tanstack/react-virtual. Tests: vitest.
 
-**Spec:** `kino_dev_spec_pack/00_README.md` through `07_IMPLEMENTATION_AND_ACCEPTANCE.md` (all eight files travel with this plan; tasks cite sections as `02§10` = file 02, section 10).
+**Spec:** `docs/specs/platform/00_README.md` through `07_IMPLEMENTATION_AND_ACCEPTANCE.md` (all eight files travel with this plan; tasks cite sections as `02§10` = file 02, section 10).
 
 ## Global Constraints
 
@@ -90,7 +90,7 @@ kino d4/                      (repo root — becomes workspace root)
 ├── firmware-contract/        (canonical KDP + schema docs for the firmware team)
 ├── infra/                    (docker compose, proxy config, env templates, backup scripts)
 ├── docs/
-└── kino_dev_spec_pack/       (the spec — stays)
+└── docs/specs/platform/       (the spec — stays)
 ```
 
 ## Workstreams and Dependency Order
@@ -771,7 +771,7 @@ export class StubRollServerClient implements RollServerClient { /* rejects with 
 
 **Interfaces:**
 - Produces: gallery item action "Push to Roll" (visible only when device reports an active roll via `ROLL_STATUS` and `rollUpload` capability) that sends `UPLOAD_ENQUEUE`; queue count on Roll page reflects it (mock increments backlog).
-- Also in this task — close the remaining 02 checklist as an audited sweep with a written result. For each item: verify it exists, implement if missing, record in `docs/studio-spec-audit.md`:
+- Also in this task — close the remaining 02 checklist as an audited sweep with a written result. For each item: verify it exists, implement if missing, record in `docs/audit/STUDIO_SPEC_AUDIT.md`:
   - 02§14 LUT support: `.cube` import + KINO look JSON, device LUT 17×17×17 (grep hit inconclusive — verify `apps/studio/src/recipes/` handles `.cube`; if not, implement parser: title/LUT_3D_SIZE/data triplets → `Float32Array(17*17*17*3)`, reject non-17 sizes with a clear message, unit-test with a 2-line synthetic cube file scaled up).
   - 02§30 time sync on connect (optional prompt; sets device clock from computer).
   - 02§2 unsupported-browser explanation screen (no Web Serial → explicit message, Demo mode still offered).
@@ -787,7 +787,7 @@ export class StubRollServerClient implements RollServerClient { /* rejects with 
 
 - [x] **Step 4: Run full Studio suite.** Run: `npm run test -w @kino/studio`
 
-- [x] **Step 5: Commit** — `feat(studio): push-to-roll + 02/07 spec audit closure` (include `docs/studio-spec-audit.md`)
+- [x] **Step 5: Commit** — `feat(studio): push-to-roll + 02/07 spec audit closure` (include `docs/audit/STUDIO_SPEC_AUDIT.md`)
 
 ---
 
@@ -1423,9 +1423,9 @@ Applied after WS2 + WS5 flows are stable (07§10). Studio already had an accessi
 - [x] Commit — `refactor: shared @kino/design-system`
 
 ### Task 35: Anti-slop + accessibility audit (06§16, 07§29)
-- [x] Walk every Studio page and Roll view against the 06§16 reject/accept checklist; file and fix violations (giant cards, oversized headings, decorative status, etc.). See `docs/acceptance/ui-accessibility-audit.md`.
+- [x] Walk every Studio page and Roll view against the 06§16 reject/accept checklist; file and fix violations (giant cards, oversized headings, decorative status, etc.). See `docs/audit/UI_ACCESSIBILITY_AUDIT.md`.
 - [x] Accessibility acceptance: keyboard reachability, visible focus, labels, contrast, reduced motion (WigglePlayer + Studio hooks already honor it), screen-reader status announcements (`aria-live` on connection strip + upload queue), **no color-only status** (lamps always pair symbol + text).
-- [ ] Browser matrix: Studio on current Chrome + Edge desktop; Roll on iOS Safari + Android Chrome + desktop (07§28). Record in `docs/acceptance/browser-matrix.md`.
+- [ ] Browser matrix: Studio on current Chrome + Edge desktop; Roll on iOS Safari + Android Chrome + desktop (07§28). Record in `docs/audit/BROWSER_MATRIX.md`.
 - [x] Commit — `polish: design-system + a11y audit closure`
 
 ---

@@ -45,7 +45,7 @@ Events end-to-end: `LOG` 0x80, `SELF_TEST` 0x84, `JOB_PROGRESS/COMPLETE/FAILED` 
 
 Verified by `packages/test-fixtures/tests/firmwareIntegration.test.ts` (the
 brief-§45 contract test) and, for the firmware side, by the M1/M1B host and
-CI builds plus `firmware/BENCH_M1B.md` once hardware is on the bench.
+CI builds plus `firmware/docs/history/BENCH_M1B.md` once hardware is on the bench.
 
 ## PARTIAL
 

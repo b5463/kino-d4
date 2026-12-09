@@ -105,7 +105,7 @@ exist in this milestone; they are reported as absent, never fabricated.
 
 ## Bench sequence
 
-`firmware/BENCH_M1B.md` — P4-only → SD → CAM1 safe bring-up → single capture ×10 → soak 100,
+`firmware/docs/history/BENCH_M1B.md` — P4-only → SD → CAM1 safe bring-up → single capture ×10 → soak 100,
 then 500. Each stage records into `HARDWARE_VALIDATION.md`.
 
 ## Pass/fail

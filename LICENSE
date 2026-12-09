@@ -20,8 +20,8 @@ The following paths are licensed under the CERN Open Hardware Licence Version
 
   hardware/**
   docs/HARDWARE.md
-  kino_twin_spec/component-manifest.json
-  kino_twin_spec/SOURCES.md
+  docs/specs/twin/component-manifest.json
+  docs/specs/twin/SOURCES.md
 
 The complete unmodified text is in LICENSES/CERN-OHL-S-2.0.txt. This choice is
 version 2 only, not "or any later version".

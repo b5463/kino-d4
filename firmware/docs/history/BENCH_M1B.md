@@ -2,7 +2,7 @@
 
 The exact single-camera bring-up sequence for our physical Guition
 JC4880P443C-I-W and one XIAO ESP32-S3 Sense. Record every stage's result in
-[`HARDWARE_VALIDATION.md`](HARDWARE_VALIDATION.md) and issue #66: firmware
+[`HARDWARE_VALIDATION.md`](../../HARDWARE_VALIDATION.md) and issue #66: firmware
 revision, wiring revision, result, failure notes. Do not skip a stage because
 a later one "would prove it anyway".
 

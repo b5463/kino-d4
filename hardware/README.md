@@ -13,7 +13,7 @@ This directory holds the files needed to turn the D4 V1 parts list into a repeat
 | [`cad/`](cad/) | Mechanical source and exports once dimensions are measured |
 | [`pcb/`](pcb/) | Carrier-board source if D4 moves beyond perfboard |
 
-The maintained narrative reference remains [`docs/HARDWARE.md`](../docs/HARDWARE.md). The structured component list in [`kino_twin_spec/component-manifest.json`](../kino_twin_spec/component-manifest.json) feeds the digital twin. Keep all three aligned.
+The maintained narrative reference remains [`docs/HARDWARE.md`](../docs/HARDWARE.md). The structured component list in [`docs/specs/twin/component-manifest.json`](../docs/specs/twin/component-manifest.json) feeds the digital twin. Keep all three aligned.
 
 ## Revision and license
 

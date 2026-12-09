@@ -1,6 +1,6 @@
 // Spec-audit sweep (Task 13) — the 02/07 checklist items that had no test.
 //
-// Each `describe` below is one row of `docs/studio-spec-audit.md`. Rows the
+// Each `describe` below is one row of `docs/audit/STUDIO_SPEC_AUDIT.md`. Rows the
 // audit found ALREADY PRESENT are cited there by file:line and are not
 // re-tested here; what is left is the behaviour this task had to build, so
 // every test in this file is the evidence column for a gap that was closed.

@@ -1,6 +1,6 @@
 // The hardware worksheet (issue #93): every task that needs physical
 // hardware, in one place, so the software backlog can close. Stage
-// checklists mirror firmware/BENCH_M1B.md; measurement tasks derive from
+// checklists mirror firmware/docs/history/BENCH_M1B.md; measurement tasks derive from
 // the hardware-profile DATA (a recorded measurement removes its own row);
 // acceptance items carry the issue that tracks them. Checks persist
 // locally, one record per build, exportable like the bring-up record.
@@ -30,7 +30,7 @@ function jp1Pin(fn: string, profile: HardwareProfile = D4_V1): string {
   return `${slot.gpio} (JP1 pin ${slot.pin})`;
 }
 
-/** firmware/BENCH_M1B.md stages A–E, one row per numbered step. */
+/** firmware/docs/history/BENCH_M1B.md stages A–E, one row per numbered step. */
 export const BENCH_STAGES: BenchStage[] = [
   {
     title: 'A — P4 ONLY',

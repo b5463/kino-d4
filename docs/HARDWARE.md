@@ -312,9 +312,9 @@ These values guide the digital twin. Physical measurement still decides the encl
 
 ## Source trail
 
-- [Twin source notes](../kino_twin_spec/SOURCES.md)
-- [Twin component manifest](../kino_twin_spec/component-manifest.json)
-- [Full Twin specification](../kino_twin_spec/KINO_TWIN_SIMULATOR_SPEC.md)
+- [Twin source notes](specs/twin/SOURCES.md)
+- [Twin component manifest](specs/twin/component-manifest.json)
+- [Full Twin specification](specs/twin/KINO_TWIN_SIMULATOR_SPEC.md)
 - [KDP command contract](../firmware-contract/commands.md)
 - [Portable schema contract](../firmware-contract/schemas.md)
-- [Platform overview](../kino_dev_spec_pack/01_PLATFORM_OVERVIEW.md)
+- [Platform overview](specs/platform/01_PLATFORM_OVERVIEW.md)

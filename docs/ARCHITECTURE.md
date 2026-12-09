@@ -116,8 +116,8 @@ packages/
 firmware/              ESP-IDF firmware: P4 main controller, XIAO camera node, portable KDP C core
 firmware-contract/     firmware-facing contract
 infra/                 dev/staging/production compose, backup and drill scripts
-kino_dev_spec_pack/    product specifications
-kino_twin_spec/        digital-twin specification and source data
+docs/specs/platform/    product specifications
+docs/specs/twin/        digital-twin specification and source data
 docs/                  maintained guides, audits, historical plans
 archive/               retained recovery material
 ```
