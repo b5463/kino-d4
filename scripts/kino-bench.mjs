@@ -143,14 +143,19 @@ const show = (label, res) => {
   console.log(JSON.stringify(res.body, null, 1));
 };
 
+/** Timeouts and NACKs. The transcript continues; the exit status reports them. */
+let failures = 0;
+
 async function run(label, type, body) {
   const t0 = process.hrtime.bigint();
   try {
     const res = await request(type, body);
     const ms = Number(process.hrtime.bigint() - t0) / 1e6;
     show(`${label}  [${ms.toFixed(1)} ms]`, res);
+    if (!res.ok) failures += 1;
     return res;
   } catch (err) {
+    failures += 1;
     console.log(`\n=== ${label} — FAILED ===\n ${err.message}`);
     return null;
   }
@@ -169,16 +174,10 @@ const SANITY = [
   ['GET_LOGS', Cmd.GET_LOGS, { limit: 40 }],
 ];
 
-await open();
-console.log(`opened ${portPath} @ ${baud}`);
-if (settleMs > 0) {
-  console.log(`settling ${settleMs} ms for the reset the open caused`);
-  await new Promise((r) => setTimeout(r, settleMs));
-}
-
-if (has('--sanity')) {
-  for (const [label, type, body] of SANITY) await run(label, type, body);
-} else {
+// The command line is read before the port opens: opening resets the body,
+// and a typo should not cost a boot.
+let single = null;
+if (!has('--sanity')) {
   // Positionals only: --port COM8 would otherwise offer COM8 as a command,
   // since it matches the shape of one.
   const VALUED = new Set(['--port', '--baud', '--timeout', '--settle']);
@@ -193,7 +192,27 @@ if (has('--sanity')) {
     console.error(`unknown command: ${name}. Known: ${Object.keys(Cmd).join(', ')}`);
     process.exit(2);
   }
-  await run(name, Cmd[name], jsonArg ? JSON.parse(jsonArg) : undefined);
+  let body;
+  try {
+    body = jsonArg ? JSON.parse(jsonArg) : undefined;
+  } catch (err) {
+    console.error(`the JSON argument does not parse: ${err.message}`);
+    process.exit(2);
+  }
+  single = { name, body };
+}
+
+await open();
+console.log(`opened ${portPath} @ ${baud}`);
+if (settleMs > 0) {
+  console.log(`settling ${settleMs} ms for the reset the open caused`);
+  await new Promise((r) => setTimeout(r, settleMs));
+}
+
+if (single === null) {
+  for (const [label, type, body] of SANITY) await run(label, type, body);
+} else {
+  await run(single.name, Cmd[single.name], single.body);
 }
 
 console.log(`\n--- decoder stats --- ${JSON.stringify(decoder.stats)}`);
@@ -205,3 +224,4 @@ if (events.length) {
   }
 }
 port.close();
+if (failures > 0) process.exitCode = 1;

@@ -24,7 +24,7 @@ const DEAD = [0x4b, 0x53, 0xff]; // K_RULE: a dead control's frame
 const SEL = [0xf1, 0xec, 0xe2]; // K_SEL on launch row 0: a lit segment
 
 type Rgb = [number, number, number];
-const near = (p: Rgb, c: number[], tol = 24): boolean => p.every((v, i) => Math.abs(v - c[i]) <= tol);
+const near = (p: Rgb, c: number[], tol = 24): boolean => p.every((v, i) => Math.abs(v - (c[i] ?? 0)) <= tol);
 const ground = (p: Rgb): boolean => near(p, GROUND);
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
@@ -57,7 +57,7 @@ test('Twin hand walk: the device UI for the hand on the shutter', async ({ page 
       const c = document.querySelector('canvas.twin-screenview-canvas') as HTMLCanvasElement;
       const d = c.getContext('2d')!.getImageData(px, py, 1, 1).data;
       return [d[0], d[1], d[2]] as [number, number, number];
-    }, [x, y]);
+    }, [x, y] as [number, number]);
 
   async function tap(x: number, y: number, hold = 90): Promise<void> {
     await page.mouse.move(box!.x + x, box!.y + y);

@@ -4,7 +4,8 @@
 //
 //   npm run twin:ui:bake            build firmware/p4/twin_ui/kino-ui.wasm and
 //                                   copy it to apps/twin/src/display/firmware/
-//   npm run twin:ui:check           build into a temp dir and compare with the
+//   npm run twin:ui:check           rebuild in firmware/p4/twin_ui (ignored
+//                                   build output) and compare with the
 //                                   committed artifact; fail on drift
 //
 // One artifact. There used to be a second, built with private Windows 98
@@ -16,8 +17,7 @@
 // script fetch the pinned release into .cache/ (gitignored) on first use.
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, existsSync, readFileSync, mkdirSync, copyFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, readFileSync, mkdirSync, copyFileSync, rmSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -25,13 +25,15 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SRC = join(root, 'firmware', 'p4', 'twin_ui');
 const OUT = join(root, 'apps', 'twin', 'src', 'display', 'firmware', 'kino-ui.wasm');
 
-// wasi-sdk 34.0. The digests are the release's own (SHA-256 of the tarball).
+// wasi-sdk 34.0. Each digest is the SHA-256 GitHub records for the release
+// asset (`gh api repos/WebAssembly/wasi-sdk/releases/tags/wasi-sdk-34`,
+// assets[].digest). A new version needs four new digests.
 const WASI_SDK_VERSION = '34';
 const WASI_SDK_ASSETS = {
-  'darwin-arm64': { name: 'wasi-sdk-34.0-arm64-macos.tar.gz', sha256: null },
-  'darwin-x64': { name: 'wasi-sdk-34.0-x86_64-macos.tar.gz', sha256: null },
-  'linux-x64': { name: 'wasi-sdk-34.0-x86_64-linux.tar.gz', sha256: null },
-  'linux-arm64': { name: 'wasi-sdk-34.0-arm64-linux.tar.gz', sha256: null },
+  'darwin-arm64': { name: 'wasi-sdk-34.0-arm64-macos.tar.gz', sha256: '9c59398106b417f8f14913380fdf0097a8cc0ff4af9eb3ce0065a859e88d49e9' },
+  'darwin-x64': { name: 'wasi-sdk-34.0-x86_64-macos.tar.gz', sha256: '87d27fa8adc68dee59bfbf2e22a6d34ef717c34d6bf1d8af2a56fc929d9ce0eb' },
+  'linux-x64': { name: 'wasi-sdk-34.0-x86_64-linux.tar.gz', sha256: 'b761e3a0721dbae9c09a0059e5fdb2bf917d1b4a8a7b430fb3b5aafb0984b2c4' },
+  'linux-arm64': { name: 'wasi-sdk-34.0-arm64-linux.tar.gz', sha256: 'f7e243dff54d60bcc576e94d6166b69f410f2500ae4a9ceef34315be10e77971' },
 };
 
 const args = new Set(process.argv.slice(2));
@@ -51,6 +53,8 @@ function findWasiSdk() {
   const key = `${process.platform}-${process.arch}`;
   const asset = WASI_SDK_ASSETS[key];
   if (!asset) throw new Error(`no pinned wasi-sdk for ${key}; set WASI_SDK to an unpacked release`);
+  // Checked before the download: an entry without a digest would be run unverified.
+  if (!asset.sha256) throw new Error(`${asset.name} has no pinned sha256 in scripts/bake-twin-ui.mjs`);
   const cache = join(root, '.cache', 'wasi-sdk');
   const dir = join(cache, asset.name.replace(/\.tar\.gz$/, ''));
   if (existsSync(join(dir, 'bin', 'clang'))) return dir;
@@ -58,9 +62,14 @@ function findWasiSdk() {
   const url = `https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-${WASI_SDK_VERSION}/${asset.name}`;
   console.log(`[twin-ui] fetching ${url}`);
   const tar = join(cache, asset.name);
-  const curl = spawnSync('curl', ['-sSL', '-o', tar, url], { stdio: 'inherit' });
+  // -f: without it an HTTP error page is saved as the tarball and curl exits 0.
+  const curl = spawnSync('curl', ['-fsSL', '-o', tar, url], { stdio: 'inherit' });
   if (curl.status !== 0) throw new Error('wasi-sdk download failed');
-  if (asset.sha256 && sha256(tar) !== asset.sha256) throw new Error('wasi-sdk digest mismatch');
+  const got = sha256(tar);
+  if (got !== asset.sha256) {
+    rmSync(tar);
+    throw new Error(`wasi-sdk digest mismatch for ${asset.name}: got ${got}, pinned ${asset.sha256}`);
+  }
   const untar = spawnSync('tar', ['xzf', tar, '-C', cache], { stdio: 'inherit' });
   if (untar.status !== 0) throw new Error('wasi-sdk unpack failed');
   rmSync(tar);

@@ -3,28 +3,21 @@ name: acceptance
 # against the built Studio + Twin served from one origin.
 #
 # It runs when these paths change, and not otherwise. Nothing in this
-# repository makes it a required check — branch protection is a GitHub
-# repository setting, not a file here.
+# repository makes it a required check: branch protection is a GitHub setting.
+# If it becomes one, a path-filtered job reports no status when it does not
+# run and the PR waits on it forever. Add a companion job with the same name
+# and no filter that only passes.
 #
-# If it ever becomes one, note that a path-filtered job reports no status when
-# it does not run, so a PR touching none of these paths would wait forever on a
-# check that never appears. The pattern is a companion job with the same name,
-# no path filter, that only echoes and passes.
-#
-# scripts/** is in the list because the walk is served by
-# scripts/preview-all.mjs: its static roots, its /api proxy and its port are
-# what the harness connects to, so a change there can break the walk without
-# touching an app.
+# Inputs besides the two apps (keep the two lists below identical):
+#   apps/api, apps/roll-web   the harness proxies /api (playwright.config.ts)
+#   scripts/**                scripts/preview-all.mjs serves the walk: its
+#                             roots, its /api proxy and its port
 on:
   push:
     branches: [main]
     paths:
       - 'apps/twin/**'
       - 'apps/studio/**'
-      # The harness proxies /api (playwright.config.ts), so the API and the
-      # PWA it serves are inputs to this walk even though the walk is named
-      # after the twin. Omitted before, which meant a PR touching either ran
-      # no acceptance job at all.
       - 'apps/api/**'
       - 'apps/roll-web/**'
       - 'packages/**'
@@ -36,10 +29,6 @@ on:
     paths:
       - 'apps/twin/**'
       - 'apps/studio/**'
-      # The harness proxies /api (playwright.config.ts), so the API and the
-      # PWA it serves are inputs to this walk even though the walk is named
-      # after the twin. Omitted before, which meant a PR touching either ran
-      # no acceptance job at all.
       - 'apps/api/**'
       - 'apps/roll-web/**'
       - 'packages/**'
@@ -47,14 +36,34 @@ on:
       - 'scripts/**'
       - 'playwright.config.*'
       - '.github/workflows/acceptance.yml'
+
+permissions:
+  contents: read
+
+# A newer push to a pull request replaces the run in progress. Each push
+# to main is its own group, so none is cancelled or left pending.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: true
+
 jobs:
   twin-walk:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with: { node-version: 22, cache: npm }
       - run: npm ci
+      # Chromium, keyed on the installed Playwright version. On a hit the
+      # install below downloads nothing and only adds the system packages.
+      - name: Read the Playwright version
+        id: playwright
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}
       - run: npx playwright install chromium --with-deps
       # The walk drives the built dists, so they must be this commit's.
       - run: npm run build

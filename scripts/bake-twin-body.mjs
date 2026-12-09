@@ -265,15 +265,17 @@ const next = {
   nets,
 };
 
+// The profile is CRLF on a Windows checkout (core.autocrlf) and LF in the
+// index. Compare without the ending and write back the one the file has.
 const text = JSON.stringify(next, null, 2) + '\n';
+const current = readFileSync(PROFILE, 'utf8');
 if (args.has('--check')) {
-  const current = readFileSync(PROFILE, 'utf8');
-  if (current !== text) {
+  if (current.replace(/\r\n/g, '\n') !== text) {
     console.error('[twin-body] d4-v1.json is out of step with the released CAD datums - run npm run twin:body:bake');
     process.exit(1);
   }
   console.log('[twin-body] d4-v1.json matches the released CAD datums');
 } else {
-  writeFileSync(PROFILE, text);
+  writeFileSync(PROFILE, current.includes('\r\n') ? text.replace(/\n/g, '\r\n') : text);
   console.log(`[twin-body] wrote ${PROFILE}: body ${next.body.sizeMm.join(' x ')} mm, ${partInstances.length} body parts, ${next.instances.length} instances, ${nets.length} nets (${profile.nets.length - nets.length} pack-chain nets not routed)`);
 }

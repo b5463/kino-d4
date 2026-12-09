@@ -1,0 +1,11 @@
+# Action pins only. Workflows pin each action to a commit SHA with the tag in a
+# comment; Dependabot moves both.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ['*']

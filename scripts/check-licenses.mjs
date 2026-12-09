@@ -145,8 +145,8 @@ check(rootPackage.license === 'SEE LICENSE IN LICENSE', `root package license is
 check(lock.packages['']?.license === rootPackage.license, `root package-lock license is ${lock.packages['']?.license ?? 'missing'}`);
 
 // Every workspace, derived from package.json rather than listed here. The old
-// hardcoded five checked 5 of the 13 workspaces this repository has; the other
-// eight could declare anything, or nothing, and this script would pass.
+// hardcoded list checked five workspaces; the others could declare anything,
+// or nothing, and this script would pass.
 async function workspaceDirectories() {
   const directories = [];
   for (const pattern of rootPackage.workspaces ?? []) {

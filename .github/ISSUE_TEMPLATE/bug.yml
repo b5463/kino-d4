@@ -1,5 +1,5 @@
 name: Software bug
-description: Report a repeatable Studio, KDP, schema, API, or test failure.
+description: Report a repeatable software, firmware, protocol, schema, or test failure.
 title: "bug: "
 labels: ["bug"]
 body:
@@ -13,9 +13,14 @@ body:
       label: Component
       options:
         - KINO Studio
+        - KINO Twin
+        - Firmware
         - KINO Device Protocol
         - Portable schemas
         - KINO API
+        - Worker
+        - KINO Roll web
+        - KINO Print
         - Test fixtures
         - Documentation
         - Build or CI
