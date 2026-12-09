@@ -220,6 +220,50 @@ describe('CaptureDetail', () => {
   });
 
   /**
+   * `canShare` was asked only after the whole file had been downloaded. A
+   * browser that cannot share that type threw the bytes away and the plain
+   * link then downloaded them a second time.
+   */
+  it('asks whether the file type can be shared before downloading it', async () => {
+    const canShare = vi.fn().mockReturnValue(false);
+    const share = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'share', { configurable: true, value: share });
+    Object.defineProperty(navigator, 'canShare', { configurable: true, value: canShare });
+    const fetched = vi.fn().mockResolvedValue({ ok: true, blob: () => Promise.resolve(new Blob(['jpeg'])) });
+    vi.stubGlobal('fetch', fetched);
+    // jsdom reports the fallback navigation as "not implemented"; that is its gap.
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await render(capture('single', 1), roll());
+
+    await openSaveSheet();
+    await act(async () => {
+      findAction('Original')?.click();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(canShare).toHaveBeenCalledTimes(1);
+    const probe = (canShare.mock.calls[0]?.[0] as { files: File[] }).files[0];
+    expect(probe?.type).toBe('image/jpeg');
+    expect(probe?.size).toBe(0);
+    expect(fetched).not.toHaveBeenCalled();
+    expect(share).not.toHaveBeenCalled();
+
+    // A type the browser can share is still fetched once and handed over.
+    canShare.mockReturnValue(true);
+    await openSaveSheet();
+    await act(async () => {
+      findAction('Original')?.click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(fetched).toHaveBeenCalledTimes(1);
+    expect(share).toHaveBeenCalledTimes(1);
+
+    vi.unstubAllGlobals();
+    Object.defineProperty(navigator, 'share', { configurable: true, value: undefined });
+    Object.defineProperty(navigator, 'canShare', { configurable: true, value: undefined });
+  });
+
+  /**
    * Save controls live behind one SAVE button now (issue #114), so a test
    * that wants one has to open the sheet first. Each row is `LABEL` plus a
    * quiet hint (`1600x1200`, `MP4`, `STORY`), hence the prefix match.

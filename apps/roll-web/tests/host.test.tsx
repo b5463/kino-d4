@@ -16,13 +16,8 @@ import {
   type HostRollView,
 } from '../src/api/hostClient';
 import { ApiError } from '../src/api/client';
-import {
-  EXPORT_WAIT_FLOOR_MS,
-  HostDashboard,
-  exportWording,
-  formatBytes,
-  waitedFor,
-} from '../src/pages/HostDashboard';
+import { HostDashboard } from '../src/pages/HostDashboard';
+import { EXPORT_WAIT_FLOOR_MS, exportWording, formatBytes, waitedFor } from '../src/host/format';
 import { HostDashboardPage } from '../src/pages/HostDashboardPage';
 import { cameraReport, relativeTime, worstCamera } from '../src/components/host/CameraPanel';
 import { stuckItems } from '../src/components/host/StatusStrip';
@@ -449,6 +444,135 @@ describe('host dashboard', () => {
     expect(container.textContent?.match(/The export failed/g)?.length).toBe(1);
     // The button that caused it is still the way out.
     expect(button('Prepare ZIP')?.disabled).toBe(false);
+  });
+
+  /**
+   * The watch ran inside `run()`, so `busy` stayed true for as long as the ZIP
+   * took: up to ten minutes with Close Roll and every Hide button dead.
+   */
+  it('leaves the rest of the dashboard usable while a ZIP is being built', async () => {
+    await render(
+      fakeApi({
+        startExport: vi.fn().mockResolvedValue({ jobId: 'export_1' }),
+        getExport: vi.fn().mockResolvedValue({ status: 'queued' }),
+        exportEstimate: vi.fn().mockResolvedValue({ files: 4, bytes: 900 }),
+      }),
+    );
+
+    await act(async () => {
+      button('Prepare ZIP')?.click();
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+    expect(container.querySelector('.host-export-state')?.textContent).toContain('Queued');
+    expect(button('Close Roll…')?.disabled).toBe(false);
+    expect(button('Hide')?.disabled).toBe(false);
+    // Only the button that started the watch waits for it.
+    expect(button('Prepare ZIP')?.disabled).toBe(true);
+    await act(async () => button('Stop watching')?.click());
+  });
+
+  /** "Stop watching" only hid the line; the loop went on and still set the URL. */
+  it('stops asking about the export when the host stops watching', async () => {
+    const getExport = vi.fn().mockResolvedValue({ status: 'queued' });
+    await render(
+      fakeApi({
+        startExport: vi.fn().mockResolvedValue({ jobId: 'export_1' }),
+        getExport,
+        exportEstimate: vi.fn().mockResolvedValue({ files: 4, bytes: 900 }),
+      }),
+    );
+
+    await act(async () => {
+      button('Prepare ZIP')?.click();
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+    await act(async () => button('Stop watching')?.click());
+    const asked = getExport.mock.calls.length;
+    getExport.mockResolvedValue({ status: 'done', url: 'https://roll.test/zip' });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+
+    // One request may already have been in flight when the button was pressed.
+    expect(getExport.mock.calls.length).toBeLessThanOrEqual(asked + 1);
+    expect(button('Download ZIP')).toBeUndefined();
+    expect(button('Prepare ZIP')?.disabled).toBe(false);
+  });
+
+  it('stops asking about the export when the dashboard goes away', async () => {
+    const getExport = vi.fn().mockResolvedValue({ status: 'queued' });
+    const host = document.createElement('div');
+    const own = createRoot(host);
+    const api = fakeApi({
+      startExport: vi.fn().mockResolvedValue({ jobId: 'export_1' }),
+      getExport,
+      exportEstimate: vi.fn().mockResolvedValue({ files: 4, bytes: 900 }),
+    });
+    await act(async () => {
+      own.render(<HostDashboard api={api} pollMs={0} />);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    await act(async () => {
+      [...host.querySelectorAll('button')].find((item) => item.textContent === 'Prepare ZIP')?.click();
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+    await act(async () => own.unmount());
+    const asked = getExport.mock.calls.length;
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(getExport.mock.calls.length).toBeLessThanOrEqual(asked + 1);
+  });
+
+  /** A failed Hide restored a snapshot of the whole list taken before the click. */
+  it('rolls back only the capture whose moderation failed', async () => {
+    let eventHandler: ((event: HostRollEvent) => void) | undefined;
+    let hideReject: ((reason: Error) => void) | undefined;
+    const arrived: HostCaptureView = { ...capture, captureId: 'cap_9', capturedAt: '2026-08-20T12:02:00.000Z' };
+    const api = fakeApi({
+      hide: vi.fn(() => new Promise<never>((_resolve, reject) => { hideReject = reject; })),
+      getCapture: vi.fn().mockResolvedValue(arrived),
+      events: vi.fn((_rollId, handler) => {
+        eventHandler = handler;
+        return vi.fn();
+      }),
+    });
+    await render(api);
+
+    await act(async () => button('Hide')?.click());
+    // A new photograph lands while the Hide request is still out.
+    await act(async () => {
+      eventHandler?.({ type: 'capture.created', captureId: 'cap_9' });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(container.querySelector('[data-capture-id="cap_9"]')).not.toBeNull();
+
+    await act(async () => {
+      hideReject?.(new Error('hide refused'));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(container.querySelector('.roll-alert')?.textContent).toBe('hide refused');
+    expect(container.querySelector('[data-capture-id="cap_1"]')?.getAttribute('aria-label')).not.toContain('Hidden');
+    expect(container.querySelector('[data-capture-id="cap_9"]')).not.toBeNull();
+  });
+
+  it('offers a retry when the first read of the roll fails', async () => {
+    const resolveSession = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('Failed to fetch'))
+      .mockResolvedValue(roll);
+    await render(fakeApi({ resolveSession }));
+    expect(container.querySelector('[role="status"]')?.textContent).toBe('The roll did not load. Failed to fetch');
+
+    await act(async () => {
+      button('Try again')?.click();
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(resolveSession).toHaveBeenCalledTimes(2);
+    expect(container.querySelector('h1')?.textContent).toBe('Launch party');
   });
 
   /** Nothing on the roll is not "0 B, 0 files"; it is nothing to download. */

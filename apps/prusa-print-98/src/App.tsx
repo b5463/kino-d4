@@ -26,11 +26,22 @@ import {
   Wrench,
   X,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from './cn';
 import type { GCodeInfo, Port, PrintState } from './types';
 
 const activeStates = new Set(['connecting', 'heating', 'printing', 'paused', 'stopping']);
+// Each idle port scan starts a Python process, so it is not done every few seconds.
+const PORT_POLL_MS = 10_000;
+// Same range as electron/guards.cjs and print_worker.py. The input's min/max
+// only limit the spinner; a typed value arrives here unchecked.
+const NOZZLE_MIN = 180;
+const NOZZLE_MAX = 280;
+
+function clampNozzle(value: number) {
+  if (!Number.isFinite(value)) return NOZZLE_MIN;
+  return Math.min(NOZZLE_MAX, Math.max(NOZZLE_MIN, Math.round(value)));
+}
 
 function formatBytes(bytes: number) {
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
@@ -100,6 +111,9 @@ export function App() {
   const [nozzleTemp, setNozzleTemp] = useState(230);
   const [antiOoze, setAntiOoze] = useState(true);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [starting, setStarting] = useState(false);
+  // A ref as well as state: two clicks in one frame both see the old state.
+  const startingRef = useRef(false);
   const [stopOpen, setStopOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -164,7 +178,7 @@ export function App() {
     void refreshPorts();
     const id = window.setInterval(() => {
       if (!activeStates.has(status.status)) void refreshPorts();
-    }, 3000);
+    }, PORT_POLL_MS);
     return () => window.clearInterval(id);
   }, [refreshPorts, status.status]);
   useEffect(() => {
@@ -225,8 +239,13 @@ export function App() {
     return info.issues.filter((issue) => issue.id !== 'printer-mismatch').length;
   }, [info]);
 
+  // What is sent and what the confirm dialog shows: the typed value held to the range.
+  const nozzleTarget = clampNozzle(nozzleTemp);
+
   async function startPrint() {
-    if (!info || !canStart || !readinessComplete) return;
+    if (!info || !canStart || !readinessComplete || startingRef.current) return;
+    startingRef.current = true;
+    setStarting(true);
     setError('');
     try {
       const currentPorts = await window.kinoPrint.listPorts();
@@ -235,12 +254,15 @@ export function App() {
         ?? currentPorts.find((port) => port.isPrusa);
       if (!connectedPrusa) throw new Error('The Prusa is not connected. Reconnect USB and wait a moment.');
       setSelectedPort(connectedPrusa.device);
-      await window.kinoPrint.startPrint({ port: connectedPrusa.device, file: info.path, nozzleTemp, antiOoze });
+      await window.kinoPrint.startPrint({ port: connectedPrusa.device, file: info.path, nozzleTemp: nozzleTarget, antiOoze });
       setConfirmOpen(false);
       setReadiness({ bed: false, filament: false, supervise: false });
     } catch (reason) {
       setConfirmOpen(false);
       setError(reason instanceof Error ? reason.message : 'The print could not be started.');
+    } finally {
+      startingRef.current = false;
+      setStarting(false);
     }
   }
 
@@ -387,7 +409,7 @@ export function App() {
                 <div className="repair-controls">
                   <label>
                     <span><Thermometer size={17} />Print nozzle temperature</span>
-                    <span className="number-input"><input type="number" min={180} max={280} value={nozzleTemp} onChange={(event) => setNozzleTemp(Number(event.target.value))} /><b>°C</b></span>
+                    <span className="number-input"><input type="number" min={NOZZLE_MIN} max={NOZZLE_MAX} step={1} value={nozzleTemp} onChange={(event) => setNozzleTemp(Number(event.target.value))} onBlur={() => setNozzleTemp(nozzleTarget)} /><b>°C</b></span>
                   </label>
                   <label className="check-row">
                     <input type="checkbox" checked={antiOoze} onChange={(event) => setAntiOoze(event.target.checked)} />
@@ -474,7 +496,7 @@ export function App() {
           <AlertDialog.Content className="dialog-content">
             <AlertDialog.Title>Start this USB print?</AlertDialog.Title>
             <AlertDialog.Description>The PC must stay on and connected by USB for the whole print. Check the printer before starting.</AlertDialog.Description>
-            <div className="confirmation-summary"><strong>{info?.name}</strong><span>{nozzleTemp}°C nozzle · {info?.bed_temperature}°C bed · {info?.estimated_time}</span><span>{antiOoze ? 'Nozzle held at 170°C until leveling' : 'Using the file’s warm-up order'}</span></div>
+            <div className="confirmation-summary"><strong>{info?.name}</strong><span>{nozzleTarget}°C nozzle · {info?.bed_temperature}°C bed · {info?.estimated_time}</span><span>{antiOoze ? 'Nozzle held at 170°C until leveling' : 'Using the file’s warm-up order'}</span></div>
             <div className="readiness-list">
               {[
                 ['bed', 'The build plate is clean and clear.'],
@@ -484,7 +506,7 @@ export function App() {
                 <label key={key}><input type="checkbox" checked={readiness[key as keyof typeof readiness]} onChange={(event) => setReadiness((current) => ({ ...current, [key]: event.target.checked }))} /><span>{label}</span></label>
               ))}
             </div>
-            <div className="dialog-actions"><AlertDialog.Cancel asChild><BevelButton>Cancel</BevelButton></AlertDialog.Cancel><BevelButton className="primary" disabled={!readinessComplete} onClick={() => void startPrint()}><Play size={17} />Start print</BevelButton></div>
+            <div className="dialog-actions"><AlertDialog.Cancel asChild><BevelButton>Cancel</BevelButton></AlertDialog.Cancel><BevelButton className="primary" disabled={!readinessComplete || starting} onClick={() => void startPrint()}><Play size={17} />Start print</BevelButton></div>
           </AlertDialog.Content>
         </AlertDialog.Portal>
       </AlertDialog.Root>

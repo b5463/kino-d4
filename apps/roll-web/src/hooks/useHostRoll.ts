@@ -1,0 +1,189 @@
+import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
+import { ApiError } from '../api/client';
+import type { HostApi, HostCaptureView, HostRollEvent, HostRollView } from '../api/hostClient';
+
+export interface HostRoll {
+  roll: HostRollView | null;
+  setRoll: Dispatch<SetStateAction<HostRollView | null>>;
+  captures: HostCaptureView[];
+  setCaptures: Dispatch<SetStateAction<HostCaptureView[]>>;
+  /** More captures exist past the last page loaded. */
+  hasMoreCaptures: boolean;
+  loadMoreCaptures: () => void;
+  /** The host token was refused (401/403). Terminal for this dashboard. */
+  fatal: ApiError | null;
+  /** Read the roll and the first page again; the retry after a failed first load. */
+  load: () => void;
+}
+
+/**
+ * The roll and its captures as the host dashboard holds them: the first load,
+ * further pages, single-capture patches and the event stream that drives them.
+ *
+ * `setError` and `setTitle` must be React state setters (stable): the load
+ * depends on them and re-runs if they change.
+ */
+export function useHostRoll(
+  api: HostApi,
+  setError: (message: string | null) => void,
+  setTitle: (title: string) => void,
+): HostRoll {
+  const [roll, setRoll] = useState<HostRollView | null>(null);
+  const [captures, setCaptures] = useState<HostCaptureView[]>([]);
+  /** Keyset cursor for the page after the last one loaded; null means the end. */
+  const [capturesCursor, setCapturesCursor] = useState<string | null>(null);
+  const loadingMoreRef = useRef(false);
+  const [fatal, setFatal] = useState<ApiError | null>(null);
+
+  /**
+   * The first page of captures, and only the first page.
+   *
+   * This used to walk the whole roll before the panel painted: 1,900 captures
+   * is thirty-eight sequential requests, and it ran again from the top on
+   * `roll.cleared`. A host opening the dashboard to hide one photograph waited
+   * for all of it. The grid is virtualised anyway, so the pages after the
+   * first are worth exactly as much as the rows on screen — `loadMoreCaptures`
+   * fetches them as the host scrolls.
+   */
+  const refreshCaptures = useCallback(
+    async (rollId: string): Promise<void> => {
+      const page = await api.listCaptures(rollId);
+      setCaptures(page.items);
+      setCapturesCursor(page.hasMore ? (page.nextCursor ?? null) : null);
+    },
+    [api],
+  );
+
+  const loadMoreCaptures = useCallback((): void => {
+    const rollId = roll?.rollId;
+    const cursor = capturesCursor;
+    if (rollId === undefined || cursor === null || loadingMoreRef.current) return;
+    loadingMoreRef.current = true;
+    void api
+      .listCaptures(rollId, cursor)
+      .then((page) => {
+        setCaptures((items) => {
+          const known = new Set(items.map((item) => item.captureId));
+          return [...items, ...page.items.filter((item) => !known.has(item.captureId))];
+        });
+        setCapturesCursor(page.hasMore ? (page.nextCursor ?? null) : null);
+      })
+      .catch(() => {
+        // A page that did not arrive is not a page-wide failure: the rows
+        // already loaded are still moderatable, and the next scroll asks again.
+      })
+      .finally(() => {
+        loadingMoreRef.current = false;
+      });
+  }, [api, capturesCursor, roll?.rollId]);
+
+  const refresh = useCallback(async (): Promise<void> => {
+    const next = await api.resolveSession();
+    setRoll(next);
+    setTitle(next.title);
+    await refreshCaptures(next.rollId);
+  }, [api, refreshCaptures, setTitle]);
+
+  /**
+   * One capture, merged in place.
+   *
+   * This used to page the keyset feed until the wanted id turned up, because
+   * the host API had no single-capture read. For a capture near the bottom of
+   * a party's roll that was 36 requests to learn that one derivative had
+   * finished. `GET /api/host/captures/:id` is one.
+   */
+  const patchCapture = useCallback(
+    async (captureId: string): Promise<void> => {
+      let found: HostCaptureView;
+      try {
+        found = await api.getCapture(captureId);
+      } catch (caught) {
+        // Gone for good (purged), or an event for a capture this token cannot
+        // see. Anything else is a transport problem and must not empty a tile.
+        if (caught instanceof ApiError && caught.status === 404) {
+          setCaptures((items) => items.filter((item) => item.captureId !== captureId));
+          return;
+        }
+        throw caught;
+      }
+      setCaptures((items) =>
+        items.some((item) => item.captureId === captureId)
+          ? items.map((item) => (item.captureId === captureId ? found : item))
+          : // A capture this dashboard has not seen yet goes in by capture
+            // time, which is the order the list endpoint itself uses.
+            [...items, found].sort(
+              (left, right) =>
+                new Date(right.capturedAt).getTime() - new Date(left.capturedAt).getTime(),
+            ),
+      );
+    },
+    [api],
+  );
+
+  const load = useCallback((): void => {
+    setError(null);
+    void refresh().catch((caught: unknown) => {
+      if (caught instanceof ApiError && (caught.status === 401 || caught.status === 403)) {
+        setFatal(caught);
+        return;
+      }
+      setError(caught instanceof Error ? caught.message : String(caught));
+    });
+  }, [refresh, setError]);
+
+  useEffect(load, [load]);
+
+  /**
+   * An event says what changed; the dashboard reads back only that.
+   *
+   * - `capture.updated` / `processing.completed`: one capture changed, and the
+   *   roll's counts did not. Patch the capture, ask for nothing else.
+   * - `capture.created` / `capture.hidden` / `capture.deleted`: the capture AND
+   *   the counts moved. Patch the capture, re-read the roll.
+   * - `roll.*`: status and counts only. No capture changed.
+   *
+   * The full re-list stays where it belongs: the initial load.
+   */
+  useEffect(() => {
+    const rollId = roll?.rollId;
+    if (rollId === undefined) return;
+
+    const reconcile = (event: HostRollEvent): void => {
+      const refreshRoll = (): Promise<void> => api.getRoll(rollId).then(setRoll);
+      const reads: Promise<unknown>[] = [];
+      switch (event.type) {
+        case 'roll.opened':
+        case 'roll.closed':
+          reads.push(refreshRoll());
+          break;
+        // Every capture moved at once (another tab, or this one): one re-list
+        // is cheaper than two thousand patches, and the counts moved too.
+        case 'roll.cleared':
+          reads.push(refreshCaptures(rollId), refreshRoll());
+          break;
+        // One capture changed and the totals did not.
+        case 'capture.updated':
+        case 'processing.completed':
+          reads.push(patchCapture(event.captureId));
+          break;
+        // A capture appearing, hidden or trashed moves the totals with it.
+        default:
+          reads.push(patchCapture(event.captureId), refreshRoll());
+      }
+      void Promise.all(reads).catch(() => {});
+    };
+
+    return api.events(rollId, reconcile);
+  }, [api, patchCapture, refreshCaptures, roll?.rollId]);
+
+  return {
+    roll,
+    setRoll,
+    captures,
+    setCaptures,
+    hasMoreCaptures: capturesCursor !== null,
+    loadMoreCaptures,
+    fatal,
+    load,
+  };
+}

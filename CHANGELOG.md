@@ -6,6 +6,25 @@ KINO has no published release yet. Changes intended for the first release collec
 
 ### Changed
 
+- **Roll web 0.6.1 and KINO Print 1.0.4: audit fixes and split pages (#283).**
+  KINO Print holds the nozzle temperature to whole degrees from 180 to 280 °C
+  in the UI, the Electron handler and the print worker; a bad value shows an
+  error, where before the print silently never started. A double click on
+  Start print no longer starts two workers on one port. Python is found from
+  `KINO_PRINT_PYTHON`, the `py` launcher or PATH, and a missing Python says
+  what to install. Idle port scans run every 10 s, not 3 s. Roll: a failed
+  "load more" stops and waits for "Try again" instead of retrying in a loop;
+  the capture page re-reads the photograph when the tab returns, so one that
+  finished processing while the phone was locked no longer shows
+  "processing"; Save checks that the browser can share the file type before
+  downloading. Roll host: building a ZIP no longer locks the dashboard, and
+  "Stop watching" or leaving the page stops the polling; a failed first load
+  offers "Try again"; a failed Hide or Restore rolls back only that capture.
+  `RollFeedPage` (1238 lines), `HostDashboard` (997) and `CaptureDetail`
+  (787) are split into hooks and components of under 530 lines, with one
+  focus trap and one clock helper. Roll web: 236 tests; KINO Print: 15 Python
+  and 7 Node tests.
+
 - **Studio 0.10.0: the customer Studio, complete (#230).** Studio opens on a
   customer shell under `apps/studio/src/customer/` with four sections, Shoot ·
   Photos · Roll · KINO, as four words on the last line of the page. The front

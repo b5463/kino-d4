@@ -23,10 +23,30 @@ POWER = re.compile(r"@:([-+]?\d+(?:\.\d+)?)\s+B@:([-+]?\d+(?:\.\d+)?)")
 POSITION = re.compile(r"X:([-+]?\d+(?:\.\d+)?)\s+Y:([-+]?\d+(?:\.\d+)?)\s+Z:([-+]?\d+(?:\.\d+)?)\s+E:([-+]?\d+(?:\.\d+)?)")
 NOZZLE_COMMAND = re.compile(r"^(M10[49])\b(.*?)(?:\s+S([-+]?\d+(?:\.\d+)?))(.*)$", re.I)
 EXTRUSION_MOVE = re.compile(r"^G(?:0|1)\b.*(?:^|\s)E([-+]?\d+(?:\.\d+)?)", re.I)
+# The same range the UI offers. The value goes into M109 as typed, so it is
+# checked here too: the UI and the Electron handler can both be bypassed.
+NOZZLE_MIN = 180
+NOZZLE_MAX = 280
 
 
 class UserStopped(Exception):
     pass
+
+
+def parse_nozzle_temp(value: object) -> int:
+    """Return a whole nozzle target inside NOZZLE_MIN..NOZZLE_MAX or raise ValueError."""
+    refusal = ValueError(
+        f"Nozzle temperature must be a whole number from {NOZZLE_MIN} to {NOZZLE_MAX}°C. Print not started."
+    )
+    if isinstance(value, bool) or isinstance(value, float):
+        raise refusal
+    try:
+        target = int(value)  # type: ignore[call-overload]
+    except (TypeError, ValueError):
+        raise refusal from None
+    if not NOZZLE_MIN <= target <= NOZZLE_MAX:
+        raise refusal
+    return target
 
 
 def rewrite_nozzle_temperature(command: str, target: int) -> str:
@@ -82,7 +102,7 @@ class Worker:
         self.gcode = gcode
         self.state_path = state_path
         self.control_path = control_path
-        self.nozzle_temp = nozzle_temp
+        self.nozzle_temp = parse_nozzle_temp(nozzle_temp)
         self.anti_ooze = anti_ooze
         self.printer: serial.Serial | None = None
         self.info = inspect_gcode(gcode)
@@ -497,17 +517,34 @@ class Worker:
             ctypes.windll.kernel32.SetThreadExecutionState(0x80000000)
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", required=True)
     parser.add_argument("--file", required=True)
     parser.add_argument("--state", required=True)
     parser.add_argument("--control", required=True)
-    parser.add_argument("--nozzle-temp", required=True, type=int)
+    # Read as text: argparse's type=int exits before any state is written, and
+    # the UI then shows a print that never starts with no reason given.
+    parser.add_argument("--nozzle-temp", required=True)
     parser.add_argument("--anti-ooze", action="store_true")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     try:
-        Worker(args.port, Path(args.file), Path(args.state), Path(args.control), args.nozzle_temp, args.anti_ooze).run()
+        nozzle_temp = parse_nozzle_temp(args.nozzle_temp)
+    except ValueError as exc:
+        print(f"[{now()}] REFUSED nozzle temperature {args.nozzle_temp!r}", flush=True)
+        atomic_json(Path(args.state), {
+            "status": "error",
+            "phase": "error",
+            "message": str(exc),
+            "error": "ValueError",
+            "progress": 0.0,
+            "nozzle_interlock": "locked",
+            "worker_version": WORKER_VERSION,
+            "updated_at": now(),
+        })
+        return 2
+    try:
+        Worker(args.port, Path(args.file), Path(args.state), Path(args.control), nozzle_temp, args.anti_ooze).run()
         return 0
     except Exception:
         return 1

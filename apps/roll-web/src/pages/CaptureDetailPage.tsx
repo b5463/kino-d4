@@ -9,7 +9,9 @@ import {
   type RollView,
 } from '../api/client';
 import { evictCaptureAssets } from '../cache/assets';
-import { CaptureDetail, clockOf, heroStill } from './CaptureDetail';
+import { heroStill } from '../capture/assets';
+import { clockMark } from '../clock';
+import { CaptureDetail } from './CaptureDetail';
 import { LoadFailure } from '../components/LoadFailure';
 import { OfflineBanner } from '../components/OfflineBanner';
 import { rollLabel } from '../components/SiteHeader';
@@ -39,7 +41,7 @@ export function CaptureDetailPage({ slug, captureId }: CaptureDetailPageProps) {
     if (roll === null || capture === null) return;
     const still = heroStill(capture);
     setRouteMeta({
-      title: `${rollLabel(roll.title, slug)} · ${clockOf(capture.capturedAt)} — KINO Roll`,
+      title: `${rollLabel(roll.title, slug)} · ${clockMark(capture.capturedAt)} — KINO Roll`,
       description: `One capture from a KINO D4, ${capture.frameCount === 1 ? 'single frame' : `${String(capture.frameCount)} frames`}.`,
       image: still === undefined ? undefined : absoluteUrl(rollApi.assetUrl(still.assetId)),
     });
@@ -102,10 +104,34 @@ export function CaptureDetailPage({ slug, captureId }: CaptureDetailPageProps) {
     setGone(true);
   }, []);
 
+  /**
+   * What the stream missed while it was shut.
+   *
+   * The event hook closes its EventSource while the tab is hidden and calls
+   * `refetchHead` when it comes back. This page passed none, so a
+   * `processing.completed` that fired while the phone was locked never
+   * arrived and the page said "processing" until a reload. Read behind what
+   * is on screen: a failed read leaves the photograph where it is.
+   */
+  const rereadCapture = useCallback(async (): Promise<void> => {
+    let next: CaptureDetailView;
+    try {
+      next = await rollApi.getCapture(slug, captureId);
+    } catch (caught) {
+      // Hidden or deleted while the tab was away: the same exit as the event.
+      if (isMissingCaptureError(caught)) dropCapture();
+      return;
+    }
+    // Only over a capture that is already shown. The first load and the
+    // removed state belong to the effect above and to `dropCapture`.
+    setCapture((current) => (current === null ? current : next));
+  }, [captureId, dropCapture, slug]);
+
   useRollEvents(
     slug,
     {
       wants: (id) => id === captureId,
+      refetchHead: rereadCapture,
       replace: (next) => {
         if (next.captureId === captureId) setCapture(next);
       },
@@ -138,7 +164,7 @@ export function CaptureDetailPage({ slug, captureId }: CaptureDetailPageProps) {
           <span className="k-who">{rollLabel(roll?.title, slug)}</span>
           {/* The window carries when this frame was taken — the one fact that
               is about this photograph rather than about the roll. */}
-          {capture === null ? null : <span className="k-count">{clockOf(capture.capturedAt)}</span>}
+          {capture === null ? null : <span className="k-count">{clockMark(capture.capturedAt)}</span>}
         </div>
         {error !== null ? (
           <LoadFailure

@@ -10,9 +10,9 @@ dist/
 # Python bytecode from bridge.py / print_worker.py / gcode_info.py.
 __pycache__/
 
-# tsc artifacts. vite.config.mjs is the config the build actually uses (see the
-# build script); the .js and .d.ts beside it are emitted from vite.config.ts
-# and are not sources.
+# tsc artifacts. vite.config.mjs is the only config source. The .js and .d.ts
+# were emitted from a vite.config.ts that is gone; old checkouts may still
+# hold them, and `vite` with no --config would load the .js first.
 *.tsbuildinfo
 vite.config.js
 vite.config.d.ts
