@@ -19,7 +19,9 @@ KINO has no published release yet. Changes intended for the first release collec
   or maintenance; `body.camIdleTimeoutS` below 30 s is treated as 30 s (0 is
   still never). The Roll device token is bound to the API origin it was
   issued for: moving `network.apiBase` to another origin erases the
-  credential and the camera must be registered again. The capture path
+  credential and the camera must be registered again. A token returned by
+  self-registration is bound to the origin the request was sent to and is
+  discarded if `network.apiBase` moved while it was in flight. The capture path
   copies config strings instead of holding pointers into the shared ring.
   Screen: DELETE ALL PHOTOS, FORMAT CARD and FACTORY RESET carry the danger
   tone and a pressed row fills bezel to bezel. The SOUND picker pair and TIME
@@ -36,7 +38,7 @@ KINO has no published release yet. Changes intended for the first release collec
   `ui_displaylist.inc.c`; UI_DIRECTION lists the parts of `ui.c` and
   documents the SHOOT VIEW button; `D4_INTERACTION.md`, `FIRMWARE_ROADMAP.md`
   and `SYNC_FEASIBILITY.md` moved to `firmware/docs/history/`. Host preview:
-  278 frames a hand (was 267). Host tests: `test_pure` 7151 checks.
+  278 frames a hand (was 267). Host tests: `test_pure` 7160 checks.
 
 - **Review fixes: Studio (#283).** Same version. A failed update check says
   so; "up to date" needs an answer from the update server. The Looks editor

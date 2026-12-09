@@ -1274,4 +1274,13 @@ bool pure_api_origin(const char *base, char *out, size_t cap);
 /** True when both are valid API bases with the same origin. */
 bool pure_api_same_origin(const char *a, const char *b);
 
+/**
+ * Whether a token just issued is kept. `issued` is the origin the register
+ * request was built from, `now` the origin of the base in effect when the
+ * reply is stored (NULL or "" when there is none); both in pure_api_origin
+ * form. Kept only when they are the same non-empty string: a base that moved
+ * while the request was in flight must not inherit the token.
+ */
+bool pure_api_origin_keeps(const char *issued, const char *now);
+
 #endif

@@ -268,6 +268,22 @@ void roll_http_credential_bind(void) {
   }
 }
 
+bool roll_http_credential_bind_to(const char *origin) {
+  char base[PURE_API_BASE_MAX + 1], is[PURE_API_ORIGIN_MAX];
+  const bool has = roll_http_api_base(base, sizeof base) && pure_api_origin(base, is, sizeof is);
+  /* The issuing origin goes on record first, so a base that moves from here
+   * on is judged against it and never adopts the token. */
+  if (origin != NULL && origin[0] != '\0' && roll_state_set_credential_origin(origin) == ESP_OK &&
+      pure_api_origin_keeps(origin, has ? is : NULL)) {
+    klog("P4", "device credential bound to %s", origin);
+    return true;
+  }
+  (void)roll_state_clear_credential();
+  klog("P4", "device credential not kept: issued by %s, base is now %s",
+       origin != NULL && origin[0] != '\0' ? origin : "?", has ? is : "none");
+  return false;
+}
+
 void roll_http_credential_boot(void) {
   char base[PURE_API_BASE_MAX + 1];
   if (roll_http_api_base(base, sizeof base)) (void)roll_http_credential_allowed(base);
@@ -338,6 +354,8 @@ static esp_http_client_handle_t open_client(const char *method, const char *path
     fail_out(out, "no Roll API base");
     return NULL;
   }
+  /* Where this request goes, for a caller that stores a token from the reply. */
+  if (!pure_api_origin(base, out->origin, sizeof out->origin)) out->origin[0] = '\0';
   char url[256];
   const int n = snprintf(url, sizeof url, "%s%s", base, path);
   if (n < 0 || (size_t)n >= sizeof url) {

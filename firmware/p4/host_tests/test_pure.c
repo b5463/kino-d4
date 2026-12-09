@@ -1850,6 +1850,19 @@ static void test_api_origin(void) {
         "an invalid base matched");
 }
 
+static void test_api_origin_keeps(void) {
+  const char *a = "https://roll.example.com:443";
+  CHECK(pure_api_origin_keeps(a, "https://roll.example.com:443"), "the issuing origin refused");
+  CHECK(!pure_api_origin_keeps(a, "https://evil.test:443"), "a base that moved kept the token");
+  CHECK(!pure_api_origin_keeps(a, "http://roll.example.com:443"), "another scheme kept the token");
+  CHECK(!pure_api_origin_keeps(a, "https://roll.example.com:8443"), "another port kept the token");
+  CHECK(!pure_api_origin_keeps(a, ""), "no base in effect kept the token");
+  CHECK(!pure_api_origin_keeps(a, NULL), "a NULL base kept the token");
+  CHECK(!pure_api_origin_keeps("", ""), "a request with no origin kept the token");
+  CHECK(!pure_api_origin_keeps(NULL, a), "a NULL issuing origin kept the token");
+  CHECK(!pure_api_origin_keeps("", a), "an empty issuing origin kept the token");
+}
+
 int main(void) {
   test_sync_classify();
   test_quality();
@@ -1892,6 +1905,7 @@ int main(void) {
   test_cam_idle();
   test_sweep_decide();
   test_api_origin();
+  test_api_origin_keeps();
 
   if (failures != 0) {
     printf("p4 host tests: %d of %d checks FAILED\n", failures, checks);

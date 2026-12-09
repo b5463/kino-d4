@@ -95,6 +95,13 @@ void roll_http_base_mark(roll_http_base_mark_t *m);
 void roll_http_base_changed(const roll_http_base_mark_t *m, bool credential_new);
 /** Record the base in effect as the origin of the token just stored. */
 void roll_http_credential_bind(void);
+/**
+ * Bind the token just stored to `origin`, the roll_http_out_t.origin of the
+ * request that returned it. True when it is kept. When the base in effect is
+ * no longer that origin, or the origin will not store, the credential is
+ * erased and this is false: the camera stays unregistered.
+ */
+bool roll_http_credential_bind_to(const char *origin);
 /** Once at boot, after roll_state_init(): bind a token with no origin on
  *  record, erase one whose origin is not the base in effect. */
 void roll_http_credential_boot(void);
@@ -119,6 +126,10 @@ typedef struct {
    * (rq_error_code), so no secret can reach it and it is not redacted;
    * `detail` beside it still is. */
   char code[RQ_ERROR_CODE_LEN];
+  /** The origin (pure_api_origin) of the base this request's URL was built
+   * from; empty when no client was opened. A token in the reply belongs to
+   * this origin and no other (roll_http_credential_bind_to). */
+  char origin[PURE_API_ORIGIN_MAX];
 } roll_http_out_t;
 
 /** What to send. `json_body` and the file streaming below are exclusive. */

@@ -987,3 +987,8 @@ bool pure_api_same_origin(const char *a, const char *b) {
   return pure_api_origin(a, oa, sizeof oa) && pure_api_origin(b, ob, sizeof ob) &&
          strcmp(oa, ob) == 0;
 }
+
+bool pure_api_origin_keeps(const char *issued, const char *now) {
+  if (issued == NULL || now == NULL || issued[0] == '\0') return false;
+  return strcmp(issued, now) == 0;
+}
