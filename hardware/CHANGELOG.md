@@ -4,6 +4,7 @@ This log tracks released design-package versions inside the physical revision na
 
 ## Unreleased
 
+- `pcb/kino-d4-dev-carrier/README.md` matched to the fab package, no design change (#283): 20 BOM lines, 12 basic (it said 19 and 13); status is built, on the bench since 2026-12-01 (it said not yet ordered); the node isolators are LM66100s (it said SS34s); the USB window is 7.1 x 23.5 mm in both places (one said 7.6 x 26.5); the hand-fit list names the 2x13 P4 socket (it said box header).
 - Folder layout only, no design change (#283). `README.md` is the entry page: the build on the bench, where the order package, print files, assembly and test records are, the state of every board and body, and what the part and board codes mean. `pcb/README.md` lists the three boards and their state.
 - `pcb/kino-d4-mainboard-rev1/` moved to `pcb/superseded/mainboard-rev1/`. Its `FOUR_XIAO_CARRIER_PROPOSAL.md` moved to `pcb/kino-d4-carrier-a0/`, the board it specifies.
 - `pcb/kino-d4-carrier-a0/`: `RELEASE-REVIEW.md` and `A02-REVIEW.md` moved to `history/`; four unreferenced `outputs/page-*.png` removed.

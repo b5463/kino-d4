@@ -104,6 +104,7 @@ apps/
   worker/              BullMQ media workers: derivatives, recaps, exports, purge
   roll-web/            public Roll guest PWA and host dashboard
   twin/                KINO Twin 3D assembly, simulation, and measurement
+  prusa-print-98/      KINO Print (`@kino/print`): Electron app that streams G-code to an MK3S
 packages/
   kdp/                 protocol implementation
   schemas/             portable document schemas
@@ -116,14 +117,17 @@ packages/
 firmware/              ESP-IDF firmware: P4 main controller, XIAO camera node, portable KDP C core
 firmware-contract/     firmware-facing contract
 infra/                 dev/staging/production compose, backup and drill scripts
-docs/specs/platform/    product specifications
-docs/specs/twin/        digital-twin specification and source data
-docs/                  maintained guides, audits, historical plans
+docs/specs/platform/   product specifications
+docs/specs/twin/       digital-twin specification and source data
+docs/                  maintained guides, reference pages, audits, historical plans
+hardware/              boards, printed bodies, BOM, change notices: start at hardware/README.md
+scripts/               gates (check-*.mjs), bench tools (kino-*.mjs), dev and release helpers
+e2e/                   Playwright specs for Studio against Twin
 archive/               retained recovery material
 ```
 
 ## Current implementation line
 
-The main branch contains Studio, the full Roll backend and workers, the public Roll client, KINO Twin, shared contracts, production/staging infrastructure with tested backup and restore, and broad tests. All of it runs against the simulated device. The D4-V1 firmware now also lives here (`firmware/`): the P4 and camera-node applications build clean in CI and implement the Milestone 1B single-camera surface, but nothing has run on physical hardware — `firmware/HARDWARE_VALIDATION.md` records what the bench has actually proven (currently nothing), and measured hardware dimensions remain outstanding. Hardware-gated acceptance items are marked as such where they appear.
+What runs today, on the simulator and on the bench camera, is in the [README build status](../README.md#build-status). What the bench has measured is in [`firmware/HARDWARE_VALIDATION.md`](../firmware/HARDWARE_VALIDATION.md). Hardware-gated acceptance items are marked as such where they appear.
 
 For exact protocol authority, start at [the firmware contract](../firmware-contract/README.md). For the hardware boundary, read [the hardware reference](HARDWARE.md).

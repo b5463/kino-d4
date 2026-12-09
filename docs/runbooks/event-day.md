@@ -157,13 +157,13 @@ delegated to the operator's own laptop on the same LAN.
 
 On the camera, open the ROLL screen.
 
-**Expect:** the connection word is **ONLINE**. (Over USB in Studio, the
+**Expect:** the connection word is **Online**. (Over USB in Studio, the
 equivalent is `ROLL_STATUS` reporting `serverState: "reachable"` and
 `network.apiBase` = `https://kino.acronym.sk`.)
 
-**If not:** **OFFLINE** is the camera's Wi-Fi — venue network, range, password.
-**KINO NOT ANSWERING** is the server or the path to it, and means A to G were
-read too optimistically; go back to G. **UPLOAD PAUSED** is a refused
+**If not:** **Offline** is the camera's Wi-Fi — venue network, range, password.
+**KINO not answering** is the server or the path to it, and means A to G were
+read too optimistically; go back to G. **Paused** is a refused
 credential and will not clear itself: re-provision the camera in Studio before
 the party, because nothing it shoots will upload until somebody does.
 
@@ -189,8 +189,8 @@ task and it is the one every guest will use.
 **Expect:** the photograph appears on the guest phone's roll page without a
 reload, within a few seconds.
 
-**If not:** the ROLL screen says which half is at fault. "N waiting to upload"
-that never falls is the upload path; a tile that never appears while the
+**If not:** the ROLL screen says which half is at fault. "N waiting, saved on the camera."
+with an N that never falls is the upload path; a tile that never appears while the
 dashboard shows the capture is the live feed. A capture visible only after a
 manual reload is an edge buffering the event stream — see the failure table in
 section 2.
@@ -241,13 +241,13 @@ paraphrasing; guests can read the same screen.
 
 | On the screen | What is actually true | What to say |
 |---|---|---|
-| **OFFLINE** / "N waiting to upload" / "Saved safely on camera" / "They go when Wi-Fi returns." | The camera has no network. The photographs are on the card. | "The camera is fine, it just can't see the Wi-Fi. Nothing is lost." |
-| **KINO NOT ANSWERING** / "N waiting to upload" / "Saved safely on camera" / "Wi-Fi is up. They go when KINO answers." | Wi-Fi is up; our origin, ingress or internet is down. Not the venue's network. | "Our server is away. The camera keeps shooting and sends them when it's back." |
-| **ONLINE** / "N waiting to upload" with a bar / "Uploading now" | Recovery in progress. | "It's catching up. Nothing to do." |
-| **ONLINE** / "All uploaded" / "Last upload Ns ago" | The camera owes the server nothing. | "This camera is done." |
-| **UPLOAD PAUSED** / "N waiting to upload" / "Saved safely on camera" / "Check the roll in Studio." | The queue halted on a credential this server refused (401/403). This one does **not** clear itself. | "This camera needs re-provisioning. Photographs are safe; keep shooting." |
-| "COUNTING THE CARD" | The camera has not finished reading its card since boot. It does not yet know what it owes. | Wait. A zero seen here is not a zero. |
-| "Nothing waiting" / "Uploads resume when Wi-Fi returns." | Nothing to send. | Nothing. |
+| **Offline** / "N waiting, saved on the camera." / "They go when Wi-Fi returns." | The camera has no network. The photographs are on the card. | "The camera is fine, it just can't see the Wi-Fi. Nothing is lost." |
+| **KINO not answering** / "N waiting, saved on the camera." / "Wi-Fi is up. They go when KINO answers." | Wi-Fi is up; our origin, ingress or internet is down. Not the venue's network. | "Our server is away. The camera keeps shooting and sends them when it's back." |
+| **Online** / "Uploading, N to go." over a bar | Recovery in progress. | "It's catching up. Nothing to do." |
+| **Online** / "All uploaded, 12s ago." | The camera owes the server nothing. | "This camera is done." |
+| **Paused** / "N waiting, saved on the camera." / "Check the roll in Studio." | The queue halted on a credential this server refused (401/403). This one does **not** clear itself. | "This camera needs re-provisioning. Photographs are safe; keep shooting." |
+| "Counting the card." | The camera has not finished reading its card since boot. It does not yet know what it owes. | Wait. A zero seen here is not a zero. |
+| "Nothing waiting." / "Uploads resume when Wi-Fi returns." | Nothing to send. | Nothing. |
 
 The big number above those lines is the count on the card and it never goes down
 because of a network fault. If it is rising, photography is working.
@@ -256,7 +256,7 @@ because of a network fault. If it is rising, photography is working.
 
 Nothing, during the party, beyond noticing. There is no manual enqueue, and
 there is no command that pushes a backlog: the camera's own timer resumes and
-works its queue when the server answers again. **UPLOAD PAUSED** is the single
+works its queue when the server answers again. **Paused** is the single
 exception, and it is a Studio job over USB, not a server job.
 
 If the PC has to be rebooted mid-event, that is allowed and it is not an
@@ -276,8 +276,8 @@ reconnect on their own.
 
 Not "it looked fine". These four:
 
-1. **On the camera:** the ROLL screen reads "All uploaded" with a "Last upload
-   Ns ago", and no line reads "waiting to upload".
+1. **On the camera:** the ROLL screen reads "All uploaded, 12s ago." (or `5m`,
+   `2h`), and no line reads "waiting".
 2. **From the heartbeat:** `deploy.ps1 drain -Roll <slug>` shows every camera
    with `waiting 0 uploading 0 failed 0`, seen seconds ago, and `paused false`.
    That `waiting` figure already includes the card's backlog beyond the RAM
@@ -314,12 +314,12 @@ It passes when all of this is true:
 | `uploading = 0` | same |
 | `cardPending = 0` | inside the `pending` figure above; it is not a separate field on the wire |
 | `failed = 0` | same. Non-zero means jobs this server refused: retry them from Studio |
-| `scanComplete = true` | **not on the heartbeat wire.** Confirm it on the camera: the ROLL screen must read "All uploaded", never "COUNTING THE CARD" |
+| `scanComplete = true` | **not on the heartbeat wire.** Confirm it on the camera: the ROLL screen must read "All uploaded", never "Counting the card." |
 | the expected capture count on the roll | `-Expect <count>`, checked against the `captures` rows |
 
 `drain` also refuses to pass on things the list above does not mention but that
 mean the same thing: a camera that has not called in for more than 180 s (its
-numbers are not current), a camera that reports `UPLOAD PAUSED`, an asset still
+numbers are not current), a camera that reports `Paused`, an asset still
 in flight, an upload session still open, a capture with no original on this
 server, or an object store holding fewer objects than the database claims.
 

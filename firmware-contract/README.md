@@ -21,7 +21,7 @@ The prose here can rot. These files cannot — they are compiled, tested and shi
 | Framing | `packages/kdp/src/protocol/packet.ts` | Encoder, decoder, `MAX_PAYLOAD` |
 | CRC | `packages/kdp/src/protocol/crc32.ts` | CRC-32 implementation |
 | Command / event / flag values | `packages/kdp/src/protocol/commands.ts` | `Cmd`, `Evt`, `FrameFlags`, `PROTOCOL_VERSION` |
-| Wire payload types | `packages/kdp/src/protocol/types.ts` | TypeScript interfaces for command payloads |
+| Wire payload types | `packages/kdp/src/protocol/types/` (re-exported by `types.ts`) | TypeScript interfaces for command payloads |
 | Client semantics | `packages/kdp/src/protocol/KinoProtocolClient.ts` | Handshake, timeouts, event routing, job lifecycle |
 | Timing vocabulary | `packages/kdp/src/protocol/timing.ts` | The three skew metrics and their grading bands |
 | Portable document schemas | `packages/schemas/src/*.ts` | `kino.*` zod schemas, versions, migrations |

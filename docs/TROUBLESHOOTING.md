@@ -145,17 +145,17 @@ The connection word first. It is the only place that separates a network fault f
 
 | Word on the screen | What it means | What it rules out | Do this |
 |---|---|---|---|
-| **ONLINE** | Wi-Fi is up and the server answered the last request. | The whole network path. The fault is further in — go to step 2. | Go to step 2. |
-| **OFFLINE** | The camera has no network. | The server. Nothing is wrong on the server side that this camera can see. | Venue Wi-Fi, range, router. Photographs are on the card and go when Wi-Fi returns. |
-| **KINO NOT ANSWERING** | Wi-Fi is up; the server did not answer. | The camera's Wi-Fi. Do not go looking at the access point. | The stack, the tunnel or relay, the internet between them. Go to step 4. |
-| **UPLOAD PAUSED** | The queue halted itself: credentials or roll association were refused (HTTP 401 or 403). | A transient fault. It will not clear on its own. | Check the device token and the roll association in Studio. The camera says "Check the roll in Studio." |
+| **Online** | Wi-Fi is up and the server answered the last request. | The whole network path. The fault is further in — go to step 2. | Go to step 2. |
+| **Offline** | The camera has no network. | The server. Nothing is wrong on the server side that this camera can see. | Venue Wi-Fi, range, router. Photographs are on the card and go when Wi-Fi returns. |
+| **KINO not answering** | Wi-Fi is up; the server did not answer. | The camera's Wi-Fi. Do not go looking at the access point. | The stack, the tunnel or relay, the internet between them. Go to step 4. |
+| **Paused** | The queue halted itself: credentials or roll association were refused (HTTP 401 or 403). | A transient fault. It will not clear on its own. | Check the device token and the roll association in Studio. The camera says "Check the roll in Studio." |
 
 Then the three lines under the card count:
 
-- **"COUNTING THE CARD"** — the camera has not finished reading the card since boot. It does not yet know what it owes. Wait for it to settle before believing any count. A zero seen here is not a zero.
-- **"N waiting to upload" / "Saved safely on camera"** — the photographs exist on the SD card. They are not lost. The camera has no way to send them right now; the connection word above says why.
-- **"N waiting to upload"** with a bar — uploads are moving. If N falls, the system is working and the answer is patience.
-- **"All uploaded" / "Last upload Ns ago"** — the camera owes the server nothing. The photographs are on the server. Whatever is wrong is on the server side or in the guest's browser. Go to step 3.
+- **"Counting the card."** — the camera has not finished reading the card since boot. It does not yet know what it owes. Wait for it to settle before believing any count. A zero seen here is not a zero.
+- **"N waiting, saved on the camera."** — the photographs exist on the SD card. They are not lost. The camera has no way to send them right now; the connection word above says why.
+- **"Uploading, N to go."** over a bar — uploads are moving. If N falls, the system is working and the answer is patience.
+- **"All uploaded, 12s ago."** — the camera owes the server nothing. The photographs are on the server. Whatever is wrong is on the server side or in the guest's browser. Go to step 3.
 
 Logs at this step: the camera's own log, `GET_LOGS` over KDP from Studio with the camera on USB-C. The upload queue's decisions are in `firmware/p4/main/upload_queue.c` and `roll_queue.c`.
 
@@ -200,7 +200,7 @@ curl -sS https://<host>/api/healthz
 | `redis` | Redis | The queue is down, so captures stall in `processing`; the guest live feed stops updating and the dashboard reports 0 guests. |
 | `storage` | MinIO, or the `kino-media` bucket is missing | Asset init and part uploads fail. The camera sees 5xx and retries. |
 
-No answer at all, from outside the LAN, with the camera saying **KINO NOT ANSWERING**: the stack is down, the PC is asleep, or the tunnel/relay is not connected. The next section separates those.
+No answer at all, from outside the LAN, with the camera saying **KINO not answering**: the stack is down, the PC is asleep, or the tunnel/relay is not connected. The next section separates those.
 
 Logs at this step: `deploy.ps1 logs -Service api -Relay`, then `-Service worker`, then `-Service proxy`. Container names are `api`, `worker`, `proxy`, `web`, `postgres`, `redis`, `object-storage`, and `relay` on a relay deployment. Drop `-Relay` only on a stack that publishes 80/443 itself.
 
@@ -238,7 +238,7 @@ Not a camera fault, and not a reason to stop the party. The shutter does not wai
 
 What to say and what to look at is one table in [`event-day.md` §2](runbooks/event-day.md), written in the ROLL screen's own words. The two things worth repeating here:
 
-- **UPLOAD PAUSED is the exception.** Every other state clears itself; that one is a credential this server refused and needs Studio over USB. Everything else is patience.
+- **Paused is the exception.** Every other state clears itself; that one is a credential this server refused and needs Studio over USB. Everything else is patience.
 - **Afterwards, prove it with numbers, not impressions.** `deploy.ps1 drain -Roll <slug> -Expect <n>` must show every camera at `waiting 0 uploading 0 failed 0`, seen seconds ago, and the roll holding the expected capture count. A resumed upload cannot duplicate a photograph — `(roll_id, capture_uuid)` is unique and each asset upload carries the idempotency key `<captureUuid>:<role>:<frameIndex>`.
 
 ### The feed freezes, then jumps several photographs at once

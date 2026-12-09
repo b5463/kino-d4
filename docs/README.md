@@ -17,6 +17,7 @@ Start with the question you need answered. The repository contains working contr
 | What is being built next? | [Roadmap](../ROADMAP.md) |
 | What is actively planned or in progress? | [GitHub Project workflow](PROJECT.md) |
 | How is a version released? | [Release guide](RELEASING.md) |
+| What will be signed, verified and rolled back once release signing exists? | [Release trust](RELEASE_TRUST.md): a written contract, not shipped behaviour |
 | How is KINO Roll deployed to a server, backed up, restored? | [Infrastructure](../infra/README.md), [relay deployment](runbooks/production-relay-deploy.md), [restore runbook](runbooks/restore.md), [observability](runbooks/observability.md) |
 | A change landed that only new captures benefit from. How is the backlog re-derived? | [Thumbnail backfill](runbooks/thumbnail-backfill.md) |
 | Which version changes when? | [Versioning](VERSIONING.md) |
@@ -42,8 +43,9 @@ Start with the question you need answered. The repository contains working contr
 | How should the digital twin behave? | [Twin simulator spec](specs/twin/KINO_TWIN_SIMULATOR_SPEC.md) |
 | Which product voice and UI rules apply to Studio? | [Product register](../PRODUCT.md) |
 | What remains out of line with the Studio specification? | [Studio spec audit](audit/STUDIO_SPEC_AUDIT.md) |
-| How compliant is the system with the master hardware/software spec? | [Master audit](audit/AUDIT.md) and the other dated audits in [`docs/audit/`](audit/) |
-| How do KDP, power, calibration, the camera and photo pipelines, Roll, Studio and Twin work, in one page each? | [`docs/reference/`](reference/): [KDP protocol](reference/KDP_PROTOCOL.md), [power model](reference/POWER_MODEL.md), [hardware contract](reference/HARDWARE_CONTRACT.md), [camera pipeline](reference/CAMERA_PIPELINE.md), [photo pipeline](reference/PHOTO_PIPELINE.md), [calibration](reference/CALIBRATION.md), [Studio spec](reference/STUDIO_SPEC.md), [Twin spec](reference/TWIN_SPEC.md), [test plan](reference/TEST_PLAN.md) |
+| How compliant is the system with the master hardware/software spec? | [Master audit](audit/AUDIT.md) and the other dated audits in [`docs/audit/`](audit/). Each audit is a snapshot of its date: check a finding against the code before acting on it |
+| What did the first design review of Studio say? | [Studio design critique, 2026-08-14](history/2026-08-14-studio-design-critique.md): history, not current guidance |
+| How do KDP, power, calibration, the camera and photo pipelines, Roll, Studio and Twin work, in one page each? | [`docs/reference/`](reference/): [KDP protocol](reference/KDP_PROTOCOL.md), [power model](reference/POWER_MODEL.md), [hardware contract](reference/HARDWARE_CONTRACT.md), [camera pipeline](reference/CAMERA_PIPELINE.md), [photo pipeline](reference/PHOTO_PIPELINE.md), [calibration](reference/CALIBRATION.md), [Studio spec](reference/STUDIO_SPEC.md), [Twin spec](reference/TWIN_SPEC.md), [Roll integration](reference/ROLL_INTEGRATION.md), [AI processing rules](reference/AI_PROCESSING.md), [test plan](reference/TEST_PLAN.md). These summarise; the code and contracts above them in the authority order win |
 | What must be measured on the physical D4? | [Hardware validation plan](reference/HARDWARE_VALIDATION_PLAN.md) |
 
 ## Authority order

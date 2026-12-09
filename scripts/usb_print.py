@@ -11,8 +11,9 @@ the port on any failure, and holds Windows awake for the duration. It has none
 of the app's PETG preflight, so it will happily stream a job whose first layer
 is too hot - which is what the app was written to stop.
 
-PORT and BAUD below are hard-coded. Do not point it at a port something else
-is holding.
+    python scripts/usb_print.py COM11 path/to/job.gcode [baud]
+
+Do not point it at a port something else is holding.
 """
 
 import ctypes
@@ -25,9 +26,11 @@ from pathlib import Path
 import serial
 
 
-PORT = "COM11"
-BAUD = 115200
-GCODE = Path(r"C:\Users\AlexanderMoravcik\Desktop\KINO_DOOR_JOINT_COUPON_0.15mm_PETG_MK3S_7h27m.gcode")
+if len(sys.argv) < 3:
+    sys.exit("usage: usb_print.py PORT FILE.gcode [BAUD]")
+PORT = sys.argv[1]
+GCODE = Path(sys.argv[2])
+BAUD = int(sys.argv[3]) if len(sys.argv) > 3 else 115200
 LOG = Path(__file__).with_name("usb_print.log")
 
 

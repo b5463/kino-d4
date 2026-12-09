@@ -53,9 +53,25 @@ jobs:
           KINO_VERSION_BASE: ${{ steps.version-base.outputs.ref }}
       # The suites that need no service. A new workspace is added to
       # "test:unit" in package.json. @kino/api and @kino/worker run in
-      # api-test; @kino/print (Python, needs pyserial) runs in no job.
+      # api-test; @kino/print (Python, Windows only) runs in print-test.
       - run: npm run test:unit
       - run: npm run build
+
+  # KINO Print is a Windows program: the worker calls kernel32 to hold the PC
+  # awake during a print, so its suite runs on a Windows runner. No npm ci:
+  # the tests use Python, pyserial and Node built-ins only.
+  print-test:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with: { node-version: 22 }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: { python-version: '3.12' }
+      - run: python -m pip install pyserial==3.5
+      - run: npm test
+        working-directory: apps/prusa-print-98
 
   api-test:
     runs-on: ubuntu-latest

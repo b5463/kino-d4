@@ -24,6 +24,7 @@ and Milestone 1B, which is closed: its plan
 | `p4/host_tests/` | Eighteen host test binaries for P4 logic that needs no board, among them pure helpers, the Roll upload queue, the C6 state model, the radio report seam, the QR encoder, the META.JSON and UPLOAD.JSON mappings, `board_d4v1.h` against the measured JP1 header, and the hardware-validation predicates. The Makefile header lists every target |
 | `p4/host_preview/` | Renders the P4's UI screens to a file on the host, so layout and the QR can be looked at without a panel |
 | `components/node_link/` | P4↔XIAO command namespace on the same framing |
+| `p4/main/ui.c` + `ui_*.inc.c` | The device UI, one translation unit: `ui.c` includes the parts in order. A screen lives in `ui_screen_<name>.inc.c`; the part list is in [`UI_DIRECTION.md`](UI_DIRECTION.md) |
 | `p4/` | ESP-IDF app, target `esp32p4` — Guition JC4880P443C-I-W |
 | `camnode/` | ESP-IDF app, target `esp32s3` — XIAO ESP32-S3 Sense |
 | `c6/` | ESP-IDF app, target `esp32c6` — the radio coprocessor on the Guition carrier. Espressif's official ESP-Hosted coprocessor image, not KINO networking code: the C6 is a radio, not a second application brain. Flashed and running on `KD4-D121BC` since 2026-08-29 — read [`c6/README.md`](c6/README.md) before writing C6 flash on any other board |
@@ -33,7 +34,8 @@ and Milestone 1B, which is closed: its plan
 | `C6_BRINGUP.md` | The order to bring the radio up in, and the recovery drills that get skipped |
 
 Pin maps live in exactly two files: `p4/main/board_d4v1.h` and
-`camnode/main/board_xiao_s3.h`. `c6/` declares none — the C6's SDIO slave pads
+`camnode/main/board_xiao_s3.h`. (`p4/main/kino_carrier_a02.h` is an unused
+reference for the A0.2 carrier, which was never ordered; nothing includes it.) `c6/` declares none — the C6's SDIO slave pads
 are fixed in silicon and its own transport config comes from the ESP-Hosted
 component, so a second copy would only be somewhere to drift. `uvc-preview` includes the latter rather than
 declaring pins of its own — a bench tool that disagreed with the product

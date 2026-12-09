@@ -112,17 +112,17 @@ One word for the connection:
 
 | Word | Meaning | What it rules out |
 |---|---|---|
-| **ONLINE** | Wi-Fi is up and the server answered the last request. | Nothing is wrong with the network path. |
-| **OFFLINE** | The camera has no network. | Not a server problem. Wi-Fi, range, or the venue's router. |
-| **KINO NOT ANSWERING** | Wi-Fi is up; the server did not answer. | Not the camera's Wi-Fi. The server, the tunnel, or the internet between them. |
-| **UPLOAD PAUSED** | The queue has stopped itself. Credentials or roll association were refused. | Not transient. It will not fix itself; the camera says "Check the roll in Studio." |
+| **Online** | Wi-Fi is up and the server answered the last request. | Nothing is wrong with the network path. |
+| **Offline** | The camera has no network. | Not a server problem. Wi-Fi, range, or the venue's router. |
+| **KINO not answering** | Wi-Fi is up; the server did not answer. | Not the camera's Wi-Fi. The server, the tunnel, or the internet between them. |
+| **Paused** | The queue has stopped itself. Credentials or roll association were refused. | Not transient. It will not fix itself; the camera says "Check the roll in Studio." |
 
 Under the connection word, the card count as one big number, then at most three lines:
 
-- **"N waiting to upload"** with **"Saved safely on camera"** — the photographs exist on the SD card. They are not lost. They are waiting for a way out.
-- **"N waiting to upload"** with a progress bar and "Uploading now" — work is moving right now.
-- **"COUNTING THE CARD"** — the camera is still reading the card after boot. It does not yet know how many are waiting. This lasts seconds. A zero seen during this is not a real zero.
-- **"All uploaded"** with **"Last upload Ns ago"** (or `Nm`, `Nh`) — nothing is owed.
+- **"N waiting, saved on the camera."** — the photographs exist on the SD card. They are not lost. They are waiting for a way out.
+- **"Uploading, N to go."** over a progress bar — work is moving right now.
+- **"Counting the card."** — the camera is still reading the card after boot. It does not yet know how many are waiting. This lasts seconds. A zero seen during this is not a real zero.
+- **"All uploaded, 12s ago."** (or `5m`, `2h`) — nothing is owed.
 
 ### The dashboard — the truth about the server
 
@@ -130,7 +130,7 @@ Capture counts, live guest count, the moderation list, and a camera panel showin
 
 ### Which to trust for what
 
-- **"Are the photographs safe?"** — the camera. Originals land on the SD card before anything else. "Saved safely on camera" means exactly that.
+- **"Are the photographs safe?"** — the camera. Originals land on the SD card before anything else. "saved on the camera" means exactly that.
 - **"Can guests see them?"** — the dashboard. A photograph on the card that has not uploaded does not exist for guests.
 - **"Is the network broken?"** — the camera's connection word. It is the only place that distinguishes *no Wi-Fi* from *server not answering*.
 - **"Is anybody actually looking?"** — the dashboard's guest count. If Redis is down it reports 0 guests rather than failing; `/api/healthz` is where that outage is visible.

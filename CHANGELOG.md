@@ -6,6 +6,18 @@ KINO has no published release yet. Changes intended for the first release collec
 
 ### Changed
 
+- **Docs, bench script and CI after the reviews (#283).** The host guide,
+  the event-day runbook and Troubleshooting quote the ROLL screen as the
+  camera draws it today. `docs/README.md` lists the release-trust contract,
+  the Roll integration and AI processing references and the 2026-08-14
+  Studio critique, and says an audit is a snapshot of its date.
+  `docs/ARCHITECTURE.md` points at the README for build status and its
+  repository map names `apps/prusa-print-98`, `hardware`, `scripts` and
+  `e2e`. `docs/DEVELOPMENT.md` lists the firmware update, soak and baud-ramp
+  bench tools. `scripts/usb_print.py` takes `PORT FILE.gcode [BAUD]` as
+  arguments; it held one machine's path. CI: a `print-test` job runs the
+  KINO Print suite on a Windows runner; it ran in no job before.
+
 - **Second pass on the API, worker, kdp, Twin and Roll web (#283).** Fixes to
   the audit fixes above, same versions. API: only the roll page and the PIN
   route count slug misses against the page limits, so guest tabs reconnecting

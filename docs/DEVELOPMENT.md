@@ -204,7 +204,7 @@ Firmware behavior implements [`firmware-contract/`](../firmware-contract/README.
 
 ## Bench tools
 
-Seven tools under `scripts/`, each with a root npm script. Most talk KDP over a serial port from a terminal, on the framing and protocol client `packages/kdp` gives Studio — no browser, no Web Serial, no clicking. `KINO_PORT` is the fallback for `--port`.
+Eight tools under `scripts/` with a root npm script, and three run with `npx tsx`. Most talk KDP over a serial port from a terminal, on the framing and protocol client `packages/kdp` gives Studio — no browser, no Web Serial, no clicking. `KINO_PORT` is the fallback for `--port`.
 
 | Script | Tool | What it is for |
 |---|---|---|
@@ -215,6 +215,9 @@ Seven tools under `scripts/`, each with a root npm script. Most talk KDP over a 
 | `npm run bench:ui` | `scripts/kino-ui-walk.mjs` | See and drive the body's screen over `GET_SCREEN`, `UI_TAP`, `UI_KEY`: one PNG after an optional tap or key, or `--walk` through every main screen (and `--mock` for the reference device) |
 | `npm run bench:mem` | `scripts/kino-mem-gate.mjs` | The internal-RAM gate for a body image: reads `GET_RUNTIME_STATS` three times (after `--reboot` when asked) and exits 1 when the largest internal DMA block is under 20 KB or internal free is under 60 KB. Run it on the radio image before a release (#257) |
 | `npm run bench:sound` | `scripts/kino-sound-bench.mjs` | Custom-sound upload/read/delete — `SOUND_CHUNK` has a binary body `bench` cannot send |
+| `npx tsx scripts/kino-fw-update.mjs` | `scripts/kino-fw-update.mjs` | Push a firmware image to the body or one lens over KDP, the way Studio's updater does: `--target p4` or `--target cam1`..`cam4`, `--image <bin>` |
+| `npx tsx scripts/kino-soak.mjs` | `scripts/kino-soak.mjs` | N host captures in one session (`--n`, `--gap` ms), then runtime stats and the log |
+| `npx tsx scripts/kino-baud-ramp.mjs` | `scripts/kino-baud-ramp.mjs` | Measure the camera link at each baud rate it accepts; always ends back on 921600 |
 | `npm run bench:skew` | `scripts/skew-stats.mjs` | Inter-camera **exposure**-skew statistics from hand-entered CSV (M2 measurement) |
 
 Opening a node's own port reboots that node, so `bench:console` is a bring-up instrument, not a monitor for a running rig — diagnose a live camera through the P4 instead.

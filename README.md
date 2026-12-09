@@ -81,7 +81,7 @@ These are the three commands CI's `build-test` job runs. `check` is the reposito
 
 Two suites are outside `test:unit`:
 
-- **Firmware, C.** `make -C firmware/p4/host_tests test-all` and `make -C firmware/components/kdp_core/host_tests test`. Neither needs a camera. Four P4 targets link cJSON and need the IDF container: `test-meta`, `test-store`, `test-recipes`, `test-config`.
+- **Firmware, C.** `make -C firmware/p4/host_tests test-all` and `make -C firmware/components/kdp_core/host_tests test`. Neither needs a camera. On Windows run them inside WSL or the IDF container. Four P4 targets link cJSON and need the IDF container: `test-meta`, `test-store`, `test-recipes`, `test-config`.
 - **KINO Print, Python.** `npm run test -w @kino/print`. A bare `npm test` at the root therefore fails on a machine without Python.
 
 ## The three tools
@@ -220,7 +220,7 @@ ROLL shows the QR a guest scans, the address to type instead, one word for the c
 
 <p align="center"><sub>ABOUT: what this unit is, what each of the four cameras is running, and who made it.</sub></p>
 
-`firmware/p4/host_preview` compiles `ui.c` and draws the screens on a workstation. It renders every screen for both hands, with the frames of every move and every failure state: a card that will not mount, a server that has stopped answering, a capture that saved three frames out of four.
+`firmware/p4/host_preview` compiles `ui.c` (which includes the `ui_*.inc.c` parts) and draws the screens on a workstation. It renders every screen for both hands, with the frames of every move and every failure state: a card that will not mount, a server that has stopped answering, a capture that saved three frames out of four.
 
 ```bash
 make -C firmware/p4/host_preview && firmware/p4/host_preview/preview out/
