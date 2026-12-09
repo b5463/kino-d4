@@ -244,8 +244,17 @@ describe('host delivery of hidden and gated assets (finding 7)', () => {
     const trashed = await seedCapture(roll.rollId, 'thumb', { deletedAt: new Date() });
     const original = await seedCapture(roll.rollId, 'original-frame');
 
+    // A guest who opened the roll: the access stamp is on every asset read.
+    const opened = await app.inject({ method: 'GET', url: `/api/rolls/${roll.slug}` });
+    const stamp = opened.cookies.find((c) => c.name === 'kino_rolls');
+    const guestHeaders = { cookie: `kino_rolls=${stamp?.value ?? ''}` };
+
     for (const { assetId } of [hidden, trashed]) {
-      const guest = await app.inject({ method: 'GET', url: `/api/assets/${assetId}/content` });
+      const guest = await app.inject({
+        method: 'GET',
+        url: `/api/assets/${assetId}/content`,
+        headers: guestHeaders,
+      });
       expect(guest.statusCode).toBe(404);
       const host = await app.inject({
         method: 'GET',
@@ -258,8 +267,10 @@ describe('host delivery of hidden and gated assets (finding 7)', () => {
     const guestDownload = await app.inject({
       method: 'GET',
       url: `/api/assets/${original.assetId}/content?download=1`,
+      headers: guestHeaders,
     });
     expect(guestDownload.statusCode).toBe(403);
+    expect(guestDownload.json()).toMatchObject({ code: 'DOWNLOADS_DISABLED' });
     const hostDownload = await app.inject({
       method: 'GET',
       url: `/api/assets/${original.assetId}/content?download=1`,

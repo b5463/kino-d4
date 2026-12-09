@@ -18,9 +18,21 @@
 # client_ip_headers is left at its default (X-Forwarded-For). CF-Connecting-IP
 # would be believed from any client under the relay shape, where no Cloudflare
 # edge strips it.
+#
+# The global `log` block is the redaction filter: no roll slug, no query string
+# and no Referer in any log line. The reasoning is in infra/Caddyfile; keep the
+# block identical to that one.
 {
 	servers {
 		trusted_proxies static private_ranges
+	}
+	log {
+		format filter {
+			wrap json
+			request>uri regexp "^(/r/|/api/rolls/)[^/?]+|(\?).*$" "${1}${2}REDACTED"
+			request>headers>Referer replace REDACTED
+			resp_headers>Location regexp "(/r/|/api/rolls/)[^/?]+|(\?).*$" "${1}${2}REDACTED"
+		}
 	}
 }
 

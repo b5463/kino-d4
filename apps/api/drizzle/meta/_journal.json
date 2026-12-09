@@ -106,6 +106,13 @@
       "when": 1796816090533,
       "tag": "0015_upload_purge_indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796855939204,
+      "tag": "0016_device_token_revoked",
+      "breakpoints": true
     }
   ]
 }

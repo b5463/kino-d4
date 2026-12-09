@@ -58,6 +58,12 @@ services:
     image: kino-minio:RELEASE.2025-04-22T22-12-26Z
     command: server /data --console-address ":9001"
     environment:
+      # Dev runs the API, the worker and every test suite on the MinIO ROOT
+      # key, on purpose: these are the published defaults in
+      # apps/api/src/config.ts and the ports are loopback only. Production
+      # does not (infra/docker-compose.prod.yml gives each process a scoped
+      # account). A storage call that passes here can still be refused there;
+      # the policies are in infra/minio/init-buckets.sh.
       MINIO_ROOT_USER: kino
       MINIO_ROOT_PASSWORD: kino-secret
       # Same stale-multipart sweep as prod (see the note there): MinIO refuses

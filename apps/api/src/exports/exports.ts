@@ -1,4 +1,5 @@
-import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { createHmac } from 'node:crypto';
+import { and, desc, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
 import { GetObjectCommand, HeadObjectCommand, type S3Client } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import type { KinoDatabase } from '../plugins/db';
@@ -7,6 +8,7 @@ import { auditRows } from '../rolls/rolls';
 import { rollDerivedKey } from '../uploads/objectKeys';
 import { assets, auditEvents, captures, exportJobs } from '../db/schema';
 import { InternalError } from '../routes/errors';
+import { timingSafeHexEqual } from '../auth/tokens';
 
 /**
  * The host's "download everything" (03 §25), as state rather than as a request.
@@ -86,6 +88,14 @@ export interface ExportJobRow {
   finishedAt: Date | null;
 }
 
+const exportJobColumns = {
+  id: exportJobs.id,
+  rollId: exportJobs.rollId,
+  status: exportJobs.status,
+  createdAt: exportJobs.createdAt,
+  finishedAt: exportJobs.finishedAt,
+};
+
 /**
  * `kino-roll-7F3K9Q-2026-09-06.zip` — what the host's browser saves the file as.
  *
@@ -121,6 +131,136 @@ export function exportDownloadName(slug: string, at: Date): string {
 export function exportContentUrl(publicBaseUrl: string, rollId: string, jobId: string): string {
   const base = publicBaseUrl.replace(/\/+$/, '');
   return `${base}/api/host/rolls/${rollId}/export/${jobId}/content`;
+}
+
+/**
+ * How long a signed download link may be used to START a download: ten minutes.
+ *
+ * The link is made when the host presses Download, and the browser follows it
+ * at once, so ten minutes is slack for a slow phone and not a sharing window.
+ * A download already running is not cut: the check is at the first byte.
+ */
+export const EXPORT_LINK_TTL_SECONDS = 10 * 60;
+
+function exportLinkSignature(
+  secret: string,
+  rollId: string,
+  jobId: string,
+  expires: number,
+): string {
+  // A key of its own, derived from the cookie secret, so a signature made here
+  // can never be replayed as a signed cookie or the other way round.
+  const key = createHmac('sha256', secret).update('kino-export-link-v1').digest();
+  return createHmac('sha256', key).update(`${rollId}\n${jobId}\n${String(expires)}`).digest('hex');
+}
+
+/**
+ * The proxied download URL with its own authorisation in the query.
+ *
+ * A browser's download manager sends no `Authorization` header, so the old
+ * link could only be fetched by page script, which then held the whole ZIP in
+ * memory before saving it: a 4 GB roll failed on a phone. This link names one
+ * job of one roll, expires in `EXPORT_LINK_TTL_SECONDS`, and lets the browser
+ * stream the file straight to disk.
+ */
+export function signedExportContentUrl(
+  secret: string,
+  publicBaseUrl: string,
+  rollId: string,
+  jobId: string,
+  now: Date = new Date(),
+): string {
+  const expires = Math.floor(now.getTime() / 1000) + EXPORT_LINK_TTL_SECONDS;
+  const signature = exportLinkSignature(secret, rollId, jobId, expires);
+  return `${exportContentUrl(publicBaseUrl, rollId, jobId)}?expires=${String(expires)}&signature=${signature}`;
+}
+
+/** Whether `expires`/`signature` authorise this job's download right now. */
+export function exportLinkValid(
+  secret: string,
+  rollId: string,
+  jobId: string,
+  expires: string,
+  signature: string,
+  now: Date = new Date(),
+): boolean {
+  if (!/^\d{1,12}$/.test(expires) || !/^[0-9a-f]{64}$/.test(signature)) return false;
+  const until = Number(expires);
+  if (until * 1000 < now.getTime()) return false;
+  return timingSafeHexEqual(signature, exportLinkSignature(secret, rollId, jobId, until));
+}
+
+/** A finished ZIP is offered again for this long before a press builds a new one. */
+export const EXPORT_REUSE_HOURS = 24;
+
+/** The audit actions that change which photographs a ZIP would hold. */
+const EXPORT_STALE_ACTIONS = [
+  'capture.deleted',
+  'capture.restored',
+  'roll.cleared',
+  'roll.retention-expired',
+] as const;
+
+/**
+ * The newest finished export of a roll that still describes the roll, or
+ * undefined.
+ *
+ * "Still describes" is: made in the last `EXPORT_REUSE_HOURS`, no capture
+ * added to the roll since it was requested, and nothing trashed or restored
+ * since. Hiding does not count, because the ZIP holds hidden photographs too.
+ * The caller checks that the object is still stored.
+ */
+export async function reusableExportJob(
+  db: KinoDatabase,
+  rollId: string,
+): Promise<ExportJobRow | undefined> {
+  const [job] = await db
+    .select(exportJobColumns)
+    .from(exportJobs)
+    .where(
+      and(
+        eq(exportJobs.rollId, rollId),
+        eq(exportJobs.status, 'done'),
+        gt(exportJobs.createdAt, sql`now() - (${EXPORT_REUSE_HOURS} * interval '1 hour')`),
+      ),
+    )
+    .orderBy(desc(exportJobs.createdAt))
+    .limit(1);
+  if (job === undefined) return undefined;
+
+  const [newer] = await db
+    .select({ id: captures.id })
+    .from(captures)
+    .where(and(eq(captures.rollId, rollId), gt(captures.createdAt, job.createdAt)))
+    .limit(1);
+  if (newer !== undefined) return undefined;
+
+  const [moved] = await db
+    .select({ id: auditEvents.id })
+    .from(auditEvents)
+    .where(
+      and(
+        eq(auditEvents.rollId, rollId),
+        inArray(auditEvents.action, [...EXPORT_STALE_ACTIONS]),
+        gt(auditEvents.at, job.createdAt),
+      ),
+    )
+    .limit(1);
+  return moved === undefined ? job : undefined;
+}
+
+/** The newest export job of a roll in any state, or undefined when there is none. */
+export async function latestExportJob(
+  db: KinoDatabase,
+  rollId: string,
+): Promise<ExportJobRow | undefined> {
+  const [job] = await db
+    .select(exportJobColumns)
+    .from(exportJobs)
+    .where(eq(exportJobs.rollId, rollId))
+    .orderBy(desc(exportJobs.createdAt))
+    .limit(1);
+  return job;
 }
 
 /**
@@ -206,13 +346,7 @@ export async function readExportJob(
   jobId: string,
 ): Promise<ExportJobRow | undefined> {
   const [row] = await db
-    .select({
-      id: exportJobs.id,
-      rollId: exportJobs.rollId,
-      status: exportJobs.status,
-      createdAt: exportJobs.createdAt,
-      finishedAt: exportJobs.finishedAt,
-    })
+    .select(exportJobColumns)
     .from(exportJobs)
     .where(and(eq(exportJobs.id, jobId), eq(exportJobs.rollId, rollId)))
     .limit(1);
@@ -301,8 +435,17 @@ export async function signExportUrl(
   s3: S3Client,
   bucket: string,
   key: string,
+  /** The name the browser saves it under; the object key's own name otherwise. */
+  filename?: string,
 ): Promise<string> {
-  return getSignedUrl(s3, new GetObjectCommand({ Bucket: bucket, Key: key }), {
-    expiresIn: EXPORT_URL_TTL_SECONDS,
+  const command = new GetObjectCommand({
+    Bucket: bucket,
+    Key: key,
+    // Storage answers with this header, so following the link is a download
+    // with a readable name, the same as the proxied route.
+    ...(filename === undefined
+      ? {}
+      : { ResponseContentDisposition: `attachment; filename="${filename}"` }),
   });
+  return getSignedUrl(s3, command, { expiresIn: EXPORT_URL_TTL_SECONDS });
 }

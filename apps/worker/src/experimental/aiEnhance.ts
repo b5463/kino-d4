@@ -1,28 +1,32 @@
+// QUARANTINED. `ai-enhance` is not registered in production: nothing in apps/api or
+// infra/scripts enqueues it. To turn it on, add an API route that inserts the processing_events
+// `queued` row and enqueues the job (enqueueProcessingJobs),
+// then bind the handler in jobs/index.ts. See experimental/index.ts.
 import { UnrecoverableError } from 'bullmq';
 import sharp from 'sharp';
 import { wiggleSequence } from '@kino/media';
-import { loadAssets, loadCapture, originalFrames, readObject, requireCaptureId, stillSource } from './capture';
-import { publishDerived } from './derive';
+import { loadAssets, loadCapture, originalFrames, readObject, requireCaptureId, stillSource } from '../jobs/capture';
+import { publishDerived } from '../jobs/derive';
 import {
   WIGGLE_WEBP_EFFORT,
   WIGGLE_WEBP_QUALITY,
   WIGGLE_WIDTH,
   evenPixels,
   wiggleFpsFor,
-} from './wiggle';
+} from '../jobs/wiggle';
 import { SHARP_INPUT } from '../images/decode';
 import { GALLERY_STILL_QUALITY, GALLERY_STILL_WIDTH } from '../images/sizes';
 import { log } from '../log';
-import { localSharpProvider } from '../ai/localSharp';
-import { AiPlanError, resolvePlan } from '../ai/presets';
-import { loadAiConfig, resolveAiDecision } from '../ai/provider';
-import type { AiConfig } from '../ai/provider';
-import type { JobCtx, JobHandler, JobPayload } from './types';
+import { localSharpProvider } from './ai/localSharp';
+import { AiPlanError, resolvePlan } from './ai/presets';
+import { loadAiConfig, resolveAiDecision } from './ai/provider';
+import type { AiConfig } from './ai/provider';
+import type { JobCtx, JobHandler, JobPayload } from '../jobs/types';
 
-import { ENHANCED_ROLES } from '../ai/operations';
-import { WIGGLE_DIRECTION_DEFAULT, WIGGLE_LOOP_DEFAULT } from './wiggle';
+import { ENHANCED_ROLES } from './ai/operations';
+import { WIGGLE_DIRECTION_DEFAULT, WIGGLE_LOOP_DEFAULT } from '../jobs/wiggle';
 
-export { ENHANCED_ROLES, FORBIDDEN_OPERATIONS, WIGGLE_SAFE_OPERATIONS } from '../ai/operations';
+export { ENHANCED_ROLES, FORBIDDEN_OPERATIONS, WIGGLE_SAFE_OPERATIONS } from './ai/operations';
 
 /**
  * `ai-enhance` — the interface, and nothing behind it yet (03 §20).

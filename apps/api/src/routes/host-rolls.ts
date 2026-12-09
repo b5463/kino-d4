@@ -9,19 +9,15 @@ import {
   canTransition,
   createRoll,
   guestUrlFor,
-  hostRollView,
-  readRollCameras,
   regenerateSlug,
   statusAuditAction,
   statusRollEvent,
   type AuditEntry,
   type HostRollStatus,
-  type HostRollView,
 } from '../rolls/rolls';
-import { rollCaptureCounts } from '../uploads/uploads';
-import { countRollViewers } from '../events/viewers';
-import { auditEvents, devices, rolls } from '../db/schema';
-import { convergeWarning, fail, invalidBody } from './errors';
+import { dashboard } from '../rolls/dashboard';
+import { auditEvents, rolls } from '../db/schema';
+import { fail, invalidBody } from './errors';
 import {
   hostClearRateLimit,
   hostCreateRateLimit,
@@ -34,6 +30,9 @@ import { publishRollEvent } from '../events/publish';
 
 /**
  * The host dashboard's API (03 §10).
+ *
+ * The session routes (sign in, sign out, replace the host link) are in
+ * `host-session.ts`, the camera list's Remove in `host-cameras.ts`.
  *
  * Every route but creation is authenticated by `requireHost`, whose token is
  * per-roll: there are no accounts in V1 (05 §12), so a host token opens exactly
@@ -77,12 +76,6 @@ const patchBody = z
   .strict();
 
 export const hostRollRoutes: FastifyPluginAsync = async (app) => {
-  app.get(
-    '/api/host/session',
-    { preHandler: app.requireHostToken, config: hostReadRateLimit },
-    async (request) => dashboard(app, rollOf(request)),
-  );
-
   /**
    * Roll creation from the host web (03 §8). Unauthenticated by design: V1 has
    * no accounts, so there is no identity to check — the call *mints* the
@@ -284,44 +277,6 @@ export const hostRollRoutes: FastifyPluginAsync = async (app) => {
     },
   );
 };
-
-/**
- * The dashboard payload: the roll, its capture counts, its live guest count and
- * the cameras on it.
- *
- * One function for both routes so the GET and the PATCH cannot answer with
- * different shapes — a host UI that re-renders from a PATCH response would
- * otherwise lose whichever number the PATCH forgot.
- *
- * The reads run concurrently: they hit different servers, or at worst different
- * tables, and none depends on another — serialising them would make every
- * dashboard render cost the sum of four round trips instead of the largest one.
- *
- * A Redis failure reports **0 guests** rather than failing the dashboard, and
- * that is an honest degradation rather than a convenient one: the viewer set is
- * maintained only by live SSE connections, which need the same Redis, so if it
- * is unreachable there are no guests connected to count. `/api/healthz` is where
- * the outage itself is visible.
- */
-async function dashboard(app: FastifyInstance, roll: PublicRollRow): Promise<HostRollView> {
-  const [counts, guests, deviceSerial, cameras] = await Promise.all([
-    rollCaptureCounts(app.db, roll.id, convergeWarning(app)),
-    countRollViewers(app.redis, roll.id).catch((err: unknown) => {
-      app.log.warn({ err, rollId: roll.id }, 'guest count unavailable; reporting zero');
-      return 0;
-    }),
-    roll.createdByDeviceId === null
-      ? Promise.resolve(null)
-      : app.db
-          .select({ serial: devices.serial })
-          .from(devices)
-          .where(eq(devices.id, roll.createdByDeviceId))
-          .limit(1)
-          .then(([device]) => device?.serial ?? null),
-    readRollCameras(app.db, roll.id),
-  ]);
-  return hostRollView(app.config, roll, counts, guests, deviceSerial, cameras);
-}
 
 /**
  * Writes the update and its audit rows together, or neither.

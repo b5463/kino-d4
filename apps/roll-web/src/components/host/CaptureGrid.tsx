@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useWindowVirtualizer } from '@tanstack/react-virtual';
 import { Button, ToolbarFrame } from '@kino/design-system';
 import type { HostCaptureView } from '../../api/hostClient';
+import { CaptureViewer } from './CaptureViewer';
 import { HostImage } from './HostImage';
 
 /**
@@ -198,6 +199,26 @@ export function CaptureGrid({
   const gridRef = useRef<HTMLDivElement>(null);
   const metrics = useGridMetrics(gridRef);
 
+  /**
+   * The photo open in the large view, by id.
+   *
+   * Its place in the filtered list is remembered: hiding a photo while the
+   * Hidden filter is off, or restoring one while looking at the trash, takes
+   * it out of `shown`, and Next must then mean the photo that moved into its
+   * place rather than nothing.
+   */
+  const [viewing, setViewing] = useState<string | null>(null);
+  const lastIndex = useRef(0);
+  const viewed = viewing === null ? undefined : captures.find((item) => item.captureId === viewing);
+  const found = viewed === undefined ? -1 : shown.findIndex((item) => item.captureId === viewing);
+  if (found >= 0) lastIndex.current = found;
+  const previous = shown[(found >= 0 ? found : lastIndex.current) - 1];
+  const next = found >= 0 ? shown[found + 1] : shown[lastIndex.current];
+  // Near the end of what is loaded: ask for the next page before Next runs out.
+  useEffect(() => {
+    if (viewing !== null && hasMore && onNeedMore !== undefined && found >= shown.length - 3) onNeedMore();
+  }, [found, hasMore, onNeedMore, shown.length, viewing]);
+
   return (
     <>
       {/* Sticky: two thousand tiles is a long way back to the control that
@@ -245,9 +266,27 @@ export function CaptureGrid({
             onDelete={onDelete}
             onRestore={onRestore}
             undoFor={undoFor}
+            onOpen={setViewing}
           />
         ) : null}
       </div>
+
+      {viewed === undefined ? null : (
+        <CaptureViewer
+          capture={viewed}
+          state={tileState(viewed)}
+          position={found >= 0 ? `${String(found + 1)} of ${String(shown.length)}${hasMore ? '+' : ''}` : ''}
+          assetBlob={assetBlob}
+          busy={busy}
+          undo={undoFor === viewed.captureId}
+          onPrevious={previous === undefined ? undefined : () => setViewing(previous.captureId)}
+          onNext={next === undefined ? undefined : () => setViewing(next.captureId)}
+          onClose={() => setViewing(null)}
+          onHide={onHide}
+          onDelete={onDelete}
+          onRestore={onRestore}
+        />
+      )}
     </>
   );
 }
@@ -272,10 +311,12 @@ function VirtualRows({
   undoFor,
   hasMore,
   onNeedMore,
+  onOpen,
 }: {
   shown: HostCaptureView[];
   metrics: GridMetrics;
   filter: CaptureFilter;
+  onOpen: (captureId: string) => void;
 } & Pick<
   CaptureGridProps,
   'assetBlob' | 'busy' | 'onHide' | 'onDelete' | 'onRestore' | 'undoFor' | 'hasMore' | 'onNeedMore'
@@ -341,6 +382,7 @@ function VirtualRows({
                 onDelete={onDelete}
                 onRestore={onRestore}
                 undo={undoFor === capture.captureId}
+                onOpen={onOpen}
               />
             ))}
           </div>
@@ -358,8 +400,10 @@ function CaptureTile({
   onDelete,
   onRestore,
   undo,
+  onOpen,
 }: {
   capture: HostCaptureView;
+  onOpen: (captureId: string) => void;
   assetBlob: (assetId: string, signal?: AbortSignal) => Promise<Blob>;
   busy: boolean;
   onHide: (captureId: string, next: 'hide' | 'unhide') => void;
@@ -386,13 +430,22 @@ function CaptureTile({
           and painting the word "Hidden" over it took that away. The state is
           a corner chip instead, and only when the state is not the ordinary
           one: every tile stamped "Visible" said nothing 90% of the time. */}
-      {poster === null ? (
-        <div className="host-capture-placeholder">
-          {capture.status === 'failed' ? 'No file' : 'No preview yet'}
-        </div>
-      ) : (
-        <HostImage className="roll-media" assetId={poster} assetBlob={assetBlob} />
-      )}
+      {/* The picture is the way into the large view: a tile this size is
+          enough to find a photo and not enough to judge one. */}
+      <button
+        type="button"
+        className="host-capture-open"
+        aria-label={`See large: ${capture.mode} photo at ${time}`}
+        onClick={() => onOpen(capture.captureId)}
+      >
+        {poster === null ? (
+          <div className="host-capture-placeholder">
+            {capture.status === 'failed' ? 'No file' : 'No preview yet'}
+          </div>
+        ) : (
+          <HostImage className="roll-media" assetId={poster} assetBlob={assetBlob} />
+        )}
+      </button>
       {state === 'Visible' ? null : <span className="host-capture-badge">{state}</span>}
       <div className="host-capture-meta">
         <b>{capture.mode}</b> · {time}

@@ -97,6 +97,8 @@ export function sniffContentType(head: Buffer): string | null {
  * because browsers skip it too.
  */
 function sniffMarkup(head: Buffer): string | null {
+  // NUL is matched on purpose: a file padded with leading NUL bytes is still sniffed as markup.
+  // eslint-disable-next-line no-control-regex
   const text = head.toString('latin1').replace(/^[\s\u0000]+/, '').toLowerCase();
   if (text.startsWith('<?xml') || text.startsWith('<!doctype') || text.startsWith('<svg')) {
     return 'text/html';

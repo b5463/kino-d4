@@ -11,13 +11,14 @@ import ffprobeStatic from 'ffprobe-static';
 import { loadWorkerConfig, type WorkerConfig } from '../src/config';
 import { createJobRuntime, type JobRuntime } from '../src/context';
 import { assets, recapJobs } from '../src/db/schema';
-import { ROLL_HANDLERS } from '../src/jobs';
+import { IMAGE_HANDLERS, registerImageHandlers, registerRollHandlers, ROLL_HANDLERS } from '../src/jobs';
+import { EXPERIMENTAL_HANDLERS } from '../src/experimental';
+import { createJobQueue } from '../src/queue';
 import {
-  AI_ENHANCE_SKIP,
   aiEnhance,
   ENHANCED_ROLES,
   WIGGLE_SAFE_OPERATIONS,
-} from '../src/jobs/aiEnhance';
+} from '../src/experimental/aiEnhance';
 import {
   generateRecap,
   RECAP_FPS,
@@ -26,7 +27,7 @@ import {
   RECAP_WIDTH,
   recapTitleCardText,
   renderTitleCard,
-} from '../src/jobs/recap';
+} from '../src/experimental/recap';
 import { recapObjectKey } from '../src/storage/derived';
 import { rollStreamKey } from '../src/events/publish';
 
@@ -258,8 +259,10 @@ describe('generate-recap', () => {
   const recapId = `rcp_t25r_${RUN}`;
   const jobKey = `${recapId}:generate-recap`;
 
-  it('is registered under its job name', () => {
-    expect(ROLL_HANDLERS['generate-recap']).toBeDefined();
+  it('is quarantined: no production registry binds it', () => {
+    expect(ROLL_HANDLERS['generate-recap']).toBeUndefined();
+    expect(IMAGE_HANDLERS['generate-recap']).toBeUndefined();
+    expect(EXPERIMENTAL_HANDLERS['generate-recap']).toBe(generateRecap);
   });
 
   it('renders a playable MP4 with a title card and one segment per capture', async () => {
@@ -352,8 +355,10 @@ describe('generate-recap', () => {
 });
 
 describe('ai-enhance', () => {
-  it('is registered under its job name', () => {
-    expect(ROLL_HANDLERS['ai-enhance']).toBeDefined();
+  it('is quarantined: no production registry binds it', () => {
+    expect(ROLL_HANDLERS['ai-enhance']).toBeUndefined();
+    expect(IMAGE_HANDLERS['ai-enhance']).toBeUndefined();
+    expect(EXPERIMENTAL_HANDLERS['ai-enhance']).toBeDefined();
   });
 
   it('skips with a marker rather than pretending to have enhanced anything', async () => {
@@ -393,5 +398,54 @@ describe('ai-enhance', () => {
       'preserve-grain',
     ]);
     expect(WIGGLE_SAFE_OPERATIONS).not.toContain('face-reconstruction');
+  });
+});
+
+describe('a quarantined job that is enqueued anyway', () => {
+  it('is not bound by the registries main.ts uses', () => {
+    const bound: string[] = [];
+    const registry = { registerHandler: (name: string): void => void bound.push(name) };
+    registerImageHandlers(registry);
+    registerRollHandlers(registry);
+
+    for (const name of Object.keys(EXPERIMENTAL_HANDLERS)) expect(bound).not.toContain(name);
+    expect(Object.keys(EXPERIMENTAL_HANDLERS).sort()).toEqual([
+      'ai-enhance',
+      'generate-recap',
+      'render-contact-sheet',
+    ]);
+  });
+
+  it('fails generate-recap and its row instead of reporting it done', async () => {
+    const rowId = `rcp_t25r_${RUN}_unbound`;
+    await runtime.ctx.db.insert(recapJobs).values({ id: rowId, rollId, status: 'queued' });
+
+    const queue = createJobQueue({
+      connection: { url: config.REDIS_URL },
+      prefix: `kino-jobs-test-${RUN}`,
+      name: `t25r-${RUN}`,
+      attempts: 1,
+      backoffDelay: 5,
+    });
+    try {
+      registerImageHandlers(queue);
+      registerRollHandlers(queue);
+      await queue.enqueue('generate-recap', { rollId, jobKey: `${rowId}:generate-recap` });
+      queue.start(runtime.ctx);
+
+      const deadline = Date.now() + 20_000;
+      let row: typeof recapJobs.$inferSelect | undefined;
+      for (;;) {
+        [row] = await runtime.ctx.db.select().from(recapJobs).where(eq(recapJobs.id, rowId));
+        if (row?.status === 'failed') break;
+        if (Date.now() > deadline) throw new Error('the unbound recap job was never failed');
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+      expect(row.error).toContain('no handler registered for generate-recap');
+      expect(row.finishedAt).not.toBeNull();
+    } finally {
+      await queue.obliterate();
+      await queue.close();
+    }
   });
 });

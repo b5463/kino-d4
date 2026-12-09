@@ -1,3 +1,7 @@
+// QUARANTINED. `render-contact-sheet` is not registered in production: nothing in apps/api or
+// infra/scripts enqueues it. To turn it on, add it to the API's plannedJobs or RENDERABLE_ROLES
+// (apps/api/src/queue/jobs.ts, routes/guest-captures.ts),
+// then bind the handler in jobs/index.ts. See experimental/index.ts.
 import sharp, { type OverlayOptions } from 'sharp';
 import {
   CONTACT_SHEET_BACKGROUND,
@@ -7,9 +11,9 @@ import {
 } from '../images/sizes';
 import { SHARP_INPUT } from '../images/decode';
 import { labelHeight, renderLabel } from '../images/labels';
-import { loadAssets, loadCapture, originalFrames, readObject, requireCaptureId } from './capture';
-import { publishDerived } from './derive';
-import type { JobCtx, JobPayload } from './types';
+import { loadAssets, loadCapture, originalFrames, readObject, requireCaptureId } from '../jobs/capture';
+import { publishDerived } from '../jobs/derive';
+import type { JobCtx, JobPayload } from '../jobs/types';
 
 export { CONTACT_SHEET_CELL_WIDTH, CONTACT_SHEET_GUTTER } from '../images/sizes';
 

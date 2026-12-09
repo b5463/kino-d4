@@ -144,36 +144,32 @@ export function stampRollAccess(
 }
 
 /**
- * "Has this guest been let in since the link was last revoked?"
+ * "Did this guest come in through the roll's current link?"
  *
- * ### Enforced only once a roll has actually been revoked
+ * Required for every guest asset read, from the roll's first minute. An asset
+ * id used to open its bytes for anyone until the host first regenerated the
+ * link (`accessEpoch === 0` needed no stamp), which made every id a bearer
+ * link: one pasted into a chat stayed readable by whoever had it. Now the id
+ * works only in a browser that has opened the roll through its slug, and the
+ * PIN where there is one.
  *
- * `accessEpoch === 0` means the host has never regenerated the slug, and such a
- * roll answers exactly as it did before this cookie existed — no stamp needed.
- * That is not laziness, it is the only way to add the control without breaking
- * every client that fetches an asset it was told about: a `<img src>` for a
- * cross-site API origin sends no `SameSite=Lax` cookie at all, so requiring the
- * stamp everywhere would blank the gallery for any deployment whose web app and
- * API are not the same site (every dev bench, where roll-web runs on its own
- * localhost port).
+ * The exemption existed for a web app served from a different site than the
+ * API, where a `SameSite=Lax` cookie does not ride an `<img>` request. That is
+ * not a layout this product runs: roll-web reaches the API through its own
+ * origin in production (Caddy) and in development (the Vite proxy), and two
+ * localhost ports are one site.
  *
- * The consequence is stated rather than hidden: until a host presses regenerate,
- * a leaked asset id is still readable by anyone holding it, exactly as before.
- * Once they do, both a stale stamp and a missing one are refused — which is the
- * moment the host asked for. A deployment that serves the web app and the API
- * from one site (production behind Caddy) gets a working gallery through the new
- * link; one that does not needs the roll re-opened from a first-party page, and
- * has no other way to carry the stamp.
+ * The PWA's asset cache is unaffected: a cached response never reaches this
+ * check, and the first fetch of a tile comes from a page that has just read
+ * the roll and holds the stamp. A phone whose stamp was evicted (more than
+ * `MAX_STAMPED_ROLLS` rolls opened since) gets it back by opening the roll.
  */
 export function guestHasRollAccess(
   request: FastifyRequest,
   roll: { id: string; accessEpoch: number },
 ): boolean {
-  if (roll.accessEpoch === 0) return true;
-
   // A plain equality, not a constant-time one: the cookie's signature is what
-  // makes the stamp unforgeable, and an epoch is a small public counter — there
-  // is no secret here for a timing difference to leak.
+  // makes the stamp unforgeable, and an epoch is a small public counter.
   return readStamps(request).some(
     (stamp) => stamp.rollId === roll.id && stamp.epoch === roll.accessEpoch,
   );

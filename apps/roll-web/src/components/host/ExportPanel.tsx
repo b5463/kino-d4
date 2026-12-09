@@ -5,16 +5,13 @@ import { EXPORT_WAIT_FLOOR_MS, formatBytes, waitedFor } from '../../host/format'
 /** Download all: what the ZIP costs, the button that builds it, and the wait. */
 export function ExportPanel({
   exporter,
-  slug,
   now,
 }: {
   exporter: RollExport;
-  /** Names the downloaded file. */
-  slug: string;
   /** The dashboard's clock, for "Waiting 4 min". */
   now: number;
 }) {
-  const url = exporter.exportUrl;
+  const ready = exporter.readyJobId !== null;
   return (
     <Panel title="Download all">
       <p className="host-estimate">
@@ -51,20 +48,25 @@ export function ExportPanel({
           )}
         </p>
       ) : null}
-      {url !== null ? (
+      {ready ? (
         <p className="host-export-done">
-          <Button
-            variant="primary"
-            busy={exporter.saving}
-            onClick={() => exporter.saveZip(url, slug)}
-          >
+          <Button variant="primary" onClick={exporter.download}>
             Download ZIP
+          </Button>{' '}
+          <Button size="sm" disabled={exporter.exporting} onClick={() => void exporter.startExport(true)}>
+            Make a new ZIP
           </Button>
         </p>
       ) : null}
+      {exporter.downloadNote === null ? null : (
+        <p className="host-hint" role="status">
+          {exporter.downloadNote}
+        </p>
+      )}
       <p className="host-quiet">
-        Large rolls: do this on a computer, on Wi-Fi. The ZIP saves to your Downloads folder.
-        Pressing Get all photos again builds a new ZIP.
+        Large rolls: do this on a computer, on Wi-Fi. The ZIP downloads straight to your Downloads
+        folder. Get all photos reuses a ZIP made in the last 24 hours when nothing on the roll
+        changed, and builds a new one when something did.
       </p>
     </Panel>
   );

@@ -1,13 +1,10 @@
 import type { JobName, JobHandler } from './types';
 import { generateThumbnail } from './thumbnail';
 import { generateGalleryStill } from './galleryStill';
-import { renderContactSheet } from './contactSheet';
 import { extractMetadata } from './metadata';
 import { renderWiggleWebp } from './wiggleWebp';
 import { renderWiggleMp4 } from './wiggleMp4';
 import { renderSocialFormats } from './socialFormats';
-import { generateRecap } from './recap';
-import { aiEnhanceHandler } from './aiEnhance';
 import { exportRoll } from './exportRoll';
 
 /**
@@ -29,21 +26,23 @@ import { exportRoll } from './exportRoll';
  * that was missing: from this commit on, every wiggle capture gets an animated
  * WebP. `render-wiggle-mp4` is absent from that list and stays lazy — nothing
  * enqueues it yet, and it is produced on first request (see `wiggleMp4.ts`).
+ *
+ * `render-contact-sheet`, `generate-recap` and `ai-enhance` are in `JOB_NAMES`
+ * and bound nowhere: no producer enqueues them, so their handlers sit in
+ * `src/experimental/`. A job under one of those names fails with "no handler
+ * registered" (queue.ts).
  */
 export const IMAGE_HANDLERS: Readonly<Partial<Record<JobName, JobHandler>>> = {
   'generate-thumbnail': generateThumbnail,
   'generate-gallery-still': generateGalleryStill,
-  'render-contact-sheet': renderContactSheet,
   'extract-metadata': extractMetadata,
   'render-wiggle-webp': renderWiggleWebp,
   'render-wiggle-mp4': renderWiggleMp4,
   'render-social-formats': renderSocialFormats,
 };
 
-/** Roll-scoped and optional handlers delivered by Task 25. */
+/** Roll-scoped handlers. `purge-trash` is bound in `main.ts`. */
 export const ROLL_HANDLERS: Readonly<Partial<Record<JobName, JobHandler>>> = {
-  'generate-recap': generateRecap,
-  'ai-enhance': aiEnhanceHandler,
   'export-roll': exportRoll,
 };
 
@@ -68,11 +67,8 @@ export function registerRollHandlers(registry: HandlerRegistry): void {
 
 export { generateThumbnail } from './thumbnail';
 export { generateGalleryStill } from './galleryStill';
-export { renderContactSheet } from './contactSheet';
 export { extractMetadata } from './metadata';
 export { renderWiggleWebp } from './wiggleWebp';
 export { renderWiggleMp4 } from './wiggleMp4';
 export { renderSocialFormats } from './socialFormats';
-export { generateRecap } from './recap';
-export { aiEnhance, aiEnhanceHandler } from './aiEnhance';
 export { exportRoll } from './exportRoll';

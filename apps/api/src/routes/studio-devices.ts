@@ -1,5 +1,7 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
+import { and, eq, isNotNull, isNull } from 'drizzle-orm';
+import type { FastifyReply, FastifyRequest } from 'fastify';
 import { bearerToken, newToken, timingSafeSecretEqual } from '../auth/tokens';
 import { newId } from '../ids';
 import { devices } from '../db/schema';
@@ -42,19 +44,55 @@ const registerBody = z.object({
   name: z.string().min(1).max(64).optional(),
 });
 
+const revokeBody = z.object({ serial: z.string().min(1).max(64) }).strict();
+
 export const studioDeviceRoutes: FastifyPluginAsync = async (app) => {
+  /** Answers the 401 itself and returns false when the provisioning token is absent or wrong. */
+  const provisioned = (request: FastifyRequest, reply: FastifyReply): boolean => {
+    const presented = bearerToken(request.headers.authorization);
+    if (presented !== null && timingSafeSecretEqual(presented, app.config.PROVISIONING_TOKEN)) {
+      return true;
+    }
+    fail(
+      reply,
+      401,
+      'PROVISIONING_TOKEN_REQUIRED',
+      'expected Authorization: Bearer <provisioning token>',
+    );
+    return false;
+  };
+
+  /**
+   * The owner's revoke: whoever holds the provisioning token stops a camera by
+   * its serial. The camera's token answers 401 from the next request; register
+   * the serial again to bring it back. Idempotent: a second call revokes
+   * nothing and still answers 200.
+   */
+  app.post('/api/studio/devices/revoke', { config: registrationRateLimit }, async (request, reply) => {
+    if (!provisioned(request, reply)) return reply;
+    const parsed = revokeBody.safeParse(request.body);
+    if (!parsed.success) return invalidBody(reply, parsed.error);
+
+    const [device] = await app.db
+      .select({ id: devices.id })
+      .from(devices)
+      .where(eq(devices.serial, parsed.data.serial))
+      .limit(1);
+    if (device === undefined) {
+      return fail(reply, 404, 'DEVICE_NOT_FOUND', 'no device with that serial');
+    }
+    const changed = await app.db
+      .update(devices)
+      .set({ tokenRevokedAt: new Date() })
+      .where(and(eq(devices.id, device.id), isNull(devices.tokenRevokedAt)))
+      .returning({ id: devices.id });
+    return { deviceId: device.id, revoked: changed.length > 0 };
+  });
+
   app.post('/api/studio/devices/register', { config: registrationRateLimit }, async (request, reply) => {
     // Before the body is even parsed: an unauthorized caller learns nothing
     // about which fields this endpoint wants.
-    const presented = bearerToken(request.headers.authorization);
-    if (presented === null || !timingSafeSecretEqual(presented, app.config.PROVISIONING_TOKEN)) {
-      return fail(
-        reply,
-        401,
-        'PROVISIONING_TOKEN_REQUIRED',
-        'expected Authorization: Bearer <provisioning token>',
-      );
-    }
+    if (!provisioned(request, reply)) return reply;
 
     const parsed = registerBody.safeParse(request.body);
     // Names the offending fields, never their values.
@@ -73,20 +111,29 @@ export const studioDeviceRoutes: FastifyPluginAsync = async (app) => {
         name: name ?? null,
         tokenHash: hash,
       })
+    // `name` is only overwritten when the caller sent one, so re-registering
+    // to rotate a token does not silently erase a name set earlier.
+    const replacement = {
+      tokenHash: hash,
+      tokenRevokedAt: null,
+      product,
+      hardwareRevision,
+      ...(name === undefined ? {} : { name }),
+    };
+    // `first-write-wins` still refuses a serial that holds a live token. A
+    // revoked row is the exception: nothing can use its token, so registering
+    // over it takes nothing from anybody, and it is the only way a revoked
+    // camera comes back.
     const [row] = await (app.config.DEVICE_REGISTRATION_MODE === 'first-write-wins'
-      ? insert.onConflictDoNothing({ target: devices.serial }).returning({ id: devices.id })
-      : insert
+      ? insert
           .onConflictDoUpdate({
             target: devices.serial,
-            // `name` is only overwritten when the caller sent one, so re-registering
-            // to rotate a token does not silently erase a name set earlier.
-            set: {
-              tokenHash: hash,
-              product,
-              hardwareRevision,
-              ...(name === undefined ? {} : { name }),
-            },
+            set: replacement,
+            setWhere: isNotNull(devices.tokenRevokedAt),
           })
+          .returning({ id: devices.id })
+      : insert
+          .onConflictDoUpdate({ target: devices.serial, set: replacement })
           .returning({ id: devices.id }));
 
     if (row === undefined) {

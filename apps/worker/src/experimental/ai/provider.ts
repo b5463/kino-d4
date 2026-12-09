@@ -1,3 +1,5 @@
+// QUARANTINED with `ai-enhance` (experimental/aiEnhance.ts): no producer, not
+// registered. See experimental/index.ts.
 // AI enhancement provider contract (audit #62).
 //
 // The processing pipeline must never couple to one AI vendor, and party

@@ -18,11 +18,11 @@ import {
   CONTACT_SHEET_GUTTER,
   contactSheetWidth,
   renderContactSheet,
-} from '../src/jobs/contactSheet';
+} from '../src/experimental/contactSheet';
 import { extractMetadata } from '../src/jobs/metadata';
 import { renderSocialFormats } from '../src/jobs/socialFormats';
 import { MissingCaptureError } from '../src/jobs/capture';
-import { aiEnhance, ENHANCED_ROLES } from '../src/jobs/aiEnhance';
+import { aiEnhance, ENHANCED_ROLES } from '../src/experimental/aiEnhance';
 import {
   GALLERY_STILL_WIDTH,
   SOCIAL_1X1,

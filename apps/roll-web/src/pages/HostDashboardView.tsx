@@ -11,6 +11,7 @@ import { ExportPanel } from '../components/host/ExportPanel';
 import { GuestLinkPanel } from '../components/host/GuestLinkPanel';
 import { RollSettingsPanel } from '../components/host/RollSettingsPanel';
 import { StatusStrip } from '../components/host/StatusStrip';
+import { UpdatedAgo } from '../components/host/UpdatedAgo';
 import { CopyHostLink, HostAccessPanel, HostLinkWarning } from '../components/host/HostLink';
 import { useHostRoll } from '../hooks/useHostRoll';
 import { useModeration } from '../hooks/useModeration';
@@ -21,8 +22,10 @@ import '../host.css';
 export interface HostDashboardProps {
   api: HostApi;
   pollMs?: number;
-  /** The token this dashboard is holding, for rebuilding the host link. */
+  /** The host link's token, on the page load that arrived with it. Not kept anywhere. */
   token?: string;
+  /** How often the roll is re-read on a timer. 0 turns the timer off. */
+  refreshMs?: number;
   remembered?: boolean;
   onRemember?: (remember: boolean) => void;
   /** Forget the token on this device and go back to the paste form. */
@@ -33,14 +36,17 @@ export function HostDashboard({
   api,
   pollMs = 1_000,
   token,
+  refreshMs,
   remembered = false,
   onRemember,
   onSignOut,
 }: HostDashboardProps) {
   const [error, setError] = useState<string | null>(null);
   const [title, setTitle] = useState('');
-  const { roll, setRoll, captures, setCaptures, hasMoreCaptures, loadMoreCaptures, fatal, load } =
-    useHostRoll(api, setError, setTitle);
+  const { roll, setRoll, captures, setCaptures, hasMoreCaptures, loadMoreCaptures, fatal, load, updatedAt } =
+    useHostRoll(api, setError, setTitle, refreshMs);
+  /** The link this page can show: the one it arrived with, or the one it just made. */
+  const [linkToken, setLinkToken] = useState(token);
   const [busy, setBusy] = useState(false);
   const [filter, setFilter] = useState<CaptureFilter>('all');
   const [closing, setClosing] = useState(false);
@@ -106,6 +112,19 @@ export function HostDashboard({
     return cleared;
   };
 
+  /** Replaces the host link; the answer is the only copy of the new token. */
+  const replaceHostLink = async (): Promise<string> => {
+    if (roll === null) throw new Error('the roll is not loaded');
+    const { hostToken } = await api.replaceHostLink(roll.rollId);
+    setLinkToken(hostToken);
+    return hostToken;
+  };
+
+  const removeCamera = async (deviceId: string): Promise<void> => {
+    if (roll === null) return;
+    setRoll(await api.removeCamera(roll.rollId, deviceId));
+  };
+
   if (fatal !== null) {
     return (
       <main className="roll-shell roll-shell--narrow">
@@ -114,12 +133,12 @@ export function HostDashboard({
         </div>
         <Panel title="Host link rejected">
           <p role="alert">
-            This host link is no longer accepted. It may have been replaced, or the roll may be
-            gone.
+            This device is no longer signed in to the roll. The host link was replaced, or the
+            roll is gone. Paste the new host link.
           </p>
           <p className="host-detail">{fatal.message}</p>
           <Button variant="primary" onClick={() => onSignOut?.()}>
-            Paste a different host link
+            Paste a host link
           </Button>
         </Panel>
       </main>
@@ -146,12 +165,16 @@ export function HostDashboard({
   }
 
   const setupIsOpen = setupOpen ?? roll.counts.captures === 0;
-  const showCameraPanel = roll.cameras !== undefined && roll.cameras.length > 1;
+  // One camera is already in the status strip, but the list is where it is
+  // removed, so it shows for one as well. An empty list would only repeat the
+  // strip's "No camera has joined".
+  const showCameraPanel = roll.cameras !== undefined && roll.cameras.length > 0;
   const setupContents = [
     'guest link',
     ...(showCameraPanel ? ['cameras'] : []),
     'PIN',
     'download',
+    'host access',
     'danger',
   ].join(' · ');
 
@@ -175,7 +198,7 @@ export function HostDashboard({
             state={roll.status === 'live' ? 'ok' : 'off'}
             label={roll.status.toUpperCase()}
           />
-          {token === undefined ? null : <CopyHostLink token={token} />}
+          {linkToken === undefined ? null : <CopyHostLink token={linkToken} />}
           {roll.status === 'live' ? (
             <Confirm
               open={closing}
@@ -218,7 +241,7 @@ export function HostDashboard({
         </ToolbarFrame>
       </header>
 
-      {token === undefined ? null : <HostLinkWarning token={token} />}
+      {linkToken === undefined ? null : <HostLinkWarning token={linkToken} />}
 
       {error !== null ? (
         <p className="roll-alert" role="alert">
@@ -228,6 +251,8 @@ export function HostDashboard({
           </span>
         </p>
       ) : null}
+
+      <UpdatedAgo at={updatedAt} onRefresh={load} />
 
       <StatusStrip roll={roll} captures={captures} now={now} onFilter={setFilter} />
 
@@ -245,34 +270,36 @@ export function HostDashboard({
         <div className="host-setup-grid">
           <GuestLinkPanel api={api} roll={roll} setRoll={setRoll} busy={busy} run={run} />
 
-          {/* The per-camera list, and only when there is something in it the
-              status strip has not already said. One camera's serial, age and
-              firmware are in the strip's own foot line, so rendering this
-              panel too printed the same camera twice on one screen — and on an
-              empty roll printed "No camera has joined this roll yet." twice. */}
-          {showCameraPanel ? <CameraPanel cameras={roll.cameras} now={now} /> : null}
+          {showCameraPanel ? (
+            <CameraPanel
+              cameras={roll.cameras}
+              now={now}
+              busy={busy}
+              onRemove={(camera) => removeCamera(camera.deviceId)}
+            />
+          ) : null}
 
           <RollSettingsPanel roll={roll} title={title} setTitle={setTitle} busy={busy} run={run} update={update} />
 
-          <ExportPanel exporter={exporter} slug={roll.slug} now={now} />
+          <ExportPanel exporter={exporter} now={now} />
 
-          {token === undefined ? null : (
-            <HostAccessPanel
-              token={token}
-              remembered={remembered}
-              onRemember={(value) => onRemember?.(value)}
-              onSignOut={() => onSignOut?.()}
-            />
-          )}
+          <HostAccessPanel
+            token={linkToken}
+            remembered={remembered}
+            busy={busy}
+            onRemember={(value) => onRemember?.(value)}
+            onSignOut={() => onSignOut?.()}
+            onReplace={replaceHostLink}
+          />
 
           <DangerPanel roll={roll} busy={busy} run={run} onClear={clearRoll} />
         </div>
       </details>
 
-      <Panel title="Photos">
+      <Panel title="Photos: hide or delete">
         <p className="host-hint">
-          Hidden photos are kept but guests cannot see them. Deleted photos can be restored for{' '}
-          {TRASH_GRACE}.
+          Tap a photo to see it large. Hidden photos are kept but guests cannot see them. Deleted
+          photos can be restored for {TRASH_GRACE}.
         </p>
         {trashNote !== null ? (
           <p className="host-trash-note" role="status" aria-live="polite">

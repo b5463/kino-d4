@@ -1,3 +1,5 @@
+// QUARANTINED with `ai-enhance` (experimental/aiEnhance.ts): no producer, not
+// registered. See experimental/index.ts.
 // SUBTLE and CUSTOM operation plans (audit #62, AI_PROCESSING.md order of
 // work: preset built from the permitted list, then CUSTOM). A plan is a set
 // of wiggle-safe operations plus one strength, applied identically to every

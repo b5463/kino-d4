@@ -1,3 +1,5 @@
+// QUARANTINED with `ai-enhance` (experimental/aiEnhance.ts): no producer, not
+// registered. See experimental/index.ts.
 // What an enhancement may and may not do (audit #62, 03 §20). These lists
 // are the contract every provider is held to, kept in their own module so
 // both the job and the plan resolver can read them without a cycle.

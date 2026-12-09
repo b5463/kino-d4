@@ -5,10 +5,10 @@
 // keeps four viewpoints reading as one instant.
 import { describe, expect, it } from 'vitest';
 import sharp from 'sharp';
-import { AiPlanError, resolvePlan, SUBTLE_PRESET } from '../src/ai/presets';
-import { localSharpProvider, LOCAL_PROVIDER_NAME } from '../src/ai/localSharp';
-import { loadAiConfig } from '../src/ai/provider';
-import { FORBIDDEN_OPERATIONS, WIGGLE_SAFE_OPERATIONS } from '../src/ai/operations';
+import { AiPlanError, resolvePlan, SUBTLE_PRESET } from '../src/experimental/ai/presets';
+import { localSharpProvider, LOCAL_PROVIDER_NAME } from '../src/experimental/ai/localSharp';
+import { loadAiConfig } from '../src/experimental/ai/provider';
+import { FORBIDDEN_OPERATIONS, WIGGLE_SAFE_OPERATIONS } from '../src/experimental/ai/operations';
 
 const config = (env: NodeJS.ProcessEnv) => loadAiConfig(env);
 

@@ -1,20 +1,27 @@
 import { GetObjectCommand } from '@aws-sdk/client-s3';
-import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
-import { rollOf } from '../auth/plugins';
+import { eq } from 'drizzle-orm';
+import type { FastifyInstance, FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
+import { z } from 'zod';
+import { publicRollColumns, rollOf, type PublicRollRow } from '../auth/plugins';
+import { rolls } from '../db/schema';
 import {
   EXPORT_JOB_NAME,
   claimExportJob,
   estimateRollExport,
-  exportContentUrl,
   exportDownloadName,
+  exportLinkValid,
   exportJobKey,
   exportObjectExists,
   exportObjectKey,
+  latestExportJob,
   readExportJob,
+  reusableExportJob,
   signExportUrl,
+  signedExportContentUrl,
+  type ExportJobRow,
 } from '../exports/exports';
 import { submitJob } from '../queue/producer';
-import { fail } from './errors';
+import { fail, invalidBody } from './errors';
 import {
   hostExportDownloadRateLimit,
   hostExportEstimateRateLimit,
@@ -45,25 +52,131 @@ function paramOf(request: FastifyRequest, name: string): string {
   return typeof value === 'string' ? value : '';
 }
 
+/** `fresh: true` builds a new ZIP even when a finished one still fits the roll. */
+const startBody = z.object({ fresh: z.boolean().optional() }).strict();
+
+interface ExportView {
+  jobId: string;
+  status: string;
+  createdAt: Date;
+  finishedAt: Date | null;
+  /** Present only for a finished job whose ZIP is still stored. */
+  url?: string;
+}
+
+/**
+ * One job as the host is told about it. A `done` job gets a download link:
+ * presigned storage where the browser can reach storage, a signed link to
+ * `/content` on this API where it cannot (`OBJECT_DELIVERY=proxy`). Both can be
+ * followed by the browser itself, so the ZIP streams to disk.
+ */
+async function exportView(
+  app: FastifyInstance,
+  roll: PublicRollRow,
+  job: ExportJobRow,
+): Promise<ExportView> {
+  const view: ExportView = {
+    jobId: job.id,
+    status: job.status,
+    createdAt: job.createdAt,
+    finishedAt: job.finishedAt,
+  };
+  if (job.status !== 'done') return view;
+
+  const key = exportObjectKey(roll.id, job.id);
+  if (!(await exportObjectExists(app.s3, app.config.S3_BUCKET, key))) {
+    // `done` with no object: the handler finished the row and lost the upload,
+    // or the purge removed the ZIP. Signing anyway would hand the host a link
+    // that 404s with nothing to explain it, so the link is withheld.
+    app.log.error({ rollId: roll.id, jobId: job.id, key }, 'export job is done but its object is missing');
+    return view;
+  }
+
+  view.url =
+    app.config.OBJECT_DELIVERY === 'proxy'
+      ? signedExportContentUrl(app.config.COOKIE_SECRET, app.config.PUBLIC_BASE_URL, roll.id, job.id)
+      : await signExportUrl(
+          app.s3,
+          app.config.S3_BUCKET,
+          key,
+          exportDownloadName(roll.slug, job.finishedAt ?? job.createdAt),
+        );
+  return view;
+}
+
 export const hostExportRoutes: FastifyPluginAsync = async (app) => {
+  const hostOnly = app.requireHost('rollId') as unknown as (
+    this: FastifyInstance,
+    request: FastifyRequest,
+    reply: FastifyReply,
+  ) => Promise<unknown>;
+
+  /**
+   * Who may fetch the ZIP: the host (bearer or cookie), or anyone holding a
+   * signed link the poll route made in the last ten minutes. The link carries
+   * its own authorisation because a browser download sends no header.
+   *
+   * Not marked as a host-scoped handler, because it also admits the signed
+   * link; it still lives under `/api/host/` with the routes it belongs to.
+   */
+  const hostOrSignedLink = async (request: FastifyRequest, reply: FastifyReply): Promise<unknown> => {
+    const query = (request.query ?? {}) as Record<string, unknown>;
+    const { expires, signature } = query;
+    if (typeof signature !== 'string' || typeof expires !== 'string') {
+      return hostOnly.call(app, request, reply);
+    }
+
+    const rollId = paramOf(request, 'rollId');
+    const jobId = paramOf(request, 'jobId');
+    if (!exportLinkValid(app.config.COOKIE_SECRET, rollId, jobId, expires, signature)) {
+      return fail(
+        reply,
+        403,
+        'EXPORT_LINK_EXPIRED',
+        'this download link has expired; press Download ZIP again',
+      );
+    }
+    const [roll] = await app.db
+      .select(publicRollColumns)
+      .from(rolls)
+      .where(eq(rolls.id, rollId))
+      .limit(1);
+    if (roll === undefined) return fail(reply, 404, 'ROLL_NOT_FOUND', 'no such roll');
+    request.roll = roll;
+    return undefined;
+  };
+
   app.post(
     '/api/host/rolls/:rollId/export',
     { preHandler: app.requireHost('rollId'), config: hostExportRateLimit },
     async (request, reply) => {
+      const parsed = startBody.safeParse(request.body ?? {});
+      if (!parsed.success) return invalidBody(reply, parsed.error);
       const roll = rollOf(request);
+
+      // A finished ZIP that still matches the roll is handed back instead of
+      // built again: "get all photos" pressed twice is one export, not two.
+      if (parsed.data.fresh !== true) {
+        const ready = await reusableExportJob(app.db, roll.id);
+        if (
+          ready !== undefined &&
+          (await exportObjectExists(app.s3, app.config.S3_BUCKET, exportObjectKey(roll.id, ready.id)))
+        ) {
+          reply.header('location', `/api/host/rolls/${roll.id}/export/${ready.id}`);
+          return reply.code(200).send({ jobId: ready.id, reused: true });
+        }
+      }
+
       const jobId = await claimExportJob(app.db, roll.id);
 
       // Submitted on **every** call, including one that joined an export already
       // in flight. BullMQ keeps one job per id and `exportJobKey` is derived from
       // the row's own id, so re-submitting a job that still exists is a no-op —
       // and re-submitting one that does *not* is the recovery path for the case
-      // below, where the row was committed and the add failed.
+      // where the row was committed and the add failed.
       //
       // The failure propagates: the host gets a 500 to retry rather than a jobId
-      // for a job nobody will pick up. That is the opposite call from the upload
-      // pipeline's fire-and-forget, and deliberately so — a missing thumbnail
-      // regenerates on the next capture, a missing export never happens. The
-      // retry then rejoins the same `queued` row and submits it properly.
+      // for a job nobody will pick up.
       await submitJob(app.processingQueue(), EXPORT_JOB_NAME, {
         rollId: roll.id,
         jobKey: exportJobKey(jobId),
@@ -72,7 +185,26 @@ export const hostExportRoutes: FastifyPluginAsync = async (app) => {
       // 202, not 201: nothing was created that the host can fetch yet. The Location
       // header is the polling route, so a client needs no URL template of its own.
       reply.header('location', `/api/host/rolls/${roll.id}/export/${jobId}`);
-      return reply.code(202).send({ jobId });
+      return reply.code(202).send({ jobId, reused: false });
+    },
+  );
+
+  /**
+   * The roll's newest export, whatever state it is in. The dashboard reads it
+   * on load, so a host who closed the tab mid-export comes back to the same
+   * job and a finished ZIP is offered without building another.
+   */
+  app.get(
+    '/api/host/rolls/:rollId/export',
+    { preHandler: app.requireHost('rollId'), config: hostReadRateLimit },
+    async (request, reply) => {
+      const roll = rollOf(request);
+      const job = await latestExportJob(app.db, roll.id);
+      if (job === undefined) {
+        return fail(reply, 404, 'EXPORT_JOB_NOT_FOUND', 'this roll has no export yet');
+      }
+      reply.header('cache-control', 'no-store');
+      return exportView(app, roll, job);
     },
   );
 
@@ -88,36 +220,17 @@ export const hostExportRoutes: FastifyPluginAsync = async (app) => {
       if (job === undefined) {
         return fail(reply, 404, 'EXPORT_JOB_NOT_FOUND', 'no such export job for this roll');
       }
-
-      if (job.status !== 'done') return { status: job.status };
-
-      const key = exportObjectKey(roll.id, job.id);
-      if (!(await exportObjectExists(app.s3, app.config.S3_BUCKET, key))) {
-        // `done` with no object means the handler finished the row and lost the
-        // upload, or something removed the ZIP. Signing anyway would hand the host
-        // a link that 404s from storage with nothing to explain it, so the reply
-        // keeps the status and withholds the link.
-        app.log.error(
-          { rollId: roll.id, jobId: job.id, key },
-          'export job is done but its object is missing',
-        );
-        return { status: job.status };
-      }
-
-      // Which link the host gets is the deployment's answer, not the route's.
-      // In production storage is private with no published port, so a presigned
-      // URL to `object-storage:9000` is a DNS error in the host's browser — see
-      // `exportContentUrl`. The response shape is `{status, url?}` either way.
-      if (app.config.OBJECT_DELIVERY === 'proxy') {
-        return { status: job.status, url: exportContentUrl(app.config.PUBLIC_BASE_URL, roll.id, job.id) };
-      }
-
-      return { status: job.status, url: await signExportUrl(app.s3, app.config.S3_BUCKET, key) };
+      // The body can carry a link that authorises a download.
+      reply.header('cache-control', 'no-store');
+      return exportView(app, roll, job);
     },
   );
 
   /**
    * The ZIP itself, streamed through the API.
+   *
+   * Authorised by the host's credential or by the signed link the poll route
+   * hands out (`hostOrSignedLink` above).
    *
    * The bytes come from `app.s3` — the API's own credentials against the
    * internal endpoint — so the host's browser never has to reach storage. Same
@@ -136,9 +249,9 @@ export const hostExportRoutes: FastifyPluginAsync = async (app) => {
    */
   app.get(
     '/api/host/rolls/:rollId/export/:jobId/content',
-    // The only route here that streams gigabytes; six a minute per host token.
-    // See `RATE_LIMITS.hostExportDownload`.
-    { preHandler: app.requireHost('rollId'), config: hostExportDownloadRateLimit },
+    // The only route here that streams gigabytes; six a minute per host token,
+    // or per address for a signed link. See `RATE_LIMITS.hostExportDownload`.
+    { preHandler: hostOrSignedLink, config: hostExportDownloadRateLimit },
     async (request, reply) => {
       const roll = rollOf(request);
       const job = await readExportJob(app.db, roll.id, paramOf(request, 'jobId'));

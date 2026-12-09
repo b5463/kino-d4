@@ -49,6 +49,13 @@ export const devices = pgTable(
     hardwareRevision: text('hardware_revision').notNull(),
     name: text('name'),
     tokenHash: text('token_hash').notNull(), // sha256 hex of device token
+    /**
+     * Set when a host or the provisioning station revoked this camera's token.
+     * `requireDevice` answers 401 while it is set. Registration clears it and
+     * stores a new hash, in `first-write-wins` mode too: a revoked row is the
+     * one case where a second registration of a serial is accepted.
+     */
+    tokenRevokedAt: timestamp('token_revoked_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [

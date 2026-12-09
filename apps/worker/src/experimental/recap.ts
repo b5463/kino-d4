@@ -1,3 +1,7 @@
+// QUARANTINED. `generate-recap` is not registered in production: nothing in apps/api or
+// infra/scripts enqueues it. To turn it on, add an API route that inserts the recap_jobs row and
+// enqueues `<rowId>:generate-recap` with the roll id,
+// then bind the handler in jobs/index.ts. See experimental/index.ts.
 import { mkdtemp, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -9,23 +13,22 @@ import sharp from 'sharp';
 import { wiggleSequence } from '@kino/media';
 import { SHARP_INPUT } from '../images/decode';
 import { recapJobs } from '../db/schema';
-import { recapObjectKey } from '../storage/derived';
-import { loadAssets, originalFrames, readObject, stillSource } from './capture';
+import { loadAssets, originalFrames, readObject, stillSource } from '../jobs/capture';
 import {
   jobRowIdOf,
   loadRoll,
   loadRollCaptures,
   requireRollId,
   type RollCaptureRow,
-} from './roll';
-import { evenPixels, WIGGLE_DIRECTION_DEFAULT, WIGGLE_LOOP_DEFAULT } from './wiggle';
+} from '../jobs/roll';
+import { evenPixels, WIGGLE_DIRECTION_DEFAULT, WIGGLE_LOOP_DEFAULT } from '../jobs/wiggle';
 import {
   FFMPEG_KILL_SIGNAL,
   WIGGLE_MP4_LEVEL,
   WIGGLE_MP4_PROFILE,
   resolveFfmpegPath,
-} from './wiggleMp4';
-import type { JobCtx, JobPayload, WorkerDatabase } from './types';
+} from '../jobs/wiggleMp4';
+import type { JobCtx, JobPayload, WorkerDatabase } from '../jobs/types';
 
 /**
  * `generate-recap` — the party as one chronological film (03 §21).
@@ -518,9 +521,4 @@ export async function generateRecap(payload: JobPayload, ctx: JobCtx): Promise<v
   }
 
   await finishRecapRow(ctx.db, jobId);
-}
-
-/** Where the recap of one job would be, for a caller that has the ids. */
-export function recapKeyFor(rollId: string, jobId: string): string {
-  return recapObjectKey(rollId, jobId);
 }

@@ -16,6 +16,7 @@ import {
   UPLOAD_SESSION_TIMEOUT_HOURS,
   type UploadReapResult,
 } from './purgeUploads';
+import { expireClosedRolls, ROLL_RETENTION_MAX_PER_RUN, type RollRetentionResult } from './retainRolls';
 import type { JobCtx, JobHandler, JobPayload, WorkerDatabase } from './types';
 
 /**
@@ -108,6 +109,13 @@ export interface PurgeResult {
   derived: DerivedPurgeResult;
   /** Abandoned upload sessions reaped this run (`reapStaleUploads`). */
   uploads: UploadReapResult;
+  /** Captures of long-closed rolls moved to the trash this run (`expireClosedRolls`). */
+  retention: RollRetentionResult;
+}
+
+export interface PurgeOptions {
+  /** `ROLL_RETENTION_DAYS`. 0 or absent: closed rolls are kept forever. */
+  rollRetentionDays?: number;
 }
 
 interface ExpiredCapture {
@@ -304,6 +312,7 @@ export async function runPurge(
   eraser: MediaEraser,
   ctx: JobCtx,
   rollId: string | null,
+  options: PurgeOptions = {},
 ): Promise<PurgeResult> {
   const result: PurgeResult = {
     captures: 0,
@@ -311,7 +320,28 @@ export async function runPurge(
     failures: 0,
     derived: { exports: 0, recaps: 0, objects: 0, failures: 0 },
     uploads: { aborted: 0, multiparts: 0, failures: 0 },
+    retention: { rolls: 0, captures: 0 },
   };
+
+  /*
+   * Roll retention goes first. What it trashes carries `deleted_at = now()`, so
+   * the erase loop below cannot select it for another TRASH_GRACE_DAYS. Wrapped
+   * like the two sweeps at the end: a failure here must not cost the purge its
+   * run.
+   */
+  const retentionDays = options.rollRetentionDays ?? 0;
+  if (retentionDays > 0) {
+    try {
+      result.retention = await expireClosedRolls(
+        ctx.db,
+        retentionDays,
+        ROLL_RETENTION_MAX_PER_RUN,
+        rollId,
+      );
+    } catch (err) {
+      log.error('roll retention pass failed', errorFields(err, log.level === 'debug'));
+    }
+  }
 
   /*
    * The captures this run has already given up on. Without it the loop cannot
@@ -384,11 +414,11 @@ export async function runPurge(
   return result;
 }
 
-export function purgeTrash(eraser: MediaEraser): JobHandler {
+export function purgeTrash(eraser: MediaEraser, options: PurgeOptions = {}): JobHandler {
   return async (payload: JobPayload, ctx: JobCtx): Promise<void> => {
     const rollId =
       typeof payload.rollId === 'string' && payload.rollId !== '' ? payload.rollId : null;
-    const result = await runPurge(eraser, ctx, rollId);
+    const result = await runPurge(eraser, ctx, rollId, options);
 
     const touched =
       result.captures +
@@ -397,7 +427,8 @@ export function purgeTrash(eraser: MediaEraser): JobHandler {
       result.derived.recaps +
       result.uploads.aborted +
       result.derived.failures +
-      result.uploads.failures;
+      result.uploads.failures +
+      result.retention.captures;
     if (touched > 0) {
       log.info('purge-trash finished', {
         captures: result.captures,
@@ -409,6 +440,8 @@ export function purgeTrash(eraser: MediaEraser): JobHandler {
         derivedFailures: result.derived.failures,
         uploadsAborted: result.uploads.aborted,
         uploadFailures: result.uploads.failures,
+        retentionRolls: result.retention.rolls,
+        retentionCaptures: result.retention.captures,
       });
     }
   };

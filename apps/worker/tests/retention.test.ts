@@ -183,6 +183,57 @@ describe('purge-trash', () => {
     expect(result.failures).toBe(1);
     expect(dropped).toEqual(['cap_ok_1', 'cap_ok_2']);
   });
+
+  /** Nothing expired; counts how often the roll retention pass opened its transaction. */
+  function retentionProbe(): { db: WorkerDatabase; passes: () => number } {
+    let passes = 0;
+    const db = fakePurgeDb([]);
+    Object.assign(db, {
+      transaction: async (): Promise<{ rolls: number; captures: number }> => {
+        passes += 1;
+        return { rolls: 2, captures: 9 };
+      },
+    });
+    return { db, passes: () => passes };
+  }
+
+  const idleEraser: MediaEraser = { eraseCapture: async () => 0, close: (): void => {} };
+
+  it('runs no roll retention pass unless days are configured', async () => {
+    for (const options of [undefined, {}, { rollRetentionDays: 0 }]) {
+      const probe = retentionProbe();
+      const result = await runPurge(idleEraser, fakeCtx(probe.db, { send: async () => ({}) }), null, options);
+
+      expect(probe.passes()).toBe(0);
+      expect(result.retention).toEqual({ rolls: 0, captures: 0 });
+    }
+  });
+
+  it('runs the roll retention pass once when days are configured, and reports it', async () => {
+    const probe = retentionProbe();
+    const result = await runPurge(idleEraser, fakeCtx(probe.db, { send: async () => ({}) }), null, {
+      rollRetentionDays: 30,
+    });
+
+    expect(probe.passes()).toBe(1);
+    expect(result.retention).toEqual({ rolls: 2, captures: 9 });
+  });
+
+  it('still purges the trash when the roll retention pass fails', async () => {
+    const db = fakePurgeDb([]);
+    Object.assign(db, {
+      transaction: async (): Promise<never> => {
+        throw new Error('deadlock detected');
+      },
+    });
+
+    const result = await runPurge(idleEraser, fakeCtx(db, { send: async () => ({}) }), null, {
+      rollRetentionDays: 30,
+    });
+
+    expect(result.retention).toEqual({ rolls: 0, captures: 0 });
+    expect(result.failures).toBe(0);
+  });
 });
 
 /* -------------------------------------------- the roll-level derivatives -- */
@@ -471,4 +522,23 @@ describe('worker configuration in production', () => {
   it('refuses a LOG_LEVEL it does not know', () => {
     expect(() => loadWorkerConfig({ LOG_LEVEL: 'chatty' })).toThrow(/LOG_LEVEL must be one of/);
   });
+
+  it('keeps closed rolls forever unless ROLL_RETENTION_DAYS says otherwise', () => {
+    const dev = { NODE_ENV: 'test' };
+    expect(loadWorkerConfig(dev).ROLL_RETENTION_DAYS).toBe(0);
+    expect(loadWorkerConfig({ ...dev, ROLL_RETENTION_DAYS: '' }).ROLL_RETENTION_DAYS).toBe(0);
+    expect(loadWorkerConfig({ ...dev, ROLL_RETENTION_DAYS: '  ' }).ROLL_RETENTION_DAYS).toBe(0);
+    expect(loadWorkerConfig({ ...dev, ROLL_RETENTION_DAYS: '0' }).ROLL_RETENTION_DAYS).toBe(0);
+    expect(loadWorkerConfig({ ...dev, ROLL_RETENTION_DAYS: '30' }).ROLL_RETENTION_DAYS).toBe(30);
+    expect(loadWorkerConfig({ ...dev, ROLL_RETENTION_DAYS: ' 365 ' }).ROLL_RETENTION_DAYS).toBe(365);
+  });
+
+  it.each(['thirty', '-1', '1.5', '30d', '1e2', '0x1e', '36501', '9999999'])(
+    'refuses ROLL_RETENTION_DAYS=%s instead of reading it as off',
+    (value) => {
+      expect(() => loadWorkerConfig({ NODE_ENV: 'test', ROLL_RETENTION_DAYS: value })).toThrow(
+        /ROLL_RETENTION_DAYS must be a whole number of days/,
+      );
+    },
+  );
 });

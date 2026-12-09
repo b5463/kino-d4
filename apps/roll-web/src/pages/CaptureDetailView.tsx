@@ -75,7 +75,7 @@ export function CaptureDetail({
 
   useEffect(() => setCapture(initialCapture), [initialCapture]);
 
-  const originals = useMemo(() => assetsByRole(capture, 'original-frame'), [capture.assets]);
+  const originals = useMemo(() => assetsByRole(capture, 'original-frame'), [capture]);
   const still = heroStill(capture);
   // Memoized on the assets, not rebuilt every render: a fresh array is a new
   // `frames` prop, and the player reads that as a new set of frames — it

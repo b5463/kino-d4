@@ -1740,32 +1740,36 @@ describe('the device upload budget at camera pace', () => {
   }
 
   /**
-   * Sixteen captures at three-second pacing, which is the run that used to fail.
+   * Sixteen captures inside one limiter window, which is the run that used to
+   * fail at three-second pacing.
    *
    * Sixteen is chosen against the old ceiling and not for roundness: it puts 80
    * requests on each of the three per-asset routes inside one 60 s window, so at
    * 60 the sixteenth capture could not have finished — the reported failure
-   * started at capture 16 of 22 — while at 120 there is room for 24. Pacing is
-   * against a fixed start time rather than a sleep between captures, so upload
-   * work cannot quietly stretch the interval out of the window.
+   * started at capture 16 of 22 — while at 120 there is room for 24.
+   *
+   * Back to back, with no pacing. The window is a Redis TTL, so there is no
+   * clock here to advance, and the test does not need one: the limiter counts
+   * requests per window, and the camera's 3 s pacing (48 s for sixteen) only
+   * ever decided that all 80 land in one window. Sending them at once lands
+   * them in one window too, 45 s sooner; the elapsed check below is what says
+   * so.
    */
-  it('takes a capture every three seconds with no 429 at all', async () => {
+  it('takes sixteen captures in one limiter window with no 429 at all', async () => {
     const camera = await registerAndOpen(SERIAL_PACE);
     const log: Attempt[] = [];
     const captureIds: string[] = [];
     const captures = 16;
-    const intervalMs = 3_000;
     const startedAt = Date.now();
 
     for (let sequence = 0; sequence < captures; sequence += 1) {
-      const due = startedAt + sequence * intervalMs;
-      const wait = due - Date.now();
-      if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
       captureIds.push(
         await shootOneCapture(camera.rollId, camera.token, camera.deviceId, sequence, log),
       );
     }
 
+    // One window: every request above was counted against the same budget.
+    expect(Date.now() - startedAt).toBeLessThan(60_000);
     expect(log.length / captures).toBe(17);
 
     const refused = log.filter((attempt) => attempt.status === 429);
@@ -1785,7 +1789,7 @@ describe('the device upload budget at camera pace', () => {
       .from(schema.captures)
       .where(eq(schema.captures.rollId, camera.rollId));
     expect(rows).toHaveLength(captures);
-  }, 300_000);
+  }, 60_000);
 
   /**
    * What a 429 costs. The firmware treats it as transient and retries the same

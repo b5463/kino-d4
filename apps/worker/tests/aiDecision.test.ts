@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { loadAiConfig, resolveAiDecision } from '../src/ai/provider';
+import { loadAiConfig, resolveAiDecision } from '../src/experimental/ai/provider';
 
 describe('AI enhancement gate (audit #62)', () => {
   it('defaults completely closed: empty environment reads as OFF', () => {

@@ -981,7 +981,8 @@ body[data-surface='guest'] .k-app:has(.photo-page) { display: flex; flex-directi
 /* NOT scoped to `.k-landing`. The recovery link on the no-capture gate used
    the same class and got no underline there, so the one way out of a dead end
    was painted as plain body text. */
-.k-landing-back { color: var(--k-ink); text-decoration: underline; text-underline-offset: 2px; }
+.k-landing-back,
+.k-landing-host { color: var(--k-ink); text-decoration: underline; text-underline-offset: 2px; }
 /* The one move a dead end offers: the gate's own key, so "what do I do now"
    is answered by something that looks pressed rather than read. */
 .k-gate-act {

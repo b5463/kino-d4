@@ -14,7 +14,18 @@ export interface HostRoll {
   fatal: ApiError | null;
   /** Read the roll and the first page again; the retry after a failed first load. */
   load: () => void;
+  /** When the roll was last read from the server (ms), or null before the first read. */
+  updatedAt: number | null;
 }
+
+/**
+ * How often the roll is re-read with no event to prompt it.
+ *
+ * The camera's heartbeat raises no event, so its status and queue only reach
+ * this page when the roll is read. Fifteen seconds matches the clock the
+ * dashboard already re-renders the camera's age on.
+ */
+export const HOST_ROLL_REFRESH_MS = 15_000;
 
 /**
  * The roll and its captures as the host dashboard holds them: the first load,
@@ -27,6 +38,7 @@ export function useHostRoll(
   api: HostApi,
   setError: (message: string | null) => void,
   setTitle: (title: string) => void,
+  refreshMs: number = HOST_ROLL_REFRESH_MS,
 ): HostRoll {
   const [roll, setRoll] = useState<HostRollView | null>(null);
   const [captures, setCaptures] = useState<HostCaptureView[]>([]);
@@ -34,6 +46,7 @@ export function useHostRoll(
   const [capturesCursor, setCapturesCursor] = useState<string | null>(null);
   const loadingMoreRef = useRef(false);
   const [fatal, setFatal] = useState<ApiError | null>(null);
+  const [updatedAt, setUpdatedAt] = useState<number | null>(null);
 
   /**
    * The first page of captures, and only the first page.
@@ -80,6 +93,7 @@ export function useHostRoll(
   const refresh = useCallback(async (): Promise<void> => {
     const next = await api.resolveSession();
     setRoll(next);
+    setUpdatedAt(Date.now());
     setTitle(next.title);
     await refreshCaptures(next.rollId);
   }, [api, refreshCaptures, setTitle]);
@@ -149,7 +163,11 @@ export function useHostRoll(
     if (rollId === undefined) return;
 
     const reconcile = (event: HostRollEvent): void => {
-      const refreshRoll = (): Promise<void> => api.getRoll(rollId).then(setRoll);
+      const refreshRoll = (): Promise<void> =>
+        api.getRoll(rollId).then((next) => {
+          setRoll(next);
+          setUpdatedAt(Date.now());
+        });
       const reads: Promise<unknown>[] = [];
       switch (event.type) {
         case 'roll.opened':
@@ -176,7 +194,35 @@ export function useHostRoll(
     return api.events(rollId, reconcile);
   }, [api, patchCapture, refreshCaptures, roll?.rollId]);
 
+  /**
+   * The timer read. Only the roll (status, counts, cameras), never the capture
+   * list: photos arrive over the event stream. Skipped while the tab is hidden.
+   * A refused credential ends the dashboard the same way the first load does:
+   * the host link was replaced on another device.
+   */
+  useEffect(() => {
+    const rollId = roll?.rollId;
+    if (rollId === undefined || fatal !== null || refreshMs <= 0) return;
+    const timer = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      api
+        .getRoll(rollId)
+        .then((next) => {
+          setRoll(next);
+          setUpdatedAt(Date.now());
+        })
+        .catch((caught: unknown) => {
+          if (caught instanceof ApiError && (caught.status === 401 || caught.status === 403)) {
+            setFatal(caught);
+          }
+          // Anything else: the age on screen keeps growing, which is the report.
+        });
+    }, refreshMs);
+    return () => clearInterval(timer);
+  }, [api, fatal, refreshMs, roll?.rollId]);
+
   return {
+    updatedAt,
     roll,
     setRoll,
     captures,

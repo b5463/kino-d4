@@ -1,3 +1,36 @@
+# Log redaction. A guest URL is /r/<slug> and the slug is the only credential
+# for an unlisted roll, so it must not sit in a log file. This is the DEFAULT
+# logger, on purpose: the site's `log` directive sends access lines to it, and
+# Caddy's own error lines (`http.log.error`, a 502 from a dead upstream) carry
+# the same `request` object and pass through the same filter.
+#
+#   request>uri        /r/<slug>/...          -> /r/REDACTED/...
+#                      /api/rolls/<slug>/...  -> /api/rolls/REDACTED/...
+#                      ?<anything>            -> ?REDACTED  (export signature,
+#                                                expires, download=1)
+#   Referer            replaced whole: it is a full /r/<slug> URL
+#   Location           the same two rewrites, for a redirect that names a slug
+#
+# Caddy 2.10.2 has no `multi_regexp` filter and takes one filter per field, so
+# the path and the query share one expression: two alternatives, each with its
+# own capture group, and ReplaceAll puts back whichever group matched.
+# Authorization, Cookie, Set-Cookie and Proxy-Authorization are redacted by
+# Caddy itself as long as `log_credentials` is not set under `servers`. It is
+# not. Roll ids, capture ids, asset ids and job ids stay readable.
+#
+# A site-level `log { ... }` with its own output or format creates a second
+# logger that does NOT inherit this filter. Keep the site directive bare.
+{
+	log {
+		format filter {
+			wrap json
+			request>uri regexp "^(/r/|/api/rolls/)[^/?]+|(\?).*$" "${1}${2}REDACTED"
+			request>headers>Referer replace REDACTED
+			resp_headers>Location regexp "(/r/|/api/rolls/)[^/?]+|(\?).*$" "${1}${2}REDACTED"
+		}
+	}
+}
+
 {$KINO_SITE_ADDRESS} {
 	encode zstd gzip {
 		# An explicit allow list instead of Caddy's default, whose `text/*` entry

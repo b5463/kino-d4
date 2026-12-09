@@ -27,6 +27,8 @@ import { studioDeviceRoutes } from './routes/studio-devices';
 import { deviceRollRoutes } from './routes/device-rolls';
 import { deviceCaptureRoutes } from './routes/device-captures';
 import { hostRollRoutes } from './routes/host-rolls';
+import { hostSessionRoutes } from './routes/host-session';
+import { hostCameraRoutes } from './routes/host-cameras';
 import { hostCaptureRoutes } from './routes/host-captures';
 import { hostExportRoutes } from './routes/host-export';
 import { hostEventRoutes } from './routes/host-events';
@@ -292,6 +294,8 @@ export function buildServer(config: ApiConfig = loadConfig()): FastifyInstance {
   app.register(deviceRollRoutes);
   app.register(deviceCaptureRoutes);
   app.register(hostRollRoutes);
+  app.register(hostSessionRoutes);
+  app.register(hostCameraRoutes);
   app.register(hostCaptureRoutes);
   app.register(hostExportRoutes);
   app.register(hostEventRoutes);

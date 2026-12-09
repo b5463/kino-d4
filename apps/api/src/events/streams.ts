@@ -145,9 +145,18 @@ export class StreamRegistry {
    * reconnects and meets the gate again.
    */
   closeGuestStreams(rollId: string): number {
+    return this.closeStreams(rollId, 'guest');
+  }
+
+  /** Ends every host stream of a roll. Called when the host link is replaced. */
+  closeHostStreams(rollId: string): number {
+    return this.closeStreams(rollId, 'host');
+  }
+
+  private closeStreams(rollId: string, audience: OpenStream['audience']): number {
     let ended = 0;
     for (const stream of [...this.streams]) {
-      if (stream.rollId !== rollId || stream.audience !== 'guest') continue;
+      if (stream.rollId !== rollId || stream.audience !== audience) continue;
       stream.close();
       ended += 1;
     }

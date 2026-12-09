@@ -288,7 +288,7 @@ hashes PINs, `src/auth/plugins.ts` turns both into Fastify preHandlers.
 | Scope | Credential | preHandler | Sets |
 | --- | --- | --- | --- |
 | device | `Authorization: Bearer kdt_...` | `requireDevice`, `requireDeviceRoll(param)` | `request.device` |
-| host | `Authorization: Bearer hrt_...` | `requireHost(param)`, `requireHostCapture(param)` | `request.roll`, `request.capture` |
+| host | `Authorization: Bearer hrt_...`, or the signed `kino_host` cookie | `requireHost(param)`, `requireHostCapture(param)`, `requireHostToken` | `request.roll`, `request.capture` |
 | guest | anonymous + signed PIN cookie | `guestRollAccess` | `request.roll` |
 
 A token is `<prefix>_<base64url of 32 random bytes>`; only its sha256 hash is
@@ -298,6 +298,46 @@ rather than a slow KDF on purpose: the secret is 256 bits of CSPRNG output, so
 there is nothing to brute-force. PINs are the opposite case and get salted
 scrypt, with the honest caveat that a 4-digit PIN is only ever as safe as the
 rate limiting in front of it (Task 36).
+
+### The host session cookie
+
+The source is split by scope: `auth/hostCredential.ts` (what a host credential
+is), `auth/hostGuards.ts`, `auth/deviceGuards.ts`, `auth/guestGuards.ts`,
+`auth/pinRoute.ts`, `auth/shared.ts`. `auth/plugins.ts` registers them and
+keeps the boot check.
+
+A host link carries the token in its URL fragment. The dashboard sends it once,
+as a bearer, to `POST /api/host/session`; the answer sets `kino_host` and the
+page keeps no copy. Before this the token sat in `localStorage`, where any
+script on the origin could read it.
+
+| Route | Auth | Notes |
+| --- | --- | --- |
+| `GET /api/host/session` | host | the dashboard payload plus `session: {cookie, keepSignedIn}` |
+| `POST /api/host/session` | host | body `{keepSignedIn?}` (default `true`); sets the cookie; same payload |
+| `DELETE /api/host/session` | none | clears the cookie; `204` |
+| `POST /api/host/rolls/:rollId/host-link` | host | replaces the host token → `{hostToken, hostUrl}`, `cache-control: no-store`; 5/min |
+
+- **Flags.** Signed with `COOKIE_SECRET`, `HttpOnly`, `SameSite=Strict`, `Path=/api`,
+  `Secure` whenever the request arrived over HTTPS. Value `p.<token>` lives 30
+  days; `s.<token>` is a browser-session cookie.
+- **The header.** A request authenticated by the cookie whose method is not
+  `GET`/`HEAD` must carry `x-kino-host` (any value) or it answers
+  `403 HOST_HEADER_REQUIRED`. `SameSite=Strict` already keeps the cookie off
+  cross-site requests; the header covers a same-site sibling origin. A bearer
+  request needs no header, and a bearer always wins over a cookie.
+- **The cookie holds the token itself**, not a server-side session id. There is
+  no session table: revoking is replacing the host link, which changes the
+  stored hash and so invalidates every cookie and every copy of the old link at
+  once. The trade is that a stolen cookie database is a stolen host token for
+  up to 30 days; the cookie is unreadable to script, which is the attack the
+  move closes.
+- **Replacing the link** (`reissueHostToken`, `rolls/rolls.ts`) swaps the hash
+  under a row lock, writes `roll.host-link-reissued` to `audit_events` with no
+  token and no hash, ends the roll's open host event streams, and moves the
+  caller's own cookie to the new token. Any host of the roll can do it; there
+  is no second factor to recover a roll whose only host link is lost and whose
+  every session has ended.
 
 ### Scope separation (07 §25)
 
@@ -342,6 +382,29 @@ writing `return rollOf(request)` would otherwise serve a guest the roll's host
 token hash and PIN hash. Two diagnostic routes (`/context`) do exactly that
 careless thing, and their tests assert no hash comes back — so reattaching one
 fails the suite instead of shipping.
+
+### Revoking a camera (`devices.token_revoked_at`)
+
+| Route | Auth | Notes |
+| --- | --- | --- |
+| `POST /api/host/rolls/:rollId/cameras/:deviceId/revoke` | host | the dashboard payload; `404 CAMERA_NOT_ON_ROLL` |
+| `POST /api/studio/devices/revoke` | provisioning token | body `{serial}` → `{deviceId, revoked}`; `404 DEVICE_NOT_FOUND` |
+
+Both set `devices.token_revoked_at` (migration `0016`, one nullable column).
+`requireDevice` then answers `401 INVALID_DEVICE_TOKEN`, which is the answer
+the camera already treats as "register again". The token hash is kept, so a
+revoked row is told apart from an unknown token in the logs and nowhere else.
+`revoked` is `false` on a second call: twice is once.
+
+A device token is not per roll, so a host revoking a camera on their roll stops
+it uploading to **every** roll on the server. That is the intent for a lost
+camera and a cost for a shared one; the host route is limited to cameras that
+created or joined that host's roll, and writes `roll.camera-revoked` with the
+device id as `target`.
+
+Registering the serial again clears the mark and issues a new token. Under
+`DEVICE_REGISTRATION_MODE=first-write-wins` a revoked serial is the one case a
+second registration is accepted.
 
 ### Device registration — read this before exposing it
 
@@ -631,6 +694,18 @@ each retry.
 
 `GET /api/device/rolls/current` also caps its result at 50 rolls: the query was
 unbounded and its consumer is a camera touchscreen that shows a handful.
+
+### Guest asset links are bound to the roll's session
+
+`GET /api/assets/:assetId/content` needs, from a guest, the signed access stamp
+cookie (`kino_rolls`) for the asset's roll: the cookie a browser gets by reading
+the roll through its current link. Without it the answer is
+`403 ACCESS_REVOKED`. Rolls at `access_epoch = 0` used to be exempt, which made
+every asset id a bearer link for as long as the roll lived. The URL is unchanged,
+so the PWA's cache-first asset cache keeps working; a cached picture is served
+from the cache and never reaches this check. Anything that fetches guest assets
+without first reading the roll (a script, a server-side fetch) must carry the
+cookie from that read.
 
 ### Revoking a guest link (`access_epoch`)
 
@@ -1115,9 +1190,10 @@ means there is nobody to count. The outage itself shows up in `/api/healthz`.
 | `POST /api/host/captures/:captureId/restore` | host (capture) | `deleted_at = NULL`, `visible` untouched; `capture.updated` |
 | `GET /api/host/captures/:captureId` | host (capture) | one row in the host list's shape |
 | `PATCH /api/host/captures/:captureId/playback` | host (capture) | `{fps?, loop?, direction?}`, REPLACED whole → `{captureId, playback}`; re-queues `render-wiggle-webp`, and `render-wiggle-mp4` only when that asset already exists; publishes `capture.updated` |
-| `POST /api/host/rolls/:rollId/export` | host | `202 {jobId}`, `Location:` the poll route |
-| `GET /api/host/rolls/:rollId/export/:jobId` | host | `{status, url?}`; the url is presigned, or `/content` when `OBJECT_DELIVERY=proxy` |
-| `GET /api/host/rolls/:rollId/export/:jobId/content` | host | streams the ZIP; `attachment; filename="kino-roll-<slug>-<date>.zip"` |
+| `POST /api/host/rolls/:rollId/export` | host | body `{fresh?}`; `202 {jobId, reused: false}` for a build, `200 {jobId, reused: true}` for a ZIP that still stands; `Location:` the poll route |
+| `GET /api/host/rolls/:rollId/export` | host | the newest job in the poll route's shape; `404 EXPORT_JOB_NOT_FOUND` when there has never been one |
+| `GET /api/host/rolls/:rollId/export/:jobId` | host | `{jobId, status, createdAt, finishedAt, url?}`, `cache-control: no-store`; the url is presigned, or a signed `/content` link when `OBJECT_DELIVERY=proxy` |
+| `GET /api/host/rolls/:rollId/export/:jobId/content` | host, or `?expires&signature` | streams the ZIP; `attachment; filename="kino-roll-<slug>-<date>.zip"`; 6/min |
 | `GET /api/host/rolls/:rollId/export/estimate` | host | `{files, bytes}` over ready assets of live captures |
 | `POST /api/host/rolls/:rollId/clear` | host | `deleted_at = now()` on every live capture; `capture.deleted` audit row per capture + one `roll.cleared`; one `roll.cleared` event |
 
@@ -1256,6 +1332,25 @@ is indistinguishable from one that never existed (`404 EXPORT_JOB_NOT_FOUND`).
 Neither route consults `downloadsEnabled`: that flag governs what **guests** may
 download, and a host who turned it off has not locked themselves out of their own
 photos.
+
+### A link the browser can follow, and a ZIP that is reused
+
+The dashboard no longer fetches the ZIP into the page: a full roll does not fit
+in a tab. In proxy delivery the poll route answers
+`/api/host/rolls/:rollId/export/:jobId/content?expires=<unix>&signature=<hex>`.
+The signature is HMAC-SHA256 over roll id, job id and expiry, with a key derived
+from `COOKIE_SECRET` (`signedExportContentUrl`, `exports/exports.ts`). It is
+valid 600 s (`EXPORT_LINK_TTL_SECONDS`), opens that one job and nothing else,
+and a bad or expired one answers `403 EXPORT_LINK_EXPIRED`. The dashboard asks
+for a new link at each click. The request log redacts `signature=`
+(`redactSlug`, `logging.ts`).
+
+`POST …/export` returns the newest `done` job instead of queueing a build when
+all of these hold: it finished under 24 h ago (`EXPORT_REUSE_HOURS`), its object
+is in storage, no capture was created after it, and no `capture.deleted`,
+`capture.restored`, `roll.cleared` or `roll.retention-expired` audit row is
+newer than it. `{fresh: true}` skips the check. A hidden photo is still in the
+host's ZIP, so hiding does not invalidate one.
 
 ### Known gap
 

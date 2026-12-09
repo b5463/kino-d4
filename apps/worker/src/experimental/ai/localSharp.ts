@@ -1,3 +1,5 @@
+// QUARANTINED with `ai-enhance` (experimental/aiEnhance.ts): no producer, not
+// registered. See experimental/index.ts.
 // The local enhancement provider (audit #62): sharp, in-process, no model
 // and no network. It exists because the first backend behind the contract
 // should be the one that cannot hallucinate — every operation here is a
@@ -8,7 +10,7 @@
 // possible"): the grain field is seeded from the capture id, so the same
 // capture and the same plan produce the same bytes.
 import sharp from 'sharp';
-import { SHARP_INPUT } from '../images/decode';
+import { SHARP_INPUT } from '../../images/decode';
 import type { EnhanceProvider, EnhanceRequest, EnhanceResult } from './provider';
 import type { EnhancePlan, WiggleSafeOperation } from './presets';
 

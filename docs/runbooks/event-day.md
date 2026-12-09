@@ -178,7 +178,8 @@ roll.
 **If not:** the QR is built from `PUBLIC_BASE_URL`. A QR that opens a LAN
 address, a `localhost` or the wrong host means `infra/.env.production` is wrong;
 fix it, `deploy.ps1 up -Relay` again, and create the roll after the fix — a roll
-created with the wrong base URL keeps the wrong link.
+created with the wrong base URL keeps the wrong link. The host creates the roll
+at `https://kino.acronym.sk/host/new`; no operator step is involved.
 
 ### K. One real physical-shutter photograph appears on the phone
 
@@ -257,7 +258,15 @@ because of a network fault. If it is rising, photography is working.
 Nothing, during the party, beyond noticing. There is no manual enqueue, and
 there is no command that pushes a backlog: the camera's own timer resumes and
 works its queue when the server answers again. **Paused** is the single
-exception, and it is a Studio job over USB, not a server job.
+exception, and it is a Studio job over USB, not a server job. A host can cause
+it on purpose: **Remove camera** on the dashboard revokes that camera's
+credential, and the camera then shows **Paused** until it is set up again.
+
+What the host does without the operator, from the dashboard: start the roll,
+replace a lost or leaked host link, remove a camera, hide and delete photos,
+download the ZIP. The steps are in [`HOST_GUIDE.md`](../roll/HOST_GUIDE.md). The
+operator is needed for one host problem only: a host with no link who is signed
+in on no device.
 
 If the PC has to be rebooted mid-event, that is allowed and it is not an
 emergency. Bring the stack back with `deploy.ps1 up -Relay` and the cameras

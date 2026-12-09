@@ -258,8 +258,6 @@ export function useRollEvents(
       slots.delete(captureId);
     };
 
-    let connect: () => void;
-
     const scheduleReconnect = (): void => {
       closeSource();
       if (stopped || gone || paused || reconnectTimer !== null) return;
@@ -273,7 +271,8 @@ export function useRollEvents(
       }, delay);
     };
 
-    connect = (): void => {
+    // `scheduleReconnect` above calls this from a timer, after it is defined.
+    const connect = (): void => {
       if (stopped || gone || paused || source !== null) return;
       try {
         source = api.events(slug);

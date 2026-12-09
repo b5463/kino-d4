@@ -4,8 +4,8 @@ import { LandingPage } from './pages/LandingPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 
 /**
- * Five routes: the landing page at `/`, the guest feed, one capture, the
- * display mode and the host dashboard. No router dependency was named for
+ * Six routes: the landing page at `/`, the guest feed, one capture, the
+ * display mode, the host dashboard and the page that starts a roll. No router dependency was named for
  * roll-web (`react`, `react-dom`, `@tanstack/react-virtual`, `vite-plugin-pwa`,
  * `@kino/schemas`, `@kino/media` is the full list), so this is a small
  * hand-rolled matcher rather than an unlisted `react-router-dom`.
@@ -33,6 +33,9 @@ const RollDisplayPage = lazy(async () => ({
 const HostDashboardPage = lazy(async () => ({
   default: (await import('./pages/HostDashboardPage')).HostDashboardPage,
 }));
+const NewRollPage = lazy(async () => ({
+  default: (await import('./pages/NewRollPage')).NewRollPage,
+}));
 
 export type Route =
   | { name: 'landing' }
@@ -40,6 +43,7 @@ export type Route =
   | { name: 'roll-display'; slug: string }
   | { name: 'capture-detail'; slug: string; captureId: string }
   | { name: 'host-dashboard' }
+  | { name: 'host-new' }
   | { name: 'not-found'; pathname: string };
 
 /** Decodes one path segment the way `history`/`location.pathname` leaves it encoded. */
@@ -56,6 +60,10 @@ export function matchRoute(pathname: string): Route {
 
   if (parts[0] === 'host' && parts.length === 1) {
     return { name: 'host-dashboard' };
+  }
+
+  if (parts[0] === 'host' && parts.length === 2 && parts[1] === 'new') {
+    return { name: 'host-new' };
   }
 
   if (parts[0] === 'r' && parts.length === 2 && parts[1] !== undefined) {
@@ -148,7 +156,7 @@ function useLocationPathname(): string {
 
 /** Guest routes are the dark image browser; `/host` stays the light operator page. */
 function surfaceOf(name: Route['name']): 'guest' | 'host' {
-  return name === 'host-dashboard' ? 'host' : 'guest';
+  return name === 'host-dashboard' || name === 'host-new' ? 'host' : 'guest';
 }
 
 export function AppRoutes() {
@@ -235,6 +243,8 @@ function pageFor(route: Route) {
       return <CaptureDetailPage slug={route.slug} captureId={route.captureId} />;
     case 'host-dashboard':
       return <HostDashboardPage />;
+    case 'host-new':
+      return <NewRollPage />;
     case 'not-found':
       return <NotFoundPage pathname={route.pathname} />;
   }

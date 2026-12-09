@@ -8,7 +8,6 @@ import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { UnrecoverableError } from 'bullmq';
 import { ZipFile } from 'yazl';
 import { assets, captures, exportJobs } from '../db/schema';
-import { exportObjectKey } from '../storage/derived';
 import { errorFields, log } from '../log';
 import { truncateError } from './events';
 import { jobRowIdOf, loadRollCaptures, requireRollId } from './roll';
@@ -423,22 +422,5 @@ async function writeAndStoreExport(ctx: JobCtx, rollId: string, jobId: string): 
   }
 }
 
-/** Where the ZIP of one job would be, for a caller that has the ids. */
-export function exportKeyFor(rollId: string, jobId: string): string {
-  return exportObjectKey(rollId, jobId);
-}
-
 /** The statuses a live export row can be in, mirrored from the API's own list. */
 export const EXPORT_LIVE_STATUSES = ['queued', 'running'] as const;
-
-/** Whether a roll currently has an export in flight. Used by tests and by logs. */
-export async function hasLiveExport(db: WorkerDatabase, rollId: string): Promise<boolean> {
-  const rows = await db
-    .select({ id: exportJobs.id })
-    .from(exportJobs)
-    .where(
-      and(eq(exportJobs.rollId, rollId), inArray(exportJobs.status, [...EXPORT_LIVE_STATUSES])),
-    )
-    .limit(1);
-  return rows.length > 0;
-}

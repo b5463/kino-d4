@@ -21,7 +21,15 @@ export interface WorkerConfig {
   S3_REGION: string;
   /** Same names and same meaning as the API's, so one value turns both down. */
   LOG_LEVEL: LogLevel;
+  /**
+   * Days a closed or archived roll keeps its captures before the daily purge
+   * moves them to the trash (jobs/retainRolls.ts). 0 = keep forever, the default.
+   */
+  ROLL_RETENTION_DAYS: number;
 }
+
+/** 100 years. Past this the value is a typo, not a policy. */
+export const ROLL_RETENTION_DAYS_MAX = 36_500;
 
 /** The API's list (apps/api/src/config.ts): the only NODE_ENVs the dev defaults may run under. */
 const DEV_ENVIRONMENTS: ReadonlySet<string> = new Set(['development', 'test']);
@@ -38,6 +46,7 @@ const DEFAULTS: WorkerConfig = {
   // MinIO ignores the region but the AWS SDK requires one to sign requests.
   S3_REGION: 'us-east-1',
   LOG_LEVEL: 'info',
+  ROLL_RETENTION_DAYS: 0,
 };
 
 /**
@@ -48,7 +57,7 @@ const DEFAULTS: WorkerConfig = {
  * purpose: their defaults are names, not secrets, and a production deployment
  * that keeps the bucket called `kino-media` has not left a door open.
  */
-/** Every variable whose value is a plain string, i.e. all but `LOG_LEVEL`. */
+/** Every variable whose value is a plain string: all but `LOG_LEVEL` and `ROLL_RETENTION_DAYS`. */
 const STRING_KEYS = [
   'DATABASE_URL',
   'REDIS_URL',
@@ -168,6 +177,19 @@ export function loadWorkerConfig(env: NodeJS.ProcessEnv = process.env): WorkerCo
       );
     }
     config.LOG_LEVEL = level;
+  }
+
+  // Unset, blank and 0 all mean off. Anything else must be a whole day count:
+  // a typo that read as "off" would keep photos a host was told are deleted.
+  const retention = env['ROLL_RETENTION_DAYS']?.trim();
+  if (retention !== undefined && retention !== '') {
+    const days = /^\d{1,6}$/.test(retention) ? Number(retention) : Number.NaN;
+    if (!Number.isInteger(days) || days > ROLL_RETENTION_DAYS_MAX) {
+      throw new Error(
+        `Invalid worker configuration: ROLL_RETENTION_DAYS must be a whole number of days from 1 to ${String(ROLL_RETENTION_DAYS_MAX)}, or 0 or unset to keep closed rolls forever`,
+      );
+    }
+    config.ROLL_RETENTION_DAYS = days;
   }
 
   /*
