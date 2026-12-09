@@ -2,6 +2,15 @@
 
 This log tracks released design-package versions inside the physical revision named in [`REVISION`](REVISION). Numbered engineering change notices carry the reason, evidence, and compatibility decision for each change.
 
+## Unreleased
+
+- Folder layout only, no design change (#283). `README.md` is the entry page: the build on the bench, where the order package, print files, assembly and test records are, the state of every board and body, and what the part and board codes mean. `pcb/README.md` lists the three boards and their state.
+- `pcb/kino-d4-mainboard-rev1/` moved to `pcb/superseded/mainboard-rev1/`. Its `FOUR_XIAO_CARRIER_PROPOSAL.md` moved to `pcb/kino-d4-carrier-a0/`, the board it specifies.
+- `pcb/kino-d4-carrier-a0/`: `RELEASE-REVIEW.md` and `A02-REVIEW.md` moved to `history/`; four unreferenced `outputs/page-*.png` removed.
+- `pcb/kino-d4-dev-carrier/outputs/`: the twelve printable fit models moved to `outputs/fit-prints/`; `design/print3d.py` writes there.
+- `ECN_TEMPLATE.md` moved to `changes/ECN-TEMPLATE.md`.
+- `revisions/D4-V1.md` pointed at `manifest.json` for the design-package version; it said 0.1.3.
+
 ## 0.1.10 - 2026-11-20
 
 Status: a third CAD package for the dev carrier stack, twenty-first cut generated and gated after the first coupons and the first button printed (shrink 0.2 % measured, the pocket loose, the screw-based hold and the retainer cup refused; the button now one part under the face); the second round of coupons prints before the body.
@@ -123,7 +132,7 @@ Status: carrier A0.1 partial routing review rejected; no fabrication release.
 - Placed 39 footprints on the front and 208 on the back, with four XIAOs at the enclosure's 22 mm pitch. Added partial routing and ground pours in a separate working PCB, preserving the original capture.
 - Applied black-mask / white-silk / ENIG intent and checked nominal 0.13 mm mask gaps. Added the supplied ODD JOBS symbol and visible A0.1 draft identity. Fixed through-hole mask-layer transfer and documented purpose-based ground vias and thermal relief.
 - Current DRC: four USB hole-clearance errors, one starved thermal, one dangling trace and 67 unconnected items. ERC remains zero; 878 schematic/PCB pads agree. These are not manufacturing acceptance results.
-- Applied the user's ODD JOBS standard and recorded rejecting power-startup, switching-layout, ground-reference, BOM, firmware and mechanical findings in the [release review](pcb/kino-d4-carrier-a0/RELEASE-REVIEW.md). No order files released.
+- Applied the user's ODD JOBS standard and recorded rejecting power-startup, switching-layout, ground-reference, BOM, firmware and mechanical findings in the [release review](pcb/kino-d4-carrier-a0/history/A0.1-REVIEW-do-not-order.md). No order files released.
 
 Engineering change notice: [ECN-0007](changes/ECN-0007-four-xiao-carrier-proposal.md). Tracking: [issue #232](https://github.com/b5463/kino-d4/issues/232).
 

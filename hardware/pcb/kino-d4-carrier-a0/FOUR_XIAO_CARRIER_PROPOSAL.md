@@ -2,7 +2,7 @@
 
 Date: 2026-09-28; updated 2026-09-29. Status: **Requirements reference; NOT FOR FABRICATION.**
 
-Implementation: [carrier A0 schematic and P4-sized placement study](../../kino-d4-carrier-a0/README.md). The carrier must now fit the P4 envelope and mount to its onboard inserts; this supersedes earlier outline-growth assumptions.
+Implementation: [carrier A0 schematic and P4-sized placement study](README.md). The carrier must now fit the P4 envelope and mount to its onboard inserts; this supersedes earlier outline-growth assumptions.
 
 The user requested four XIAOs mounted directly on a carrier, a matching 26-pin P4 header, integrated charging, battery retention, and useful additions for the first PCB. The body and battery may change to accommodate it. On 2026-09-28 the user confirmed all six additional features below as first-board requirements, alongside the already confirmed IMU. This proposal refines the existing Phase 1 architecture; it is not an electrically complete schematic or routed PCB. See draft ECN-0007.
 

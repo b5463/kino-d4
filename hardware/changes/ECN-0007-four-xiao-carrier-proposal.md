@@ -13,7 +13,7 @@
 
 The user requests four XIAO boards directly on a carrier, a matching 26-pin P4 header, integrated charging and battery retention. Body and battery changes are permitted. The proposal uses replaceable sockets, a 2×13 2.54 mm IDC interface, independent protected camera supplies, battery monitoring, service access and expansion connections.
 
-The detailed proposal is [FOUR_XIAO_CARRIER_PROPOSAL.md](../pcb/kino-d4-mainboard-rev1/docs/FOUR_XIAO_CARRIER_PROPOSAL.md). It replaces neither the existing cabled Phase 1 architecture nor the released body dimensions until implementation and review.
+The detailed proposal is [FOUR_XIAO_CARRIER_PROPOSAL.md](../pcb/kino-d4-carrier-a0/FOUR_XIAO_CARRIER_PROPOSAL.md). It replaces neither the existing cabled Phase 1 architecture nor the released body dimensions until implementation and review.
 
 ## Evidence and compatibility
 
@@ -29,7 +29,7 @@ Resolve USB backfeed, powered-off signal isolation, hardware load disconnect and
 
 ## Decision
 
-Update, design package 0.1.8: the A0.2 power stages were reworked against the manufacturer data and the ODD JOBS standard, as recorded in the [A0.2 review](../pcb/kino-d4-carrier-a0/A02-REVIEW.md).
+Update, design package 0.1.8: the A0.2 power stages were reworked against the manufacturer data and the ODD JOBS standard, as recorded in the [A0.2 review](../pcb/kino-d4-carrier-a0/history/A0.2-REVIEW-superseded.md).
 - **Charging:** the charger now charges with the camera off and has a fitted thermistor window.
 - **Fuel gauge:** it is wired high side as TI specifies.
 - **Pack path:** the pack connector sits beside the charger, and the fuse and shunt form a 12 mm chain.
@@ -40,9 +40,9 @@ Update, design package 0.1.8: the A0.2 power stages were reworked against the ma
 
 The board remains rejected for ordering. Open items are routing, the battery pack selection, the input-current firmware policy, carrier firmware, and physical qualification.
 
-Update, design package 0.1.7: [A0.2 review](../pcb/kino-d4-carrier-a0/A02-REVIEW.md) supersedes A0.1 as the working design. 250 footprints use both faces (75 front / 175 back); power blocks and manual critical routes were reworked while In1 remains a ground-only reference. Reference fields are outside component footprints and bank labels are aligned. Printed functional labels clear the component bodies and use 1.0 mm text / 0.15 mm stroke. Added an asymmetric sense/test pogo area and optional I2C/sync flash-driver logic connection, and corrected BQ25798 VAC2 to the input rail following TI table 7-5. The four camera datums and P4 envelope remain unchanged. This is still rejected for ordering: routing, input-current policy, autonomous charging, final BOM, firmware and physical qualification remain open. See the current A02 verification reports for counts; A0.1 reports below are historical.
+Update, design package 0.1.7: [A0.2 review](../pcb/kino-d4-carrier-a0/history/A0.2-REVIEW-superseded.md) supersedes A0.1 as the working design. 250 footprints use both faces (75 front / 175 back); power blocks and manual critical routes were reworked while In1 remains a ground-only reference. Reference fields are outside component footprints and bank labels are aligned. Printed functional labels clear the component bodies and use 1.0 mm text / 0.15 mm stroke. Added an asymmetric sense/test pogo area and optional I2C/sync flash-driver logic connection, and corrected BQ25798 VAC2 to the input rail following TI table 7-5. The four camera datums and P4 envelope remain unchanged. This is still rejected for ordering: routing, input-current policy, autonomous charging, final BOM, firmware and physical qualification remain open. See the current A02 verification reports for counts; A0.1 reports below are historical.
 
-Update, design package 0.1.6: the separate A0.1 working PCB places components on both faces, matches the 22 mm wigglegram pitch, carries the user-supplied ODD JOBS symbol and has partial routing with black-mask manufacturing intent. The [strict review](../pcb/kino-d4-carrier-a0/RELEASE-REVIEW.md) applies the supplied ODD JOBS standard and rejects the current layout for ordering: charger startup/input limiting, switching loops, the ground reference, unfinished routing, final BOM, firmware and physical stack need resolution. DRC has six violations and 67 unconnected items. This is not a released EVT board.
+Update, design package 0.1.6: the separate A0.1 working PCB places components on both faces, matches the 22 mm wigglegram pitch, carries the user-supplied ODD JOBS symbol and has partial routing with black-mask manufacturing intent. The [strict review](../pcb/kino-d4-carrier-a0/history/A0.1-REVIEW-do-not-order.md) applies the supplied ODD JOBS standard and rejects the current layout for ordering: charger startup/input limiting, switching loops, the ground reference, unfinished routing, final BOM, firmware and physical stack need resolution. DRC has six violations and 67 unconnected items. This is not a released EVT board.
 
 Feature scope is confirmed. The [A0 engineering package](../pcb/kino-d4-carrier-a0/README.md) adds an editable 14-page schematic and 247-footprint, unrouted PCB under design-package version 0.1.5. This does not change the physical hardware revision or supersede existing CAD releases. ERC passes with intended supply declarations; 878 schematic/PCB pads and the firmware header map agree. DRC and physical acceptance do not pass.
 

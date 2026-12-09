@@ -8,7 +8,7 @@ owner's and go in as they come (see the last section).
 ## The boards
 
 - **Mainboard rev 1**, the first idea: one board for everything.
-  `../hardware/pcb/kino-d4-mainboard-rev1/outputs/KINO_D4_Mainboard_Rev1-envelope.png`,
+  `../hardware/pcb/superseded/mainboard-rev1/outputs/KINO_D4_Mainboard_Rev1-envelope.png`,
   the placement in `KINO_D4_Mainboard_Rev1-placement.svg`. Its ECN:
   `../hardware/changes/ECN-0000-initial-baseline.md`.
 - **The JP1 header**, corrected twice against the P4's drawing and then the

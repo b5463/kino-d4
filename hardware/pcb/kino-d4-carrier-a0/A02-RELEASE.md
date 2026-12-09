@@ -2,7 +2,7 @@
 
 **Final status: READY FOR FABRICATION WITH SPECIFIC MANUAL CHECKS**
 
-The board files are complete and checked: every connection routed, DRC, ERC and the board-to-netlist comparison clean, Gerbers regenerated from the board byte-identical. Order only after the [manual checks before ordering](#11-release-matrix-and-manual-checks). The bench tests in the same section come after the first boards arrive. Board revision CARRIER A0.2, date code 2026-10, design package 0.1.8. The [30 September review](A02-REVIEW.md) is superseded.
+The board files are complete and checked: every connection routed, DRC, ERC and the board-to-netlist comparison clean, Gerbers regenerated from the board byte-identical. Order only after the [manual checks before ordering](#11-release-matrix-and-manual-checks). The bench tests in the same section come after the first boards arrive. Board revision CARRIER A0.2, date code 2026-10, design package 0.1.8. The [30 September review](history/A0.2-REVIEW-superseded.md) is superseded.
 
 **Change after release, 3 October 2026:** the three back cable connectors J1300 (POWER), J102 (3V3 I2C) and J800 (RTC BACKUP) now sit on one row, with their four routes redrawn and their labels on one line (`place_a02_connector_row.py`). DRC, the board-to-netlist comparison, the routing audit and the fab package were re-run on the changed board; the status below is unchanged.
 
