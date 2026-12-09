@@ -297,7 +297,7 @@ describe('telemetry tap: uploads + sd + fw', () => {
     dev.onTelemetry((e) => events.push(e));
     try {
       await client.request(Cmd.ENTER_MAINTENANCE, {});
-      await client.request(Cmd.FW_BEGIN, { target: 'cam1', size: 16, sha256: 'x', version: '0.2.0' });
+      await client.request(Cmd.FW_BEGIN, { target: 'cam1', size: 16, sha256: 'a'.repeat(64), version: '0.2.0' });
       await client.request(Cmd.FW_ABORT, {});
 
       const fwEvents = events.filter((e): e is Extract<TwinTelemetry, { t: 'fw' }> => e.t === 'fw');

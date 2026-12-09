@@ -20,6 +20,8 @@ type UsSegment = [start: number, end: number];
  * size `period` — two segments when the arc crosses the period boundary.
  */
 function wrapSegments(start: number, len: number, period: number): UsSegment[] {
+  // An arc at least one period long covers the circle once, not twice.
+  if (len >= period) return [[0, period]];
   const s = ((start % period) + period) % period;
   const e = s + len;
   if (e <= period) return [[s, e]];

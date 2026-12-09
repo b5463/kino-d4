@@ -6,25 +6,13 @@
 // channel carries the same bytes a serial cable would (§10/§20), and Task 8's
 // SimRecorder taps them through noteIn/noteOut exactly for this wiring.
 import { TWIN_CHANNEL } from '@kino/kdp';
+import type { TwinWireMsg } from '@kino/kdp';
 import type { TwinSimulator } from './TwinSimulator';
 import type { SimRecorder } from './recorder';
 
-// Mirrors BroadcastTransport's WireMsg shape. That type itself is
-// deliberately not exported across the package boundary (kdp's index only
-// exports TWIN_CHANNEL and the class), so it is redeclared locally — the
-// same structural-duplication call this engine already makes for
-// MockDeviceLike's shape and test-fixtures' CamFault values, rather than
-// reaching into another package's private types.
-type WireMsg =
-  | { t: 'probe' }
-  | { t: 'present' }
-  | { t: 'connect'; client: string }
-  | { t: 'accept'; client: string }
-  | { t: 'busy'; client: string; reason: 'booting' | 'connected' }
-  | { t: 'ping'; client: string }
-  | { t: 'pong'; client: string }
-  | { t: 'data'; from: 'host' | 'device'; client: string; bytes: number[] }
-  | { t: 'close'; client: string; reason?: string };
+// The wire vocabulary is kdp's own type, so the two ends of the channel
+// cannot drift apart at compile time.
+type WireMsg = TwinWireMsg;
 
 /** Matches MockTransport's hardcoded reboot-close reason — reboot parity (brief §). */
 const REBOOT_REASON = 'KINO is rebooting';

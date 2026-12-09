@@ -111,6 +111,8 @@ export async function attachComponentMesh(
 ): Promise<boolean> {
   const provider = providers.get(componentId);
   if (!provider) return false;
+  // Nothing to swap: do not fetch and parse a mesh only to drop it.
+  if (!group.getObjectByName('body')) return false;
 
   let mesh: THREE.Object3D;
   try {
@@ -122,7 +124,12 @@ export async function attachComponentMesh(
   }
 
   const body = group.getObjectByName('body');
-  if (!body) return false;
+  if (!body) {
+    // The body went away during the load. The mesh was loaded for this call
+    // and nothing else holds it, so its geometry goes here or never.
+    disposeProxy(mesh);
+    return false;
+  }
 
   fitMeshToBox(mesh, sizeMm);
   mesh.name = 'body';

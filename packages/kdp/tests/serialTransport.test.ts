@@ -2,7 +2,7 @@
 // (issue #80): until now nothing tested the class Studio uses for physical
 // hardware. The fake models the parts of the contract that matter — chunked
 // reads, a stream that dies mid-session, and write backpressure.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { KINO_SERIAL_OPTIONS, SerialTransport } from '../src/transport/SerialTransport';
 
 class FakeSerialPort {
@@ -51,6 +51,19 @@ class FakeSerialPort {
 
   die(message: string) {
     this.control.error(new Error(message));
+  }
+
+  /** A line error as Web Serial reports it: this stream ends, the port hands out a new one. */
+  glitch(name: string) {
+    const old = this.control;
+    this.readable = new ReadableStream<Uint8Array>({
+      start: (c) => {
+        this.control = c;
+      },
+    });
+    const err = new Error(name);
+    err.name = name;
+    old.error(err);
   }
 
   async close(): Promise<void> {
@@ -140,5 +153,54 @@ describe('SerialTransport', () => {
     await t.close();
     await tick();
     expect(closes).toBe(1);
+  });
+
+  it('keeps the port through a recoverable line error', async () => {
+    const fake = new FakeSerialPort();
+    const t = new SerialTransport(asPort(fake));
+    const seen: number[] = [];
+    const closes: Array<string | undefined> = [];
+    t.onData((d) => seen.push(...d));
+    t.onClose((r) => closes.push(r));
+    await t.open();
+
+    fake.push(new Uint8Array([1]));
+    await tick();
+    fake.glitch('BufferOverrunError');
+    await tick();
+    fake.push(new Uint8Array([2]));
+    await tick();
+
+    expect(seen).toEqual([1, 2]);
+    expect(closes).toEqual([]);
+    expect(fake.closeCalls).toBe(0);
+    await t.close();
+  });
+
+  it('a data handler that throws does not close the port', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const fake = new FakeSerialPort();
+    const t = new SerialTransport(asPort(fake));
+    const seen: number[] = [];
+    let closed = false;
+    t.onData((d) => {
+      seen.push(...d);
+      if (d[0] === 1) throw new Error('consumer bug');
+    });
+    t.onClose(() => {
+      closed = true;
+    });
+    await t.open();
+
+    fake.push(new Uint8Array([1]));
+    await tick();
+    fake.push(new Uint8Array([2]));
+    await tick();
+
+    expect(seen).toEqual([1, 2]);
+    expect(closed).toBe(false);
+    expect(fake.closeCalls).toBe(0);
+    errors.mockRestore();
+    await t.close();
   });
 });

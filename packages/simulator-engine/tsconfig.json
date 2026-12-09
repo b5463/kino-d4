@@ -8,8 +8,10 @@
     // only way to typecheck cleanly against their raw src.
     "noUncheckedIndexedAccess": false,
 
-    // No @types/node in this monorepo; setTimeout/clearTimeout/queueMicrotask
-    // come from the DOM lib instead, same as @kino/kdp and @kino/test-fixtures.
+    // This package runs in the browser, so setTimeout/clearTimeout/
+    // queueMicrotask are typed by the DOM lib, same as @kino/kdp and
+    // @kino/test-fixtures. @types/node exists in the root node_modules
+    // (hoisted) but is not a dependency here; do not lean on it.
     "lib": ["ES2022", "DOM", "DOM.Iterable"]
   },
   // KDP is consumed as raw TypeScript (via @kino/test-fixtures), so its Web

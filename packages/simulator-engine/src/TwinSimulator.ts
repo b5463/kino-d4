@@ -160,6 +160,10 @@ export class TwinSimulator {
     this.stopPowerSampling();
     this.unsubscribeTelemetry();
     this.listeners.clear();
+    // The device belongs to this simulator. Its reply, capture and lifecycle
+    // timers would otherwise keep running, and keep a process up, after it.
+    this.device.detach();
+    this.device.cancelInFlightCaptures();
   }
 
   private emit(event: SimEvent): void {
@@ -212,13 +216,15 @@ export class TwinSimulator {
 
   /** §15/§7: one computePower call against the Twin's current activity, emitted as a 'power' SimEvent. */
   private samplePower(): void {
-    const activity = this.deriveActivity();
+    // One snapshot per sample: it copies every camera's state.
+    const snap = this.device.twinSnapshot();
+    const activity = this.deriveActivity(snap);
     const nowMs = this.now();
     // audit #57: one battery truth. The device's own (slowly draining)
     // battery voltage seeds the engine's state of charge through the same
     // linear map GET_POWER_STATUS uses, so the protocol answer and this
     // sample can never tell two different stories about the pack.
-    const batteryV = this.device.twinSnapshot().batteryV;
+    const batteryV = snap.batteryV;
     const soc = Math.min(1, Math.max(0, (batteryV - 3.3) / (4.2 - 3.3)));
     const sample = computePower(this.profile.power, this.profile.power.loads, activity, {
       overAsinceMs: this.overAsinceMs,
@@ -251,8 +257,7 @@ export class TwinSimulator {
    * flash-disabling scenario is armed. Charging has no device signal at all
    * yet (no USB-insertion concept exists), so it always reads 0 for now.
    */
-  private deriveActivity(): ActivityState {
-    const snap = this.device.twinSnapshot();
+  private deriveActivity(snap: TwinSnapshot): ActivityState {
     const p4On = this.stage !== 'POWER_OFF';
 
     const camsOn = p4On

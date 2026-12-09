@@ -8,7 +8,7 @@ import { z } from 'zod';
 import { defineSchema } from '@kino/schemas';
 import { D4_V1 } from '@kino/hardware-profiles';
 import type { CamId } from '@kino/kdp';
-import type { CamFault } from '@kino/test-fixtures';
+import { CAM_FAULTS } from '@kino/test-fixtures';
 import type { TwinSimulator } from './TwinSimulator';
 import type { SimEvent } from './events';
 
@@ -34,20 +34,6 @@ export function base64ToBytes(b64: string): Uint8Array {
 // Mirrors @kino/kdp's CamId union: kept local because zod's `enum` needs a
 // literal tuple, not the mutable `CamId[]` that `CAM_IDS` actually exports.
 const CAM_ID_VALUES = ['cam1', 'cam2', 'cam3', 'cam4'] as const satisfies readonly CamId[];
-// Mirrors @kino/test-fixtures' CamFault union, for the same reason — that
-// package exports CamFault only as a type, with no matching runtime array.
-const CAM_FAULT_VALUES = [
-  'offline',
-  'power-open',
-  'sensor-missing',
-  'no-vsync',
-  'slow-uart',
-  'crc-noise',
-  'af-fail',
-  'vcm-stuck',
-  'af-timeout',
-  'af-hunt',
-] as const satisfies readonly CamFault[];
 
 const inEvent = z.object({ atMs: z.number(), kind: z.literal('in'), b64: z.string() }).passthrough();
 const outEvent = z.object({ atMs: z.number(), kind: z.literal('out'), b64: z.string() }).passthrough();
@@ -70,7 +56,7 @@ const camFaultEvent = z
     kind: z.literal('fault'),
     op: z.literal('camFault'),
     cam: z.enum(CAM_ID_VALUES),
-    fault: z.union([z.enum(CAM_FAULT_VALUES), z.null()]),
+    fault: z.union([z.enum(CAM_FAULTS), z.null()]),
   })
   .passthrough();
 const simEvent = z
@@ -121,6 +107,7 @@ export class SimRecorder {
   private readonly seed: number;
   private events: SimSessionEvent[] = [];
   private powerProfileId: string | null = null;
+  private readonly unsubscribe: () => void;
 
   /**
    * Taps `sim.onEvent` — the one stream that already carries both
@@ -134,7 +121,13 @@ export class SimRecorder {
    */
   constructor(sim: TwinSimulator) {
     this.seed = sim.seed;
-    sim.onEvent((e) => this.handleSimEvent(e));
+    this.unsubscribe = sim.onEvent((e) => this.handleSimEvent(e));
+  }
+
+  /** Stop listening to the simulator. A recorder outliving its panel would otherwise stay subscribed. */
+  dispose(): void {
+    this.active = false;
+    this.unsubscribe();
   }
 
   private handleSimEvent(e: SimEvent): void {

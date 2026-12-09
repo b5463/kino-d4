@@ -35,12 +35,14 @@ const TRAILING_MARGIN_MS = 200;
  * recorded 'in' + 'fault' entry back at its recorded `atMs` (scaled by
  * `speed`), and never replays 'out' entries — the device regenerates its own
  * outbound bytes from the same inputs. `done` resolves once every entry has
- * been delivered and its response has had time to land.
+ * been delivered and its response has had time to land. `cancel()` drops
+ * every delivery still queued and resolves `done`; the caller still disposes
+ * `sim`.
  */
 export function replaySession(
   doc: SimSessionDoc,
   opts?: { speed?: number; onEvent?: (e: SimEvent) => void },
-): { sim: TwinSimulator; done: Promise<void> } {
+): { sim: TwinSimulator; done: Promise<void>; cancel: () => void } {
   const speed = opts?.speed ?? 1;
   const startEpochMs = Date.parse(doc.startedAtIso);
   const replayRealT0 = Date.now();
@@ -74,7 +76,10 @@ export function replaySession(
   // (task-8 review finding #1).
   const lastAtMs = doc.events.reduce((max, e) => Math.max(max, e.atMs), 0);
 
+  const handles: ReturnType<typeof setTimeout>[] = [];
+  let finish: () => void = () => {};
   const done = new Promise<void>((resolve) => {
+    finish = resolve;
     const deliver = (entry: Extract<SimSessionEvent, { kind: 'in' } | { kind: 'fault' }>) => {
       if (entry.kind === 'in') {
         sim.device.receive(base64ToBytes(entry.b64));
@@ -87,12 +92,18 @@ export function replaySession(
 
     for (const entry of doc.events) {
       if (entry.kind !== 'in' && entry.kind !== 'fault') continue; // 'out'/'sim' are never inputs — see the file header
-      setTimeout(() => deliver(entry), entry.atMs / speed);
+      handles.push(setTimeout(() => deliver(entry), entry.atMs / speed));
     }
-    setTimeout(resolve, lastAtMs / speed + TRAILING_MARGIN_MS);
+    handles.push(setTimeout(resolve, lastAtMs / speed + TRAILING_MARGIN_MS));
   });
 
-  return { sim, done };
+  const cancel = () => {
+    for (const h of handles) clearTimeout(h);
+    handles.length = 0;
+    finish();
+  };
+
+  return { sim, done, cancel };
 }
 
 function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {

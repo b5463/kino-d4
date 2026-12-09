@@ -14,6 +14,17 @@ export function webSerialSupported(): boolean {
 }
 
 /**
+ * Read errors Web Serial reports for one bad stretch of line. The port stays
+ * open and hands out a fresh `readable`; only the bytes in flight are lost.
+ */
+const RECOVERABLE_READ_ERRORS: ReadonlySet<string> = new Set([
+  'BufferOverrunError',
+  'BreakError',
+  'FramingError',
+  'ParityError',
+]);
+
+/**
  * Web Serial byte transport. The port itself is chosen by the user through
  * navigator.serial.requestPort() — this class never picks a port on its own.
  */
@@ -47,11 +58,13 @@ export class SerialTransport implements Transport {
         while (true) {
           const { value, done } = await this.reader.read();
           if (done) break;
-          if (value && value.length > 0) this.dataCb?.(value);
+          if (value && value.length > 0) this.deliver(value);
         }
-      } catch {
-        // Fatal stream error (USB unplugged) — fall through to close.
-        break;
+      } catch (err) {
+        // A line error: take the next reader and keep the session. Anything
+        // else (USB unplugged) is fatal — fall through to close.
+        const name = (err as { name?: unknown } | null)?.name;
+        if (typeof name !== 'string' || !RECOVERABLE_READ_ERRORS.has(name)) break;
       } finally {
         this.reader.releaseLock();
         this.reader = null;
@@ -66,6 +79,15 @@ export class SerialTransport implements Transport {
         // Port may already be gone.
       }
       this.closeCb?.('Serial connection lost');
+    }
+  }
+
+  /** A consumer that throws must not read as a dead port. */
+  private deliver(data: Uint8Array) {
+    try {
+      this.dataCb?.(data);
+    } catch (err) {
+      if (typeof console !== 'undefined') console.error('[kdp] serial data handler failed', err);
     }
   }
 

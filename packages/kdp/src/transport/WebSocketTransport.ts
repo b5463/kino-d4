@@ -85,8 +85,10 @@ export async function bridgeTwinChannel(options?: {
   channelName?: string;
   onDown?: (reason: string) => void;
 }): Promise<{ close: () => void }> {
-  const channel = channelBus(options?.channelName);
+  // Socket first: with the relay down this rejects, and a channel opened
+  // before it would stay open with nobody holding it.
   const socket = await socketBus(options?.url);
+  const channel = channelBus(options?.channelName);
   const unChannel = channel.subscribe((msg) => socket.post(msg));
   const unSocket = socket.subscribe((msg) => channel.post(msg));
   const unDown = socket.onDown((reason) => {

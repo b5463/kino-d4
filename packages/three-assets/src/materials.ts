@@ -1,11 +1,12 @@
 import * as THREE from 'three';
+import type { NetDef } from '@kino/hardware-profiles';
 
 /**
- * §8 wire colours (mirrors `NetDef['color']` in `@kino/hardware-profiles`,
- * duplicated here rather than imported so this package never needs the
- * profile's zod schema just to type a palette key).
+ * §8 wire colours. Derived from the profile's net schema so a colour added
+ * there fails the palette below until it has a hex. Type-only import: the zod
+ * schema is not pulled into this module.
  */
-export type WireColor = 'red' | 'black' | 'yellow' | 'blue' | 'green' | 'grey';
+export type WireColor = NetDef['color'];
 
 export interface TwinMaterials {
   pcb: THREE.MeshStandardMaterial;

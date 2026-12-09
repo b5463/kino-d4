@@ -15,7 +15,7 @@ Current values are in [`versions.json`](../versions.json), which `npm run versio
 | KINO Roll API, worker | `apps/api/package.json`, `apps/worker/package.json`; each has its own version |
 | KINO Roll web | `apps/roll-web/package.json` |
 | KDP protocol | `PROTOCOL_VERSION` in `packages/kdp/src/protocol/commands.ts` |
-| KDP config envelope | `CONFIG_SCHEMA_VERSION` in `packages/kdp/src/protocol/types.ts` |
+| KDP config envelope | `CONFIG_SCHEMA_VERSION` in `packages/kdp/src/protocol/types/config.ts` |
 | Portable documents | one version per schema, `packages/schemas/src/` |
 | Physical firmware (P4 and camera node, one image family) | `firmware/VERSION`. First tag: `kino-fw-v0.4.58` (2026-09-22) |
 | Hardware design package | `hardware/manifest.json` |

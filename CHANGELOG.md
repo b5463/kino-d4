@@ -6,6 +6,29 @@ KINO has no published release yet. Changes intended for the first release collec
 
 ### Changed
 
+- **Shared packages: audit fixes (#283).** kdp 0.2.2, test-fixtures 0.1.2,
+  simulator-engine 0.1.1, hardware-profiles 0.1.2, media 0.3.1, three-assets
+  0.1.1. kdp: the client survives a non-JSON event or error reply and a
+  throwing subscriber; frames held behind a false magic are released after
+  250 ms of quiet; Web Serial keeps the port through recoverable line errors;
+  Twin bus transports release their channel or socket on every close path;
+  `StorageBenchRequest` accepts `sizeKB`; `flashBandRisk` no longer reports
+  coverage above 1. The wire types are split by topic under
+  `protocol/types/` behind the same import path. test-fixtures: the reference
+  device checks FW_BEGIN, FW_STATUS and CAMERA_PREVIEW input with the
+  firmware's codes, takes firmware chunks in order only, refuses gaps in sound
+  uploads, finishes an update after the host hangs up, and no longer piles up
+  fired timers; the demo gallery is dated from the device clock; synthesized
+  frames sit in a bounded cache. Mock helpers moved to `src/mock/`.
+  simulator-engine: `TwinSimulator.dispose()` silences its device,
+  `replaySession` returns `cancel()`, `SimRecorder` has `dispose()`.
+  hardware-profiles: a power pack missing a load the power model reads fails
+  validation. media: inherited keys are refused as loop modes, a scale step of
+  1 or less cannot hang face detection, window weights are cached with
+  bit-identical results. three-assets: a component mesh is not loaded for a
+  group with no body. Tests: kdp 96, test-fixtures 203, simulator-engine 49,
+  media 44, hardware-profiles 45, three-assets 26.
+
 - **Firmware 0.4.75: the audit pass on the body and the nodes (#283).**
   Body: a META.JSON calibration that is huge, infinite or not a number no
   longer hangs the gallery (the angle loop never ended). A Wi-Fi scan on a

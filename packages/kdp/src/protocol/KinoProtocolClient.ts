@@ -185,6 +185,12 @@ const RETRYABLE_READS: ReadonlySet<Cmd> = new Set([
   Cmd.ROLL_STATUS,
   Cmd.UPLOAD_QUEUE_STATUS,
 ]);
+/**
+ * A partial frame with no new byte for this long is not arriving. At 921600
+ * baud a full 16 KiB frame takes about 180 ms, so a live transfer never goes
+ * this quiet.
+ */
+const PARTIAL_FRAME_MAX_AGE_MS = 250;
 const HELLO_ATTEMPTS = 3;
 const HELLO_TIMEOUT_MS = 500;
 const HELLO_RETRY_MS = 150;
@@ -230,6 +236,10 @@ export class KinoProtocolClient {
   private protocol: number | null = null;
   private seq = 1;
   private closed = false;
+  /** Date.now() of the last read, for the partial-frame age check. */
+  private lastRxAt = 0;
+  /** Fires when a partial frame has had no byte for PARTIAL_FRAME_MAX_AGE_MS. */
+  private partialTimer: ReturnType<typeof setTimeout> | null = null;
 
   readonly stats: ClientStats = {
     txFrames: 0,
@@ -627,12 +637,58 @@ export class KinoProtocolClient {
   }
 
   private handleData(data: Uint8Array) {
-    const frames = this.decoder.push(data);
+    this.lastRxAt = Date.now();
+    this.dispatch(this.decoder.push(data));
+    this.armPartialExpiry();
+  }
+
+  /**
+   * Every read restarts the clock, so the timer only fires after a quiet
+   * PARTIAL_FRAME_MAX_AGE_MS with a magic still waiting.
+   */
+  private armPartialExpiry() {
+    if (this.partialTimer !== null) clearTimeout(this.partialTimer);
+    this.partialTimer = null;
+    if (this.closed || !this.decoder.holdingPartial) return;
+    this.partialTimer = setTimeout(() => {
+      this.partialTimer = null;
+      this.dispatch(this.decoder.expire());
+      // The released bytes may hold another false magic.
+      this.armPartialExpiry();
+    }, PARTIAL_FRAME_MAX_AGE_MS);
+  }
+
+  /**
+   * Drop a partial frame that stopped growing, and deliver the frames it was
+   * holding back. The client does this by itself after
+   * PARTIAL_FRAME_MAX_AGE_MS of quiet; a host may call it sooner. Returns the
+   * number of frames released.
+   */
+  expireStalePartialFrame(maxAgeMs = PARTIAL_FRAME_MAX_AGE_MS): number {
+    if (Date.now() - this.lastRxAt < maxAgeMs) return 0;
+    const frames = this.decoder.expire();
+    this.dispatch(frames);
+    this.armPartialExpiry();
+    return frames.length;
+  }
+
+  private dispatch(frames: Frame[]) {
     this.stats.crcFailures = this.decoder.stats.crcFailures;
     this.stats.resyncs = this.decoder.stats.resyncs;
     for (const frame of frames) {
-      this.handleFrame(frame);
+      // One bad frame must not cost the rest of the read: a throw here would
+      // drop every later frame, and over Web Serial it lands in the read loop.
+      try {
+        this.handleFrame(frame);
+      } catch (err) {
+        this.reportHandlerError(err);
+      }
     }
+  }
+
+  /** Surface a swallowed error without breaking the receive path. */
+  private reportHandlerError(err: unknown) {
+    if (typeof console !== 'undefined') console.error('[kdp] frame handler failed', err);
   }
 
   private handleFrame(frame: Frame) {
@@ -655,7 +711,14 @@ export class KinoProtocolClient {
       const handlers = this.eventHandlers.get(frame.type as Evt);
       if (handlers) {
         const payload = decodeJson<unknown>(frame.payload);
-        for (const handler of handlers) handler(payload);
+        // Each subscriber on its own: one throwing must not starve the others.
+        for (const handler of handlers) {
+          try {
+            handler(payload);
+          } catch (err) {
+            this.reportHandlerError(err);
+          }
+        }
       }
       return;
     }
@@ -667,7 +730,14 @@ export class KinoProtocolClient {
       this.pending.delete(frame.seq);
       clearTimeout(pending.timer);
       if (frame.flags & FrameFlags.ERROR) {
-        const err = decodeJson<ProtocolError>(frame.payload);
+        // The request is already off the pending map, so a payload that is not
+        // JSON must still settle it, or the caller waits forever.
+        let err: Partial<ProtocolError>;
+        try {
+          err = decodeJson<Partial<ProtocolError>>(frame.payload) ?? {};
+        } catch {
+          err = { message: 'Device error with an unreadable payload' };
+        }
         const code = err.code ?? 'ERROR';
         pending.reject(
           code === 'UNSUPPORTED_COMMAND'
@@ -683,6 +753,8 @@ export class KinoProtocolClient {
   /** Fail all in-flight requests and jobs, and stop accepting new ones. */
   dispose(reason = 'Connection closed') {
     this.closed = true;
+    if (this.partialTimer !== null) clearTimeout(this.partialTimer);
+    this.partialTimer = null;
     for (const [, p] of this.pending) {
       clearTimeout(p.timer);
       p.reject(new Error(reason));

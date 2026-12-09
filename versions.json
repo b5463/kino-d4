@@ -41,19 +41,19 @@
     },
     {
       "name": "kino-kdp",
-      "version": "0.2.1",
+      "version": "0.2.2",
       "package": "packages/kdp/package.json",
       "tagPrefix": "kino-kdp-v"
     },
     {
       "name": "kino-media",
-      "version": "0.3.0",
+      "version": "0.3.1",
       "package": "packages/media/package.json",
       "tagPrefix": "kino-media-v"
     },
     {
       "name": "kino-hardware-profiles",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "package": "packages/hardware-profiles/package.json",
       "tagPrefix": "kino-hardware-profiles-v"
     },
@@ -65,19 +65,19 @@
     },
     {
       "name": "kino-simulator-engine",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "package": "packages/simulator-engine/package.json",
       "tagPrefix": "kino-simulator-engine-v"
     },
     {
       "name": "kino-test-fixtures",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "package": "packages/test-fixtures/package.json",
       "tagPrefix": "kino-test-fixtures-v"
     },
     {
       "name": "kino-three-assets",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "package": "packages/three-assets/package.json",
       "tagPrefix": "kino-three-assets-v"
     },

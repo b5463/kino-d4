@@ -86,6 +86,33 @@ describe('tier A mesh registry', () => {
     expect(group.getObjectByName('body')?.userData.tierA).toBeUndefined();
   });
 
+  it('does not load a mesh for a group that has no body', async () => {
+    let loads = 0;
+    registerComponentMesh('camera-node', async () => {
+      loads += 1;
+      return fakeCadMesh();
+    });
+    const group = build();
+    group.remove(group.getObjectByName('body')!);
+    expect(await attachComponentMesh(group, 'camera-node', [21, 17.8, 15])).toBe(false);
+    expect(loads).toBe(0);
+  });
+
+  it('disposes the loaded mesh when the body went away during the load', async () => {
+    const group = build();
+    const loaded = fakeCadMesh();
+    let disposed = 0;
+    loaded.traverse((obj) => {
+      if (obj instanceof THREE.Mesh) obj.geometry.addEventListener('dispose', () => (disposed += 1));
+    });
+    registerComponentMesh('camera-node', async () => {
+      group.remove(group.getObjectByName('body')!);
+      return loaded;
+    });
+    expect(await attachComponentMesh(group, 'camera-node', [21, 17.8, 15])).toBe(false);
+    expect(disposed).toBeGreaterThan(0);
+  });
+
   it('a zero-extent mesh is returned untouched rather than scaled to infinity', () => {
     const empty = new THREE.Object3D();
     expect(fitMeshToBox(empty, [10, 10, 10]).scale.x).toBe(1);

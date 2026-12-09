@@ -156,7 +156,7 @@ grep -rn --include=*.c --include=*.h STORAGE_BENCH firmware/
 Change a KDP behavior in this order:
 
 1. Update command IDs or flags in `packages/kdp/src/protocol/commands.ts`.
-2. Update wire types in `packages/kdp/src/protocol/types.ts`.
+2. Update wire types in `packages/kdp/src/protocol/types/` (one file per topic; `types.ts` re-exports them).
 3. Update the client and transports.
 4. Update `MockKinoDevice` and fixtures.
 5. Add packet, decoder, client, or job tests.

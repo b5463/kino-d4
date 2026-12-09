@@ -25,6 +25,7 @@ export {
   SCENARIO_LIST,
   SPEC_SCENARIO_KEYS,
   DEFAULT_SCENARIOS,
+  CAM_FAULTS,
   type ScenarioFlags,
   type ScenarioKey,
   type ScenarioDescriptor,

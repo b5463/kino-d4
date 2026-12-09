@@ -124,7 +124,7 @@ export class TwinBusTransport implements Transport {
         unDown();
         this.unsubscribeDown = bus.onDown((reason) => {
           if (!this.opened) return;
-          this.opened = false;
+          this.teardown();
           this.closeCb?.(reason);
         });
         resolve();
@@ -146,10 +146,26 @@ export class TwinBusTransport implements Transport {
     }
     if (msg.t === 'close') {
       if (!this.opened) return;
-      this.opened = false;
+      this.teardown();
       this.closeCb?.(msg.reason);
     }
   };
+
+  /**
+   * Release the carrier on every way out — our close, the Twin's close, and a
+   * carrier drop. Without it each Twin reboot left one channel or socket open
+   * with a live listener, and `bus` stayed set so the instance could not reopen.
+   */
+  private teardown(): void {
+    this.opened = false;
+    this.unsubscribeLive?.();
+    this.unsubscribeDown?.();
+    this.unsubscribeLive = null;
+    this.unsubscribeDown = null;
+    this.bus?.close();
+    this.bus = null;
+    this.client = null;
+  }
 
   async write(data: Uint8Array): Promise<void> {
     if (!this.opened || !this.bus || !this.client) throw new Error('KINO Twin is not connected');
@@ -158,13 +174,8 @@ export class TwinBusTransport implements Transport {
 
   async close(): Promise<void> {
     if (!this.opened || !this.bus || !this.client) return;
-    this.opened = false;
     this.bus.post({ t: 'close', client: this.client });
-    this.unsubscribeLive?.();
-    this.unsubscribeDown?.();
-    this.bus.close();
-    this.bus = null;
-    this.client = null;
+    this.teardown();
     // Same "we asked, so tell the caller it's done" close-with-no-reason
     // MockTransport fires from its own close() — reboot parity (a reason) is
     // reserved for the Twin-initiated close handleLive handles.

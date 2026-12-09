@@ -1,6 +1,6 @@
 {
   "name": "@kino/simulator-engine",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "type": "module",
   "//sideEffects": "Pure classes, functions and constants — no top-level work. Studio imports only computePower from this package; without this flag Rollup keeps the whole index, dragging TwinSimulator and MockKinoDevice into the shipped bundle.",

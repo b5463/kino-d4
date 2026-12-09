@@ -117,6 +117,22 @@ describe('referential integrity (audit #146, TW-2)', () => {
     expect(() => parseVersioned(hardwareProfile, doc)).toThrow(/names component .{1,2}does-not-exist/);
   });
 
+  it('refuses a power pack that lacks a load the power model reads', () => {
+    for (const key of ['p4Display', 'camIdle', 'camActive', 'wifiTx', 'flash350', 'flash500', 'flash650']) {
+      const doc = JSON.parse(JSON.stringify({ ...D4_V1 }));
+      delete doc.power.loads[key];
+      expect(() => parseVersioned(hardwareProfile, doc), key).toThrow();
+    }
+    // The same rule for a bench pack, and an extra load is still fine.
+    const alt = JSON.parse(JSON.stringify({ ...D4_V1 }));
+    const id = Object.keys(alt.alternatePower)[0]!;
+    delete alt.alternatePower[id].power.loads.wifiTx;
+    expect(() => parseVersioned(hardwareProfile, alt)).toThrow();
+    const extra = JSON.parse(JSON.stringify({ ...D4_V1 }));
+    extra.power.loads.heater = { amps: 0.1, tag: 'ESTIMATED' };
+    expect(() => parseVersioned(hardwareProfile, extra)).not.toThrow();
+  });
+
   it('still accepts the shipped profile', () => {
     expect(() => parseVersioned(hardwareProfile, JSON.parse(JSON.stringify({ ...D4_V1 })))).not.toThrow();
   });

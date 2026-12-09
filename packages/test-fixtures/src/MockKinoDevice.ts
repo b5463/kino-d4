@@ -7,7 +7,6 @@ import { FrameDecoder, encodeFrame, encodeJson, decodeJson } from '@kino/kdp';
 import type { Frame } from '@kino/kdp';
 import type {
   CamId,
-  CameraFocus,
   CameraInfo,
   CameraLinkStats,
   CamCalibration,
@@ -17,7 +16,6 @@ import type {
   LogEntry,
   LogSource,
   MediaPivotResponse,
-  Pivot,
   SelfTestCheck,
   StorageBenchPass,
   StorageBenchRequest,
@@ -26,7 +24,7 @@ import type {
   StorageSelfTestResult,
   TargetId,
 } from '@kino/kdp';
-import { CAM_IDS, NEUTRAL_CAL } from '@kino/kdp';
+import { ALL_TARGETS, CAM_IDS, NEUTRAL_CAL } from '@kino/kdp';
 import type { MockDeviceLike } from '@kino/kdp';
 import type { DeviceRecipe } from './recipes';
 
@@ -45,7 +43,16 @@ import { validateDeviceRecipe } from './recipes';
 import { FACTORY_RECIPES } from './factoryRecipes';
 import { BUILTIN_SHUTTER_SOUNDS, CONFIG_SCHEMA_VERSION, SOUND_NAME_MAX } from '@kino/kdp';
 import type {
-  SoundInfo,
+  CapabilitiesResponse,
+  ConfigEnvelope,
+  DeviceInfo,
+  FwBeginResponse,
+  FwEndResponse,
+  FwQueryResponse,
+  FwStatusResponse,
+  FwTargetState,
+  HelloResponse,
+  Capabilities,
   GetModesResponse,
   CameraArmResponse,
   PowerStatus,
@@ -54,7 +61,6 @@ import type {
   SyncBenchRequest,
   SyncBenchResponse,
 } from '@kino/kdp';
-import { encodeWav, SOUND_SAMPLE_RATE } from './deviceAudio';
 import { sha256Hex } from './sha256';
 import type { ScenarioFlags, CamFault } from './scenarios';
 import { DEFAULT_SCENARIOS } from './scenarios';
@@ -65,388 +71,53 @@ import type { TwinTelemetry, TwinSnapshot } from './telemetry';
 import { FIRMWARE_PROFILES, PROFILE_FOR_VERSION } from './firmwareProfiles';
 import type { FirmwareProfileId } from './firmwareProfiles';
 import { fitLogEntries } from './logBudget';
+import { FRAME_SOURCE_TIMEOUT_MS, within } from './mock/frameSource';
+import type { MockFrameRequest, MockFrameSource } from './mock/frameSource';
+import { seeded } from './mock/rng';
+import { defaultConfig, demoSounds, neutralCalibration, parsePivot } from './mock/defaults';
+import {
+  API_BASE_MAX,
+  API_BASE_RE,
+  ARM_WINDOW_MS,
+  COALESCE_WINDOW_MS,
+  DEMO_GALLERY_SIZE,
+  LARGE_GALLERY_SIZE,
+  MAINT_HOLD_MS,
+  MASKED_PASSWORD,
+  MAX_CUSTOM_SOUNDS,
+  MAX_SOUND_KB,
+  ROLL_WORDS,
+  SLOW_RESPONSE_MS,
+  SOUND_ID_RE,
+  STORAGE_BENCH_BLOCK_KB,
+  STORAGE_BENCH_PASSES,
+  STORAGE_BENCH_SIZE_KB,
+  STORAGE_BENCH_SMALL_KB,
+  SYNC_BENCH_MAX_GAP_MS,
+  SYNC_BENCH_MAX_PULSES,
+  SYNC_BENCH_MIN_GAP_MS,
+  SYNC_NODE_DEADTIME_US,
+  SYNC_PULSE_WIDTH_US,
+  UPLOAD_TICK_MS,
+  VIEWFINDER_FPS_WINDOW,
+  freshLinkCounters,
+  freshViewfinder,
+} from './mock/model';
+import type {
+  CamModel,
+  FwSession,
+  JobState,
+  LinkCounters,
+  RollState,
+  SavedNetwork,
+  SoundSession,
+  UploadQueue,
+} from './mock/model';
+import { wavProbeWhy } from './mock/wav';
+import { deepMerge } from './mock/deepMerge';
+import { Coalescer, bootSpewBytes } from './mock/wire';
 
-/**
- * A virtual sensor (issue #72): supplies real JPEG bytes for previews,
- * capture frames, and thumbnails — the Twin renders its 3D scene from each
- * camera's optical center and feeds the result here. Null (or a thrown
- * error) falls back to the synthesized placeholder art, so protocol tests
- * and the Node environment stay deterministic.
- */
-export interface MockFrameRequest {
-  cam: CamId;
-  kind: 'preview' | 'capture' | 'thumb';
-  width: number;
-  height: number;
-  phaseMs: number;
-  /** The flash fires during this exposure (issue #75): config.wiggle.flash
-   * held at capture time, minus the flashUnavailable fault. The frame source
-   * lights the photograph accordingly; previews never flash. */
-  flash?: boolean;
-}
-export type MockFrameSource = (req: MockFrameRequest) => Promise<Uint8Array | null> | Uint8Array | null;
-
-// Per-camera UART link counters (Milestone 1B, CAMERA_LINK_STATS).
-interface LinkCounters {
-  rxFrames: number;
-  txFrames: number;
-  rxBytes: number;
-  txBytes: number;
-  crcErrors: number;
-  decoderResyncs: number;
-  timeouts: number;
-  retries: number;
-  duplicateFrames: number;
-  lastSequence: number;
-  latencyMaxMs: number;
-  lastError: string | null;
-}
-
-function freshLinkCounters(): LinkCounters {
-  return {
-    rxFrames: 0, txFrames: 0, rxBytes: 0, txBytes: 0, crcErrors: 0,
-    decoderResyncs: 0, timeouts: 0, retries: 0, duplicateFrames: 0,
-    lastSequence: 0, latencyMaxMs: 0, lastError: null,
-  };
-}
-
-/** mulberry32 — a job that reports numbers has to report the same ones twice. */
-function seeded(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a |= 0;
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-function defaultConfig(): KinoConfig {
-  return {
-    mode: 'wiggle',
-    wiggle: {
-      resolution: '1600x1200',
-      flash: true,
-      fps: 10,
-      /** Firmware 0.4.23 default, matched here so the mock and a fresh camera
-       * agree: continuous 1-2-3-4-snap, as the reference reel plays. */
-      loop: 'continuous',
-      direction: 'ltr',
-      recipeId: 'party-neg',
-      previewCam: 'cam2',
-      jpegQuality: 86,
-      denoise: 1,
-      sharpness: 1,
-      saveOriginals: true,
-    },
-    quad: {
-      flash: true,
-      slots: {
-        cam1: { recipeId: 'party-neg', exposureBias: 0, gain: 'auto', flash: 'fire', colorMode: 'recipe', note: '' },
-        cam2: { recipeId: 'motion', exposureBias: 0.3, gain: 'low', flash: 'skip', colorMode: 'recipe', note: 'blur' },
-        cam3: { recipeId: 'raw-digi', exposureBias: 0, gain: 'auto', flash: 'fire', colorMode: 'recipe', note: 'raw' },
-        cam4: { recipeId: 'mono', exposureBias: -0.3, gain: 'high', flash: 'fire', colorMode: 'mono', note: 'b/w' },
-      },
-    },
-    shoot: {
-      flashMode: 'auto',
-      viewfinder: 'cam2',
-      previewQuality: 'normal',
-      shutterSound: 'cheap-digi',
-      volume: 6,
-      displayAfterShotS: 2,
-      // Firmware 0.4.73: the finder view on the body's screen. Studio shows
-      // no control; it rides a config round trip untouched.
-      finder: 'one',
-    },
-    body: {
-      // Default is the empty string, not a demo name: an unnamed camera is
-      // what a body ships as, and the About screen shows the serial until
-      // someone types one. SET_CONFIG merges body fields, so it round-trips
-      // like every other one.
-      name: '',
-      brightness: 7,
-      autoDimS: 20,
-      sleepS: 120,
-      camIdleTimeoutS: 180,
-      sounds: { startup: true, ui: false, save: true, warning: true },
-      buttons: { fn: 'flash', slide: 'mode' },
-    },
-  };
-}
-
-/** A MEDIA_PIVOT pin off the wire: `{x, y}`, both numbers in 0..1. Undefined when it is not one. */
-function parsePivot(raw: unknown): Pivot | undefined {
-  if (!raw || typeof raw !== 'object') return undefined;
-  const { x, y } = raw as { x?: unknown; y?: unknown };
-  const ok = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1;
-  return ok(x) && ok(y) ? { x, y } : undefined;
-}
-
-function neutralCalibration() {
-  return {
-    reference: 'cam2' as CamId,
-    cams: {
-      cam1: { ...NEUTRAL_CAL },
-      cam2: { ...NEUTRAL_CAL },
-      cam3: { ...NEUTRAL_CAL },
-      cam4: { ...NEUTRAL_CAL },
-    },
-    capturedAt: null as string | null,
-    saved: true,
-    order: ['cam1', 'cam2', 'cam3', 'cam4'] as [CamId, CamId, CamId, CamId],
-    orderVerifiedAt: null as string | null,
-    spacingMm: [0, 19, 38, 57] as [number, number, number, number],
-    spacingSource: 'nominal' as 'nominal' | 'measured',
-    flash: {
-      level: 'medium' as 'low' | 'medium' | 'high',
-      distance: '1-2' as '0.5-1' | '1-2' | '2-3',
-      calibratedAt: null as string | null,
-    },
-  };
-}
-
-interface FwSession {
-  id: number;
-  target: TargetId;
-  size: number;
-  sha256: string;
-  version: string;
-  received: number;
-  failAt: number | null; // byte offset at which to inject a failure
-  // The received image, assembled by offset so duplicated or re-sent chunks
-  // land idempotently. Held so FW_END can actually verify sha256 — a
-  // reference device that answers `verified: true` without hashing teaches
-  // Studio to trust theatre.
-  image: Uint8Array;
-}
-
-interface SoundSession {
-  id: number;
-  info: SoundInfo;
-  data: Uint8Array;
-  received: number;
-}
-
-const MAX_CUSTOM_SOUNDS = 8;
-const MAX_SOUND_KB = 128;
-/**
- * The id pattern firmware checks (contract D18). Mirrored here rather than
- * loosened: the id becomes a path under /sdcard/KINO/SOUNDS, and a mock that
- * accepted `../../x` or a 60-character slug let a host build an upload the
- * bench rejects at the first byte.
- */
-const SOUND_ID_RE = /^snd-[a-z0-9-]{1,19}$/;
-
-/**
- * The viewfinder's drop reasons, keyed exactly as `vf_drop_str()` names them
- * (firmware/p4/main/viewfinder.c) so a field on the wire and a line in the
- * log cannot drift apart. Every key is always present, zero or not — a host
- * reads a rate off two readings and a missing key is not a zero.
- */
-const VIEWFINDER_DROP_REASONS = ['noLink', 'empty', 'oversize', 'shortRead', 'decode'] as const;
-
-/** How many recent preview frames the per-camera fps estimate is taken over. */
-const VIEWFINDER_FPS_WINDOW = 8;
-
-/**
- * `network.apiBase` as `pure_api_base_ok()` accepts it (firmware/p4/main/pure.c,
- * contract README D3): a scheme, a host, an optional numeric port, and nothing
- * after — no path, no trailing slash, no credentials, no query, and at most
- * 96 characters of printable ASCII.
- */
-const API_BASE_MAX = 96;
-const API_BASE_RE = /^https?:\/\/[^\s@?#\/:]+(?::\d+)?$/;
-
-/**
- * The SYNC_BENCH bounds `handle_sync_bench` enforces
- * (firmware/p4/main/kdp_server.c). `gapMs` floors at twice the node's 10 ms
- * sync-input dead time; anything outside either range is INVALID_ARGUMENT.
- */
-const SYNC_BENCH_MAX_PULSES = 200;
-const SYNC_BENCH_MIN_GAP_MS = 20;
-const SYNC_BENCH_MAX_GAP_MS = 1000;
-/** `CAPTURE_TRIGGER_PULSE_US` — the width of one shared-SYNC pulse. */
-const SYNC_PULSE_WIDTH_US = 100;
-/** The node's sync-input dead time, in microseconds (0.4.31). */
-const SYNC_NODE_DEADTIME_US = 10_000;
-
-/**
- * STORAGE_BENCH clamps rather than refuses (contract commands.md,
- * "STORAGE_BENCH — 0x4c"): these are `storage_bench()`'s bounds and defaults.
- */
-const STORAGE_BENCH_SIZE_KB = { min: 64, max: 8192, default: 1024 } as const;
-const STORAGE_BENCH_BLOCK_KB = { min: 4, max: 128, default: 32 } as const;
-const STORAGE_BENCH_PASSES = { min: 1, max: 8, default: 1 } as const;
-/** The 64 KiB run every STORAGE_BENCH reply carries as `small`. */
-const STORAGE_BENCH_SMALL_KB = 64;
-
-/** Captures on the card in the demo party, and under the 04 §19 2k scenario. */
-const DEMO_GALLERY_SIZE = 22;
-const LARGE_GALLERY_SIZE = 2048;
-
-/** How often the backed-up upload queue moves one item along. */
-const UPLOAD_TICK_MS = 1200;
-
-/**
- * A virtual sensor gets this long to hand back a frame before the device
- * gives up on it and answers from synthesis instead.
- *
- * The frame source is a callback into a renderer the device does not own —
- * in KINO Twin it is a WebGL readback on the browser's main thread. A
- * rejection was already handled, but a render that simply never settles was
- * not: CAMERA_PREVIEW awaited it before responding, so one stuck render left
- * the request unanswered, the client's slot occupied, and every command
- * behind it timing out. Adding subjects to the Twin stage makes renders slow
- * enough to overlap, which is when that showed up.
- */
-const FRAME_SOURCE_TIMEOUT_MS = 1500;
-/** Maintenance ends by itself this long after the last ENTER_MAINTENANCE or
- * FW_* command, as on the D4-V1 (firmware 0.4.62, PURE_MAINT_HOLD_MS). */
-const MAINT_HOLD_MS = 600_000;
-
-/**
- * Resolves to null when `produce` throws, rejects, or takes longer than
- * `ms`, so awaiting a frame source can never hang a request. It takes a
- * thunk rather than a promise because a source is free to throw
- * synchronously, and that has to fall back to synthesis too.
- */
-function within<T>(produce: () => Promise<T> | T, ms: number): Promise<T | null> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const guard = new Promise<null>((resolve) => {
-    timer = setTimeout(() => resolve(null), ms);
-  });
-  const attempt = (async () => produce())().catch(() => null);
-  return Promise.race([attempt, guard]).finally(() => {
-    if (timer !== undefined) clearTimeout(timer);
-  });
-}
-
-/**
- * A command's normal turnaround, and what `delayedResponses` stretches it to.
- * The slow figure sits under the client's 3 s default so commands crawl rather
- * than fail — the point of 04 §19's "delayed responses" is a device that is
- * technically alive, which is harder on a UI than one that is plainly gone.
- */
-const SLOW_RESPONSE_MS: [number, number] = [1400, 2400];
-
-/**
- * How long the coalescing scenario holds outbound frames before flushing them
- * as one write. Comfortably wider than the 8–26 ms dispatch latency, so two
- * commands issued together reliably come back in a single read — the point of
- * the scenario is that grouping, not the delay.
- */
-const COALESCE_WINDOW_MS = 40;
-
-/**
- * How long CAMERA_ARM keeps the sensors primed before they fall back to
- * `ready`. There is no CAMERA_DISARM in the protocol — the capture and this
- * deadline are the only two exits, so the deadline has to exist.
- */
-const ARM_WINDOW_MS = 3000;
-
-/** One demo clip so the simulator shows the custom-sound flow populated. */
-function demoSounds(): Map<string, { info: SoundInfo; data: Uint8Array }> {
-  const durationMs = 320;
-  const frames = Math.round((SOUND_SAMPLE_RATE * durationMs) / 1000);
-  const samples = new Float32Array(frames);
-  for (let i = 0; i < frames; i++) {
-    const t = i / SOUND_SAMPLE_RATE;
-    samples[i] = Math.sin(2 * Math.PI * 1318.5 * t) * Math.exp(-t * 9) * 0.6;
-  }
-  const data = encodeWav(samples, SOUND_SAMPLE_RATE);
-  const info: SoundInfo = { id: 'snd-ding', name: 'ding', sizeBytes: data.length, durationMs };
-  return new Map([[info.id, { info, data }]]);
-}
-
-interface CamModel {
-  fw: string;
-  lastCaptureAt: number;
-  jpegKB: number;
-  durationMs: number;
-  gpioSkewUs: number;
-  uartErrors: number;
-  updating: boolean;
-  rebootUntil: number;
-  /**
-   * CAMERA_ARM window. Zero means not armed. The capture clears it; so does
-   * the deadline passing, which is the whole point of having one — a camera
-   * that armed and never saw the trigger must not sit `armed` forever
-   * pretending it is about to shoot.
-   */
-  armedUntil: number;
-  /** KINO Twin §20 per-camera fault, independent of the device-wide ScenarioFlags. */
-  fault: CamFault | null;
-  /** Capability-driven sensor identity (audit #55): behavior keys off this,
-   * never off a global assumption. OV3660 has no focus surface at all. */
-  sensorProfile: 'OV3660' | 'OV5640_AF';
-  /** Null on OV3660 — no lens to drive, nothing to report. */
-  focus: CameraFocus | null;
-  /** SIMULATED exposure window (audit #56) until real sensor timing exists. */
-  exposureUs: number;
-  /**
-   * What the preview pump did on this channel (firmware 0.4.18+): frames
-   * served, the timestamps of the last few for the fps estimate, and drops by
-   * reason. Cumulative for the session, like the firmware's — two readings
-   * give a rate.
-   */
-  viewfinder: {
-    frames: number;
-    stamps: number[];
-    drops: Record<(typeof VIEWFINDER_DROP_REASONS)[number], number>;
-  };
-}
-
-function freshViewfinder(): CamModel['viewfinder'] {
-  return {
-    frames: 0,
-    stamps: [],
-    drops: { noLink: 0, empty: 0, oversize: 0, shortRead: 0, decode: 0 },
-  };
-}
-
-/** Saved Wi-Fi network as the device keeps it (05 §13). */
-interface SavedNetwork {
-  ssid: string;
-  /** Never leaves the device. NETWORK_LIST reports MASKED_PASSWORD instead. */
-  password: string;
-  security: 'wpa2' | 'wpa3' | 'open';
-  autoJoin: boolean;
-  lastSeen: number | null;
-}
-
-/**
- * What NETWORK_LIST reports in place of a stored password (05 §13). The
- * device knows the secret; nothing that leaves the camera ever contains it.
- */
-const MASKED_PASSWORD = '••••';
-
-interface RollState {
-  rollId: string;
-  slug: string;
-  guestUrl: string;
-  name: string;
-  role: 'host' | 'guest';
-  joinedAt: number;
-}
-
-interface UploadQueue {
-  pending: number;
-  uploading: number;
-  failed: number;
-  uploaded: number;
-}
-
-/** A running async job (04 §15). */
-interface JobState {
-  id: string;
-  cmd: number;
-  step: number;
-  steps: number;
-}
-
-const ROLL_WORDS = ['amber', 'harbor', 'meridian', 'saltbox', 'lantern', 'cobalt'];
+export type { MockFrameRequest, MockFrameSource } from './mock/frameSource';
 
 export class MockKinoDevice implements MockDeviceLike {
   readonly scenarios: ScenarioFlags = { ...DEFAULT_SCENARIOS };
@@ -465,12 +136,14 @@ export class MockKinoDevice implements MockDeviceLike {
   // Studio reads only those; this Set exists for the simulator's own render.
   private readonly telemetryListeners = new Set<(e: TwinTelemetry) => void>();
   private readonly decoder = new FrameDecoder();
-  private timers: ReturnType<typeof setTimeout>[] = [];
+  // Sets, and each timer removes itself when it fires: one entry per received
+  // frame otherwise piled up until the next detach, each holding its frame.
+  private timers = new Set<ReturnType<typeof setTimeout>>();
   /** Timers for an in-flight capture's exposure → transfer → SD commit chain
    * (issue #75). Deliberately NOT connection-scoped: unplugging the host
    * cable right after CAMERA_CAPTURE acks must not lose the photograph —
    * the commit is device-internal. Reboot and dispose still cancel them. */
-  private captureTimers: ReturnType<typeof setTimeout>[] = [];
+  private captureTimers = new Set<ReturnType<typeof setTimeout>>();
   private logTimer: ReturnType<typeof setTimeout> | null = null;
   private captureTimer: ReturnType<typeof setTimeout> | null = null;
   // On by default, so a bare fixture keeps a lively gallery and log for the
@@ -523,7 +196,7 @@ export class MockKinoDevice implements MockDeviceLike {
   private logBuffer: LogEntry[] = [];
   private fwSession: FwSession | null = null;
   private fwSessionCounter = 100;
-  private fwStates: Record<TargetId, { state: string; error?: string }> = {
+  private fwStates: Record<TargetId, { state: FwTargetState; error?: string }> = {
     cam1: { state: 'idle' }, cam2: { state: 'idle' }, cam3: { state: 'idle' }, cam4: { state: 'idle' }, p4: { state: 'idle' },
     // `c6` exists because TargetId has six members now (the D4 carries a radio
     // coprocessor image). This device simulates no C6, so the state is idle
@@ -533,7 +206,7 @@ export class MockKinoDevice implements MockDeviceLike {
   private camTimeouts = 0;
   private sdErrors = 0;
   private captureCounter = 137;
-  private readonly media = new MockMediaStore();
+  private readonly media = new MockMediaStore({ now: () => this.now() });
   /** The body's own screen, for the Screen group (#246). Built in the
    * constructor: it reads the device clock. */
   private readonly screenUi: MockScreen;
@@ -604,8 +277,7 @@ export class MockKinoDevice implements MockDeviceLike {
   };
 
   // ---- outbound shaping (04 §19 split / coalesced frames) ----
-  private coalesceBuffer: Uint8Array[] = [];
-  private coalesceTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly coalescer = new Coalescer(COALESCE_WINDOW_MS, (bytes) => this.emit(bytes));
 
   // Each OV3660 free-runs on its own clock. Phase = where that sensor sits
   // in its frame cycle relative to CAM2. Untouched sensors start scattered
@@ -738,13 +410,11 @@ export class MockKinoDevice implements MockDeviceLike {
     this.emitTelemetry({ t: 'link', connected: false });
     this.stopAmbient();
     for (const t of this.timers) clearTimeout(t);
-    this.timers = [];
+    this.timers.clear();
     // A soak run is scheduled on those timers, so it ends with them; left
     // set, the capture lock would read busy for the life of the mock.
     this.soakRunning = false;
-    if (this.coalesceTimer) clearTimeout(this.coalesceTimer);
-    this.coalesceTimer = null;
-    this.coalesceBuffer = [];
+    this.coalescer.cancel();
     // The queue keeps its counts, but nothing of this device may outlive the
     // connection that opened it — a stray timer keeps a whole process up.
     this.stopUploadDrain();
@@ -1542,13 +1212,21 @@ export class MockKinoDevice implements MockDeviceLike {
     });
   }
 
+  private schedule(set: Set<ReturnType<typeof setTimeout>>, ms: number, fn: () => void) {
+    const handle = setTimeout(() => {
+      set.delete(handle);
+      fn();
+    }, ms);
+    set.add(handle);
+  }
+
   private after(ms: number, fn: () => void) {
-    this.timers.push(setTimeout(fn, ms));
+    this.schedule(this.timers, ms, fn);
   }
 
   /** Like after(), but survives detach/dropLink — see captureTimers. */
   private afterCapture(ms: number, fn: () => void) {
-    this.captureTimers.push(setTimeout(fn, ms));
+    this.schedule(this.captureTimers, ms, fn);
   }
 
   /**
@@ -1561,12 +1239,12 @@ export class MockKinoDevice implements MockDeviceLike {
    * immediately, so the button did nothing at all.
    */
   private afterLifecycle(ms: number, fn: () => void) {
-    this.captureTimers.push(setTimeout(fn, ms));
+    this.schedule(this.captureTimers, ms, fn);
   }
 
   private clearCaptureTimers() {
     for (const t of this.captureTimers) clearTimeout(t);
-    this.captureTimers = [];
+    this.captureTimers.clear();
   }
 
   /** Power removed: an in-flight capture chain dies with the rails. The Twin
@@ -1590,7 +1268,12 @@ export class MockKinoDevice implements MockDeviceLike {
     this.sendFrame({ version: PROTOCOL_VERSION, type, flags: FrameFlags.EVENT, seq: 0, payload: encodeJson(payload) });
   }
 
-  private respond(frame: Frame, payload: unknown) {
+  /**
+   * Name the reply's kdp type at the call (`satisfies CapabilitiesResponse`):
+   * the payload is JSON on the wire, so only the call site can tie this end
+   * of the contract to types.ts.
+   */
+  private respond<T>(frame: Frame, payload: T) {
     this.sendFrame({
       version: PROTOCOL_VERSION,
       type: frame.type,
@@ -1676,28 +1359,10 @@ export class MockKinoDevice implements MockDeviceLike {
    */
   private writeOut(bytes: Uint8Array) {
     if (this.scenarios.coalescedFrames) {
-      this.coalesceBuffer.push(bytes);
-      if (!this.coalesceTimer) {
-        this.coalesceTimer = setTimeout(() => this.flushCoalesced(), COALESCE_WINDOW_MS);
-      }
+      this.coalescer.push(bytes);
       return;
     }
     this.emit(bytes);
-  }
-
-  private flushCoalesced() {
-    this.coalesceTimer = null;
-    const chunks = this.coalesceBuffer;
-    this.coalesceBuffer = [];
-    if (chunks.length === 0) return;
-    const total = chunks.reduce((a, c) => a + c.length, 0);
-    const joined = new Uint8Array(total);
-    let offset = 0;
-    for (const c of chunks) {
-      joined.set(c, offset);
-      offset += c.length;
-    }
-    this.emit(joined);
   }
 
   private emit(bytes: Uint8Array) {
@@ -1727,15 +1392,7 @@ export class MockKinoDevice implements MockDeviceLike {
   private emitBootSpew() {
     const sink = this.sink;
     if (!sink) return;
-    const banner =
-      'rst:0x1 (POWERON_RESET),boot:0x13 (SPI_FAST_FLASH_BOOT)\r\n' +
-      'configsip: 0, SPIWP:0xee\r\n' +
-      'mode:DIO, clock div:2\r\n' +
-      'load:0x3fff0030,len:4832\r\n' +
-      'entry 0x400805e4\r\n' +
-      'I (312) cpu_start: Pro cpu up.\r\n' +
-      'I (418) kino: protocol v1 ready\r\n';
-    sink(new TextEncoder().encode(banner));
+    sink(bootSpewBytes());
   }
 
   /** Yank the link without a reboot — no reply, no close frame, just gone. */
@@ -1743,13 +1400,11 @@ export class MockKinoDevice implements MockDeviceLike {
     const closeCb = this.forceCloseCb;
     this.stopAmbient();
     for (const t of this.timers) clearTimeout(t);
-    this.timers = [];
+    this.timers.clear();
     this.soakRunning = false; // its timers are gone, see detach()
     // Same teardown as detach(): the device state survives, but nothing
     // scheduled by this connection may outlive it.
-    if (this.coalesceTimer) clearTimeout(this.coalesceTimer);
-    this.coalesceTimer = null;
-    this.coalesceBuffer = [];
+    this.coalescer.cancel();
     this.stopUploadDrain();
     this.sink = null;
     this.forceCloseCb = null;
@@ -2094,7 +1749,7 @@ export class MockKinoDevice implements MockDeviceLike {
       this.respondError(frame, 'BUSY', 'A capture or soak run is active');
       return;
     }
-    const req = decodeJson<Partial<StorageBenchRequest> & { sizeKB?: number }>(frame.payload);
+    const req = decodeJson<StorageBenchRequest>(frame.payload);
     const clamp = (v: number, b: { min: number; max: number }) => Math.min(b.max, Math.max(b.min, v));
     const askedKB =
       typeof req.sizeKB === 'number' && req.sizeKB > 0
@@ -2459,9 +2114,11 @@ export class MockKinoDevice implements MockDeviceLike {
    * that reports a flag one way and acts another is the drift the report
    * exists to prevent.
    */
-  private effectiveCapabilities(): Record<string, boolean | number> {
+  private effectiveCapabilities(): Capabilities & Record<string, boolean | number> {
     const legacy = this.scenarios.legacyFirmware;
-    return {
+    // Checked against kdp's Capabilities; syncBench is the one flag the
+    // reference device adds (see below).
+    const base = {
       cameraCount: 4,
       wiggle: true,
       quad: true,
@@ -2544,9 +2201,9 @@ export class MockKinoDevice implements MockDeviceLike {
        * answers NETWORK_STATUS "connected", cannot honestly say otherwise.
        */
       radioRouted: this.supportsNetworkRoll(),
-      // KINO Twin §11: editable to test future firmware/hardware.
-      ...(this.capabilityOverrides ?? {}),
-    };
+    } satisfies Capabilities & { syncBench: boolean };
+    // KINO Twin §11: editable to test future firmware/hardware.
+    return { ...base, ...(this.capabilityOverrides ?? {}) };
   }
 
   /**
@@ -2669,7 +2326,7 @@ export class MockKinoDevice implements MockDeviceLike {
           deviceId: this.deviceId,
           sessionId: this.sessionId,
           clockSource: this.clockSource,
-        });
+        } satisfies HelloResponse);
         return;
       }
       case Cmd.NETWORK_LIST:
@@ -2755,7 +2412,7 @@ export class MockKinoDevice implements MockDeviceLike {
           // and nothing in Studio or the Twin read it. The nodeFwMismatch
           // scenario still shows in GET_DEVICE_INFO / FW_QUERY, where CAM4
           // reports 0.0.9 — which is how a host detects it on hardware.
-        });
+        } satisfies CapabilitiesResponse);
         return;
       }
       case Cmd.GET_DEVICE_INFO:
@@ -2768,15 +2425,15 @@ export class MockKinoDevice implements MockDeviceLike {
           // Offline nodes report empty strings, and the sensor string follows
           // each camera's actual profile — matching the M1B firmware's
           // handle_device_info rather than a hardcoded happy path.
-          cameraFirmware: CAM_IDS.map((id) => (this.busUnreachable(id) ? '' : this.camFirmware(id))),
+          cameraFirmware: CAM_IDS.map((id) => (this.busUnreachable(id) ? '' : this.camFirmware(id))) as DeviceInfo['cameraFirmware'],
           sensors: CAM_IDS.map((id) =>
             this.busUnreachable(id) ? '' : this.cams[id].sensorProfile === 'OV5640_AF' ? 'OV5640' : 'OV3660',
-          ),
+          ) as DeviceInfo['sensors'],
           sdPresent: !this.scenarios.sdMissing,
           sdFreeMB: this.scenarios.sdMissing || this.scenarios.sdFull ? 0 : this.sdFreeMB,
           activeMode: this.config.mode,
           activeRecipe: this.config.wiggle.recipeId,
-        });
+        } satisfies DeviceInfo);
         return;
       case Cmd.GET_CAMERA_INFO:
         this.respond(frame, { cameras: CAM_IDS.map((id) => this.cameraInfo(id)) });
@@ -2863,7 +2520,7 @@ export class MockKinoDevice implements MockDeviceLike {
           device: 'kino-v1',
           configRevision: this.configRevision,
           config: this.config,
-        });
+        } satisfies ConfigEnvelope);
         return;
       case Cmd.SET_CONFIG: {
         const env = decodeJson<{ schemaVersion?: number; config?: Partial<KinoConfig> }>(frame.payload);
@@ -3208,7 +2865,7 @@ export class MockKinoDevice implements MockDeviceLike {
         this.afterLifecycle(400, () => this.reboot('factory-reset'));
         return;
       case Cmd.FW_QUERY: {
-        const targets: Record<string, { version: string; state: string }> = {
+        const targets: Partial<FwQueryResponse['targets']> = {
           p4: { version: this.p4Fw, state: this.fwStates.p4.state },
         };
         for (const id of CAM_IDS) targets[id] = { version: this.camFirmware(id), state: this.fwStates[id].state };
@@ -3217,7 +2874,7 @@ export class MockKinoDevice implements MockDeviceLike {
         // so there is nothing to read. `idle` rather than `error`: nothing
         // failed and nothing was attempted.
         targets.c6 = { version: '', state: this.fwStates.c6.state };
-        this.respond(frame, { targets });
+        this.respond(frame, { targets: targets as FwQueryResponse['targets'] } satisfies FwQueryResponse);
         return;
       }
       case Cmd.FW_BEGIN:
@@ -3241,13 +2898,17 @@ export class MockKinoDevice implements MockDeviceLike {
         return;
       case Cmd.FW_STATUS: {
         const { target } = decodeJson<{ target: TargetId }>(frame.payload);
+        if (!ALL_TARGETS.includes(target)) {
+          this.respondError(frame, 'INVALID_ARGUMENT', 'target must be p4, c6 or cam1..cam4');
+          return;
+        }
         const st = this.fwStates[target];
         this.respond(frame, {
           target,
           state: st.state,
           version: target === 'p4' ? this.p4Fw : isCamTarget(target) ? this.camFirmware(target) : '',
           ...(st.error ? { error: st.error } : {}),
-        });
+        } satisfies FwStatusResponse);
         return;
       }
       case Cmd.MEDIA_LIST:
@@ -3261,6 +2922,10 @@ export class MockKinoDevice implements MockDeviceLike {
         return;
       case Cmd.CAMERA_PREVIEW: {
         const { cam } = decodeJson<{ cam?: CamId }>(frame.payload);
+        if (cam !== undefined && !CAM_IDS.includes(cam)) {
+          this.respondError(frame, 'INVALID_ARGUMENT', 'cam must be cam1..cam4');
+          return;
+        }
         const camId = cam ?? this.config.shoot.viewfinder;
         if (this.busUnreachable(camId)) {
           // `noLink`: the capture request never came back. Counted, never
@@ -4438,6 +4103,12 @@ export class MockKinoDevice implements MockDeviceLike {
           this.respondError(frame, 'BAD_SESSION', 'Stale sound upload session');
           return;
         }
+        // No holes (kdp_sounds.c): a resend may start at or before what is
+        // in, never past it. The session stays open for the missing bytes.
+        if (offset > s.received) {
+          this.respondError(frame, 'BAD_OFFSET', `Chunk at ${offset} leaves a gap; next expected at ${s.received}`);
+          return;
+        }
         if (offset + data.length > s.info.sizeBytes) {
           this.soundSession = null;
           this.respondError(frame, 'BAD_OFFSET', 'Chunk past the announced sound size');
@@ -4517,8 +4188,18 @@ export class MockKinoDevice implements MockDeviceLike {
       this.respondError(frame, 'BUSY', `Update already in progress for ${this.fwSession.target}`);
       return;
     }
-    if (req.size <= 0 || req.size > 4 * 1024 * 1024) {
+    // The firmware's order: target, then size (kdp_server.c handle_fw_begin).
+    if (!ALL_TARGETS.includes(req.target)) {
+      this.respondError(frame, 'INVALID_ARGUMENT', 'target must be p4 or cam1..cam4');
+      return;
+    }
+    // A missing or fractional size used to pass and allocate an empty image.
+    if (!Number.isInteger(req.size) || req.size <= 0 || req.size > 4 * 1024 * 1024) {
       this.respondError(frame, 'BAD_SIZE', 'Image size out of range');
+      return;
+    }
+    if (typeof req.sha256 !== 'string' || !/^[0-9a-f]{64}$/i.test(req.sha256)) {
+      this.respondError(frame, 'INVALID_ARGUMENT', 'sha256 must be 64 hex digits');
       return;
     }
     if (req.target === 'c6') {
@@ -4548,7 +4229,7 @@ export class MockKinoDevice implements MockDeviceLike {
     if (isCamTarget(req.target)) this.cams[req.target].updating = true;
     this.log('P4', `fw begin ${req.target} — ${req.version}, ${Math.round(req.size / 1024)} KB`);
     this.emitTelemetry({ t: 'fw', target: req.target, state: 'receiving', pct: 0 });
-    this.respond(frame, { sessionId: this.fwSession.id, chunkSize: 8192 });
+    this.respond(frame, { sessionId: this.fwSession.id, chunkSize: 8192 } satisfies FwBeginResponse);
   }
 
   private handleFwChunk(frame: Frame) {
@@ -4563,6 +4244,12 @@ export class MockKinoDevice implements MockDeviceLike {
     const dataLen = frame.payload.length - 8;
     if (sessionId !== s.id) {
       this.respondError(frame, 'BAD_SESSION', 'Stale firmware session');
+      return;
+    }
+    // As fw_update.c: in order, no gaps. A lone last chunk used to pass the
+    // FW_END length check with nothing before it.
+    if (offset !== s.received) {
+      this.respondError(frame, 'BAD_OFFSET', 'Chunks must arrive in order');
       return;
     }
     if (s.failAt !== null && offset + dataLen >= s.failAt) {
@@ -4613,16 +4300,18 @@ export class MockKinoDevice implements MockDeviceLike {
       this.respondError(frame, 'SHA256_MISMATCH', `${target.toUpperCase()} image hash does not match FW_BEGIN declaration`);
       return;
     }
-    this.respond(frame, { ok: true, verified: true });
+    this.respond(frame, { ok: true, verified: true } satisfies FwEndResponse);
     this.log('P4', `${target} image received — sha256 verified`);
 
+    // afterLifecycle, not after(): a host that hangs up after the FW_END ack
+    // must not leave the target stuck in `verifying` and never rebooted.
     if (target === 'p4') {
-      this.after(900, () => {
+      this.afterLifecycle(900, () => {
         this.fwStates.p4 = { state: 'applying' };
         this.emitTelemetry({ t: 'fw', target, state: 'applying' });
         this.log('P4', 'writing p4 ota partition');
       });
-      this.after(2200, () => {
+      this.afterLifecycle(2200, () => {
         this.p4Fw = s.version;
         // Issue #72: installing an artifact whose version maps to a known
         // firmware profile makes the device BECOME that firmware — flashing
@@ -4633,21 +4322,21 @@ export class MockKinoDevice implements MockDeviceLike {
         this.emitTelemetry({ t: 'fw', target, state: 'rebooting' });
         this.log('P4', 'update applied — rebooting');
       });
-      this.after(2800, () => this.reboot('ota-update'));
+      this.afterLifecycle(2800, () => this.reboot('ota-update'));
     } else if (isCamTarget(target)) {
-      this.after(900, () => {
+      this.afterLifecycle(900, () => {
         this.fwStates[target] = { state: 'applying' };
         this.emitTelemetry({ t: 'fw', target, state: 'applying' });
         this.log('P4', `${target} flashing app partition`);
       });
-      this.after(2400, () => {
+      this.afterLifecycle(2400, () => {
         this.fwStates[target] = { state: 'rebooting' };
         this.cams[target].updating = false;
         this.cams[target].rebootUntil = this.now() + 1800;
         this.emitTelemetry({ t: 'fw', target, state: 'rebooting' });
         this.log(('C' + target.slice(-1)) as LogSource, 'rebooting into new firmware');
       });
-      this.after(4300, () => {
+      this.afterLifecycle(4300, () => {
         this.cams[target].fw = s.version;
         this.fwStates[target] = { state: 'ready' };
         this.emitTelemetry({ t: 'fw', target, state: 'ready' });
@@ -4659,7 +4348,7 @@ export class MockKinoDevice implements MockDeviceLike {
   private reboot(reason: string) {
     this.stopAmbient();
     for (const t of this.timers) clearTimeout(t);
-    this.timers = [];
+    this.timers.clear();
     this.clearCaptureTimers(); // a capture mid-commit dies with the boot
     // 04 §17: every boot gets a new session ID, so a host that reconnects can
     // tell a rebooted device from the one it was already talking to. Anything
@@ -4668,9 +4357,7 @@ export class MockKinoDevice implements MockDeviceLike {
     this.sessionId = `boot-${this.bootCount}`;
     this.emitTelemetry({ t: 'reboot', sessionId: this.sessionId, reason });
     this.jobs.clear();
-    if (this.coalesceTimer) clearTimeout(this.coalesceTimer);
-    this.coalesceTimer = null;
-    this.coalesceBuffer = [];
+    this.coalescer.cancel();
     this.stopUploadDrain();
     this.resetReason = reason;
     this.bootedAt = this.now() + 2500;
@@ -4689,65 +4376,3 @@ export class MockKinoDevice implements MockDeviceLike {
   }
 }
 
-/**
- * The header check `wav_probe()` makes (firmware/p4/main/wav_probe.c), with
- * its refusal strings: RIFF/WAVE, a `fmt ` chunk saying PCM, 16-bit, mono, at
- * SOUND_SAMPLE_RATE, and a `data` chunk. Null when the clip is playable.
- * Chunks are walked word-aligned and every read is bounded by the buffer,
- * never by the sizes the file declares.
- */
-function wavProbeWhy(head: Uint8Array): string | null {
-  const tag = (at: number, four: string) =>
-    head.length >= at + 4 && String.fromCharCode(head[at], head[at + 1], head[at + 2], head[at + 3]) === four;
-  const rd16 = (at: number) => head[at] | (head[at + 1] << 8);
-  const rd32 = (at: number) => (head[at] | (head[at + 1] << 8) | (head[at + 2] << 16) | (head[at + 3] << 24)) >>> 0;
-  if (head.length < 12 || !tag(0, 'RIFF') || !tag(8, 'WAVE')) return 'not a RIFF/WAVE file';
-  let haveFmt = false;
-  let haveData = false;
-  let format = 0;
-  let channels = 0;
-  let rate = 0;
-  let bits = 0;
-  let pos = 12;
-  while (pos + 8 <= head.length) {
-    const size = rd32(pos + 4);
-    const body = pos + 8;
-    const avail = head.length - body;
-    if (tag(pos, 'fmt ')) {
-      if (size < 16 || avail < 16) return 'header ends inside the fmt chunk';
-      format = rd16(body);
-      channels = rd16(body + 2);
-      rate = rd32(body + 4);
-      bits = rd16(body + 14);
-      haveFmt = true;
-    } else if (tag(pos, 'data')) {
-      haveData = true;
-      break;
-    }
-    const step = size + (size & 1);
-    if (step > avail) break;
-    pos = body + step;
-  }
-  if (!haveFmt) return 'no fmt chunk';
-  if (format !== 1) return `not PCM (format ${format})`;
-  if (bits !== 16) return 'not 16-bit PCM';
-  if (channels !== 1) return 'not mono';
-  if (rate !== SOUND_SAMPLE_RATE) return `sample rate is ${rate} Hz, need ${SOUND_SAMPLE_RATE}`;
-  if (!haveData) return 'no data chunk';
-  return null;
-}
-
-function deepMerge<T>(base: T, patch: Partial<T>): T {
-  if (typeof base !== 'object' || base === null || Array.isArray(base)) {
-    return (patch as T) ?? base;
-  }
-  const out: Record<string, unknown> = { ...(base as Record<string, unknown>) };
-  for (const [key, value] of Object.entries(patch as Record<string, unknown>)) {
-    if (value !== null && typeof value === 'object' && !Array.isArray(value) && key in out && typeof out[key] === 'object') {
-      out[key] = deepMerge(out[key], value as Partial<unknown>);
-    } else if (value !== undefined) {
-      out[key] = value;
-    }
-  }
-  return out as T;
-}
