@@ -18,6 +18,7 @@ import { useNavRequest } from '../state/navRequest';
 import { blockedBy } from '../state/deviceBusy';
 import { useDraftStore } from '../state/draftStore';
 import { connectSerial, disconnect, rebootAndReconnect, refreshAll } from './session';
+import { useSerialWatch } from '../customer/useSerialWatch';
 import { ShootPage } from '../pages/Shoot/ShootPage';
 import { WigglePage } from '../pages/Wiggle/WigglePage';
 import { QuadPage } from '../pages/Quad/QuadPage';
@@ -108,6 +109,10 @@ export function App() {
   const dirtyDrafts = useDraftStore((s) => s.dirty);
   const workRef = useRef<HTMLElement>(null);
   const syncRef = useRef<() => void>(() => {});
+
+  // A granted port that reappears after HARDWARE ERROR or RECOVERY is
+  // reconnected without a click, the same as in the customer shell.
+  useSerialWatch();
 
   // A readout in one section linking to the section that measured it. The
   // target page reads the `tab` out of the same request.

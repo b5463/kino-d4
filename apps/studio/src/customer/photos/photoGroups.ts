@@ -120,6 +120,11 @@ export function pinAfterClick(click: Pivot, current: Pivot | null, aspect: numbe
 }
 
 /** The note under the photo after a click on it. */
+/** The visible line under a wigglegram that says the pin exists. */
+export function pinHint(pinned: boolean): string {
+  return pinned ? 'Click the pin to remove it.' : 'Click the subject to pin it.';
+}
+
 export function pinNote(pin: Pivot | null, saved: boolean): string {
   const what = pin ? 'Pinned here.' : 'Pin removed.';
   return saved ? what : `${what} KINO didn't save it.`;

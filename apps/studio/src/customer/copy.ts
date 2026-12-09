@@ -3,6 +3,7 @@
 // be asserted without a DOM.
 
 import { PROTOCOL_VERSION } from '@kino/kdp';
+import { PORT_IN_USE_ACTION, PORT_IN_USE_SENTENCE } from '../state/connectionStore';
 import type { ConnectionFault, ConnectionPhase } from '../state/connectionStore';
 import type { DeviceInfo, KinoConfig, StorageStatus } from '@kino/kdp';
 import type { KnownCamera } from '../state/knownCameras';
@@ -147,6 +148,9 @@ export function connectCopy(
     }
     if (error && /did not come back|link went silent|stopped answering/i.test(error)) {
       return { sentence: 'KINO stopped answering.', body: 'Unplug it, wait five seconds, plug it back in.', button: 'connect', ...plain };
+    }
+    if (fault === 'port-busy') {
+      return { sentence: PORT_IN_USE_SENTENCE, body: PORT_IN_USE_ACTION, button: 'retry', ...plain };
     }
     // A live link that closed without being asked is the cable, whatever the
     // transport called it; a link that never opened is answered below.

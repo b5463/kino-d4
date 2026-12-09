@@ -1,5 +1,6 @@
 import { Led } from './Led';
 import { connectionStrip } from '../state/connectionStore';
+import { usePollStore } from '../state/deviceStore';
 import type { ConnectionFault, ConnectionPhase } from '../state/connectionStore';
 
 /**
@@ -24,8 +25,11 @@ export function ConnectionStrip({
    */
   silentWhenConnected?: boolean;
 }) {
-  const { label, led } = connectionStrip(phase, fault);
-  const visuallySilent = silentWhenConnected && phase === 'connected';
+  // Read here so all three strips show NOT ANSWERING without their callers
+  // passing poll health down.
+  const unanswered = usePollStore((s) => s.poll.unanswered);
+  const { label, led } = connectionStrip(phase, fault, unanswered);
+  const visuallySilent = silentWhenConnected && phase === 'connected' && unanswered === 0;
   return (
     <Led
       state={led}

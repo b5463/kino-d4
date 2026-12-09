@@ -17,7 +17,7 @@ export { bounceSequence } from '../../utils/bounce';
 
 export type FrameSource = HTMLImageElement | HTMLCanvasElement;
 
-export { downloadBlob as saveBlob } from '../../utils/download';
+export { downloadBlob as saveBlob, savedLine } from '../../utils/download';
 
 export async function loadFrameImages(frames: CaptureFrame[]): Promise<HTMLImageElement[]> {
   return Promise.all(

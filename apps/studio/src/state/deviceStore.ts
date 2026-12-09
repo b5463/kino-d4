@@ -33,6 +33,12 @@ export interface PollHealth {
   failures: number;
   /** Why the most recent poll failed; null when it did not. */
   lastError: string | null;
+  /**
+   * Reads in a row that timed out with no answer at all. A NACK is an answer
+   * and resets it. Above zero the strip says NOT ANSWERING; the third one is
+   * the disconnect (`SILENT_POLLS_LIMIT`).
+   */
+  unanswered: number;
   /** Label of the operation holding the exclusive claim, when standing down. */
   pausedBy: string | null;
 }
@@ -96,7 +102,7 @@ export interface DeviceState {
   configRevision: number;
 }
 
-const freshPoll: PollHealth = { lastOkAt: null, failures: 0, lastError: null, pausedBy: null };
+const freshPoll: PollHealth = { lastOkAt: null, failures: 0, lastError: null, unanswered: 0, pausedBy: null };
 
 /**
  * Freshness of everything in `useDeviceStore` that the poller owns. Its own
@@ -166,15 +172,24 @@ export function clearDeviceState() {
 /** A poll finished: the values on screen are current again. */
 export function pollSucceeded() {
   usePollStore.setState({
-    poll: { lastOkAt: Date.now(), failures: 0, lastError: null, pausedBy: null },
+    poll: { lastOkAt: Date.now(), failures: 0, lastError: null, unanswered: 0, pausedBy: null },
   });
 }
 
-/** A poll failed. The values stay — they are all there is — but not silently. */
-export function pollFailed(reason: string) {
+/**
+ * A poll failed. The values stay — they are all there is — but not silently.
+ * `timedOut` is a read nobody answered, as opposed to one that was refused.
+ */
+export function pollFailed(reason: string, timedOut = false) {
   const poll = usePollStore.getState().poll;
   usePollStore.setState({
-    poll: { ...poll, failures: poll.failures + 1, lastError: reason, pausedBy: null },
+    poll: {
+      ...poll,
+      failures: poll.failures + 1,
+      lastError: reason,
+      unanswered: timedOut ? poll.unanswered + 1 : 0,
+      pausedBy: null,
+    },
   });
 }
 

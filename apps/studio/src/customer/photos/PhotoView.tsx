@@ -5,7 +5,7 @@ import type { Pivot } from '@kino/kdp';
 import { recipeName, supportsMediaPivot, supportsRollUpload, useDeviceStore } from '../../state/deviceStore';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import type { LocalCapture } from '../../device/localImport';
-import { alignedSources, buildGifBytes, buildMp4Bytes, buildZipBytes, saveBlob } from '../../pages/Gallery/captureExports';
+import { alignedSources, buildGifBytes, buildMp4Bytes, buildZipBytes, saveBlob, savedLine } from '../../pages/Gallery/captureExports';
 import { mp4Supported } from '../../utils/mp4Support';
 import { ConfirmSheet } from '../Dialog';
 import { Overflow } from '../looks/Overflow';
@@ -14,7 +14,7 @@ import { localFrames, useAlignedFrames } from '../shoot/useAlignedFrames';
 import type { LocalSource, RawFrame } from '../shoot/useAlignedFrames';
 import { feelForFps, useWiggleStep } from '../shoot/useWiggleStep';
 import { clock } from '../copy';
-import { canSendToRoll, dayLabel, deleteQuestion, kindWord, pinAfterClick, pinNote, saveOptions } from './photoGroups';
+import { canSendToRoll, dayLabel, deleteQuestion, kindWord, pinAfterClick, pinHint, pinNote, saveOptions } from './photoGroups';
 import type { PhotoLike, SaveFormat } from './photoGroups';
 
 export type PhotoChange = 'favourite' | 'unfavourite' | 'deleted';
@@ -121,13 +121,21 @@ export function PhotoView({
     setNote(null);
     try {
       const sources = () => alignedSources(raw, trim ? offsets : null);
-      if (format === 'mp4') saveBlob(`${summary.id}.mp4`, new Blob([(await buildMp4Bytes(await sources(), fps)) as BlobPart], { type: 'video/mp4' }));
-      else if (format === 'gif') saveBlob(`${summary.id}.gif`, new Blob([buildGifBytes(await sources(), fps) as BlobPart], { type: 'image/gif' }));
+      // Hand the file over, then say which one: a save used to end in silence.
+      const put = (name: string, blob: Blob) => {
+        saveBlob(name, blob);
+        setNote(savedLine(name));
+      };
+      if (format === 'mp4') put(`${summary.id}.mp4`, new Blob([(await buildMp4Bytes(await sources(), fps)) as BlobPart], { type: 'video/mp4' }));
+      else if (format === 'gif') put(`${summary.id}.gif`, new Blob([buildGifBytes(await sources(), fps) as BlobPart], { type: 'image/gif' }));
       else if (format === 'one') {
         const blob = await sideBySide(await sources());
-        if (blob) saveBlob(`${summary.id}.jpg`, blob);
-      } else if (info) saveBlob(`${summary.id}.zip`, new Blob([buildZipBytes(raw, info) as BlobPart], { type: 'application/zip' }));
-      else raw.forEach((f) => saveBlob(`${summary.id}_${f.name}`, new Blob([f.data as BlobPart], { type: 'image/jpeg' })));
+        if (blob) put(`${summary.id}.jpg`, blob);
+      } else if (info) put(`${summary.id}.zip`, new Blob([buildZipBytes(raw, info) as BlobPart], { type: 'application/zip' }));
+      else {
+        raw.forEach((f) => saveBlob(`${summary.id}_${f.name}`, new Blob([f.data as BlobPart], { type: 'image/jpeg' })));
+        setNote(`Saved ${raw.length} files to Downloads.`);
+      }
     } catch {
       setNote("That didn't save. Try again.");
     }
@@ -223,16 +231,20 @@ export function PhotoView({
           {!frames ? (
             <p className="c-photo-loading">{loaded.error ? "Can't show this one." : 'Reading the photo from the card…'}</p>
           ) : summary.kind === 'wiggle' ? (
-            <div
-              className="c-photo-frame"
-              role="button"
-              tabIndex={present.length < 2 ? -1 : 0}
-              aria-label={loaded.pin ? 'Remove the pin' : 'Pin the centre'}
-              onKeyDown={pinByKey}
-            >
-              <img src={present[shownIndex] ?? present[0]} alt={`Frame ${shownIndex + 1} of ${present.length}`} onClick={pinAt} />
-              {loaded.pin ? <span className="c-photo-pin" aria-hidden="true" style={{ left: `${loaded.pin.x * 100}%`, top: `${loaded.pin.y * 100}%` }} /> : null}
-            </div>
+            <>
+              <div
+                className="c-photo-frame"
+                role="button"
+                tabIndex={present.length < 2 ? -1 : 0}
+                aria-label={loaded.pin ? 'Remove the pin' : 'Pin the centre'}
+                onKeyDown={pinByKey}
+              >
+                <img src={present[shownIndex] ?? present[0]} alt={`Frame ${shownIndex + 1} of ${present.length}`} onClick={pinAt} />
+                {loaded.pin ? <span className="c-photo-pin" aria-hidden="true" style={{ left: `${loaded.pin.x * 100}%`, top: `${loaded.pin.y * 100}%` }} /> : null}
+              </div>
+              {/* The pin was reachable only through an aria-label. */}
+              {present.length >= 2 ? <p className="c-quiet c-photo-hint">{pinHint(loaded.pin !== null && loaded.pin !== undefined)}</p> : null}
+            </>
           ) : (
             <>
               <div className="c-photo-fourup">

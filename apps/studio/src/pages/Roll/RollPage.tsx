@@ -236,6 +236,12 @@ export function RollPage() {
 
   const links = rollLinksFor(rollView, linkMap);
 
+  // START A ROLL needs a registered camera, so on a KINO that has no
+  // credential and is on no Roll the setup panels come first. Once it is
+  // registered the Roll itself is what the page is opened for.
+  const registered = state.config?.roll?.credentials?.hasDeviceToken === true;
+  const setupFirst = !registered && !allowDeviceOnly && !rollView?.roll;
+
   const start = (opts: StartRollOptions) =>
     withDevice(setRollBusy, setRollError, async (dev) => {
       const started = await startRoll(dev, server, opts, { allowDeviceOnly });
@@ -272,6 +278,40 @@ export function RollPage() {
       setQueue((await dev.uploadQueueRetry()).queue);
     });
 
+  const setup = (
+    <div className="panel-grid">
+      <ServerPanel
+        url={serverUrl}
+        busy={serverBusy}
+        result={serverResult}
+        onUrlChange={setServerUrl}
+        onTest={testServer}
+        registration={registration}
+        onRegister={registerServer}
+        provisioningToken={provisioningToken}
+        onProvisioningTokenChange={setProvisioningToken}
+        cameraApiBase={state.config ? (state.config.network?.apiBase ?? undefined) : null}
+      />
+
+      {hasNetwork ? (
+        <NetworkPanel
+          networks={networks}
+          status={netStatus}
+          busy={netBusy}
+          error={netError}
+          onSave={saveNetwork}
+          onForget={forgetNetwork}
+        />
+      ) : (
+        <Unsupported
+          feature="Wi-Fi provisioning"
+          firmware={state.firmwareLabel}
+          note="This firmware advertises no network command group, so saved networks cannot be read or written from Studio."
+        />
+      )}
+    </div>
+  );
+
   return (
     <>
       <div className="pagehead">
@@ -286,10 +326,16 @@ export function RollPage() {
         </div>
       </div>
 
+      <p className="dim" style={{ margin: '0 0 var(--pad)' }}>
+        A Roll is a shared album for one event. Guests scan a code and the photos arrive there.
+      </p>
+
       {loadError ? <p className="notice notice--err">Could not read Roll state from KINO: {loadError}</p> : null}
 
-      {/* Daily use first: the Roll itself and its upload queue. One-time
-          setup (server, network) sits below, side by side where it fits. */}
+      {setupFirst ? setup : null}
+
+      {/* Daily use: the Roll itself and its upload queue. One-time setup
+          (server, network) sits below once the camera is registered. */}
       <RollPanel
         view={rollView}
         guestUrl={links.guestUrl}
@@ -306,37 +352,7 @@ export function RollPage() {
 
       <UploadQueuePanel queue={queue} busy={queueBusy} error={queueError} onRetry={retryUploads} />
 
-      <div className="panel-grid">
-        <ServerPanel
-          url={serverUrl}
-          busy={serverBusy}
-          result={serverResult}
-          onUrlChange={setServerUrl}
-          onTest={testServer}
-          registration={registration}
-          onRegister={registerServer}
-          provisioningToken={provisioningToken}
-          onProvisioningTokenChange={setProvisioningToken}
-          cameraApiBase={state.config ? (state.config.network?.apiBase ?? undefined) : null}
-        />
-
-        {hasNetwork ? (
-          <NetworkPanel
-            networks={networks}
-            status={netStatus}
-            busy={netBusy}
-            error={netError}
-            onSave={saveNetwork}
-            onForget={forgetNetwork}
-          />
-        ) : (
-          <Unsupported
-            feature="Wi-Fi provisioning"
-            firmware={state.firmwareLabel}
-            note="This firmware advertises no network command group, so saved networks cannot be read or written from Studio."
-          />
-        )}
-      </div>
+      {setupFirst ? null : setup}
 
       <p className="roll-offline">
         KINO shoots without Wi-Fi. Uploads resume when the Roll server is reachable.

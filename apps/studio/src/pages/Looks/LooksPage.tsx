@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { CSSProperties } from 'react';
 import { Panel } from '../../components/Panel';
 import { Button } from '../../components/Button';
 import { Icon } from '../../components/Icon';
@@ -17,18 +16,6 @@ import { DEVICE_LUT_SIZE, parseCubeLut } from '../../recipes/cubeLut';
 import { downloadJson } from '../../utils/download';
 import { formatEv, formatSigned } from '../../utils/format';
 import { previewBackingSize, renderLookPreview } from '../../utils/lookPreview';
-
-/** No sr-only utility in the stylesheet, and CSS is off-limits here. */
-const SR_ONLY: CSSProperties = {
-  position: 'absolute',
-  width: 1,
-  height: 1,
-  padding: 0,
-  overflow: 'hidden',
-  clipPath: 'inset(50%)',
-  whiteSpace: 'nowrap',
-  border: 0,
-};
 
 function uniqueId(base: string, taken: Set<string>): string {
   let id = base;
@@ -327,7 +314,7 @@ export function LooksPage() {
             {activeRecipeId === r.id ? (
               <span className="tag tag--accent">
                 WIGGLE
-                <span style={SR_ONLY}> — used for wiggle capture</span>
+                <span className="sr-only"> — used for wiggle capture</span>
               </span>
             ) : null}
           </span>

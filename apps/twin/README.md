@@ -38,7 +38,7 @@ npm run twin:relay                       # dumb message bus on ws://127.0.0.1:51
 # KINO_TWIN_WS_HOST=0.0.0.0 for LAN use — no auth, trusted networks only
 ```
 
-Open the Twin with `?ws=1` (default relay on this host) or `?ws=ws://host:5179`; open Studio with `?twinWs=ws://host:5179` and its connect screen offers CONNECT KINO TWIN (BRIDGE). Transport only: the wire vocabulary, handshake, busy and close semantics are the same `TwinBusTransport` state machine the BroadcastChannel carrier uses, and `TwinDeviceServer` is unchanged.
+Open the Twin with `?ws=1` (default relay on this host) or `?ws=ws://host:5179`; open Studio with `?twinWs=ws://localhost:5179` and its connect screen offers CONNECT KINO TWIN (BRIDGE). Studio honours `?twinWs=` only in a dev build (`vite dev`) and only for localhost, 127.0.0.1, [::1] or the page's own host. Transport only: the wire vocabulary, handshake, busy and close semantics are the same `TwinBusTransport` state machine the BroadcastChannel carrier uses, and `TwinDeviceServer` is unchanged.
 
 ## Tier A meshes (converted CAD)
 

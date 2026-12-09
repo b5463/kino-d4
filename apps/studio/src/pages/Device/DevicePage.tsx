@@ -427,7 +427,7 @@ export function DevicePage() {
                 onChange={(v) => patch((d) => ({ ...d, sleepS: Number(v) }))}
               />
               <SegField
-                label="CAM BANK IDLE OFF"
+                label="LENSES POWER DOWN AFTER"
                 value={String(draft.camIdleTimeoutS)}
                 options={[
                   { value: '120', label: '2 MIN' },

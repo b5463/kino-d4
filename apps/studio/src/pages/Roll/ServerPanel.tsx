@@ -72,7 +72,7 @@ export function ServerPanel({
       <FieldRow
         label="PROVISIONING TOKEN"
         htmlFor={tokenId}
-        hint="Needed once, for REGISTER KINO. Ask the server operator. Not stored."
+        hint="Needed once, to register this KINO. Ask whoever runs the Roll server."
       >
         <input
           id={tokenId}

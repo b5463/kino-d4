@@ -66,7 +66,8 @@ export function startPolling() {
       // storage and camera state on screen with no way to tell it apart from
       // a live reading. The values stay — they are all there is — and the
       // poll store records how old they are and why.
-      pollFailed(message(err));
+      // A timeout also turns the strip to NOT ANSWERING until a poll lands.
+      pollFailed(message(err), err instanceof KinoTimeoutError);
       // A run of them is something else. A transport that never closes —
       // USB CDC on a hung board, a relay whose Twin let go — leaves Studio
       // CONNECTED with every read timing out, indefinitely. Three unanswered

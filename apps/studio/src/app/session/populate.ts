@@ -117,7 +117,7 @@ export async function refreshAll(): Promise<'done' | 'blocked' | 'offline' | 'fa
     // and the poll store records why, the same as a failed poll. Left to
     // propagate, it surfaced as "Uncaught (in promise) KinoTimeoutError" from
     // the toolbar's `void refreshAll()`.
-    pollFailed(message(err));
+    pollFailed(message(err), err instanceof KinoTimeoutError);
     return 'failed';
   } finally {
     releaseDevice('sync');
@@ -163,7 +163,7 @@ export async function refreshDeviceInfo() {
     setDeviceState({ info: await device.getDeviceInfo() });
   } catch (err) {
     if (err instanceof KinoTimeoutError) {
-      pollFailed(message(err));
+      pollFailed(message(err), true);
       return;
     }
     throw err;
@@ -183,7 +183,7 @@ export async function refreshModes() {
   } catch (err) {
     if (err instanceof KinoUnsupportedError) return;
     if (err instanceof KinoTimeoutError) {
-      pollFailed(message(err));
+      pollFailed(message(err), true);
       return;
     }
     throw err;

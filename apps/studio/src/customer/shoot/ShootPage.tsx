@@ -5,6 +5,7 @@ import { useDeviceStore, supports } from '../../state/deviceStore';
 import { useReadOnly } from '../useReadOnly';
 import { WiggleShoot } from './WiggleShoot';
 import { QuadShoot } from './QuadShoot';
+import { TakePhoto } from './TakePhoto';
 import { shootLayout, stageVars } from './shootLayout';
 import type { ShootLayout } from './shootLayout';
 
@@ -84,6 +85,7 @@ export function ShootPage({ onOpenPhotos }: { onOpenPhotos: () => void }) {
           <QuadShoot layout={layout} readOnly={readOnly} onOpenPhotos={onOpenPhotos} />
         )}
       </div>
+      <TakePhoto readOnly={readOnly} />
     </section>
   );
 }

@@ -11,6 +11,14 @@ export function downloadBlob(filename: string, blob: Blob) {
   setTimeout(() => URL.revokeObjectURL(url), REVOKE_AFTER_MS);
 }
 
+/**
+ * The line shown after a save. The browser gives a page no completion event
+ * and no path, so this names the file and the folder it goes to by default.
+ */
+export function savedLine(filename: string): string {
+  return `Saved ${filename} to Downloads.`;
+}
+
 export function downloadText(filename: string, text: string, mime = 'text/plain') {
   downloadBlob(filename, new Blob([text], { type: mime }));
 }

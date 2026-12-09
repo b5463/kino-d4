@@ -107,6 +107,17 @@ const OPEN_TARGET_LABEL: Record<TransportKind, string> = {
   twin: 'KINO Twin',
 };
 
+/**
+ * What `SerialPort.open()` rejects with when the port cannot be had:
+ * NetworkError when the OS refuses it (another program has it open),
+ * InvalidStateError when this page already opened it. SerialTransport passes
+ * both through unchanged.
+ */
+export function portInUse(err: unknown): boolean {
+  const name = (err as { name?: unknown } | null)?.name;
+  return name === 'NetworkError' || name === 'InvalidStateError';
+}
+
 async function connectWith(factory: () => Transport, kind: TransportKind): Promise<void> {
   await teardown(false);
   session.lastKind = kind;
@@ -130,10 +141,11 @@ async function connectWith(factory: () => Transport, kind: TransportKind): Promi
     if (gen !== session.generation) return;
     if (!session.reconnecting) {
       // The port is the hardware as far as Studio can see it: nothing else
-      // can be diagnosed until it opens.
+      // can be diagnosed until it opens. A port another program holds is
+      // the one case that is not the cable.
       setConnection({
         phase: 'error',
-        fault: 'hardware',
+        fault: kind === 'serial' && portInUse(err) ? 'port-busy' : 'hardware',
         error: `Could not open ${OPEN_TARGET_LABEL[kind]}: ${message(err)}`,
       });
     }

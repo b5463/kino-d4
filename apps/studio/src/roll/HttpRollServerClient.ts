@@ -8,6 +8,34 @@ interface ErrorBody {
   message?: unknown;
 }
 
+export const INSECURE_SERVER_URL = 'INSECURE_SERVER_URL';
+export const INSECURE_SERVER_MESSAGE =
+  'The Roll server address must start with https://. Only localhost may use http://.';
+export const SERVER_UNREACHABLE_MESSAGE =
+  "Can't reach the Roll server. Check the address and this computer's internet.";
+
+/**
+ * True when `baseUrl` may not be sent a credential. The provisioning token
+ * mints device tokens for the whole fleet and the device token publishes as
+ * this camera, so neither goes out in clear text: https only, with http
+ * allowed for a server on this machine. A relative address means the origin
+ * Studio was served from and is judged as that.
+ */
+export function insecureRollServerUrl(
+  baseUrl: string,
+  pageHref: string | undefined = typeof window === 'undefined' ? undefined : window.location.href,
+): boolean {
+  let url: URL;
+  try {
+    url = new URL(baseUrl === '' ? '/' : baseUrl, pageHref);
+  } catch {
+    return true;
+  }
+  if (url.protocol === 'https:') return false;
+  const local = url.hostname === 'localhost' || url.hostname === '127.0.0.1' || url.hostname === '[::1]';
+  return !(url.protocol === 'http:' && local);
+}
+
 /** Browser HTTP implementation of Studio's one Roll-server seam. */
 export class HttpRollServerClient implements CredentialledRollServerClient {
   readonly baseUrl: string;
@@ -27,6 +55,9 @@ export class HttpRollServerClient implements CredentialledRollServerClient {
   }
 
   async testConnection(): Promise<{ ok: boolean; latencyMs?: number; error?: string }> {
+    // Refused before the first byte: REGISTER KINO is only offered after a
+    // passing test, so a refused address never gets the token.
+    if (insecureRollServerUrl(this.baseUrl)) return { ok: false, error: INSECURE_SERVER_MESSAGE };
     const started = performance.now();
     try {
       const response = await fetch(`${this.baseUrl}/api/healthz`, {
@@ -40,8 +71,9 @@ export class HttpRollServerClient implements CredentialledRollServerClient {
       return body.ok === true
         ? { ok: true, latencyMs: Math.max(0, Math.round(performance.now() - started)) }
         : { ok: false, error: 'Server dependencies are not ready.' };
-    } catch (caught) {
-      return { ok: false, error: caught instanceof Error ? caught.message : String(caught) };
+    } catch {
+      // The browser's own text here is "Failed to fetch", which names nothing.
+      return { ok: false, error: SERVER_UNREACHABLE_MESSAGE };
     }
   }
 
@@ -89,14 +121,16 @@ export class HttpRollServerClient implements CredentialledRollServerClient {
   }
 
   private async request<T>(path: string, init: RequestInit): Promise<T> {
+    // Every call through here carries a bearer token. The guard sits at the
+    // one place they all pass, not in the page that happens to call it.
+    if (insecureRollServerUrl(this.baseUrl)) {
+      throw new RollServerError(INSECURE_SERVER_URL, INSECURE_SERVER_MESSAGE);
+    }
     let response: Response;
     try {
       response = await fetch(`${this.baseUrl}${path}`, { signal: AbortSignal.timeout(10000), ...init });
-    } catch (caught) {
-      throw new RollServerError(
-        'SERVER_UNREACHABLE',
-        caught instanceof Error ? caught.message : String(caught),
-      );
+    } catch {
+      throw new RollServerError('SERVER_UNREACHABLE', SERVER_UNREACHABLE_MESSAGE);
     }
     if (!response.ok) {
       let body: ErrorBody | null = null;

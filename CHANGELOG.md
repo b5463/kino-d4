@@ -6,6 +6,21 @@ KINO has no published release yet. Changes intended for the first release collec
 
 ### Changed
 
+- **Review fixes: Studio (#283).** Same version. A failed update check says
+  so; "up to date" needs an answer from the update server. The Looks editor
+  lays out by its own width: no overflow at 1440 px with the inspector open.
+  The connection strip shows KINO NOT ANSWERING from the first missed poll,
+  the inspector shows UPDATING during a firmware update, and the default
+  shell reconnects a re-plugged camera without a click. `?twinWs=` works in
+  dev builds only and for local hosts only. The Roll server address must be
+  https (http for localhost only) before any token is sent. The Shoot page
+  has a SHOOT button and the customer shell has "Take a photo". A serial
+  port held by another program reads PORT IN USE, not a cable fault. Copy on
+  first connect, Roll, photo export, the pin hint, lens alignment, Device
+  and Updates; FACTORY RESET sits apart and says what it erases. Tests: the
+  updater sequence against the mock device (failed write, unverified
+  FW_END, unchanged version, healthy run). studio 454.
+
 - **Review fixes: API, Roll web, tests and CI (#283).** Same versions.
   API: wrong PINs are counted per roll and address, 5 per 15 min, so one
   address can no longer lock a roll's PIN screen for everyone; the roll-wide

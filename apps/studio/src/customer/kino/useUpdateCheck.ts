@@ -3,7 +3,7 @@ import { create } from 'zustand';
 import type { DeviceInfo } from '@kino/kdp';
 import { isSimulated } from '../../app/session';
 import { downloadFirmwarePackage, listFirmwareReleases } from '../../firmware/catalog';
-import type { CatalogRelease } from '../../firmware/catalog';
+import type { CatalogRelease, CatalogResult } from '../../firmware/catalog';
 import { buildDemoPackage } from '../../firmware/demoPackage';
 import { compareVersions } from '../../firmware/manifest';
 import type { FwPackage } from '../../firmware/manifest';
@@ -15,9 +15,19 @@ interface UpdateCheckState {
   available: CatalogRelease | null;
   /** "Not now" hides the row until the next connect. */
   dismissed: boolean;
+  /** `ok` only when the catalog answered. A failed check is not "up to date". */
+  check: 'pending' | 'ok' | 'failed';
 }
 
-export const useUpdateCheckStore = create<UpdateCheckState>(() => ({ serial: null, available: null, dismissed: false }));
+export const useUpdateCheckStore = create<UpdateCheckState>(() => ({ serial: null, available: null, dismissed: false, check: 'pending' }));
+
+/** The Update row's sentence. Pure so each outcome can be tested. */
+export function updateLine(available: CatalogRelease | null, check: UpdateCheckState['check'], version: string): string {
+  if (available) return `KINO ${available.release} is ready.`;
+  if (check === 'failed') return `Couldn't check for updates. KINO has ${version}.`;
+  if (check === 'pending') return `Checking for updates. KINO has ${version}.`;
+  return `KINO is up to date, ${version}.`;
+}
 
 /**
  * The newest compatible release that is newer than what the camera runs,
@@ -34,33 +44,37 @@ export function dismissUpdate(): void {
 }
 
 /**
- * The silent check on connect. If the catalog is offline nothing is said;
- * if a newer compatible release exists it becomes an attention row.
+ * The check on connect. An offline catalog raises no attention row, but the
+ * Update row says the check failed; a newer compatible release becomes an
+ * attention row.
  */
 export function useUpdateCheck(): void {
   const info = useDeviceStore((s) => s.info);
   useEffect(() => {
     if (!info) return;
     if (useUpdateCheckStore.getState().serial === info.serial) return;
-    useUpdateCheckStore.setState({ serial: info.serial, available: null, dismissed: false });
-    let cancelled = false;
+    useUpdateCheckStore.setState({ serial: info.serial, available: null, dismissed: false, check: 'pending' });
+    // Keyed on the serial, not on this effect's lifetime: `info` is replaced
+    // while the check is in flight and the re-run returns early above, so a
+    // cancelled flag dropped the only answer there would ever be.
+    const current = () => useUpdateCheckStore.getState().serial === info.serial;
     if (simulatedUpdateWanted()) {
       void buildDemoPackage().then((pkg) => {
-        if (cancelled) return;
-        useUpdateCheckStore.setState({ available: demoRelease(pkg) });
+        if (current()) useUpdateCheckStore.setState({ available: demoRelease(pkg), check: 'ok' });
       });
-      return () => {
-        cancelled = true;
-      };
+      return;
     }
     void listFirmwareReleases(info.hardware, info.protocol).then((result) => {
-      if (cancelled || !result.ok) return;
-      useUpdateCheckStore.setState({ available: newerRelease(result.value, info) });
+      if (current()) recordUpdateCheck(result, info);
     });
-    return () => {
-      cancelled = true;
-    };
   }, [info]);
+}
+
+/** Store what a catalog answer means for this camera. */
+export function recordUpdateCheck(result: CatalogResult<CatalogRelease[]>, info: DeviceInfo): void {
+  useUpdateCheckStore.setState(
+    result.ok ? { available: newerRelease(result.value, info), check: 'ok' } : { available: null, check: 'failed' },
+  );
 }
 
 /** The channel name a simulated release carries, so the flow knows not to download it. */

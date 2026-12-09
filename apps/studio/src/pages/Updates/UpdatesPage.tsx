@@ -50,7 +50,7 @@ export function UpdatesPage() {
   const [confirm2, setConfirm2] = useState<'reboot' | 'factory-reset' | 'recovery' | null>(null);
   const [loadingPkg, setLoadingPkg] = useState(false);
   const [catalogBusy, setCatalogBusy] = useState(false);
-  const [catalogError, setCatalogError] = useState<string | null>(null);
+  const [catalogError, setCatalogError] = useState<{ error: string; detail?: string } | null>(null);
   const [catalogReleases, setCatalogReleases] = useState<CatalogRelease[] | null>(null);
   const [recoveryArmed, setRecoveryArmed] = useState(false);
   const [recoveryError, setRecoveryError] = useState<string | null>(null);
@@ -102,7 +102,7 @@ export function UpdatesPage() {
     if (!result.ok) {
       // An online check is additive. In particular, do not clear update.pkg:
       // a technician may already have a verified package loaded while offline.
-      setCatalogError(result.error);
+      setCatalogError({ error: result.error, detail: result.detail });
       return;
     }
     setCatalogReleases(result.value);
@@ -207,7 +207,16 @@ export function UpdatesPage() {
             </Button>
             <span className="dim">Stable channel · {info.hardware} · protocol {info.protocol}</span>
           </div>
-          {catalogError ? <p className="notice notice--warn">{catalogError}</p> : null}
+          {catalogError ? (
+            <p className="notice notice--warn">
+              {catalogError.error}
+              {catalogError.detail ? (
+                <small className="dim" style={{ display: 'block', marginTop: 4 }}>
+                  {catalogError.detail}
+                </small>
+              ) : null}
+            </p>
+          ) : null}
           {catalogReleases === null ? (
             <p className="faint">Check the Roll server for firmware compatible with this KINO.</p>
           ) : catalogReleases.length === 0 ? (
@@ -442,19 +451,30 @@ export function UpdatesPage() {
             </div>
           </div>
         ) : (
-          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-            <Button disabled={busy} onClick={() => setConfirm2('recovery')}>
-              SHOW RECOVERY STEPS
-            </Button>
-            <Button disabled={busy} onClick={() => setConfirm2('reboot')}>
-              REBOOT KINO
-            </Button>
-            {/* The most destructive action in the product read quieter than
-                the blue UPDATE KINO above it. Solid red, not red text. */}
-            <Button variant="danger-solid" disabled={busy} onClick={() => setConfirm2('factory-reset')}>
-              FACTORY RESET
-            </Button>
-          </div>
+          <>
+            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+              <Button disabled={busy} onClick={() => setConfirm2('recovery')}>
+                SHOW RECOVERY STEPS
+              </Button>
+              <Button disabled={busy} onClick={() => setConfirm2('reboot')}>
+                REBOOT KINO
+              </Button>
+            </div>
+            {/* Its own block under a rule, with what it erases: next to
+                REBOOT KINO it was one mis-click from a harmless restart. */}
+            <div style={{ marginTop: 16, paddingTop: 12, borderTop: '1px solid var(--line)' }}>
+              <p className="microlabel" style={{ marginBottom: 6 }}>ERASE</p>
+              <p className="dim" style={{ marginBottom: 10 }}>
+                Factory reset erases settings, custom looks, calibration, Wi-Fi networks and the
+                Roll registration. Photos on the SD card stay. It cannot be undone.
+              </p>
+              {/* The most destructive action in the product read quieter than
+                  the blue UPDATE KINO above it. Solid red, not red text. */}
+              <Button variant="danger-solid" disabled={busy} onClick={() => setConfirm2('factory-reset')}>
+                FACTORY RESET
+              </Button>
+            </div>
+          </>
         )}
         {recoveryError ? (
           <p className="notice notice--err" style={{ marginTop: 12, marginBottom: 0 }}>{recoveryError}</p>

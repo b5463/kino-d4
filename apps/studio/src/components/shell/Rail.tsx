@@ -6,7 +6,7 @@ import { Led } from '../Led';
 import { navItems } from '../Sidebar';
 import type { PageId } from '../Sidebar';
 import { connectionStrip, useConnectionStore } from '../../state/connectionStore';
-import { supports, supportsRollUpload, useDeviceStore } from '../../state/deviceStore';
+import { supports, supportsRollUpload, useDeviceStore, usePollStore } from '../../state/deviceStore';
 import { usePrefs } from '../../state/prefs';
 import { dirtySections, useDraftStore } from '../../state/draftStore';
 import { KINO_MARK_HEIGHT_MM, KINO_MARK_POLYGONS } from '../../assets/kino-d4-mark';
@@ -70,7 +70,8 @@ export function Rail({
   const quad = useDeviceStore((s) => supports(s, 'quad'));
   const dirty = useDraftStore((s) => s.dirty);
   const unsaved = dirtySections(dirty);
-  const strip = connectionStrip(phase, fault);
+  const unanswered = usePollStore((s) => s.poll.unanswered);
+  const strip = connectionStrip(phase, fault, unanswered);
 
   const items = inSession ? navItems({ developerMode, rollUpload, gallery, wiggle, quad }) : [];
 

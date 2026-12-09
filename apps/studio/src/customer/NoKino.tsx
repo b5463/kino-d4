@@ -2,6 +2,7 @@ import { TWIN_WS_URL } from '@kino/kdp';
 import { canStartConnection, useConnectionStore } from '../state/connectionStore';
 import { useKnownCameras } from '../state/knownCameras';
 import { useTwinProbe } from '../hooks/useTwinProbe';
+import { pageTwinRelayParam } from '../utils/twinRelay';
 import { connectSerial, connectTwin } from '../app/session';
 import { APP_VERSION } from '../app/version';
 import { KinoFront } from './physical/KinoFront';
@@ -16,10 +17,9 @@ function serviceEntry(): boolean {
 /** 5.5 px/mm is the Shoot scale; No KINO draws the same body at the same size. */
 const SCALE = 5.5;
 
-/** The relay a simulated camera is reached over: `?twinWs=ws://host:port`, else the default. */
+/** The relay a simulated camera is reached over: a local `?twinWs=` in a dev build, else the default. */
 function relayUrl(): string {
-  const given = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('twinWs') : null;
-  return given ?? TWIN_WS_URL;
+  return pageTwinRelayParam() ?? TWIN_WS_URL;
 }
 
 /**
