@@ -196,7 +196,7 @@ To have a roll's photographs removed:
 1. Trash them yourself. **Clear roll** on the dashboard trashes every capture in one action. Seven days later the objects are purged. This is the only self-service path, and it needs the host link.
 2. For anything beyond that — the roll row itself, an export ZIP, a roll whose host link was lost — ask the operator of the deployment. It is a manual action against the database and the object store. There is no request form and no automatic route.
 
-Tell guests the honest version: the photographs stay up until the host clears them or the operator removes them, and the host link is what makes the first of those possible. That is why section 2 spends so long on not losing it.
+Tell guests how it works: the photographs stay up until the host clears them or the operator removes them, and the host link is what makes the first of those possible. That is why section 2 spends so long on not losing it.
 
 ---
 

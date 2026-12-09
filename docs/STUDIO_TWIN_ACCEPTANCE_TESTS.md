@@ -9,10 +9,13 @@ BLOCKED_BY_HARDWARE (waits on the physical bench).
 
 `packages/test-fixtures/tests/firmwareIntegration.test.ts` (runs in CI):
 
-1. Pin the device to the current-firmware profile (`d4-m1b`).
+1. Pin the device to the `d4-m1b` profile. It models firmware 0.1.0, not the
+   current firmware; the test's `describe` block still calls it
+   "current-firmware profile". The closest profile to the current firmware is
+   `d4-settings-0-4-9` ([`TWIN_FIRMWARE_MODEL.md`](TWIN_FIRMWARE_MODEL.md)).
 2. HELLO — product, protocol, nonce echo, session id.
 3. GET_DEVICE_INFO / GET_CAPABILITIES / GET_STORAGE_STATUS /
-   GET_CAMERA_INFO — the honest M1B shapes (CAM2–4 offline, one capability).
+   GET_CAMERA_INFO — the M1B shapes (CAM2–4 offline, one capability).
 4. Unimplemented commands NACK with the firmware version.
 5. CAMERA_TEST — checksummed capture result.
 6. A frame-source capture produces REAL bytes: `MEDIA_READ` returns exactly
@@ -20,10 +23,11 @@ BLOCKED_BY_HARDWARE (waits on the physical bench).
    the rendered preview; all four cameras rendered.
 7. REBOOT → reconnect → session changed.
 8. OTA install of a `0.1.0` image over `FW_BEGIN/CHUNK/END` (SHA-256
-   verified) switches the device to the honest M1B profile.
+   verified) switches the device to the `d4-m1b` profile.
 
-Plus: 42 kdp_core host checks (framing), Twin's 112 unit tests, Studio's 220
-(incl. the conformance suite's six capability-gated bench cases).
+Plus: the kdp_core host checks (framing), Twin's unit tests and Studio's,
+including the conformance suite's capability-gated bench cases. Each runner
+prints its own count.
 
 ## Virtual user acceptance walk (brief §46)
 
@@ -38,26 +42,27 @@ Plus: 42 kdp_core host checks (framing), Twin's 112 unit tests, Studio's 220
 | Watch capture stages on display + 3D | REAL |
 | Image generated | REAL JPEG from the virtual sensors |
 | Open Studio, CONNECT KINO TWIN | REAL (same-origin tabs — `npm run preview:all` or one dev origin) |
-| See the capture in the gallery, inspect metadata | REAL under the demo profile; FUTURE under current firmware (M1B has no media surface — honest) |
+| See the capture in the gallery, inspect metadata | REAL under `d4-sim-full` and every profile from `d4-capture-0-3` on; not available under `d4-m1b`, which has no media surface |
 | Updates → FIRMWARE BUILDER → BUILD P4 / CAMNODE | REAL — canonical Docker build, real checks (daemon running) |
-| LOAD BUILT PACKAGE → UPDATE → watch D4 reboot | REAL against Twin (demo profile; the current-firmware profile has no OTA, like the hardware) |
+| LOAD BUILT PACKAGE → UPDATE → watch D4 reboot | REAL against Twin under `d4-sim-full`. No other profile's command list carries `FW_BEGIN`..`FW_STATUS`; the physical body has answered them since 0.4.58 |
 | Reconnect, confirm firmware version + narrowed capabilities | REAL |
-| Move the subject closer, parallax increases across CAM1–4 | REAL (multi-cam views exist on the demo profile; single-cam on current firmware) |
+| Move the subject closer, parallax increases across CAM1–4 | REAL (four views under `d4-sim-full`; one camera online under the firmware-generation profiles) |
 | Faults have consequences | REAL — FAULTS tab: offline/sd/crc faults change captures, NACKs, telemetry |
 | Distinguish SIMULATED from MEASURED | REAL — transport suffixes + per-value labels |
 
 ## Brief §50 answers
 
-Yes to every question except two, answered honestly:
+Yes to every question. Two need a qualifier:
 
 - *"Can Studio eventually use the same firmware artifact for real
-  hardware?"* — the artifact and manifest are the real repository build;
-  the in-Studio flash path to hardware is FUTURE (firmware OTA, milestone
-  7). Direct `idf.py flash` uses the same binaries today.
-- *"Can I see that capture in Studio [under current firmware]?"* — FUTURE:
-  the real M1B build has no gallery surface, so the Twin's current-firmware
-  profile honestly NACKs it too. Under the labeled demo profile the full
-  walk works today.
+  hardware?"* — yes. The artifact and manifest are the repository build.
+  The physical body has taken `FW_BEGIN/CHUNK/END` since 0.4.58 and the
+  maintenance pair Studio sends first since 0.4.62
+  ([`FIRMWARE_BUILDER.md`](FIRMWARE_BUILDER.md#flash)). Direct `idf.py flash`
+  uses the same binaries.
+- *"Can I see that capture in Studio?"* — yes under `d4-sim-full` and under
+  every profile from `d4-capture-0-3` on. The `d4-m1b` profile NACKs the
+  gallery, as the 0.1.0 build did.
 
 ## BLOCKED_BY_HARDWARE
 

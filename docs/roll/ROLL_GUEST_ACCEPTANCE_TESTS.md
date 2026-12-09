@@ -18,7 +18,7 @@ Manual walks that prove the guest loop end to end, with the Twin standing in for
 2. SHUTTER. PASS: four distinct perspectives upload (`original-frame` 1–4), the Roll shows an animated Wiggle, and the wiggle MP4 derivative downloads.
 3. Move the subject to 3 m and capture again. PASS: visibly less parallax between frames.
 
-## C. Current-firmware capture (Milestone 1 honesty)
+## C. M1B-profile capture (firmware 0.1.0)
 
 1. Profile `CURRENT FIRMWARE 0.1.0`. CAM2–4 report offline; group SHUTTER commits nothing (incomplete groups are not published) — exactly like the physical build.
 2. ROLL tab → SEND TEST FRAME. PASS: one CAM1 JPEG uploads as `mode: single`; the Roll shows a plain still with no Wiggle controls; the capture's provenance names the `d4-m1b` profile.

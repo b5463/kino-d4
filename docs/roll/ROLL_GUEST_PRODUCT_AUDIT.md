@@ -43,4 +43,6 @@ State of the guest-facing product against the Roll product brief (guest-first, W
 
 ## Firmware reality
 
-Milestone 1 firmware has no Wi-Fi/Roll upload and the Twin's current-firmware profile honestly refuses group capture and Roll commands. Nothing in the guest product pretends otherwise; the development path runs through the Twin bridge until the firmware milestone defined in [ROLL_DEVICE_CONTRACT.md](ROLL_DEVICE_CONTRACT.md).
+At the audit date, 2026-08-22, Milestone 1 firmware had no Wi-Fi or Roll upload, and the Twin's `d4-m1b` profile refuses group capture and Roll commands. The development path ran through the Twin bridge.
+
+Since then: firmware 0.4.4 was the first whose photographs reached a Roll from the body over Wi-Fi ([`firmware/README.md`](../../firmware/README.md)). The device side of the upload is defined in [ROLL_DEVICE_CONTRACT.md](ROLL_DEVICE_CONTRACT.md).

@@ -149,7 +149,7 @@ On a phone with **Wi-Fi switched off**, open `https://kino.acronym.sk/`.
 
 **If not:** and it works on the venue Wi-Fi, then the venue's router is
 resolving or intercepting the name locally and no guest outside that network can
-reach KINO. Mobile data is the only honest test here: the venue LAN can make a
+reach KINO. Mobile data is the only valid test here: the venue LAN can make a
 broken deployment look perfect. This check is not optional and cannot be
 delegated to the operator's own laptop on the same LAN.
 
@@ -498,7 +498,7 @@ exists.
 
 Everything scales by the **measured** median gap between capture creations, not
 by `--interval`, because the driver uploads four frames per capture and the
-pacing it achieves is the only honest baseline for "is this gap long".
+pacing it achieves is the only usable baseline for "is this gap long".
 
 `SSE_INCONCLUSIVE`, checked first, if any of: fewer than 20 correlated events;
 a created capture never arrived; the `EventSource` reconnected or errored during

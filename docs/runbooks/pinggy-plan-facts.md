@@ -234,7 +234,7 @@ in the Terms of Service**. What the Terms do contain is an unconditional
 suspension right: "We may terminate or suspend access to the Services
 immediately, without prior notice or liability … for any reason whatsoever."
 
-So the honest reading: a party pushing full-resolution originals violates no
+So the reading is: a party pushing full-resolution originals violates no
 published limit, and there is no metered bill to fear. There is also no
 contractual floor — "unlimited" holds until Pinggy decides otherwise, with no
 stated threshold and no notice period. Nothing about exceeding a limit is

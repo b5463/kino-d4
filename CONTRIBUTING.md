@@ -21,14 +21,31 @@ KINO requires Node.js 22 or newer.
 
 ```bash
 npm ci
-npm run version:check
-npm run license:check
-npm run lint
-npm run test -w @kino/studio -w @kino/kdp -w @kino/schemas -w @kino/test-fixtures -w @kino/hardware-profiles -w @kino/simulator-engine -w @kino/three-assets -w @kino/twin -w @kino/design-system -w @kino/media -w @kino/roll-web
+npm run check
+npm run test:unit
 npm run build
 ```
 
-That test line is every workspace whose suite runs without Docker, and it is the same line `.github/workflows/ci.yml` runs. A new workspace goes in both.
+That is the `build-test` job in `.github/workflows/ci.yml`, in order. `npm run check` runs these in sequence and stops at the first failure:
+
+| Script | Fails when |
+|---|---|
+| `version:check` | a version in `versions.json` differs from its source |
+| `license:check` | the license boundary in `LICENSE` and `REUSE.toml` is broken or a license text changed |
+| `copy:check` | a line the camera can draw is missing from `docs/DEVICE_COPY.md`, or the table quotes one it cannot draw |
+| `palette:check` | `ui_palette.h` is stale against `packages/design-system/kino-device-palette.json` |
+| `ui:doc:check` | `firmware/UI_DIRECTION.md` names a constant or value the code does not hold |
+| `twin:body:check` | the body in `packages/hardware-profiles/src/profiles/d4-v1.json` differs from the released field-body CAD datums |
+| `lint` | `tsc --noEmit` fails in any workspace |
+| `lint:e2e` | `tsc --noEmit -p e2e` fails |
+
+One gate is outside `check`:
+
+| Script | Fails when |
+|---|---|
+| `twin:ui:check` | the committed `kino-ui.wasm` differs from a fresh bake. Runs in `.github/workflows/firmware.yml` on firmware paths only; needs wasi-sdk |
+
+`npm run test:unit` is every workspace whose suite runs without Docker. A new workspace is added to `test:unit` in `package.json`.
 
 The API and worker tests need PostgreSQL, Redis, and MinIO:
 
@@ -90,6 +107,8 @@ Hardware claims carry a confidence label. Use the labels defined in [`docs/HARDW
 - `SELLER_SPEC`
 - `PROVISIONAL`
 - `CONFLICT`
+- `MEASURE_REQUIRED`
+- `PACKAGE_MEASURE_REQUIRED`
 
 Record the tool, date, part, and conditions for a new measurement. Keep conflicting source values visible until the physical part settles the question. Final GPIO assignments remain unknown until hardware validation; do not turn `GPIO_TBD` into a plausible-looking pin number.
 

@@ -11,19 +11,19 @@ UART ceiling all derive from the same profile object, so what the device
 claims and what it answers cannot drift apart.
 
 **Seven profiles, six of them real generations.** Pick the one that matches the
-firmware you are validating against. `d4-m1b` models **0.1.0** and is two
-generations stale — it is not "the current firmware", and a Studio feature
+firmware you are validating against. `d4-m1b` models **0.1.0**. It is not
+"the current firmware": a Studio feature
 validated only against it has been validated against a device from before the
 capture pipeline, the Roll surface, looks and settings all landed.
 
 | Profile | Models | Meaning |
 |---|---|---|
-| `d4-m1b` | 0.1.0 | Honest Milestone 1B: CAM1 only, `benchDiagnostics` the sole capability, the 17-command surface `kdp_server.c` had at 0.1.0; everything else NACKs `UNSUPPORTED_COMMAND` with the firmware version in the message. No `FW_*` surface — that build had none |
+| `d4-m1b` | 0.1.0 | Milestone 1B as built: CAM1 only, `benchDiagnostics` the sole capability, the 17-command surface `kdp_server.c` had at 0.1.0; everything else NACKs `UNSUPPORTED_COMMAND` with the firmware version in the message. No `FW_*` surface — that build had none |
 | `d4-body-0-2` | 0.2.0 | Body, settings and power: the config store answers and persists, `mediaIndex` lists captures it cannot hand over |
 | `d4-capture-0-3` | 0.3.0 | Capture pipeline and gallery: `wiggle`/`quad` capture and `gallery` pixels |
 | `d4-roll-0-4` | 0.4.0 – 0.4.7 | Network and Roll commands present, **no radio route** — the handlers answer with a reason rather than `UNSUPPORTED_COMMAND` |
 | `d4-looks-0-4-8` | 0.4.8 | Looks and sounds on the card: `recipes` and `customSounds` go true |
-| `d4-settings-0-4-9` | 0.4.9 – 0.4.55 | Settings reach the hardware. **The closest profile to today's firmware** — it reports the newest release it covers (`firmware/VERSION`). Every release from 0.4.10 on maps here because none of them adds a KDP command or a capability |
+| `d4-settings-0-4-9` | 0.4.9 – current `firmware/VERSION` | Settings reach the hardware. **The closest profile to today's firmware**: it reports the newest release it covers (`firmware/VERSION`). Every release from 0.4.10 on maps here. Its command list is 0.4.8's plus `SYNC_BENCH`, `STORAGE_BENCH` and `MEDIA_PIVOT` (0.4.73). It lags the body on `FW_BEGIN`..`FW_STATUS` (0.4.58), the maintenance pair and `FACTORY_RESET` (0.4.62) and the Screen group (0.4.63): no firmware-generation profile carries those. One camera online |
 | `d4-sim-full` | — | SIMULATED FUTURE: the full demo device — all cameras, all capability groups, OTA, gallery, network/Roll. Labeled SIMULATED FUTURE everywhere it surfaces (brief §42) |
 
 `FirmwareProfileId` and `PROFILE_FOR_VERSION` in
@@ -44,8 +44,9 @@ chunks, device-side SHA-256 (`SHA256_MISMATCH` on corruption), staged
 apply/reboot timeline. On a successful P4 apply,
 `PROFILE_FOR_VERSION[version]` maps the installed release to a profile —
 flashing the repository's current artifact lands on `d4-settings-0-4-9`, and
-flashing an old `0.1.0` artifact turns the Twin into the honest M1B device,
-including losing the OTA surface itself, exactly as that build would. Studio then reconnects and sees the new version and
+flashing an old `0.1.0` artifact turns the Twin into the M1B device. Either
+way the Twin loses the `FW_*` surface: no firmware-generation profile carries
+it. Studio then reconnects and sees the new version and
 the narrowed capabilities (covered by
 `packages/test-fixtures/tests/firmwareIntegration.test.ts`).
 
@@ -61,7 +62,7 @@ versions independently; camera-node updates apply per target, and the
 - Capability extraction is not hand-maintained per panel: profiles feed
   `overrideCapabilities` AND the dispatcher gate from one table (brief §37).
 - The Twin cannot execute the C firmware; the profile emulates its contract
-  behavior. The contract test keeps the emulation honest; divergences found
+  behavior. The contract test checks the emulation; divergences found
   later get recorded in `docs/audit/STUDIO_TWIN_FIRMWARE_INTEGRATION_AUDIT.md`.
 
 ## The screen

@@ -3,11 +3,17 @@
 Production firmware for the KINO D4 camera: one ESP32-P4 main controller
 (`p4/`), one ESP32-S3 binary shared by all four camera nodes (`camnode/`), and
 the ESP32-C6 radio coprocessor image (`c6/`).
-Both implement the contract in [`firmware-contract/`](../firmware-contract/README.md).
-The plan and audit behind this tree is [`FIRMWARE_START_PLAN.md`](docs/history/FIRMWARE_START_PLAN.md);
-the current milestone is [`MILESTONE_1B_PLAN.md`](docs/history/MILESTONE_1B_PLAN.md), its bench
-procedure [`BENCH_M1B.md`](docs/history/BENCH_M1B.md), and the bench record
+The P4 and the camera node implement the contract in [`firmware-contract/`](../firmware-contract/README.md).
+The version is in [`VERSION`](VERSION). The bench record is
 [`HARDWARE_VALIDATION.md`](HARDWARE_VALIDATION.md).
+
+Dated records, not current state, are under [`docs/history/`](docs/history/):
+the original tree plan ([`FIRMWARE_START_PLAN.md`](docs/history/FIRMWARE_START_PLAN.md))
+and Milestone 1B, which is closed: its plan
+([`MILESTONE_1B_PLAN.md`](docs/history/MILESTONE_1B_PLAN.md)), bench procedure
+([`BENCH_M1B.md`](docs/history/BENCH_M1B.md)) and report
+([`MILESTONE_1B_REPORT.md`](docs/history/MILESTONE_1B_REPORT.md)).
+[`FIRMWARE_ROADMAP.md`](FIRMWARE_ROADMAP.md) is a historical plan from 0.3.0.
 
 ## Layout
 
@@ -15,7 +21,7 @@ procedure [`BENCH_M1B.md`](docs/history/BENCH_M1B.md), and the bench record
 |---|---|
 | `components/kdp_core/` | Portable C99 KDP framing: CRC-32, encoder, stream decoder. No ESP-IDF dependency |
 | `components/kdp_core/host_tests/` | Contract-fixture tests, run under plain gcc |
-| `p4/host_tests/` | Nine host test binaries for P4 logic that needs no board: pure helpers, the Roll upload queue, the C6 state model, the radio report seam, the QR encoder, the META.JSON and UPLOAD.JSON mappings, `board_d4v1.h` against the measured JP1 header, and the hardware-validation predicates |
+| `p4/host_tests/` | Eighteen host test binaries for P4 logic that needs no board, among them pure helpers, the Roll upload queue, the C6 state model, the radio report seam, the QR encoder, the META.JSON and UPLOAD.JSON mappings, `board_d4v1.h` against the measured JP1 header, and the hardware-validation predicates. The Makefile header lists every target |
 | `p4/host_preview/` | Renders the P4's UI screens to a file on the host, so layout and the QR can be looked at without a panel |
 | `components/node_link/` | P4↔XIAO command namespace on the same framing |
 | `p4/` | ESP-IDF app, target `esp32p4` — Guition JC4880P443C-I-W |
@@ -216,23 +222,21 @@ length, and trailing-magic resync cases under plain gcc.
 
 ## P4 host tests
 
-The same shape, one level up: P4 logic that needs no board, nine binaries.
+The same shape, one level up: P4 logic that needs no board, eighteen binaries.
 
 ```
 make -C firmware/p4/host_tests test-all
 ```
 
-`test`, `test-queue`, `test-net`, `test-report`, `test-qr`, `test-pins` and
-`test-hwv` need only a C compiler. `test-meta` and `test-store` compile against
-ESP-IDF's own cJSON rather than a vendored copy that could drift from the one
-the firmware links, so they want `IDF_PATH` set — run them inside the
-`espressif/idf:v5.5.1` container, which is where CI builds the firmware anyway.
-`make -C firmware/p4/host_tests test` is the subset that runs with nothing
-installed. The Makefile header says what each target covers and why it is its
+Four targets compile against ESP-IDF's own cJSON, not a vendored copy that
+could drift from the one the firmware links: `test-meta`, `test-store`,
+`test-recipes` and `test-config`. They want `IDF_PATH` set — run them inside the
+`espressif/idf:v5.5.1` container, which is where CI builds the firmware.
+The other fourteen need only a C compiler. The Makefile header says what each target covers and why it is its
 own target.
 
 `firmware/p4/host_preview/` is next to them and is half a test: `make -C
-firmware/p4/host_preview && ./preview out/` renders all 210 of the camera's
+firmware/p4/host_preview && ./preview out/` renders the camera's
 pictures with the firmware's own drawing code - every failure state, and the
 frames of every transition - once for each hand: `out/` is the right-handed
 body, `out/left/` the left. A layout, a join QR or a move can be looked at
@@ -258,23 +262,21 @@ Contrast and targets fail the run like the structural checks, for both hands
 `golden.sha256`, which proves a refactor drew nothing different. The hashes
 are per toolchain and are not committed.
 
-## Milestone state
+## Firmware state
 
-This section described Milestone 1B (issue #66) and was left at it: seven
-commands plus the bench group, "everything else answers
-`UNSUPPORTED_COMMAND`", "every other capability flag is `false`", and "CAM1 is
-the only wired node". None of that is the shipping firmware. Read
-[`firmware-contract/README.md`](../firmware-contract/README.md#d17--72-commands-declared-56-dispatched)
-for the authoritative allocation, and `GET_CAPABILITIES` on a body for what
-that body can do — a count in prose here is a number that rots.
+Milestone 1B (issue #66) is closed; its records are under `docs/history/`.
 
-Where it actually stands at 0.4.55: the dispatcher answers **56** of the 72
-commands `commands.ts` declares, and NACKs the rest from its default case. The
-config store, the whole `MEDIA_*` group, `CAMERA_CAPTURE`, the `SOUND_*` group
-and the eleven `0xa0`–`0xaa` network and Roll commands are all served. Eleven
-capability flags report true. All four camera nodes are wired and answer;
-captures land in `/KINO/CAPTURES/<uuid>/` with a `kino.capture` META.JSON, and
-since 0.4.4 they reach a Roll from the body itself.
+This file carries no command count and no capability count.
+[`firmware-contract/README.md`](../firmware-contract/README.md),
+deviation D17, holds the command allocation, and `GET_CAPABILITIES` on a body says what
+that body can do.
+
+Served by the dispatcher: the config store, the whole `MEDIA_*` group,
+`CAMERA_CAPTURE`, the `SOUND_*` group, the eleven `0xa0`–`0xaa` network and
+Roll commands, and since 0.4.58 `FW_BEGIN`..`FW_STATUS`. Commands it does not
+implement are NACKed from its default case. All four camera nodes are wired
+and answer; captures land in `/KINO/CAPTURES/<uuid>/` with a `kino.capture`
+META.JSON, and since 0.4.4 they reach a Roll from the body itself.
 
 The bench diagnostics group, gated by the `benchDiagnostics` capability, is
 `CAMERA_TEST` (measured stages, three agreeing CRC-32 checksums, memory
@@ -313,8 +315,7 @@ because the same test on CAM3 leaves a different hole with the same result.
 `C6_ROLL_UPLOAD` is no longer in that list: 0.4.4 is the first firmware whose
 photographs reached a Roll from the body, 0.4.6 closed the local gate
 (**LOCAL ROLL E2E GO**, **GATE F GO** for the connected single-camera path),
-and every ROLL session since has uploaded. It was still written here as "no
-capture has reached a Roll from this body".
+and every ROLL session since has uploaded.
 
 These are per-unit runtime rows, so what a given body has validated is what
 `GET_HW_VALIDATION` says about that body. Read the validation file, or the

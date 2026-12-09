@@ -4,7 +4,7 @@ KINO touches local hardware, firmware updates, authentication, private photograp
 
 ## Supported versions
 
-There is no published release yet. Security fixes target the current `main` branch. Once releases exist, this table will name the supported versions and their end dates.
+No release is published. One tag exists, `kino-fw-v0.4.58`, and its GitHub release is a draft. Security fixes target the current `main` branch. Once a release is published, this section will name the supported versions and their end dates.
 
 ## Report a vulnerability
 

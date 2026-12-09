@@ -117,7 +117,7 @@ and cache invalidation without a transport-close event.
 
 ## Testing notes
 
-- Studio's test environment is `node` (`apps/studio/vitest.config.ts`), so components are rendered
+- Studio's test environment is `node` (`apps/studio/vite.config.ts`), so components are rendered
   with `react-dom/server`. **Zustand v5 hands `renderToStaticMarkup` the store's *initial* state**, so
   a component that reads a store cannot be driven from a test. Anything whose rendering is asserted
   takes its data as props — that is why `PushToRoll` takes `rollUpload` and `roll`, and why the strip

@@ -278,7 +278,7 @@ A plain-`http` LAN address is not a secure context, and three of the things bein
 - **No install.** Checks 7–11 are impossible. There is no manifest install path, no standalone launch, no splash, and the home-screen icon question never arises.
 - **No share sheet.** Checks 19–21 degrade: `navigator.share` is absent, so **Original** becomes a plain download that lands in Files rather than Photos, and **Share a link** copies to the clipboard instead of opening a sheet. What you are rehearsing there is the sheet's copy, not its behaviour.
 
-To rehearse those three anyway, the phone needs an `https` origin. The honest options are a tunnel that terminates TLS for you, or `chrome://flags/#unsafely-treat-insecure-origin-as-secure` on an Android test phone with the LAN origin listed. Both are test-phone settings. Neither changes the app.
+To rehearse those three anyway, the phone needs an `https` origin. The options are a tunnel that terminates TLS for you, or `chrome://flags/#unsafely-treat-insecure-origin-as-secure` on an Android test phone with the LAN origin listed. Both are test-phone settings. Neither changes the app.
 
 ### What can be rehearsed today, on the LAN
 

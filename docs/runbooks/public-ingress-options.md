@@ -389,7 +389,7 @@ The reasoning, in order of weight:
    not change. No other option ends in a machine you already own.
 6. **Exit is a DNS edit and a delete button.** No account holds the hostname.
 
-Its honest cost: about €4.49–5.00/month that runs on non-event days, and one
+Its cost: about €4.49–5.00/month that runs on non-event days, and one
 more machine to patch.
 
 **Second choice: option D, Cloudflare Tunnel behind a Cloudflare for SaaS

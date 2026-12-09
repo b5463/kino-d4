@@ -36,16 +36,15 @@ Web Serial needs a secure browser context. `localhost` qualifies. A deployed Stu
 
 ## Service-free checks
 
-These workspaces do not need Docker. The test line is the one `.github/workflows/ci.yml` runs in its `build-test` job; keep the two identical, and add a new workspace to both.
+These need no Docker, and they are what `.github/workflows/ci.yml` runs in its `build-test` job:
 
 ```bash
-npm run lint
-npm run version:check
-npm run license:check
-npm run palette:check
-npm run test -w @kino/studio -w @kino/kdp -w @kino/schemas -w @kino/test-fixtures -w @kino/hardware-profiles -w @kino/simulator-engine -w @kino/three-assets -w @kino/twin -w @kino/design-system -w @kino/media -w @kino/roll-web
+npm run check       # version, license, copy, palette, ui:doc and twin:body gates, then lint and lint:e2e
+npm run test:unit   # every workspace suite that needs no service
 npm run build
 ```
+
+Add a new workspace to `test:unit` in `package.json`.
 
 Root `npm run build` uses `--if-present`. Only browser applications currently produce a bundle.
 

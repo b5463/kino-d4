@@ -58,26 +58,26 @@ The fourth is the one that surprises people: the change sequence below has no st
 
 ## Tags
 
-Every tag form is the `tagPrefix` of an entry in [`versions.json`](../versions.json), which is what `scripts/check-versions.mjs` reads. All sixteen are listed here; do not invent one for a surface that is missing from this table — add it to `versions.json` first.
+Every tag form is the `tagPrefix` of an entry in [`versions.json`](../versions.json), which is what `scripts/check-versions.mjs` reads. `<VERSION>` is that entry's `version`. All sixteen are listed here; do not invent one for a surface that is missing from this table — add it to `versions.json` first.
 
-| Surface | Tag form | Example |
-|---|---|---|
-| Workspace snapshot | `kino-v<VERSION>` | `kino-v0.1.1` |
-| Studio | `kino-studio-v<VERSION>` | `kino-studio-v0.9.1` |
-| Twin | `kino-twin-v<VERSION>` | `kino-twin-v0.1.0` |
-| API | `kino-api-v<VERSION>` | `kino-api-v0.3.0` |
-| Worker | `kino-worker-v<VERSION>` | `kino-worker-v0.2.0` |
-| Guest PWA (roll-web) | `kino-roll-web-v<VERSION>` | `kino-roll-web-v0.6.0` |
-| KDP package | `kino-kdp-v<VERSION>` | `kino-kdp-v0.2.0` |
-| Media package | `kino-media-v<VERSION>` | `kino-media-v0.1.0` |
-| Hardware-profiles package | `kino-hardware-profiles-v<VERSION>` | `kino-hardware-profiles-v0.1.1` |
-| Schemas package | `kino-schemas-v<VERSION>` | `kino-schemas-v0.2.0` |
-| Simulator-engine package | `kino-simulator-engine-v<VERSION>` | `kino-simulator-engine-v0.1.0` |
-| Test-fixtures package | `kino-test-fixtures-v<VERSION>` | `kino-test-fixtures-v0.1.0` |
-| Three-assets package | `kino-three-assets-v<VERSION>` | `kino-three-assets-v0.1.0` |
-| Design-system package | `kino-design-system-v<VERSION>` | `kino-design-system-v0.1.0` |
-| D4 firmware | `kino-fw-v<VERSION>` | `kino-fw-v0.4.53` |
-| D4 hardware package | `kino-d4-hw-v<VERSION>` | `kino-d4-hw-v0.1.4` |
+| Surface | Tag form |
+|---|---|
+| Workspace snapshot | `kino-v<VERSION>` |
+| Studio | `kino-studio-v<VERSION>` |
+| Twin | `kino-twin-v<VERSION>` |
+| API | `kino-api-v<VERSION>` |
+| Worker | `kino-worker-v<VERSION>` |
+| Guest PWA (roll-web) | `kino-roll-web-v<VERSION>` |
+| KDP package | `kino-kdp-v<VERSION>` |
+| Media package | `kino-media-v<VERSION>` |
+| Hardware-profiles package | `kino-hardware-profiles-v<VERSION>` |
+| Schemas package | `kino-schemas-v<VERSION>` |
+| Simulator-engine package | `kino-simulator-engine-v<VERSION>` |
+| Test-fixtures package | `kino-test-fixtures-v<VERSION>` |
+| Three-assets package | `kino-three-assets-v<VERSION>` |
+| Design-system package | `kino-design-system-v<VERSION>` |
+| D4 firmware | `kino-fw-v<VERSION>` |
+| D4 hardware package | `kino-d4-hw-v<VERSION>` |
 
 Tags are annotated and point to the commit containing the matching manifests and changelogs. A tag does not replace a GitHub release or its checksums.
 

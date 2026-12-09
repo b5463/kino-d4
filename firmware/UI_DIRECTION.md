@@ -416,4 +416,4 @@ On the bench, for a change to drawing or memory:
 
 ## Earlier documents
 
-`firmware/D4_UI.md`, `firmware/WORLD.md` and the UI half of `firmware/D4_INTERACTION.md` described interfaces that were built, looked at and replaced. The first two files are removed; the third points here. Their text is in git history at `acbd722`.
+D4_UI.md and WORLD.md under `firmware/`, and the UI half of `firmware/D4_INTERACTION.md` described interfaces that were built, looked at and replaced. The first two files are removed; the third points here. Their text is in git history at `acbd722`.

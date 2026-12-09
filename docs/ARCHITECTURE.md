@@ -45,7 +45,7 @@ Studio page
   → KDP frame
 ```
 
-This seam keeps the future Twin honest. A simulated device must obey the same framing, sequence IDs, timeouts, jobs, and capabilities as physical hardware.
+This seam holds the Twin to the protocol. A simulated device must obey the same framing, sequence IDs, timeouts, jobs, and capabilities as physical hardware.
 
 ## Shared package ownership
 

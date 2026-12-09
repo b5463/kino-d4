@@ -1,21 +1,24 @@
 # Releasing KINO
 
-KINO has no published release pipeline yet. This checklist defines the first safe one. Do not describe a local build as a release.
+No release is published. One tag exists, `kino-fw-v0.4.58` (2026-09-22), and its GitHub release is a draft. This checklist defines the release procedure. Do not describe a local build as a release.
 
 [`versions.json`](../versions.json) is the machine-readable release index. [`VERSIONING.md`](VERSIONING.md) defines bump and tag rules.
 
 ## Versions that move independently
 
-| Surface | Current value | Authority |
-|---|---:|---|
-| Repository workspace | `0.1.1` | root `package.json` |
-| KINO Studio | `0.9.1` | `apps/studio/package.json` |
-| KINO Roll API / worker | `0.2.0` | `apps/api/package.json`, `apps/worker/package.json` |
-| KINO Roll web | `0.5.0` | `apps/roll-web/package.json` |
-| KDP protocol | `1` | `PROTOCOL_VERSION` in `packages/kdp/src/protocol/commands.ts` |
-| KDP config envelope | `1` | `CONFIG_SCHEMA_VERSION` in `packages/kdp/src/protocol/types.ts` |
-| Portable documents | `1` per schema | `packages/schemas/src/` |
-| Physical firmware (P4 and camera node, one image family) | `0.4.58`, first tagged release `kino-fw-v0.4.58` (2026-09-22) | `firmware/VERSION`, checked against `versions.json` |
+Current values are in [`versions.json`](../versions.json), which `npm run version:check` holds to the sources below.
+
+| Surface | Authority |
+|---|---|
+| Repository workspace | root `package.json` |
+| KINO Studio | `apps/studio/package.json` |
+| KINO Roll API, worker | `apps/api/package.json`, `apps/worker/package.json`; each has its own version |
+| KINO Roll web | `apps/roll-web/package.json` |
+| KDP protocol | `PROTOCOL_VERSION` in `packages/kdp/src/protocol/commands.ts` |
+| KDP config envelope | `CONFIG_SCHEMA_VERSION` in `packages/kdp/src/protocol/types.ts` |
+| Portable documents | one version per schema, `packages/schemas/src/` |
+| Physical firmware (P4 and camera node, one image family) | `firmware/VERSION`. First tag: `kino-fw-v0.4.58` (2026-09-22) |
+| Hardware design package | `hardware/manifest.json` |
 
 A Studio release does not automatically bump KDP. A schema bump does not automatically bump the protocol. Change the smallest surface that matches the compatibility change.
 
@@ -124,10 +127,6 @@ A Studio release does not automatically bump KDP. A schema bump does not automat
   host-tested and has never been executed on a real card. Run it on an
   expendable card before a release claims it.
 
-The table above is hand-written; `npm run version:check` verifies
-`versions.json` against the sources, not this table. When they disagree,
-`versions.json` is right.
-
 ## Bench acceptance a release cannot skip
 
 - **Real shutter presses.** At least three physical shutter presses on the
@@ -153,7 +152,7 @@ The table above is hand-written; `npm run version:check` verifies
 
 1. Start from a clean worktree at the intended commit.
 2. Read [`CHANGELOG.md`](../CHANGELOG.md) and remove claims that are not present in source.
-3. Confirm [`ROADMAP.md`](../ROADMAP.md) and the README build-status note still match reality.
+3. Confirm [`ROADMAP.md`](../ROADMAP.md) and the README build-status section still match the tree.
 4. Review protocol and schema compatibility.
 5. Review database migrations and rollback consequences.
 6. Build with the lockfile and Node.js 22. `npm ci` needs npm 10 (the lockfile
@@ -165,10 +164,8 @@ The table above is hand-written; `npm run version:check` verifies
 
 ```bash
 npm ci
-npm run version:check
-npm run license:check
-npm run lint
-npm run test -w @kino/studio -w @kino/kdp -w @kino/schemas -w @kino/test-fixtures -w @kino/hardware-profiles -w @kino/simulator-engine -w @kino/three-assets -w @kino/twin -w @kino/design-system -w @kino/media -w @kino/roll-web
+npm run check
+npm run test:unit
 npm run build
 ```
 
@@ -206,10 +203,10 @@ npm run release -- --firmware   # refuse to finish unless both firmware images a
 npm run release -- --out DIR    # default dist/release
 ```
 
-It runs `version:check`, `license:check`, `lint` and `build` first — a release is never cut from a tree that fails its own gates — then writes `dist/release/`:
+It runs `npm run check`, `npm run test:unit` and `npm run build` first, then writes `dist/release/`. `--skip-build` skips all three and the manifest then records `checksRun: false`. The API and worker suites are not part of it; run them as in [Before cutting a version](#before-cutting-a-version).
 
 - `studio/` — the production Studio bundle;
-- `firmware/kino-p4.bin`, `firmware/kino-camnode.bin` — when this tree has built them (`docker run … idf.py build`, see `firmware/README.md`);
+- `firmware/kino-p4.bin`, `firmware/kino-camnode.bin` — when this tree has built them (`docker run … idf.py build`, see `firmware/README.md`). The script reads each image's `esp_app_desc` and refuses one built as another project or one that does not contain `firmware/VERSION`. An image built from another commit or a dirty tree is refused under `--firmware` and only warned about without it;
 - `release.json` — a `kino.release` manifest: Studio version, an embedded `kino.firmware-manifest` with per-target SHA-256 and `compatibleHardware` (the string devices report, `V1`), protocol versions, hardware revision, the source commit, and the tag names from [`VERSIONING.md`](VERSIONING.md);
 - `SHA256SUMS` — every file in the bundle, manifest included. Verify with `sha256sum -c SHA256SUMS`.
 
@@ -250,7 +247,7 @@ The build daemon emits one single-target manifest per build (`firmware/<app>/bui
 
 ## After publishing
 
-Six steps, and they belong to the release as a whole — not to the firmware catalog upload above. They lost their heading at some point and sat unlabelled under it, which handed the operator publishing firmware a Studio acceptance list and left the real post-release checklist with nothing to link to.
+Five steps. They belong to the release as a whole, not to the firmware catalog upload above.
 
 - Install the published Studio bundle in a clean browser profile.
 - Exercise KINO Twin and one physical camera if hardware support is claimed.

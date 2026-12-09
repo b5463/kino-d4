@@ -652,7 +652,7 @@ by a full frame period after
 so any scheme that aligns phase once and then leaves the sensors alone is good
 for roughly three minutes.
 
-### The OV3660 registers, and the honest limit of what they can do
+### The OV3660 registers, and the limit of what they can do
 
 **Recommended, and already the case: register parity.** All four sensors are
 configured from one driver with one set of frame-timing registers, so total
@@ -838,7 +838,7 @@ The point of moving the action onto the edge is that it replaces the one term
 that cannot be made small - four independent UART commands, measured at 212 us
 median and 412 us worst - with terms that can.
 
-### Skew budget, honestly labelled
+### Skew budget, labelled by evidence
 
 | term | estimate | basis |
 |---|---|---|

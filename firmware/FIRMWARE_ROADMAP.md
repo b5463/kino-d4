@@ -3,7 +3,7 @@
 Dependency-ordered plan from firmware 0.3.0 to a physically validated KINO D4, then toward
 product-ready firmware. Derived from the Phase 1 baseline audit of HEAD `7a6066a`.
 
-**Status:** planning document. Nothing here is implemented.
+**Status:** historical. Written as a plan at firmware 0.3.0 and not maintained since. Much of it has been built and some of it was dropped; the current firmware version is in `firmware/VERSION`. For current state read [`README.md`](README.md), [`HARDWARE_VALIDATION.md`](HARDWARE_VALIDATION.md) and the contract. Two files named below do not exist: `scripts/bake-xp-icons.mjs` and `firmware/SYNC_MEASUREMENT.md`.
 **Companion documents:** [`HARDWARE_VALIDATION.md`](HARDWARE_VALIDATION.md) (bench evidence),
 [`FIRMWARE_START_PLAN.md`](docs/history/FIRMWARE_START_PLAN.md) (original tree plan),
 [`../firmware-contract/README.md`](../firmware-contract/README.md) (protocol + deviations D1–D14).
