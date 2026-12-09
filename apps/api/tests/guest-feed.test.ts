@@ -551,6 +551,31 @@ describe('GET /api/rolls/:slug/captures — visibility (03 §11)', () => {
     expect(page).toEqual({ items: [], nextCursor: null, hasMore: false });
   });
 
+  it('reports no further page when the roll holds exactly `limit` captures', async () => {
+    const roll = await createRoll({ title: `Exact page ${RUN}` });
+    const limit = 5;
+    const base = Date.parse('2026-08-01T12:00:00.000Z');
+    await insertCaptures(
+      roll.rollId,
+      Array.from({ length: limit }, (_unused, n) => ({
+        id: newId('cap'),
+        createdAt: new Date(base + n * 1_000),
+      })),
+    );
+
+    // The query reads limit + 1 rows to know; five rows is not six.
+    const exact = await feed(roll.slug, `?limit=${limit}`);
+    expect(exact.items).toHaveLength(limit);
+    expect(exact.hasMore).toBe(false);
+    expect(exact.nextCursor).toBeNull();
+
+    // One fewer per page and the same roll does have more.
+    const short = await feed(roll.slug, `?limit=${limit - 1}`);
+    expect(short.items).toHaveLength(limit - 1);
+    expect(short.hasMore).toBe(true);
+    expect(short.nextCursor).not.toBeNull();
+  });
+
   it('carries X-Robots-Tag like the rest of the guest URL space', async () => {
     const roll = await createRoll({ title: `Robots ${RUN}` });
     const res = await app.inject({ method: 'GET', url: `/api/rolls/${roll.slug}/captures` });

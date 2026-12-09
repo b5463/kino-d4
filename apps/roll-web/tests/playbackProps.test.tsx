@@ -22,7 +22,7 @@ vi.mock('../src/components/WigglePlayer', () => ({
 }));
 
 // Imported after the mock so the page binds to the recorder.
-const { CaptureDetail } = await import('../src/pages/CaptureDetail');
+const { CaptureDetail } = await import('../src/pages/CaptureDetailView');
 const { playerPlayback } = await import('../src/components/playback');
 
 const reactTestGlobal = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };

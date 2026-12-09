@@ -1,3 +1,4 @@
+/** View: one photo, given its data. The route that loads it and handles the PIN gate and 404s is `CaptureDetailPage`. */
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import {
   rollApi,
@@ -56,7 +57,10 @@ export function CaptureDetail({
   const [capture, setCapture] = useState(initialCapture);
   // One status line for everything this page reports back — a copied link, a
   // failed share, a render the platform refused.
-  const [status, setStatus] = useState('');
+  // `detail` is the server's own words, printed small under the line.
+  const [note, setNote] = useState({ line: '', detail: '' });
+  const status = note.line;
+  const setStatus = (line: string, detail = ''): void => setNote({ line, detail });
   const [reacting, setReacting] = useState(false);
   const [saving, setSaving] = useState(false);
   // null = the default view (wigglegram, or the quad overview); a number pins
@@ -132,13 +136,17 @@ export function CaptureDetail({
   };
 
   // Lazy derivatives (wiggle MP4, social crops): request once, then wait for
-  // the capture to refresh with the finished asset over SSE.
+  // the capture to refresh with the finished asset over SSE. The row in the
+  // Save sheet turns to "Ready. Tap to save" when the asset is on the capture.
   const [requestedRoles, setRequestedRoles] = useState<ReadonlySet<AssetRole>>(new Set());
   const requestRender = async (role: AssetRole): Promise<void> => {
     setRequestedRoles((previous) => new Set(previous).add(role));
     setStatus('');
     try {
-      await api.requestRender(slug, capture.captureId, role);
+      const outcome = await api.requestRender(slug, capture.captureId, role);
+      // Already rendered (somebody else asked first): no SSE event is coming
+      // for a finished file, so read the capture now.
+      if (outcome === 'ready') setCapture(await api.getCapture(slug, capture.captureId));
     } catch (caught) {
       setRequestedRoles((previous) => {
         const next = new Set(previous);
@@ -148,11 +156,7 @@ export function CaptureDetail({
       // The row used to revert to its idle label with nothing said, so a
       // guest saw "Preparing…" flicker back to a hint and had no idea the
       // request had failed. Say so, in the one status line this page has.
-      setStatus(
-        caught instanceof Error
-          ? `Could not prepare that file: ${caught.message}`
-          : 'Could not prepare that file',
-      );
+      setStatus('Could not make that file. Try again.', caught instanceof Error ? caught.message : '');
     }
   };
 
@@ -197,7 +201,7 @@ export function CaptureDetail({
 
   return (
     <article className="photo-page">
-      <h1 className="k-sr">{`${roll.title} — capture from ${clockMark(capture.capturedAt)}`}</h1>
+      <h1 className="k-sr">{`${roll.title} — photo from ${clockMark(capture.capturedAt)}`}</h1>
 
       <div
         ref={heroRef}
@@ -265,7 +269,7 @@ export function CaptureDetail({
         ) : null}
       </dl>
 
-      <div className="k-acts" aria-label="Capture actions">
+      <div className="k-acts" aria-label="Photo actions">
         {roll.downloadsEnabled ? (
           <button type="button" className="k-save" onClick={() => setSaving(true)}>
             Save
@@ -287,7 +291,10 @@ export function CaptureDetail({
         ) : null}
       </div>
       {status === '' ? null : (
-        <p className="k-status" role="status" aria-live="polite" aria-atomic="true">{status}</p>
+        <p className="k-status" role="status" aria-live="polite" aria-atomic="true">
+          {status}
+          {note.detail === '' ? null : <small>{note.detail}</small>}
+        </p>
       )}
 
       {/* One save action, one plain list. The crop ratios used to sit in a

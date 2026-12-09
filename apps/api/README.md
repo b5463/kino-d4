@@ -58,7 +58,7 @@ project `kino-dev`, so it never collides with other stacks on the machine.
 `DATABASE_URL`, `REDIS_URL`, `JOB_QUEUE_PREFIX`, `METRICS_TOKEN`, `S3_ENDPOINT`, `S3_BUCKET`,
 `S3_FIRMWARE_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_REGION`, `PUBLIC_BASE_URL`,
 `TRUST_PROXY`, `OBJECT_DELIVERY`, `DEVICE_REGISTRATION_MODE`, `COOKIE_SECRET`,
-`PROVISIONING_TOKEN`, `NODE_ENV`, `LOG_LEVEL`.
+`PROVISIONING_TOKEN`, `HOST_CREATE_PER_MINUTE`, `NODE_ENV`, `LOG_LEVEL`.
 
 Every key has a dev default matching the compose file, so **no `.env` is needed
 locally** — `METRICS_TOKEN` is the one exception and has no default at all.
@@ -506,17 +506,30 @@ It was then keyed on address plus roll, which gave an enumerator a fresh bucket
 per slug guessed; the address alone closes that, and 120 leaves room for a
 crowd.
 
-The *brute-force* limit — the control that actually bounds guessing — is the
-per-roll lockout in `src/auth/pinLockout.ts`: **ten wrong PINs close that roll's
-gate for fifteen minutes**, counted in Redis against the roll and indifferent to
-where the attempts came from, which is what a distributed attacker cannot spread
-its way around. It is read *before* any scrypt runs, so it closes the guessing
-and the CPU burn at the same point, and a guest who gets in clears the counter
-for everybody. Failures and in-flight checks are counted apart: an attempt
-reserves a slot before scrypt runs and failures + in-flight never exceed ten, so
-a burst of wrong guesses verifies at most ten, while a burst of right ones waits
-for a slot instead of taking a 429. scrypt remains defence in depth, not the
-request budget.
+The *brute-force* limits are two wrong-PIN counters in
+`src/auth/pinLockout.ts`, both checked before any scrypt runs:
+
+- **Per roll and address: 5 wrong PINs in 15 minutes.** That address then gets
+  429 `PIN_LOCKED` on that roll until the window ends. No other address is
+  affected. A correct PIN from the address clears its count. Guests behind one
+  venue address share the five.
+- **Per roll, all addresses: 50 wrong PINs in 15 minutes**, the backstop
+  against a guesser spread over many addresses. The roll then refuses every
+  PIN for 2 minutes, and until the window ends each further wrong PIN locks it
+  for 2 more. Only verified wrong PINs count, so it takes at least ten
+  addresses to trip. A correct PIN does not clear it.
+
+The roll counter used to be the only one, at ten, and anyone with the link
+could hold the PIN screen shut for every new guest with ten wrong PINs every
+fifteen minutes. The price of the change is the guess rate against a 4-digit
+PIN (the minimum length): 20 an hour from one address, at most 228 an hour
+from twelve or more, which is about 14 % of the 10 000 PINs across a six-hour
+evening. A host who needs better sets a longer PIN (up to 64 characters).
+
+An attempt reserves a slot on both counters before scrypt runs and failures +
+in-flight stay under each limit, so a burst of wrong guesses verifies no more
+than the limit allows, while a burst of right ones waits for a slot instead of
+taking a 429. scrypt remains defence in depth, not the request budget.
 
 Slug misses (a 404 for an unknown slug) are counted only on `GET
 /api/rolls/:slug` and the PIN route against the per-slug and per-address page
@@ -583,7 +596,24 @@ before authentication and hashes whatever bearer is presented, so `deviceUploadM
 resolves the token first: an unknown, revoked or wrong-scope bearer keeps the old
 **60**, which is all that is needed to bound the cost of the 401 it is about to
 get. `POST /api/device/rolls` stays at 60/minute/token. Anonymous
-`POST /api/host/rolls` is limited to 60/minute/IP as a row/storage abuse surface.
+`POST /api/host/rolls` is limited to 6/minute per address: it is a row and
+storage abuse surface, and a call with a `pin` takes a scrypt slot.
+`HOST_CREATE_PER_MINUTE` overrides the number; the test run sets it to 600 in
+`tests/setup-env.ts`.
+
+**Address keys.** Every limit, counter and cap keyed on the client address
+uses `addressKey(request.ip)` (`src/net/addressKey.ts`): an IPv4 address as it
+is, an IPv4-mapped IPv6 address as its IPv4 address, and any other IPv6 address
+as its /64 (`2001:db8:1:2::/64`). One IPv6 subscriber holds a /64 or more, so
+the full address would hand it a fresh bucket per request.
+
+**Open event streams.** `StreamRegistry` (`src/events/streams.ts`) caps open
+SSE streams per process: 40 guest streams per address, 20 host streams per
+address, 1000 per roll (a quarter of the process cap, enforced), 4000 in the
+process. Past a cap the route answers 429 `TOO_MANY_STREAMS` with
+`retry-after: 30`. A 60-guest party on one address gets 40 live streams; for
+the rest roll-web retries with backoff and refetches the head of the feed on
+each retry.
 
 `GET /api/device/rolls/current` also caps its result at 50 rolls: the query was
 unbounded and its consumer is a camera touchscreen that shows a handful.

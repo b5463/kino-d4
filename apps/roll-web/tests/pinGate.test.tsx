@@ -99,7 +99,7 @@ describe('Roll access states', () => {
     // raw locale timestamp with seconds in it.
     expect(container.querySelector('.roll-closed b')?.textContent).toBe('Closed · 14.08.26');
     // ...and what closing MEANS, which the stamp on its own never said.
-    expect(container.textContent).toContain('No more photographs are coming.');
+    expect(container.textContent).toContain('No more photos are coming.');
   });
 
   it('uses the plain product 404 for an unknown or stale Roll link', async () => {

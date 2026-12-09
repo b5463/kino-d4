@@ -76,6 +76,44 @@ export function CopyHostLink({ token }: { token: string }) {
   );
 }
 
+/**
+ * The link to the phone's share sheet (Messages, Mail, Notes), so it ends up
+ * somewhere that outlives this tab. No share sheet: copy it instead.
+ */
+export function SendHostLink({ token }: { token: string }) {
+  const [note, setNote] = useState('');
+  const link = hostLinkUrl(token);
+  const send = async (): Promise<void> => {
+    if (typeof navigator.share === 'function') {
+      try {
+        await navigator.share({ title: 'KINO Roll host link', url: link });
+        setNote('');
+        return;
+      } catch (caught) {
+        // A cancelled share is a decision, not a failure.
+        if (caught instanceof DOMException && caught.name === 'AbortError') return;
+      }
+    }
+    setNote(
+      (await copy(link))
+        ? 'Host link copied. Paste it into a message to yourself.'
+        : 'Could not share or copy. Use Copy host link.',
+    );
+  };
+  return (
+    <>
+      <Button size="sm" onClick={() => void send()}>
+        Send to myself
+      </Button>
+      {note === '' ? null : (
+        <span className="host-hint" role="status">
+          {note}
+        </span>
+      )}
+    </>
+  );
+}
+
 /** Shown once per device until dismissed. It is one line because it is one fact. */
 export function HostLinkWarning({ token }: { token: string }) {
   const [dismissed, setDismissed] = useState(() => read(HOST_LINK_WARNED_KEY) !== null);
@@ -83,9 +121,10 @@ export function HostLinkWarning({ token }: { token: string }) {
   return (
     <p className="host-warn" role="note">
       <span>
-        This host link is the only copy. It cannot be re-issued — save it now, or you lose
-        moderation, close and export for this roll.
+        This link is your key to this roll&#39;s photos. Lose it and you cannot hide photos or
+        download them. Nobody can issue a new one. Save it now.
       </span>
+      <SendHostLink token={token} />
       <Button
         size="sm"
         onClick={() => {
@@ -124,11 +163,11 @@ export function HostAccessPanel({
   return (
     <Panel title="Host access">
       <p>
-        The host link is the whole key to this roll. Anyone who has it is the host; nobody can mint
-        you a new one.
+        This link is your key to this roll&#39;s photos. Lose it and you cannot hide photos or
+        download them. Nobody can issue a new one. Save it now.
       </p>
       <p className="host-field">
-        <CopyHostLink token={token} />
+        <CopyHostLink token={token} /> <SendHostLink token={token} />
       </p>
       <p className="host-check">
         <label>

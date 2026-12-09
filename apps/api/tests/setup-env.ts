@@ -34,3 +34,8 @@ if (existsSync(envFile)) {
   process.loadEnvFile(envFile);
   Object.assign(process.env, explicit);
 }
+
+// Anonymous `POST /api/host/rolls` ships at 6 a minute per address. Several
+// suites create more rolls than that from 127.0.0.1, so the limit is raised
+// here. rate-limits.test.ts drops this and tests the shipped number.
+process.env['HOST_CREATE_PER_MINUTE'] ??= '600';

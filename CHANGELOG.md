@@ -6,6 +6,36 @@ KINO has no published release yet. Changes intended for the first release collec
 
 ### Changed
 
+- **Review fixes: API, Roll web, tests and CI (#283).** Same versions.
+  API: wrong PINs are counted per roll and address, 5 per 15 min, so one
+  address can no longer lock a roll's PIN screen for everyone; the roll-wide
+  count is a backstop at 50 per 15 min with a 2-minute lock. Address-keyed
+  limits key IPv6 clients on their /64. Guest event streams per address go
+  from 200 to 40, and no roll holds more than a quarter of the process cap.
+  Anonymous `POST /api/host/rolls` goes from 60 to 6 a minute per address
+  (`HOST_CREATE_PER_MINUTE` overrides). The rate limiter remembers an unknown
+  bearer token for 30 s. `uploads/keys.ts` is `uploads/idempotencyKeys.ts`.
+  The Twin relay refuses WebSocket connections from non-local Origins.
+  Redis PIN keys changed name; old ones expire on their own.
+  Roll web: host sign-in accepts the whole pasted host link and "Send to
+  myself" shares or copies it; Remove PIN asks first and the PIN field has
+  Show/Hide; the Save sheet says "Ready. Tap to save" when a file is done;
+  close-roll, upload-failure, camera-status, export, PIN and no-roll copy say
+  what happened and what to do; the host panel prints the TV display
+  address. `CaptureDetail.tsx` and `HostDashboard.tsx` are
+  `CaptureDetailView.tsx` and `HostDashboardView.tsx`.
+  Worker: the stale-upload and expired-derivative sweeps take a roll scope,
+  used by a `purge-trash` job that names a roll; the scheduled job still
+  sweeps every roll.
+  Tests: a mutating KDP command is proven not retried on timeout; the
+  decoder's `MAX_PAYLOAD` boundary; the stale-upload reaper's age and status
+  filters; the feed at exactly `limit` captures; the head-refetch cursor. API
+  tests run with a 30 s timeout. api 406, roll-web 240, kdp 104, worker 138.
+  CI: the acceptance walk also runs on `package.json` and lockfile changes;
+  the reproducible-build job compiles twice with the compiler cache off.
+  `scripts/release.mjs` refuses to run under npm 9, which exits 0 when a
+  workspace script fails.
+
 - **Docs, bench script and CI after the reviews (#283).** The host guide,
   the event-day runbook and Troubleshooting quote the ROLL screen as the
   camera draws it today. `docs/README.md` lists the release-trust contract,

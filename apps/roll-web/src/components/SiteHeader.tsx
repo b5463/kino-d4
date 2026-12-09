@@ -50,7 +50,8 @@ export function GuestBar({
         <img className="k-mark" src={kinoRoll} alt="KINO Roll" />
         <span className="k-sep" aria-hidden="true" />
         <span className="k-roll-name">{name}</span>
-        <span className="k-count">
+        {/* The mark stays `012 FR`; what it is read out as is the plain count. */}
+        <span className="k-count" role="img" aria-label={`${String(count)} ${count === 1 ? 'photo' : 'photos'}`}>
           {frameCount(count)}
           <em>FR</em>
         </span>
@@ -69,7 +70,7 @@ export function SiteFooter({ count }: { count?: number }) {
   return (
     <footer className="k-end">
       <i aria-hidden="true" />
-      End of roll{count === undefined ? '' : ` · ${String(count)} ${count === 1 ? 'frame' : 'frames'}`}
+      End of roll{count === undefined ? '' : ` · ${String(count)} ${count === 1 ? 'photo' : 'photos'}`}
     </footer>
   );
 }

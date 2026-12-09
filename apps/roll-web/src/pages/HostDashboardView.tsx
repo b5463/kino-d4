@@ -1,3 +1,4 @@
+/** View: the host dashboard, given a working API client. The route that holds the token and the sign-in form is `HostDashboardPage`. */
 import { useEffect, useState } from 'react';
 import type { HostApi, HostRollView } from '../api/hostClient';
 import { Button, Panel, StatusLamp, ToolbarFrame } from '@kino/design-system';
@@ -116,9 +117,9 @@ export function HostDashboard({
             This host link is no longer accepted. It may have been replaced, or the roll may be
             gone.
           </p>
-          <p className="host-quiet">The server said: {fatal.message}</p>
+          <p className="host-detail">{fatal.message}</p>
           <Button variant="primary" onClick={() => onSignOut?.()}>
-            Paste a different host token
+            Paste a different host link
           </Button>
         </Panel>
       </main>
@@ -133,8 +134,10 @@ export function HostDashboard({
         </div>
         <Panel title="Host dashboard">
           <p role="status">
-            {error === null ? 'Reading the roll…' : `The roll did not load. ${error}`}
+            {error === null ? 'Reading the roll…' : 'The roll did not load. Try again.'}
           </p>
+          {/* The server's own words, small: evidence for whoever is asked to help. */}
+          {error === null ? null : <p className="host-detail">{error}</p>}
           {/* Nothing else retries a first load that failed on the network. */}
           {error === null ? null : <Button onClick={load}>Try again</Button>}
         </Panel>
@@ -179,8 +182,9 @@ export function HostDashboard({
               title="Close roll"
               body={
                 <>
-                  Closing stops the camera uploading to this roll and shuts the guest page. Guests
-                  keep what is already here. You can reopen it afterwards.
+                  Closing stops new photos being added. Guests can still look and save. Wait until
+                  the camera says everything is uploaded, or those photos stay on the camera. You
+                  can reopen it.
                 </>
               }
               confirmLabel="Close the roll"
@@ -218,7 +222,10 @@ export function HostDashboard({
 
       {error !== null ? (
         <p className="roll-alert" role="alert">
-          {error}
+          <span>
+            Something went wrong. Try again.
+            <small className="host-detail">{error}</small>
+          </span>
         </p>
       ) : null}
 
@@ -262,10 +269,10 @@ export function HostDashboard({
         </div>
       </details>
 
-      <Panel title="Moderation">
+      <Panel title="Photos">
         <p className="host-hint">
-          Hidden captures stay on the server and disappear from the guest page. Deleted ones go to
-          the trash and are kept for {TRASH_GRACE} — until then, Restore brings them back.
+          Hidden photos are kept but guests cannot see them. Deleted photos can be restored for{' '}
+          {TRASH_GRACE}.
         </p>
         {trashNote !== null ? (
           <p className="host-trash-note" role="status" aria-live="polite">

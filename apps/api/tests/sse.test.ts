@@ -16,7 +16,12 @@ import {
 import { openRollEventFeed } from '../src/events/feed';
 import { VIEWER_STALE_MS, countRollViewers, rollViewersKey } from '../src/events/viewers';
 import { SSE_RETRY_MS, guestEventRoutes } from '../src/routes/guest-events';
-import { StreamRegistry } from '../src/events/streams';
+import {
+  MAX_STREAMS_PER_IP,
+  MAX_STREAMS_PER_PROCESS,
+  MAX_STREAMS_PER_ROLL,
+  StreamRegistry,
+} from '../src/events/streams';
 import { JOB_NAMES, jobKeyFor } from '../src/uploads/uploads';
 import { createProcessingQueue, jobKeyToJobId } from '../src/queue/producer';
 import * as schema from '../src/db/schema';
@@ -892,7 +897,7 @@ describe('GET /api/host/rolls/:rollId/events (host dashboard)', () => {
 
 describe('open stream caps and access changes (audit finding 9)', () => {
   it('refuses a stream past the per-address, per-roll and per-process ceilings', () => {
-    const registry = new StreamRegistry({ perIp: 2, perRoll: 3, perProcess: 4 });
+    const registry = new StreamRegistry({ perIp: 2, perRoll: 3, perProcess: 12 });
     const open = (ip: string, rollId: string): (() => void) | null =>
       registry.admit({ ip, rollId, audience: 'guest', close: () => {} });
 
@@ -903,15 +908,36 @@ describe('open stream caps and access changes (audit finding 9)', () => {
     expect(open('ip-b', 'roll-1')).not.toBeNull();
     expect(open('ip-c', 'roll-1')).not.toBeNull();
     expect(open('ip-d', 'roll-1')).toBeNull(); // per roll
+    // Fill the process: 4 open, 8 more on other rolls and addresses.
+    for (let n = 0; n < 8; n += 1) expect(open(`ip-x${n}`, `roll-x${n}`)).not.toBeNull();
     expect(open('ip-d', 'roll-9')).toBeNull(); // per process
     a1?.();
     a1?.(); // a second release is harmless
-    expect(registry.size).toBe(3);
+    expect(registry.size).toBe(11);
     expect(open('ip-a', 'roll-9')).not.toBeNull();
   });
 
+  it('holds one roll to a quarter of the process cap, whatever perRoll says', () => {
+    const registry = new StreamRegistry({ perIp: 100, perRoll: 100, perProcess: 8 });
+    const open = (ip: string, rollId: string): (() => void) | null =>
+      registry.admit({ ip, rollId, audience: 'guest', close: () => {} });
+
+    expect(open('ip-a', 'roll-1')).not.toBeNull();
+    expect(open('ip-b', 'roll-1')).not.toBeNull();
+    expect(open('ip-c', 'roll-1')).toBeNull(); // 2 of 8 is the roll's quarter
+    expect(open('ip-c', 'roll-2')).not.toBeNull(); // other rolls still get in
+  });
+
+  it('ships the caps the README states', () => {
+    expect(MAX_STREAMS_PER_IP).toBe(40);
+    expect(MAX_STREAMS_PER_PROCESS).toBe(4_000);
+    expect(MAX_STREAMS_PER_ROLL).toBe(1_000);
+    // A hundred full addresses fill the process, not twenty.
+    expect(MAX_STREAMS_PER_PROCESS / MAX_STREAMS_PER_IP).toBe(100);
+  });
+
   it('caps host streams per address apart from guest streams', () => {
-    const registry = new StreamRegistry({ perIp: 2, perHostIp: 1, perRoll: 10, perProcess: 10 });
+    const registry = new StreamRegistry({ perIp: 2, perHostIp: 1, perRoll: 10, perProcess: 40 });
     const open = (audience: 'guest' | 'host'): (() => void) | null =>
       registry.admit({ ip: 'ip-a', rollId: 'roll-1', audience, close: () => {} });
 
@@ -924,7 +950,7 @@ describe('open stream caps and access changes (audit finding 9)', () => {
 
   it('answers 429 once this address holds its ceiling of open streams', async () => {
     const roll = await createRoll();
-    const full = new StreamRegistry({ perIp: 0, perRoll: 10, perProcess: 10 });
+    const full = new StreamRegistry({ perIp: 0, perRoll: 10, perProcess: 40 });
     const real = app.sseStreams;
     Object.assign(app, { sseStreams: full });
     try {

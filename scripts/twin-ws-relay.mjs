@@ -11,11 +11,47 @@
 //
 // Dev tool only: no auth, no TLS. It relays a simulated device; expose it
 // past localhost only on a network you trust.
+//
+// Origin check: without one, any website open in the same browser could
+// connect and drive the Twin. Accepted:
+//   - no Origin header (a node script);
+//   - a page from localhost, 127.0.0.1 or [::1], any port;
+//   - a page from the IP address the relay itself was reached on (the LAN
+//     case: Twin at http://192.168.1.20:5173, relay at ws://192.168.1.20:5179).
+//     IP literals only, so a hostname rebound to this machine does not pass.
+import { isIP } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 
+const LOCAL_HOSTNAMES = new Set(['localhost', '127.0.0.1', '[::1]']);
+
+/** Hostname of a URL-ish string, lower case, IPv6 in brackets; null when unparseable. */
+function hostnameOf(value) {
+  try {
+    return new URL(value).hostname;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Whether a WebSocket upgrade may connect, from its Origin and Host headers.
+ */
+export function originAllowed(origin, hostHeader) {
+  if (origin === undefined || origin === '') return true;
+  const page = hostnameOf(origin);
+  if (page === null) return false;
+  if (LOCAL_HOSTNAMES.has(page)) return true;
+  const relay = hostHeader ? hostnameOf(`ws://${hostHeader}`) : null;
+  return page === relay && isIP(page.replace(/^\[|\]$/g, '')) !== 0;
+}
+
 export function createTwinRelay({ port = Number(process.env.KINO_TWIN_WS_PORT ?? 5179), host = process.env.KINO_TWIN_WS_HOST ?? '127.0.0.1' } = {}) {
-  const server = new WebSocketServer({ host, port });
+  const server = new WebSocketServer({
+    host,
+    port,
+    verifyClient: ({ origin, req }) => originAllowed(origin, req.headers.host),
+  });
   server.on('connection', (socket) => {
     socket.on('message', (data) => {
       const text = data.toString();

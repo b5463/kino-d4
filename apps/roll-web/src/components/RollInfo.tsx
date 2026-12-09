@@ -17,20 +17,19 @@ export function RollInfo({ roll, slug, photoCount }: { roll: RollView; slug: str
             is the day the roll was opened, and it says so. */}
         <dt>Started</dt>
         <dd>{shortDate(roll.createdAt)}</dd>
-        {/* One word for the count everywhere: FRAMES. The header window
-            prints `1918 FR`, this row prints `1918 frames`, and the two
-            no longer disagree about what is being counted. */}
-        <dt>Frames</dt>
+        {/* One word for the count everywhere a guest reads it: photos.
+            "Frames" is kept for the four frames of one wiggle. */}
+        <dt>Photos</dt>
         <dd>
-          <b>{photoCount}</b> {photoCount === 1 ? 'frame' : 'frames'}
+          <b>{photoCount}</b> {photoCount === 1 ? 'photo' : 'photos'}
         </dd>
         <dt>Camera</dt>
         <dd><b>KINO D4</b> · four lenses</dd>
         <dt>Saving</dt>
-        <dd>{roll.downloadsEnabled ? 'On — you can keep these photographs' : 'Off for this roll'}</dd>
+        <dd>{roll.downloadsEnabled ? 'On. You can save these photos' : 'Off for this roll'}</dd>
         <dt>Display</dt>
         <dd>
-          <a className="k-link" href={`/r/${encodeURIComponent(slug)}/display`}>
+          <a className="k-link" href={`/r/${encodeURIComponent(slug)}/display?qr=1`}>
             Open this roll on a screen
           </a>
         </dd>

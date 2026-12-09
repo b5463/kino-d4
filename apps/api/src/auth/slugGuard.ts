@@ -1,5 +1,6 @@
 import type { Redis } from 'ioredis';
 import { incrWithTtl } from './counters';
+import { addressKey } from '../net/addressKey';
 
 /**
  * Slug enumeration counters, shared by every route that answers 404 for an
@@ -22,16 +23,21 @@ export const SUB_SWEEP_LIMIT = 1000;
 /** How long a lock, and the count leading to it, lasts. */
 export const MISS_TTL_SECONDS = 60 * 60;
 
+/*
+ * Every key below takes the request address and keys on `addressKey(ip)`:
+ * IPv4 as it is, IPv6 as its /64.
+ */
+
 export function guestMissKey(ip: string, slug: string): string {
-  return `roll-misses:${ip}:${slug}`;
+  return `roll-misses:${addressKey(ip)}:${slug}`;
 }
 
 export function guestSweepKey(ip: string): string {
-  return `roll-sweep:${ip}`;
+  return `roll-sweep:${addressKey(ip)}`;
 }
 
 export function guestSubSweepKey(ip: string): string {
-  return `roll-subsweep:${ip}`;
+  return `roll-subsweep:${addressKey(ip)}`;
 }
 
 /**
@@ -42,7 +48,7 @@ export function guestSubSweepKey(ip: string): string {
  * something a guest read should ever do.
  */
 export function guestMissIndexKey(ip: string): string {
-  return `roll-miss-slugs:${ip}`;
+  return `roll-miss-slugs:${addressKey(ip)}`;
 }
 
 export interface SlugGuardState {

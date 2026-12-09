@@ -44,3 +44,6 @@ export function capturedAtMs(capture: Pick<CaptureView, 'capturedAt'>): number {
   parsedAt.set(capture, value);
   return value;
 }
+
+/** The TV display rotates through this many of the newest photos. The host panel prints the number. */
+export const DISPLAY_POOL = 12;

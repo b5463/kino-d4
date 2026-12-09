@@ -1,3 +1,4 @@
+/** Route `/r/:slug/c/:captureId`: loads the roll and the photo, handles the PIN gate, 404s and live events. The page it draws is `CaptureDetailView`. */
 import { useCallback, useEffect, useState } from 'react';
 import {
   apiFailureMessage,
@@ -11,7 +12,7 @@ import {
 import { evictCaptureAssets } from '../cache/assets';
 import { heroStill } from '../capture/assets';
 import { clockMark } from '../clock';
-import { CaptureDetail } from './CaptureDetail';
+import { CaptureDetail } from './CaptureDetailView';
 import { LoadFailure } from '../components/LoadFailure';
 import { OfflineBanner } from '../components/OfflineBanner';
 import { rollLabel } from '../components/SiteHeader';
@@ -42,7 +43,7 @@ export function CaptureDetailPage({ slug, captureId }: CaptureDetailPageProps) {
     const still = heroStill(capture);
     setRouteMeta({
       title: `${rollLabel(roll.title, slug)} · ${clockMark(capture.capturedAt)} — KINO Roll`,
-      description: `One capture from a KINO D4, ${capture.frameCount === 1 ? 'single frame' : `${String(capture.frameCount)} frames`}.`,
+      description: `One photo from a KINO D4, ${capture.frameCount === 1 ? 'single frame' : `${String(capture.frameCount)} frames`}.`,
       image: still === undefined ? undefined : absoluteUrl(rollApi.assetUrl(still.assetId)),
     });
   }, [capture, roll, slug]);
@@ -185,7 +186,7 @@ export function CaptureDetailPage({ slug, captureId }: CaptureDetailPageProps) {
           ? error !== null
             ? null
             : online
-              ? <p className="k-note">Reading roll…</p>
+              ? <p className="k-note">Loading photo…</p>
               : <p className="k-note" role="status">You&#39;re offline. This photo has not been loaded yet.</p>
           : null}
         {capture !== null && roll !== null ? (

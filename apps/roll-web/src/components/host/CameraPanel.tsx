@@ -140,7 +140,7 @@ export function cameraReport(camera: HostCameraView, now: number = Date.now()): 
       lamp: 'err',
       queue,
       line2: 'Saved safely on camera',
-      note: 'Check the roll in Studio. The camera stopped its own queue because this server refused its upload credential, and nothing will upload until that is fixed. Waiting will not clear it.',
+      note: 'Check the roll in Studio. This server refused the camera, so nothing uploads until that is fixed. Photos stay safe on the camera meanwhile. Waiting will not clear it.',
       seen,
       alarm: true,
     };
@@ -152,7 +152,7 @@ export function cameraReport(camera: HostCameraView, now: number = Date.now()): 
       lamp: 'err',
       queue,
       line2: 'Saved safely on camera',
-      note: 'Wi-Fi is up. They go when KINO answers.',
+      note: 'Wi-Fi is up, the KINO server is not answering. Photos are safe on the camera and upload when it is back. Nothing to do.',
       seen,
       alarm: true,
     };
@@ -180,7 +180,7 @@ export function cameraReport(camera: HostCameraView, now: number = Date.now()): 
     note:
       waiting + inFlight === 0
         ? 'Everything the camera has shot is here.'
-        : 'Photographs are leaving the camera.',
+        : 'Photos are leaving the camera.',
     seen,
     alarm: false,
   };
@@ -254,7 +254,8 @@ function CameraRow({ camera, now }: { camera: HostCameraView; now: number }) {
           things — see `stuckItems`. */}
       {failed > 0 ? (
         <div className="host-camera-failed">
-          Gave up sending {String(failed)} {failed === 1 ? 'photograph' : 'photographs'}
+          {String(failed)} {failed === 1 ? 'photo' : 'photos'} did not upload. Safe on the
+          camera&#39;s card.
         </div>
       ) : null}
       <p className="host-camera-note">{report.note}</p>

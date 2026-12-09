@@ -339,6 +339,53 @@ describe('Roll feed hooks', () => {
     expect(current().captures.map((item) => item.captureId)).toEqual(['cap_2', 'cap_1']);
   });
 
+  /**
+   * `applyHeadPage`, the overlap branch. Three pages are on screen and the head
+   * is re-read after a reconnect. The head page overlaps the list, so nothing
+   * is missing below it and the deep cursor must survive: taking the head
+   * page's cursor re-walked the whole roll from page 2.
+   */
+  it('refetchHead keeps the deep cursor when the head page overlaps the list', async () => {
+    const at = (minute: number): string => `2026-08-14T20:${String(minute).padStart(2, '0')}:00.000Z`;
+    const shot = (n: number): CaptureView => capture(`cap_${String(n)}`, 'ready', at(n));
+    let headReads = 0;
+    const listCaptures = vi.fn((_slug: string, cursor?: string | null) => {
+      if (cursor === 'c1') return Promise.resolve({ items: [shot(4), shot(3)], nextCursor: 'c2', hasMore: true });
+      if (cursor === 'c2') return Promise.resolve({ items: [shot(2), shot(1)], nextCursor: 'c3', hasMore: true });
+      if (cursor === 'c3') return Promise.resolve({ items: [shot(0)], nextCursor: null, hasMore: false });
+      headReads += 1;
+      // The second head read has one new photo above the two already shown.
+      return Promise.resolve(
+        headReads === 1
+          ? { items: [shot(6), shot(5)], nextCursor: 'c1', hasMore: true }
+          : { items: [shot(7), shot(6), shot(5)], nextCursor: 'c1-again', hasMore: true },
+      );
+    });
+    const api = apiWith({ listCaptures: listCaptures as unknown as RollApi['listCaptures'] });
+    const { current, Harness } = feedHarness(api);
+    await render(<Harness />);
+    await act(async () => current().loadMore());
+    await act(async () => current().loadMore());
+    expect(current().captures.map((item) => item.captureId)).toEqual([
+      'cap_6', 'cap_5', 'cap_4', 'cap_3', 'cap_2', 'cap_1',
+    ]);
+
+    await act(async () => current().refetchHead());
+
+    expect(current().captures.map((item) => item.captureId)).toEqual([
+      'cap_7', 'cap_6', 'cap_5', 'cap_4', 'cap_3', 'cap_2', 'cap_1',
+    ]);
+    expect(current().hasMore).toBe(true);
+
+    // The cursor is not on the hook's surface; the next page request carries it.
+    listCaptures.mockClear();
+    await act(async () => current().loadMore());
+    expect(listCaptures).toHaveBeenCalledTimes(1);
+    expect(listCaptures.mock.calls[0]?.[1]).toBe('c3');
+    expect(current().captures.at(-1)?.captureId).toBe('cap_0');
+    expect(current().hasMore).toBe(false);
+  });
+
   it('refetchHead({buffer:true}) on an empty list takes the page cursor from the state it updates', async () => {
     // The old code read `items.captures.length` from the closure, so a
     // callback built while the list was empty could set the cursor after the

@@ -107,7 +107,7 @@ export async function toggleReaction(
   } catch (caught) {
     if (isMissingCaptureError(caught)) {
       setPick(slug, captureId, false);
-      return { failed: 'That photograph is no longer on this roll.' };
+      return { failed: 'That photo is no longer on this roll.' };
     }
     return { failed: apiFailureMessage(caught) ?? 'Could not save that. Try again.' };
   }

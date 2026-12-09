@@ -203,7 +203,7 @@ export function CaptureGrid({
       {/* Sticky: two thousand tiles is a long way back to the control that
           chose them, and on a phone it is the only way to change filter
           without scrolling to the top of the panel. */}
-      <ToolbarFrame aria-label="Capture filter" className="host-filters">
+      <ToolbarFrame aria-label="Photo filter" className="host-filters">
         {CAPTURE_FILTERS.map((name) => (
           <Button
             key={name}
@@ -224,7 +224,7 @@ export function CaptureGrid({
       {shown.length === 0 ? (
         <p className="host-quiet">
           {captures.length === 0
-            ? 'No captures yet. They appear here as the camera uploads them.'
+            ? 'No photos yet. They appear here as the camera uploads them.'
             : filter === 'failed'
               ? 'Nothing failed to process.'
               : `Nothing in ${FILTER_LABEL[filter]}.`}
@@ -379,7 +379,7 @@ function CaptureTile({
       className="host-capture"
       // The state used to be carried by loose text next to the tile, which a
       // screen reader read as a stray word belonging to nothing.
-      aria-label={`${capture.mode} capture at ${time} — ${state}`}
+      aria-label={`${capture.mode} photo at ${time} — ${state}`}
     >
       {/* The picture, whatever the state — a hidden capture is still the
           photograph the host has to look at to decide whether to unhide it,
@@ -398,13 +398,13 @@ function CaptureTile({
         <b>{capture.mode}</b> · {time}
       </div>
       {deleted ? (
-        <ToolbarFrame aria-label={`Restore ${capture.mode} capture`}>
+        <ToolbarFrame aria-label={`Restore ${capture.mode} photo`}>
           <Button size="sm" disabled={busy} onClick={() => onRestore(capture.captureId)}>
             {undo ? 'Undo delete' : 'Restore'}
           </Button>
         </ToolbarFrame>
       ) : (
-        <ToolbarFrame aria-label={`Moderate ${capture.mode} capture`}>
+        <ToolbarFrame aria-label={`Hide or delete ${capture.mode} photo`}>
           <Button
             size="sm"
             disabled={busy}

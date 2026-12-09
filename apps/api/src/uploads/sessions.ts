@@ -1,3 +1,8 @@
+/**
+ * One asset upload from init to complete: the `assets` and `upload_sessions`
+ * rows, the S3 multipart upload behind them, and the digest and size checks
+ * that finish it. No HTTP in here; `routes/device-captures.ts` calls it.
+ */
 import { and, asc, eq, isNull, ne, sql } from 'drizzle-orm';
 import {
   AbortMultipartUploadCommand,

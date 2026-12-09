@@ -44,7 +44,7 @@ const STATUS_WORD: Record<string, string> = {
 const STATUS_NOTE: Record<string, string> = {
   UPLOADING: 'The camera is still sending this one.',
   PROCESSING: 'The server is still working on this one.',
-  FAILED: 'Nothing more is coming for this one.',
+  FAILED: 'This photo did not come through.',
 };
 
 /**

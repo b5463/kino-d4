@@ -217,6 +217,19 @@ export function storeHostToken(
   return true;
 }
 
+/**
+ * The token out of what a host pasted: the bare token, or the whole host link
+ * (`https://site/host#token=hrt_…`). A host has the link, not the token.
+ */
+export function hostTokenFromInput(input: string): string | null {
+  const text = input.trim();
+  if (HOST_TOKEN_PATTERN.test(text)) return text;
+  const hash = text.indexOf('#');
+  if (hash === -1) return null;
+  const token = new URLSearchParams(text.slice(hash + 1)).get('token');
+  return token !== null && HOST_TOKEN_PATTERN.test(token) ? token : null;
+}
+
 /** Whether this device is holding the token past the tab closing. */
 export function isHostTokenRemembered(
   local: ReadWriteStorage = safeStorage(() => window.localStorage),

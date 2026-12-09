@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Button, Panel } from '@kino/design-system';
 import type { HostApi, HostRollView } from '../../api/hostClient';
+import { Confirm } from './Confirm';
 
 /** Roll settings: the title, whether guests may download, and the PIN. */
 export function RollSettingsPanel({
@@ -21,6 +22,9 @@ export function RollSettingsPanel({
   update: (patch: Parameters<HostApi['updateRoll']>[1]) => Promise<HostRollView | null>;
 }) {
   const [pin, setPin] = useState('');
+  // Off by default: the dashboard is often open on a phone other people can see.
+  const [showPin, setShowPin] = useState(false);
+  const [removing, setRemoving] = useState(false);
 
   return (
     <Panel title="Roll settings">
@@ -71,30 +75,46 @@ export function RollSettingsPanel({
           <div className="host-field-row">
             <input
               id="host-pin"
-              type="password"
+              type={showPin ? 'text' : 'password'}
               inputMode="numeric"
               autoComplete="new-password"
               value={pin}
               minLength={4}
               onChange={(event) => setPin(event.target.value)}
             />
+            <Button
+              aria-pressed={showPin}
+              aria-label={showPin ? 'Hide PIN' : 'Show PIN'}
+              onClick={() => setShowPin((shown) => !shown)}
+            >
+              {showPin ? 'Hide' : 'Show'}
+            </Button>
             <Button type="submit" disabled={busy || pin.length < 4}>
               Save PIN
             </Button>
             {roll.hasPin ? (
-              <Button
-                variant="danger"
-                disabled={busy}
-                onClick={() => void run(async () => void (await update({ pin: null })))}
-              >
-                Remove PIN
-              </Button>
+              /* One tap used to open the roll to anyone with the link. */
+              <Confirm
+                open={removing}
+                title="Remove PIN"
+                body="Anyone with the guest link can open the roll without a PIN."
+                confirmLabel="Remove the PIN"
+                openLabel="Remove PIN…"
+                busy={busy}
+                onOpen={() => setRemoving(true)}
+                onCancel={() => setRemoving(false)}
+                onConfirm={() =>
+                  void run(async () => {
+                    await update({ pin: null });
+                    setRemoving(false);
+                  })
+                }
+              />
             ) : null}
           </div>
           <p className="host-hint">
-            {roll.hasPin
-              ? 'Guests type it once to open the roll. At least 4 digits.'
-              : 'Optional. At least 4 digits. Guests type it once to open the roll.'}
+            {roll.hasPin ? '' : 'Optional. '}At least 4 digits. Guests type it once. Changing or
+            removing it sends everyone back to the PIN screen. Tell them the new one first.
           </p>
         </div>
       </form>

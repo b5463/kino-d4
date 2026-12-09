@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { crc32 } from '../src/protocol/crc32';
 import {
+  CRC_LEN,
   FrameDecoder,
+  HEADER_LEN,
+  MAGIC0,
+  MAGIC1,
   MAX_PAYLOAD,
   MAX_SEQ,
   encodeFrame,
@@ -18,6 +23,22 @@ function bytes(hex: string): Uint8Array {
 
 function frame(seq: number, payload: Uint8Array = new Uint8Array(0)): Frame {
   return { version: 1, type: 0x02, flags: 0x01, seq, payload };
+}
+
+/** The bytes of `frame(seq, payload)` with no length check: header, payload, CRC. */
+function wireFrame(seq: number, payload: Uint8Array): Uint8Array {
+  const out = new Uint8Array(HEADER_LEN + payload.length + CRC_LEN);
+  const view = new DataView(out.buffer);
+  out[0] = MAGIC0;
+  out[1] = MAGIC1;
+  out[2] = 1;
+  out[3] = 0x02;
+  out[4] = 0x01;
+  view.setUint32(6, seq, true);
+  view.setUint32(10, payload.length, true);
+  out.set(payload, HEADER_LEN);
+  view.setUint32(HEADER_LEN + payload.length, crc32(out.subarray(0, HEADER_LEN + payload.length)), true);
+  return out;
 }
 
 describe('frame encode/decode roundtrip', () => {
@@ -119,6 +140,32 @@ describe('MAX_PAYLOAD boundary', () => {
 
   it('refuses MAX_PAYLOAD + 1', () => {
     expect(() => encodeFrame(frame(11, new Uint8Array(MAX_PAYLOAD + 1)))).toThrow(/MAX_PAYLOAD/);
+  });
+
+  it('the decoder drops a CRC-valid frame of MAX_PAYLOAD + 1 and keeps the one behind it', () => {
+    // encodeFrame refuses this length, so the frame is built by hand. Its CRC
+    // is correct: the length field is the only thing wrong with it. A decoder
+    // with a looser cap would hand it to the client as a real frame.
+    const over = wireFrame(12, new Uint8Array(MAX_PAYLOAD + 1).fill(0x5a));
+    const decoder = new FrameDecoder();
+    const frames = decoder.push(new Uint8Array([...over, ...encodeFrame(frame(13))]));
+    expect(frames.map((f) => f.seq)).toEqual([13]);
+    expect(decoder.stats.frames).toBe(1);
+    expect(decoder.stats.crcFailures).toBe(0);
+    expect(decoder.stats.resyncs).toBe(1);
+  });
+
+  it('the hand-built frame is one the decoder accepts at exactly MAX_PAYLOAD', () => {
+    // Proves wireFrame builds a valid frame, so the rejection above is the
+    // length guard and not a bad fixture.
+    const payload = new Uint8Array(MAX_PAYLOAD).fill(0x5a);
+    const decoder = new FrameDecoder();
+    const frames = decoder.push(wireFrame(12, payload));
+    expect(frames).toHaveLength(1);
+    expect(frames[0].seq).toBe(12);
+    expect(frames[0].payload).toEqual(payload);
+    expect(decoder.stats.resyncs).toBe(0);
+    expect(wireFrame(12, payload)).toEqual(encodeFrame(frame(12, payload)));
   });
 });
 

@@ -28,7 +28,7 @@ export function ExportPanel({
           one the host is actually after, so that is the primary and this
           is not. Both are on screen at once after the first ZIP. */}
       <Button disabled={exporter.exporting || exporter.estimate?.files === 0} onClick={() => void exporter.startExport()}>
-        Prepare ZIP
+        Get all photos
       </Button>
       {exporter.exportState !== null && !exporter.exportStopped ? (
         <p
@@ -46,7 +46,7 @@ export function ExportPanel({
           </span>
           {exporter.exportSince === null ? null : (
             <Button size="sm" onClick={exporter.stopExportWatch}>
-              Stop watching
+              Stop waiting
             </Button>
           )}
         </p>
@@ -63,8 +63,8 @@ export function ExportPanel({
         </p>
       ) : null}
       <p className="host-quiet">
-        The ZIP is built on the server and comes down through this dashboard to your Downloads
-        folder. Preparing it again builds another one — it does not replace the first.
+        Large rolls: do this on a computer, on Wi-Fi. The ZIP saves to your Downloads folder.
+        Pressing Get all photos again builds a new ZIP.
       </p>
     </Panel>
   );

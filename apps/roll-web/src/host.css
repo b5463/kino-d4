@@ -2,7 +2,7 @@
 
    `roll.css` is the guest surface and is owned elsewhere; everything the
    operator page needs that the guest page does not lives here and is imported
-   by `pages/HostDashboard.tsx`. Rules are scoped to `body[data-surface='host']`
+   by `pages/HostDashboardView.tsx`. Rules are scoped to `body[data-surface='host']`
    where they could otherwise reach a guest route through a shared class.
 
    ## What the page is for
@@ -352,6 +352,8 @@ body[data-surface='host'] .host-now-stuck button:not(.kino-button):hover {
 .host-field:last-child { margin-bottom: 0; }
 .host-field-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .host-field-row input { flex: 1 1 140px; min-width: 0; }
+/* An open confirm takes the row's full width instead of squeezing beside the field. */
+.host-field-row .host-confirm { flex: 1 1 100%; }
 .host-hint { margin: 0; color: var(--k-mut); font-size: 0.75rem; }
 
 /* Checkbox and its words on one line, with the box on the text baseline. The
@@ -429,6 +431,8 @@ body[data-surface='host'] .host-qr--empty { aspect-ratio: 1 / 1; background: #ee
 /* ---- shared small text ---- */
 
 .host-quiet { margin: 6px 0 0; color: var(--k-mut); }
+/* The server's own words under a plain line: small, for whoever is asked to help. */
+.host-detail { display: block; margin: 4px 0 0; color: var(--k-mut); font-size: 0.6875rem; overflow-wrap: anywhere; }
 .host-estimate { margin: 0 0 8px; font: 700 0.875rem var(--k-mono); }
 .host-trash-note {
   margin: 8px 0;

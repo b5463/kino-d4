@@ -11,7 +11,7 @@ import {
 } from '@aws-sdk/client-s3';
 import { loadWorkerConfig, type WorkerConfig } from '../src/config';
 import { createJobRuntime, type JobRuntime } from '../src/context';
-import { assets, auditEvents, captures, exportJobs } from '../src/db/schema';
+import { assets, auditEvents, captures, exportJobs, uploadSessions } from '../src/db/schema';
 import { ROLL_HANDLERS } from '../src/jobs';
 import { exportRoll, MissingExportJobError } from '../src/jobs/exportRoll';
 import { failRollJobRow, markOutsideFailure } from '../src/jobs/outsideFailure';
@@ -22,6 +22,11 @@ import {
   runPurge,
   TRASH_GRACE_DAYS,
 } from '../src/jobs/purgeTrash';
+import {
+  reapStaleUploads,
+  UPLOAD_REAP_BATCH,
+  UPLOAD_SESSION_TIMEOUT_HOURS,
+} from '../src/jobs/purgeUploads';
 import {
   createEraser,
   EraseCommandError,
@@ -212,6 +217,9 @@ afterAll(async () => {
   await runtime.ctx.db.execute(sql`delete from export_jobs where roll_id = ${rollId}`);
   await runtime.ctx.db.execute(
     sql`delete from processing_events where capture_id like ${`cap_t25x_${RUN}%`}`,
+  );
+  await runtime.ctx.db.execute(
+    sql`delete from upload_sessions where asset_id like ${`asset_t25x_${RUN}%`}`,
   );
   await runtime.ctx.db.execute(sql`delete from assets where capture_id like ${`cap_t25x_${RUN}%`}`);
   await runtime.ctx.db.execute(sql`delete from captures where roll_id = ${rollId}`);
@@ -620,6 +628,154 @@ describe('purge-trash', () => {
     expect(await runtime.ctx.db.select().from(captures).where(eq(captures.id, good))).toHaveLength(
       0,
     );
+  });
+});
+
+/* ------------------------------------------------- stale upload sessions -- */
+
+/** Seeds one upload session on an asset this suite owns and returns its id. */
+async function newUploadSession(
+  assetId: string,
+  status: string,
+  hoursAgo: number,
+  s3UploadId: string | null,
+): Promise<string> {
+  const id = `up_t25x_${RUN}_${randomBytes(3).toString('hex')}`;
+  await runtime.ctx.db.execute(sql`
+    insert into upload_sessions
+      (id, asset_id, s3_upload_id, bytes_expected, sha256_expected, status,
+       idempotency_key, created_at)
+    values
+      (${id}, ${assetId}, ${s3UploadId}, ${fixture.length}, ${sha256Hex(fixture)}, ${status},
+       ${`${randomUUID()}:original-frame:1`}, now() - (${hoursAgo} * interval '1 hour'))
+  `);
+  return id;
+}
+
+async function sessionStatus(id: string): Promise<string | undefined> {
+  const [row] = await runtime.ctx.db
+    .select({ status: uploadSessions.status })
+    .from(uploadSessions)
+    .where(eq(uploadSessions.id, id));
+  return row?.status;
+}
+
+describe('stale upload sessions', () => {
+  it('aborts an open session past 24 h; leaves a newer one and a finished one alone', async () => {
+    const live = await newCapture('up-live', { storeObjects: false });
+    const done = await newCapture('up-done', { storeObjects: false });
+    const asset = (name: string, frameIndex: number): string =>
+      `asset_t25x_${RUN}_${name}_${String(frameIndex)}`;
+
+    const stale = await newUploadSession(asset('up-live', 1), 'open', 25, 'mp_stale');
+    const recent = await newUploadSession(asset('up-live', 2), 'open', 1, 'mp_recent');
+    const complete = await newUploadSession(asset('up-done', 1), 'complete', 25, 'mp_complete');
+    const failed = await newUploadSession(asset('up-done', 2), 'failed', 25, 'mp_failed');
+
+    // A recording client in place of storage: which multipart the reaper asks
+    // to abort is half of what is under test. Aborting the multipart of a
+    // session that is not stale destroys parts a camera is still sending.
+    const aborts: unknown[] = [];
+    const ctx: JobCtx = {
+      ...runtime.ctx,
+      s3: {
+        send: async (command: { input: unknown }): Promise<unknown> => {
+          aborts.push(command.input);
+          return {};
+        },
+      } as unknown as JobCtx['s3'],
+    };
+
+    const result = await reapStaleUploads(
+      ctx,
+      UPLOAD_SESSION_TIMEOUT_HOURS,
+      UPLOAD_REAP_BATCH,
+      rollId,
+    );
+
+    expect(result).toEqual({ aborted: 1, multiparts: 1, failures: 0 });
+    expect(aborts).toEqual([
+      {
+        Bucket: config.S3_BUCKET,
+        Key: `rolls/${rollId}/captures/${live}/original/cam-01.jpg`,
+        UploadId: 'mp_stale',
+      },
+    ]);
+    expect(await sessionStatus(stale)).toBe('aborted');
+    expect(await sessionStatus(recent)).toBe('open');
+    expect(await sessionStatus(complete)).toBe('complete');
+    expect(await sessionStatus(failed)).toBe('failed');
+    expect(done).not.toBe(live);
+  });
+
+  it('a purge that names a roll leaves the other rolls alone', async () => {
+    // The scheduled run names no roll and sweeps all of them. This suite names
+    // its own, and the rows below belong to a second roll it must not touch.
+    const otherRoll = `roll_t25x_${RUN}_other`;
+    const otherCapture = `cap_t25x_${RUN}_other`;
+    const otherAsset = `asset_t25x_${RUN}_other_1`;
+    const otherExport = `exp_t25x_${RUN}_other`;
+    const mine = await newCapture('up-scope', { storeObjects: false });
+    const mineSession = await newUploadSession(`asset_t25x_${RUN}_up-scope_1`, 'open', 30, null);
+    const mineExport = await claimExport('done');
+
+    try {
+      await runtime.ctx.db.execute(sql`
+        insert into rolls (id, slug, title, host_token_hash, created_by_device_id)
+        values (${otherRoll}, ${`Y25${RUN.toUpperCase()}`}, ${`Other roll ${RUN}`},
+                ${`hash_other_${RUN}`}, ${deviceId})
+      `);
+      await runtime.ctx.db.execute(sql`
+        insert into captures
+          (id, capture_uuid, roll_id, device_id, mode, look, captured_at, frame_count,
+           resolution, timing, status, visible, deleted_at)
+        values
+          (${otherCapture}, ${randomUUID()}, ${otherRoll}, ${deviceId}, 'wiggle', null,
+           '2026-08-14T19:00:00Z', 1, '1600x1200', null, 'ready', true, null)
+      `);
+      await runtime.ctx.db.insert(assets).values({
+        id: otherAsset,
+        captureId: otherCapture,
+        role: 'original-frame',
+        frameIndex: 1,
+        mime: 'image/jpeg',
+        width: 1600,
+        height: 1200,
+        bytes: fixture.length,
+        sha256: sha256Hex(fixture),
+        objectKey: `rolls/${otherRoll}/captures/${otherCapture}/original/cam-01.jpg`,
+        status: 'ready',
+      });
+      const otherSession = await newUploadSession(otherAsset, 'open', 30, null);
+      await runtime.ctx.db.insert(exportJobs).values({ id: otherExport, rollId: otherRoll, status: 'done' });
+      await runtime.ctx.db.execute(sql`
+        update export_jobs set finished_at = now() - interval '72 hours'
+         where id in (${otherExport}, ${mineExport})
+      `);
+
+      const eraser: MediaEraser = { eraseCapture: async () => 0, close: () => undefined };
+      const result = await runPurge(eraser, runtime.ctx, rollId);
+
+      expect(result.uploads).toEqual({ aborted: 1, multiparts: 0, failures: 0 });
+      expect(result.derived.exports).toBe(1);
+      expect(result.derived.failures).toBe(0);
+      expect(await sessionStatus(mineSession)).toBe('aborted');
+      expect(await sessionStatus(otherSession)).toBe('open');
+      expect(
+        await runtime.ctx.db.select().from(exportJobs).where(eq(exportJobs.id, mineExport)),
+      ).toHaveLength(0);
+      expect(
+        await runtime.ctx.db.select().from(exportJobs).where(eq(exportJobs.id, otherExport)),
+      ).toHaveLength(1);
+      expect(mine).not.toBe(otherCapture);
+    } finally {
+      await runtime.ctx.db.execute(sql`delete from upload_sessions where asset_id = ${otherAsset}`);
+      await runtime.ctx.db.execute(sql`delete from assets where id = ${otherAsset}`);
+      await runtime.ctx.db.execute(sql`delete from captures where id = ${otherCapture}`);
+      await runtime.ctx.db.execute(sql`delete from export_jobs where roll_id = ${otherRoll}`);
+      await runtime.ctx.db.execute(sql`delete from audit_events where roll_id = ${otherRoll}`);
+      await runtime.ctx.db.execute(sql`delete from rolls where id = ${otherRoll}`);
+    }
   });
 });
 

@@ -47,13 +47,13 @@ export function PinGate({ slug, onUnlocked, api = rollApi }: PinGateProps) {
           way to check they are at the right roll before typing a PIN into it. */}
       <p className="k-gate-note">PRIVATE ROLL · <span className="k-code">{slug}</span></p>
       <h1>This roll needs a PIN</h1>
-      <p className="k-gate-lede">It is printed on the card with the roll code.</p>
+      <p className="k-gate-lede">Ask the host for the PIN.</p>
       <form onSubmit={(event) => void submit(event)}>
         <label htmlFor="roll-pin">PIN</label>
         {/* `autoComplete` is deliberately off, NOT `one-time-code`: iOS reads
             that as "an SMS is coming" and offers a code from Messages that
-            has nothing to do with this roll. A roll PIN is printed on a card
-            and typed by hand. */}
+            has nothing to do with this roll. A roll PIN comes from the host
+            and is typed by hand; the printed card does not carry it. */}
         <input
           id="roll-pin"
           name="pin"

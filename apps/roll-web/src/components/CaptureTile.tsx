@@ -156,8 +156,8 @@ export const CaptureTile = memo(function CaptureTile({
         href={`/r/${encodeURIComponent(slug)}/c/${encodeURIComponent(capture.captureId)}`}
         aria-label={
           index === null
-            ? `Open capture from ${clockMark(capture.capturedAt)}`
-            : `Open capture ${index} from ${clockMark(capture.capturedAt)}`
+            ? `Open photo from ${clockMark(capture.capturedAt)}`
+            : `Open photo ${index} from ${clockMark(capture.capturedAt)}`
         }
       >
         {media}

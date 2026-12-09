@@ -138,6 +138,13 @@ try {
 // The same three commands ci.yml's build-test job runs. twin:ui:check and the
 // API and worker suites are not here: they need wasi-sdk and live services.
 if (!SKIP_BUILD) {
+  // npm 9 exits 0 when a workspace script fails, so the gates below cannot
+  // go red under it. package.json pins npm 10.
+  const npmMajor = Number((capture('npm --version') ?? '0').split('.')[0]);
+  if (npmMajor < 10) {
+    console.error(`[release] npm ${capture('npm --version')} hides failing workspace scripts; install npm 10 (npm i -g npm@10.9.8)`);
+    process.exit(1);
+  }
   run('npm run check');
   run('npm run test:unit');
   run('npm run build');

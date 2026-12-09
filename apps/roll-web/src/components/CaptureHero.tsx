@@ -114,7 +114,7 @@ export function heroMedia({
     // A failed capture gets no player: whatever frames exist may be half
     // written. The still, if the worker made one, is the honest picture.
     heroBlank = still === undefined;
-    media = heroBlank ? <NoPicture status="failed" /> : assetImage(still!, api, 'Failed capture');
+    media = heroBlank ? <NoPicture status="failed" /> : assetImage(still!, api, 'Failed photo');
   } else if (capture.mode === 'wiggle') {
     // Playback is not a download: a host turning saves off must not freeze
     // the photograph or hide the frames it was built from.
@@ -128,7 +128,7 @@ export function heroMedia({
         poster={still === undefined ? undefined : api.assetUrl(still.assetId)}
       />
     ) : (
-      assetImage(still!, api, 'Wiggle capture')
+      assetImage(still!, api, 'Wiggle photo')
     );
   } else if (capture.mode === 'quad') {
     const columns = Math.ceil(Math.sqrt(capture.frameCount));
@@ -172,7 +172,7 @@ export function heroMedia({
     );
   } else {
     heroBlank = still === undefined;
-    media = heroBlank ? <NoPicture status="processing" /> : assetImage(still!, api, 'KINO capture');
+    media = heroBlank ? <NoPicture status="processing" /> : assetImage(still!, api, 'KINO photo');
   }
 
   return { media, heroBlank };

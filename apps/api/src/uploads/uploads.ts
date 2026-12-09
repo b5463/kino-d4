@@ -3,11 +3,11 @@
  * a single definition and the pure ones can be tested without a socket.
  */
 
-// Split by concern (audit SPLITS); re-exported so existing imports keep working.
+// Barrel: these modules were part of this file, and callers still import them from here.
 export * from './limits';
 export * from '../captures/status';
 export * from '../captures/converge';
-export * from './keys';
+export * from './idempotencyKeys';
 export * from './sniff';
 export * from '../queue/jobs';
 export * from '../rolls/counts';

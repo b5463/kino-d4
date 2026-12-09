@@ -349,6 +349,8 @@ jobs:
           . "$IDF_PATH/export.sh"
           cd "firmware/${{ matrix.app }}"
           BIN="build/kino-${{ matrix.app }}.bin"
+          # No compiler cache: the second build must compile, not replay the first.
+          export IDF_CCACHE_ENABLE=0
 
           ${{ matrix.build }} >/dev/null
           FIRST=$(sha256sum "$BIN" | cut -d' ' -f1)

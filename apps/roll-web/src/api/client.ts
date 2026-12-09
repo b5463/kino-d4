@@ -271,13 +271,17 @@ export interface RollApi {
   react(slug: string, captureId: string): Promise<void>;
   /**
    * `POST .../renders` — asks the platform to produce a derivative it renders
-   * lazily (`wiggle-mp4`, the social crops). Answers 202; the finished asset
-   * arrives through the same `processing.completed` SSE path every other
-   * derivative uses.
+   * lazily (`wiggle-mp4`, the social crops). 202 is `queued`: the finished
+   * asset arrives through the same `processing.completed` SSE path every other
+   * derivative uses. 200 is `ready`: a finished asset already exists, no event
+   * is coming, and the caller must re-read the capture to get it.
    */
-  requestRender(slug: string, captureId: string, role: AssetRole): Promise<void>;
+  requestRender(slug: string, captureId: string, role: AssetRole): Promise<RenderOutcome>;
   events(slug: string, lastEventId?: string): EventSource;
 }
+
+/** What `POST .../renders` answered: 200 `ready`, 202 `queued`. */
+export type RenderOutcome = 'ready' | 'queued';
 
 /** Named per 03§7 / `routes/guest-events.ts` — never delivered through `onmessage`. */
 const ROLL_EVENT_TYPES = [
@@ -326,7 +330,7 @@ function joinUrl(baseUrl: string, path: string): string {
  * different failure — a wrong PIN, not a missing one — and never reaches
  * this branch regardless.
  */
-async function requestJson<T>(input: string, init?: RequestInit, slug?: string): Promise<T> {
+async function requestOk(input: string, init?: RequestInit, slug?: string): Promise<Response> {
   const res = await fetch(input, { ...init, credentials: 'include' });
 
   if (res.status === 401) {
@@ -347,6 +351,12 @@ async function requestJson<T>(input: string, init?: RequestInit, slug?: string):
     );
   }
 
+  return res;
+}
+
+/** `requestOk`, then the JSON body. */
+async function requestJson<T>(input: string, init?: RequestInit, slug?: string): Promise<T> {
+  const res = await requestOk(input, init, slug);
   // A 2xx with an empty body (e.g. a bare 204, or a stub in a test) is not a
   // JSON parse failure — `res.json()` on an empty string throws, which would
   // otherwise turn "nothing to report" into a confusing SyntaxError.
@@ -443,7 +453,7 @@ export function createRollApi(baseUrl = ''): RollApi {
     },
 
     async requestRender(slug, captureId, role) {
-      await requestJson(
+      const res = await requestOk(
         joinUrl(
           baseUrl,
           `/api/rolls/${encodeURIComponent(slug)}/captures/${encodeURIComponent(captureId)}/renders`,
@@ -455,6 +465,8 @@ export function createRollApi(baseUrl = ''): RollApi {
         },
         slug,
       );
+      // The status is the answer; both bodies are `{ role, job }`.
+      return res.status === 200 ? 'ready' : 'queued';
     },
 
     async react(slug, captureId) {

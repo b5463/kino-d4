@@ -72,8 +72,8 @@ export function stuckItems(
       count: uploadsFailed,
       label:
         uploadsFailed === 1
-          ? 'photograph the camera gave up sending'
-          : 'photographs the camera gave up sending',
+          ? "photo did not upload. It is safe on the camera's card. Copy it off with a computer after the party."
+          : "photos did not upload. They are safe on the camera's card. Copy them off with a computer after the party.",
     });
   }
 
@@ -85,8 +85,8 @@ export function stuckItems(
       count: failed,
       label:
         failed === 1
-          ? 'photograph the server could not process'
-          : 'photographs the server could not process',
+          ? 'photo could not be processed. The original is kept.'
+          : 'photos could not be processed. The originals are kept.',
     });
   }
 

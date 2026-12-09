@@ -1,6 +1,6 @@
 import { AbortMultipartUploadCommand } from '@aws-sdk/client-s3';
-import { and, asc, eq, lt, sql } from 'drizzle-orm';
-import { assets, uploadSessions } from '../db/schema';
+import { and, asc, eq, inArray, lt, sql } from 'drizzle-orm';
+import { assets, captures, uploadSessions } from '../db/schema';
 import { errorFields, log } from '../log';
 import type { JobCtx, WorkerDatabase } from './types';
 
@@ -75,12 +75,28 @@ interface StaleSession {
  * clock that stamped `created_at`. The join is a left join on purpose: a session
  * whose asset row is gone still has a row to retire, it just has no key to abort
  * against.
+ *
+ * `rollId` narrows the scan to the sessions of one roll's assets, the same way
+ * `expiredCaptures` does. `null` adds no condition: the scheduled run reaps
+ * every roll, and its query is the one that ran before the scope existed.
  */
 async function staleSessions(
   db: WorkerDatabase,
   hours: number,
   limit: number,
+  rollId: string | null,
 ): Promise<StaleSession[]> {
+  const inRoll =
+    rollId === null
+      ? undefined
+      : inArray(
+          uploadSessions.assetId,
+          db
+            .select({ id: assets.id })
+            .from(assets)
+            .innerJoin(captures, eq(captures.id, assets.captureId))
+            .where(eq(captures.rollId, rollId)),
+        );
   return db
     .select({
       id: uploadSessions.id,
@@ -93,6 +109,7 @@ async function staleSessions(
       and(
         eq(uploadSessions.status, 'open'),
         lt(uploadSessions.createdAt, sql`now() - (${hours} * interval '1 hour')`),
+        inRoll,
       ),
     )
     .orderBy(asc(uploadSessions.createdAt))
@@ -115,14 +132,17 @@ function isAlreadyGone(err: unknown): boolean {
  * Isolated per session: one row whose abort keeps failing must not stop the rest
  * being reaped, which is the same rule the capture purge now follows. The count
  * of failures comes back in the result so a run that half worked says so.
+ *
+ * `rollId` limits the pass to one roll. The scheduled purge passes none.
  */
 export async function reapStaleUploads(
   ctx: JobCtx,
   hours: number = UPLOAD_SESSION_TIMEOUT_HOURS,
   limit: number = UPLOAD_REAP_BATCH,
+  rollId: string | null = null,
 ): Promise<UploadReapResult> {
   const result: UploadReapResult = { aborted: 0, multiparts: 0, failures: 0 };
-  const rows = await staleSessions(ctx.db, hours, limit);
+  const rows = await staleSessions(ctx.db, hours, limit, rollId);
 
   for (const row of rows) {
     if (row.s3UploadId !== null && row.objectKey !== null) {

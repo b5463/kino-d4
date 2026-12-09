@@ -15,12 +15,18 @@ import {
   SUB_SWEEP_LIMIT,
 } from '../src/auth/slugGuard';
 import {
-  PIN_ATTEMPT_LIMIT,
-  PIN_LOCKOUT_SECONDS,
-  pinAttemptKey,
-  pinInFlightKey,
-  pinLockoutOf,
+  PIN_ADDRESS_ATTEMPT_LIMIT,
+  PIN_ADDRESS_WINDOW_SECONDS,
+  PIN_ROLL_ATTEMPT_LIMIT,
+  PIN_ROLL_LOCK_SECONDS,
+  PIN_ROLL_WINDOW_SECONDS,
+  pinAddressAttemptKey,
+  pinAddressInFlightKey,
+  pinRollAttemptKey,
+  pinRollInFlightKey,
+  pinRollLockKey,
   releasePinAttempt,
+  tryReservePinAttempt,
 } from '../src/auth/pinLockout';
 import { PinVerifierBusyError, hashPin } from '../src/auth/pins';
 import { GUEST_MINT_LIMIT, guestMintKey } from '../src/captures/reactions';
@@ -66,6 +72,12 @@ async function createRoll(body: Record<string, unknown>): Promise<typeof roll> {
 const remaining = (res: LightMyRequestResponse): number =>
   Number(res.headers['x-ratelimit-remaining']);
 
+/** Drops every PIN counter of the PIN roll: all addresses, and the roll's own. */
+async function resetPinCounters(): Promise<void> {
+  const keys = await app.redis.keys(`pin-*${pinRoll.rollId}*`);
+  if (keys.length > 0) await app.redis.del(...keys);
+}
+
 beforeAll(async () => {
   await app.ready();
   const registered = await app.inject({
@@ -96,10 +108,9 @@ beforeAll(async () => {
 
 afterAll(async () => {
   const offsets = Array.from({ length: 30 }, (_unused, n) => n);
+  await resetPinCounters();
   await app.redis.del(
     ...redisKeys,
-    pinAttemptKey(pinRoll.rollId),
-    pinInFlightKey(pinRoll.rollId),
     ...offsets.flatMap((n) => [
       guestSweepKey(ip(n)),
       guestMissIndexKey(ip(n)),
@@ -204,7 +215,8 @@ describe('slug misses: the roll page and PIN route count, every route honours th
       payload: { pin: '9999' },
     });
     expect(remaining(second)).toBe(remaining(first) - 1);
-    await app.redis.del(pinAttemptKey(pinRoll.rollId), guestMissKey(ip(3), 'ZZZZZ5'));
+    await resetPinCounters();
+    await app.redis.del(guestMissKey(ip(3), 'ZZZZZ5'));
   });
 });
 
@@ -302,20 +314,85 @@ describe('counters keep their TTL (finding 13)', () => {
     expect(await app.redis.ttl(key)).toBeGreaterThan(0);
   });
 
-  it('does not leave a PIN lockout with no TTL locked for good', async () => {
-    const key = pinAttemptKey(pinRoll.rollId);
-    await app.redis.set(key, String(PIN_ATTEMPT_LIMIT));
-    expect((await pinLockoutOf(app.redis, pinRoll.rollId)).locked).toBe(true);
+  it('does not leave an address PIN lock with no TTL locked for good', async () => {
+    const key = pinAddressAttemptKey(pinRoll.rollId, ip(12));
+    await app.redis.set(key, String(PIN_ADDRESS_ATTEMPT_LIMIT));
+    expect(await tryReservePinAttempt(app.redis, pinRoll.rollId, ip(12))).toEqual({
+      scope: 'address',
+      retryAfter: PIN_ADDRESS_WINDOW_SECONDS,
+    });
     const ttl = await app.redis.ttl(key);
     expect(ttl).toBeGreaterThan(0);
-    expect(ttl).toBeLessThanOrEqual(PIN_LOCKOUT_SECONDS);
+    expect(ttl).toBeLessThanOrEqual(PIN_ADDRESS_WINDOW_SECONDS);
     await app.redis.del(key);
+  });
+
+  it('does not leave a roll PIN lock with no TTL locked for good', async () => {
+    const key = pinRollLockKey(pinRoll.rollId);
+    await app.redis.set(key, '1');
+    expect(await tryReservePinAttempt(app.redis, pinRoll.rollId, ip(12))).toEqual({
+      scope: 'roll',
+      retryAfter: PIN_ROLL_LOCK_SECONDS,
+    });
+    const ttl = await app.redis.ttl(key);
+    expect(ttl).toBeGreaterThan(0);
+    expect(ttl).toBeLessThanOrEqual(PIN_ROLL_LOCK_SECONDS);
+    await app.redis.del(key);
+  });
+});
+
+describe('the roll-wide PIN backstop (security review)', () => {
+  const post = (pin: string, from: string) =>
+    app.inject({
+      method: 'POST',
+      url: `/api/rolls/${pinRoll.slug}/pin`,
+      headers: { 'x-forwarded-for': from },
+      payload: { pin },
+    });
+
+  it('locks the roll for two minutes on the wrong PIN that reaches the roll limit', async () => {
+    await resetPinCounters();
+    const rollKey = pinRollAttemptKey(pinRoll.rollId);
+    await app.redis.set(rollKey, String(PIN_ROLL_ATTEMPT_LIMIT - 1), 'EX', PIN_ROLL_WINDOW_SECONDS);
+
+    // Under the limit: an address that never guessed still gets in.
+    expect((await post(PIN, ip(13))).statusCode).toBe(200);
+    // A correct PIN does not clear the roll count.
+    expect(Number(await app.redis.get(rollKey))).toBe(PIN_ROLL_ATTEMPT_LIMIT - 1);
+
+    const tripping = await post('0000', ip(14));
+    expect(tripping.statusCode).toBe(429);
+    expect(tripping.json()).toMatchObject({ code: 'PIN_LOCKED' });
+    expect(Number(tripping.headers['retry-after'])).toBe(PIN_ROLL_LOCK_SECONDS);
+
+    const lockTtl = await app.redis.ttl(pinRollLockKey(pinRoll.rollId));
+    expect(lockTtl).toBeGreaterThan(0);
+    expect(lockTtl).toBeLessThanOrEqual(PIN_ROLL_LOCK_SECONDS);
+
+    // Everyone is refused while it holds, the right PIN included.
+    expect((await post(PIN, ip(13))).statusCode).toBe(429);
+    await resetPinCounters();
+  });
+
+  it('lets one check at a time through once the lock has run out', async () => {
+    await resetPinCounters();
+    await app.redis.set(
+      pinRollAttemptKey(pinRoll.rollId),
+      String(PIN_ROLL_ATTEMPT_LIMIT),
+      'EX',
+      PIN_ROLL_WINDOW_SECONDS,
+    );
+    expect(await tryReservePinAttempt(app.redis, pinRoll.rollId, ip(15))).toBe('reserved');
+    expect(await tryReservePinAttempt(app.redis, pinRoll.rollId, ip(16))).toBe('wait');
+    await releasePinAttempt(app.redis, pinRoll.rollId, ip(15));
+    expect(await tryReservePinAttempt(app.redis, pinRoll.rollId, ip(16))).toBe('reserved');
+    await resetPinCounters();
   });
 });
 
 describe('PIN attempts are counted before they are verified (finding 16)', () => {
   it('verifies fewer wrong PINs than the limit, however many arrive at once', async () => {
-    await app.redis.del(pinAttemptKey(pinRoll.rollId));
+    await resetPinCounters();
     const results = await Promise.all(
       Array.from({ length: 40 }, () =>
         app.inject({
@@ -328,9 +405,13 @@ describe('PIN attempts are counted before they are verified (finding 16)', () =>
     );
     const wrong = results.filter((res) => res.statusCode === 401).length;
     const locked = results.filter((res) => res.statusCode === 429).length;
-    expect(wrong).toBeLessThan(PIN_ATTEMPT_LIMIT);
+    expect(wrong).toBeLessThan(PIN_ADDRESS_ATTEMPT_LIMIT);
     expect(locked).toBeGreaterThan(0);
-    await app.redis.del(pinAttemptKey(pinRoll.rollId));
+    // One address, so the roll saw exactly that address's five.
+    expect(Number(await app.redis.get(pinRollAttemptKey(pinRoll.rollId)))).toBe(
+      PIN_ADDRESS_ATTEMPT_LIMIT,
+    );
+    await resetPinCounters();
   }, 60_000);
 });
 
@@ -347,32 +428,36 @@ describe('right PINs do not use up wrong-PIN budget (second pass)', () => {
       ),
     );
 
-  it('opens the roll for 12 concurrent correct PINs', async () => {
-    await app.redis.del(pinAttemptKey(pinRoll.rollId), pinInFlightKey(pinRoll.rollId));
-    const results = await burst(PIN, PIN_ATTEMPT_LIMIT + 2, ip(10));
-    expect(results.map((res) => res.statusCode)).toEqual(
-      Array.from({ length: PIN_ATTEMPT_LIMIT + 2 }, () => 200),
-    );
-    expect(await app.redis.get(pinInFlightKey(pinRoll.rollId))).toBe('0');
+  it('opens the roll for 12 concurrent correct PINs from one address', async () => {
+    await resetPinCounters();
+    // More than the address's five slots: the rest wait for one, none is refused.
+    const results = await burst(PIN, 12, ip(10));
+    expect(results.map((res) => res.statusCode)).toEqual(Array.from({ length: 12 }, () => 200));
+    expect(await app.redis.get(pinAddressInFlightKey(pinRoll.rollId, ip(10)))).toBe('0');
+    expect(await app.redis.get(pinRollInFlightKey(pinRoll.rollId))).toBe('0');
   }, 60_000);
 
-  it('locks after 11 concurrent wrong PINs', async () => {
-    await app.redis.del(pinAttemptKey(pinRoll.rollId), pinInFlightKey(pinRoll.rollId));
-    const results = await burst('0000', PIN_ATTEMPT_LIMIT + 1, ip(11));
+  it('locks the address after 6 concurrent wrong PINs, and only that address', async () => {
+    await resetPinCounters();
+    const results = await burst('0000', PIN_ADDRESS_ATTEMPT_LIMIT + 1, ip(11));
     const codes = results.map((res) => res.statusCode);
-    expect(codes.filter((code) => code === 401)).toHaveLength(PIN_ATTEMPT_LIMIT - 1);
+    expect(codes.filter((code) => code === 401)).toHaveLength(PIN_ADDRESS_ATTEMPT_LIMIT - 1);
     expect(codes.filter((code) => code === 429)).toHaveLength(2);
-    expect(Number(await app.redis.get(pinAttemptKey(pinRoll.rollId)))).toBe(PIN_ATTEMPT_LIMIT);
+    expect(Number(await app.redis.get(pinAddressAttemptKey(pinRoll.rollId, ip(11))))).toBe(
+      PIN_ADDRESS_ATTEMPT_LIMIT,
+    );
     const right = await burst(PIN, 1, ip(11));
     expect(right[0]?.statusCode).toBe(429);
-    await app.redis.del(pinAttemptKey(pinRoll.rollId), pinInFlightKey(pinRoll.rollId));
+    const elsewhere = await burst(PIN, 1, ip(17));
+    expect(elsewhere[0]?.statusCode).toBe(200);
+    await resetPinCounters();
   }, 60_000);
 
-  it('never takes the in-flight count below zero', async () => {
-    const key = pinInFlightKey(pinRoll.rollId);
-    await app.redis.del(key);
-    await releasePinAttempt(app.redis, pinRoll.rollId);
-    expect(await app.redis.get(key)).toBeNull();
+  it('never takes the in-flight counts below zero', async () => {
+    await resetPinCounters();
+    await releasePinAttempt(app.redis, pinRoll.rollId, ip(18));
+    expect(await app.redis.get(pinAddressInFlightKey(pinRoll.rollId, ip(18)))).toBeNull();
+    expect(await app.redis.get(pinRollInFlightKey(pinRoll.rollId))).toBeNull();
   });
 });
 

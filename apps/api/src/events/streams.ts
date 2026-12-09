@@ -1,5 +1,6 @@
 import type { FastifyRequest } from 'fastify';
 import { isStreamId, type RollEventDelivery } from './publish';
+import { addressKey } from '../net/addressKey';
 
 /**
  * What the guest and host SSE routes share: the wire frame, the resume id, and
@@ -40,25 +41,34 @@ export function requestedLastEventId(request: FastifyRequest): string | null | '
 }
 
 /**
- * Open guest streams per address. A venue is one address, so this is sized for
- * a party's worth of phones with a few tabs each, not for one browser.
+ * Open guest streams per address (IPv4 address or IPv6 /64, see `addressKey`).
+ *
+ * It was 200, and twenty addresses could then fill the process cap for
+ * everyone; at 40 it takes a hundred. A venue is one address: a 60-guest party
+ * behind one NAT gets 40 live streams and the other 20 get 429
+ * TOO_MANY_STREAMS. roll-web then retries with a backoff of up to 30 s and
+ * refetches the head of the feed on every retry (`useRollEvents`), so those
+ * guests poll and miss nothing.
  */
-export const MAX_STREAMS_PER_IP = 200;
+export const MAX_STREAMS_PER_IP = 40;
 /**
  * Open host streams per address, counted apart from guests: a host is one
  * person with a few tabs, and a guest crowd must not use up the host's slots.
  */
 export const MAX_HOST_STREAMS_PER_IP = 20;
-/** Open streams on one roll. */
-export const MAX_STREAMS_PER_ROLL = 1_000;
 /** Open streams in this process. Each holds a socket, a PassThrough and a timer. */
 export const MAX_STREAMS_PER_PROCESS = 4_000;
+/** One roll may hold at most this fraction of the process cap: 1 / 4. */
+export const ROLL_SHARE_OF_PROCESS = 4;
+/** Open streams on one roll, guests and hosts together. */
+export const MAX_STREAMS_PER_ROLL = MAX_STREAMS_PER_PROCESS / ROLL_SHARE_OF_PROCESS;
 
 export interface StreamLimits {
   /** Guest streams per address. */
   perIp: number;
   /** Host streams per address. Defaults to `MAX_HOST_STREAMS_PER_IP`. */
   perHostIp?: number;
+  /** Clamped to a quarter of `perProcess`, so no roll can crowd out the others. */
   perRoll: number;
   perProcess: number;
 }
@@ -80,9 +90,10 @@ interface OpenStream {
  */
 export class StreamRegistry {
   private readonly streams = new Set<OpenStream>();
-  /** Keyed `<audience>:<ip>`, so guests and hosts have separate per-address caps. */
+  /** Keyed `<audience>:<addressKey(ip)>`, so guests and hosts have separate per-address caps. */
   private readonly byIp = new Map<string, number>();
   private readonly byRoll = new Map<string, number>();
+  private readonly perRoll: number;
 
   constructor(
     private readonly limits: StreamLimits = {
@@ -91,7 +102,9 @@ export class StreamRegistry {
       perRoll: MAX_STREAMS_PER_ROLL,
       perProcess: MAX_STREAMS_PER_PROCESS,
     },
-  ) {}
+  ) {
+    this.perRoll = Math.min(limits.perRoll, Math.floor(limits.perProcess / ROLL_SHARE_OF_PROCESS));
+  }
 
   get size(): number {
     return this.streams.size;
@@ -102,7 +115,7 @@ export class StreamRegistry {
    * function releases the slot; calling it twice is harmless.
    */
   admit(stream: OpenStream): (() => void) | null {
-    const ipKey = `${stream.audience}:${stream.ip}`;
+    const ipKey = `${stream.audience}:${addressKey(stream.ip)}`;
     const perIp =
       stream.audience === 'host'
         ? (this.limits.perHostIp ?? MAX_HOST_STREAMS_PER_IP)
@@ -110,7 +123,7 @@ export class StreamRegistry {
     if (
       this.streams.size >= this.limits.perProcess ||
       (this.byIp.get(ipKey) ?? 0) >= perIp ||
-      (this.byRoll.get(stream.rollId) ?? 0) >= this.limits.perRoll
+      (this.byRoll.get(stream.rollId) ?? 0) >= this.perRoll
     ) {
       return null;
     }

@@ -4,8 +4,18 @@ import { auditEvents } from '../db/schema';
 import { newId } from '../ids';
 import { errorFields, log } from '../log';
 import type { MediaEraser } from '../storage/eraser';
-import { purgeExpiredDerivatives, type DerivedPurgeResult } from './purgeDerivatives';
-import { reapStaleUploads, type UploadReapResult } from './purgeUploads';
+import {
+  DERIVED_PURGE_BATCH,
+  DERIVED_RETENTION_HOURS,
+  purgeExpiredDerivatives,
+  type DerivedPurgeResult,
+} from './purgeDerivatives';
+import {
+  reapStaleUploads,
+  UPLOAD_REAP_BATCH,
+  UPLOAD_SESSION_TIMEOUT_HOURS,
+  type UploadReapResult,
+} from './purgeUploads';
 import type { JobCtx, JobHandler, JobPayload, WorkerDatabase } from './types';
 
 /**
@@ -344,14 +354,29 @@ export async function runPurge(
    * (`apps/api/src/uploads/uploads.ts`), and this is retention — the same
    * concern, the same daily cron, the same "delete what the grace period says
    * is over". Both are wrapped so neither can cost the capture purge its run.
+   *
+   * Both take the run's `rollId`. The scheduled run has none and sweeps every
+   * roll; a run that names a roll touches that roll's rows only, in all three
+   * passes.
    */
   try {
-    result.derived = await purgeExpiredDerivatives(ctx);
+    result.derived = await purgeExpiredDerivatives(
+      ctx,
+      DERIVED_RETENTION_HOURS,
+      DERIVED_PURGE_BATCH,
+      new Date(),
+      rollId,
+    );
   } catch (err) {
     log.error('roll derivative purge failed', errorFields(err, log.level === 'debug'));
   }
   try {
-    result.uploads = await reapStaleUploads(ctx);
+    result.uploads = await reapStaleUploads(
+      ctx,
+      UPLOAD_SESSION_TIMEOUT_HOURS,
+      UPLOAD_REAP_BATCH,
+      rollId,
+    );
   } catch (err) {
     log.error('upload session reap failed', errorFields(err, log.level === 'debug'));
   }

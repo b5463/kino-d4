@@ -1,13 +1,15 @@
+/** Route `/host`: holds the host token and the sign-in form. The dashboard it shows is `HostDashboardView`. */
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   clearHostToken,
   consumeHostToken,
   createHostApi,
+  hostTokenFromInput,
   isHostTokenRemembered,
   rememberHostToken,
   storeHostToken,
 } from '../api/hostClient';
-import { HostDashboard } from './HostDashboard';
+import { HostDashboard } from './HostDashboardView';
 import { Button, Panel } from '@kino/design-system';
 import kinoRoll from '../assets/kino-roll-dark.png';
 import '../host.css';
@@ -91,27 +93,28 @@ export function HostDashboardPage() {
           band reading PRIVATE DASHBOARD and an <h1> reading "Host dashboard"
           one line below it, which is the same thing said twice at two sizes. */}
       <Panel title="Host dashboard">
-        <p>Open the private host link supplied when this Roll was created, or paste its host token.</p>
+        <p>Paste your host link.</p>
         {/* A rejected token used to do nothing whatsoever: the button
             appeared to work and the page never moved or explained itself. */}
         <form onSubmit={(event: FormEvent<HTMLFormElement>) => {
           event.preventDefault();
           const form = new FormData(event.currentTarget);
-          const next = String(form.get('token') ?? '');
+          // The whole link or the bare token: a host has the link.
+          const next = hostTokenFromInput(String(form.get('token') ?? ''));
           const keep = form.get('remember') === 'on';
-          if (storeHostToken(next)) {
-            rememberHostToken(next.trim(), keep);
+          if (next !== null && storeHostToken(next)) {
+            rememberHostToken(next, keep);
             setRemembered(keep);
             setError('');
-            setToken(next.trim());
+            setToken(next);
             return;
           }
-          setError('That does not look like a host token. Open the private host link from when the Roll was created, or paste the token from it.');
+          setError('That is not a host link. Paste the whole link you saved when the roll was made.');
         }}>
           <div className="host-field">
-            <label htmlFor="host-token">Host token</label>
+            <label htmlFor="host-token">Host link</label>
             <input id="host-token" name="token" type="password" autoComplete="off" required />
-            <p className="host-hint">Starts with hrt_. It is the part of the host link after the #.</p>
+            <p className="host-hint">The link you saved when the roll was made. Paste all of it.</p>
           </div>
           <p className="host-check">
             <label>
@@ -122,8 +125,8 @@ export function HostDashboardPage() {
           <Button variant="primary" type="submit">Open dashboard</Button>
         </form>
         <p className="host-hint">
-          There is one host link per Roll and it cannot be re-issued. Left unticked, this tab
-          forgets the token when you close it.
+          Each roll has one host link. Nobody can issue a new one. Left unticked, closing this
+          tab signs you out.
         </p>
         {error === '' ? null : <p className="roll-alert" role="alert">{error}</p>}
       </Panel>

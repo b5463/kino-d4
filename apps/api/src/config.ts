@@ -172,6 +172,12 @@ export const configSchema = z.object({
    */
   PROVISIONING_TOKEN: z.string().min(16).default(DEV_PROVISIONING_TOKEN),
   /**
+   * Overrides the per-address limit on anonymous `POST /api/host/rolls`
+   * (6 a minute, `RATE_LIMITS.hostCreate`). Unset in a deployment; the test
+   * suites raise it because they create rolls in loops from one address.
+   */
+  HOST_CREATE_PER_MINUTE: z.coerce.number().int().min(1).optional(),
+  /**
    * A permissive string, not an enum: NODE_ENV is set by tooling outside this
    * project (vitest sets `test`), and an unrecognised value must not stop the
    * server booting. Deliberately has **no default** — "unset" has to stay

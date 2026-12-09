@@ -4,6 +4,7 @@ import '@fastify/cookie';
 import { captures, reactions } from '../db/schema';
 import type { KinoDatabase } from '../plugins/db';
 import { newId } from '../ids';
+import { addressKey } from '../net/addressKey';
 
 const GUEST_COOKIE = 'kino_guest';
 const GUEST_ID = /^guest_[A-Za-z0-9_-]{22}$/;
@@ -30,8 +31,9 @@ export function guestIdOf(request: FastifyRequest): string | null {
 export const GUEST_MINT_LIMIT = 240;
 export const GUEST_MINT_WINDOW_SECONDS = 60 * 60;
 
+/** Keyed on `addressKey(ip)`: IPv4 as it is, IPv6 as its /64. */
 export function guestMintKey(ip: string): string {
-  return `guest-mints:${ip}`;
+  return `guest-mints:${addressKey(ip)}`;
 }
 
 /** Creates a session-only anonymous id the first time this browser reacts. */

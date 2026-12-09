@@ -4,8 +4,10 @@ import type { FastifyRequest } from 'fastify';
 import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { bearerToken, hashToken, timingSafeHexEqual, tokenScope } from '../auth/tokens';
+import { TokenMissCache } from '../auth/tokenMissCache';
 import { guestIdOf } from '../captures/reactions';
 import { devices, rolls } from '../db/schema';
+import { addressKey } from '../net/addressKey';
 
 export const RATE_LIMITS = {
   /**
@@ -101,9 +103,9 @@ export const RATE_LIMITS = {
    * *request* limit, sized for a crowd: 120 a minute per address, shared across
    * every roll that address tries. 120 rather than 60 because the bucket no
    * longer splits by roll, and a venue uplink may carry two parties. The
-   * brute-force limit is `auth/pinLockout.ts`: ten wrong PINs close that roll's
-   * gate for fifteen minutes no matter where they came from — which is the
-   * control a botnet cannot spread its way around.
+   * brute-force limits are in `auth/pinLockout.ts`: five wrong PINs per
+   * address per roll in fifteen minutes, and fifty per roll from all addresses
+   * as the backstop.
    */
   pinAttempt: { max: 120, timeWindow: '1 minute', groupId: 'pin-attempt' },
   registration: { max: 10, timeWindow: '1 minute', groupId: 'device-registration' },
@@ -114,13 +116,19 @@ export const RATE_LIMITS = {
    * there is always a credential to charge it to.
    */
   deviceJoin: { max: 30, timeWindow: '1 minute', groupId: 'device-join' },
-  hostCreate: { max: 60, timeWindow: '1 minute', groupId: 'host-create' },
   /**
-   * Roll creation from a camera — `hostCreate`'s bucket, keyed by credential
-   * rather than by address: four cameras on one venue uplink share an address
-   * but not a token.
+   * `POST /api/host/rolls`, unauthenticated, keyed by address. It was 60, and
+   * each call with a `pin` takes a scrypt slot from the pool the guest PIN
+   * route waits on. A person creates a roll once an event; 6 leaves room for
+   * a retry. `HOST_CREATE_PER_MINUTE` overrides the number (the test suites
+   * create rolls in loops and raise it in tests/setup-env.ts).
+   */
+  hostCreate: { max: 6, timeWindow: '1 minute', groupId: 'host-create' },
+  /**
+   * Roll creation from a camera, keyed by credential rather than by address:
+   * four cameras on one venue uplink share an address but not a token.
    *
-   * Deliberately the same 60 as the host web rather than the tighter ~10 a rig
+   * Deliberately 60 rather than the tighter ~10 a rig
    * needs in practice (a roll is started once an event, and a firmware retry that
    * lost its answer will try a handful of times). Two reasons. The property that
    * matters is that the endpoint is *bounded and charged to a credential* — it
@@ -232,21 +240,47 @@ const KNOWN_HOST_TTL_MS = 60_000;
 const KNOWN_HOST_MAX = 2_000;
 const knownHostTokens = new Map<string, number>();
 
+/**
+ * Host and device token hashes the lookups below did not find: 30 s, 10 000
+ * entries. Read by the limiter only; `requireDevice` and `requireHostToken`
+ * still do their own lookup, so this never decides authentication.
+ */
+const unknownTokens = new TokenMissCache();
+
 async function hostTokenKnown(request: FastifyRequest, tokenHash: string): Promise<boolean> {
   const now = Date.now();
   const until = knownHostTokens.get(tokenHash);
   if (until !== undefined && until > now) return true;
+  if (unknownTokens.has(tokenHash, now)) return false;
 
   const [row] = await request.server.db
     .select({ id: rolls.id })
     .from(rolls)
     .where(eq(rolls.hostTokenHash, tokenHash))
     .limit(1);
-  if (row === undefined) return false;
+  if (row === undefined) {
+    unknownTokens.add(tokenHash, now);
+    return false;
+  }
 
   if (knownHostTokens.size >= KNOWN_HOST_MAX) knownHostTokens.clear();
   knownHostTokens.set(tokenHash, now + KNOWN_HOST_TTL_MS);
   return true;
+}
+
+/** Whether `devices` holds this token hash. A miss is remembered in `unknownTokens`. */
+async function deviceTokenKnown(request: FastifyRequest, tokenHash: string): Promise<boolean> {
+  if (unknownTokens.has(tokenHash)) return false;
+  const row = await deviceRowFor(request, tokenHash);
+  // Always true for a row selected by this hash; a cheap second check.
+  if (row !== null && timingSafeHexEqual(row.tokenHash, tokenHash)) return true;
+  unknownTokens.add(tokenHash);
+  return false;
+}
+
+/** The bucket key for a request charged to its address: IPv4, or the IPv6 /64. */
+function addressBucket(request: FastifyRequest): string {
+  return `ip:${addressKey(request.ip)}`;
 }
 
 /**
@@ -268,17 +302,16 @@ async function hostTokenKnown(request: FastifyRequest, tokenHash: string): Promi
  */
 async function deviceKey(request: FastifyRequest): Promise<string> {
   const token = bearerToken(request.headers.authorization);
-  if (token === null) return `ip:${request.ip}`;
+  if (token === null) return addressBucket(request);
 
   const presented = hashToken(token);
   const scope = tokenScope(token);
   if (scope === 'kdt') {
-    const row = await deviceRowFor(request, presented);
-    if (row !== null && timingSafeHexEqual(row.tokenHash, presented)) return `token:${presented}`;
+    if (await deviceTokenKnown(request, presented)) return `token:${presented}`;
   } else if (scope === 'hrt' && (await hostTokenKnown(request, presented))) {
     return `token:${presented}`;
   }
-  return `ip:${request.ip}`;
+  return addressBucket(request);
 }
 
 /**
@@ -292,8 +325,9 @@ async function deviceKey(request: FastifyRequest): Promise<string> {
  */
 export const GUEST_BUCKETS_PER_IP = 128;
 
+/** Keyed on `addressKey(ip)`: IPv4 as it is, IPv6 as its /64. */
 export function guestBucketKey(ip: string): string {
-  return `guest-buckets:${ip}`;
+  return `guest-buckets:${addressKey(ip)}`;
 }
 
 /** 1 when the id may use its own bucket this minute, 0 when the address is full. */
@@ -326,7 +360,7 @@ async function guestKey(request: FastifyRequest): Promise<string> {
   // address is the right answer to that, and a great deal better than a
   // TypeError inside a rate limiter — which would 500 every metered route.
   const guestId = request.cookies === null ? null : guestIdOf(request);
-  if (guestId === null) return `ip:${request.ip}`;
+  if (guestId === null) return addressBucket(request);
 
   const admitted = await request.server.redis.eval(
     ADMIT_GUEST_BUCKET,
@@ -335,7 +369,7 @@ async function guestKey(request: FastifyRequest): Promise<string> {
     guestId,
     String(GUEST_BUCKETS_PER_IP),
   );
-  return Number(admitted) === 1 ? `guest:${guestId}` : `ip:${request.ip}`;
+  return Number(admitted) === 1 ? `guest:${guestId}` : addressBucket(request);
 }
 
 /**
@@ -364,18 +398,14 @@ export const UNTRUSTED_DEVICE_UPLOAD_MAX = 60;
  * The cost is one indexed single-row lookup on `devices.token_hash`, the same
  * one `requireDevice` is about to do; on a table with one row per camera that is
  * cheaper than the Redis round trip beside it. Tokens whose prefix is not `kdt`
- * are answered without touching the database at all. The comparison that decides
- * is the constant-time one, for the same reason it is in `requireDevice`: the
- * answer here is observable in `x-ratelimit-limit`.
+ * are answered without touching the database at all, and so is a hash that
+ * missed in the last 30 s (`unknownTokens`).
  */
 async function deviceUploadMax(request: FastifyRequest): Promise<number> {
   const token = bearerToken(request.headers.authorization);
   if (token === null || tokenScope(token) !== 'kdt') return UNTRUSTED_DEVICE_UPLOAD_MAX;
 
-  const presented = hashToken(token);
-  const row = await deviceRowFor(request, presented);
-
-  return row !== null && timingSafeHexEqual(row.tokenHash, presented)
+  return (await deviceTokenKnown(request, hashToken(token)))
     ? RATE_LIMITS.deviceUpload.max
     : UNTRUSTED_DEVICE_UPLOAD_MAX;
 }
@@ -396,9 +426,7 @@ async function deviceUploadMax(request: FastifyRequest): Promise<number> {
  * cache with a lifetime longer than one request is a cache that can serve a
  * revoked token, and a revoked token must stop working on the next request
  * rather than when something expires. The key is the *presented* hash, so a
- * request cannot be handed a row that belongs to a different credential, and the
- * constant-time comparison that actually grants access still happens at every
- * reader — this only saves the lookup, never the decision.
+ * request cannot be handed a row that belongs to a different credential.
  */
 export async function deviceRowFor(
   request: FastifyRequest,
@@ -442,11 +470,11 @@ export const assetContentRateLimit = {
  *
  * It used to carry the slug too, which gave a caller a fresh bucket for
  * every slug it tried: the 404 / 400 / 401 of the PIN route was an unmetered
- * slug oracle. Guessing at one roll's PIN is bounded by the per-roll lockout in
+ * slug oracle. Guessing at one roll's PIN is bounded by the wrong-PIN counters in
  * `auth/pinLockout.ts`, so nothing is lost by sharing the bucket across rolls.
  */
 function pinAttemptKey(request: FastifyRequest): string {
-  return `ip:${request.ip}`;
+  return addressBucket(request);
 }
 
 export const pinAttemptRateLimit = {
@@ -457,7 +485,14 @@ export const registrationRateLimit = { rateLimit: RATE_LIMITS.registration };
 export const deviceJoinRateLimit = {
   rateLimit: { ...RATE_LIMITS.deviceJoin, keyGenerator: deviceKey },
 };
-export const hostCreateRateLimit = { rateLimit: RATE_LIMITS.hostCreate };
+/** Keyed by address (the plugin's default key). See `RATE_LIMITS.hostCreate`. */
+export const hostCreateRateLimit = {
+  rateLimit: {
+    ...RATE_LIMITS.hostCreate,
+    max: (request: FastifyRequest): number =>
+      request.server.config.HOST_CREATE_PER_MINUTE ?? RATE_LIMITS.hostCreate.max,
+  },
+};
 export const deviceCreateRateLimit = {
   rateLimit: { ...RATE_LIMITS.deviceCreate, keyGenerator: deviceKey },
 };
@@ -564,6 +599,8 @@ export const rateLimitsPlugin = fp(
       global: false,
       redis: app.redis,
       nameSpace,
+      // The default key for every limit that names no generator of its own.
+      keyGenerator: (request) => addressKey(request.ip),
     });
   },
   { name: 'kino-rate-limits', dependencies: ['kino-redis'] },

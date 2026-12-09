@@ -120,7 +120,7 @@ describe('capture page after the tab was away', () => {
     await setHidden(false);
 
     expect(container.querySelector('.photo-page')).not.toBeNull();
-    expect(container.textContent).not.toContain('Reading roll');
+    expect(container.textContent).not.toContain('Loading photo');
   });
 
   it('shows the capture as gone when it was removed while the tab was away', async () => {

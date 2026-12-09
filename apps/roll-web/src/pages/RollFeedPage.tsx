@@ -174,7 +174,7 @@ export function RollFeedPage({ slug }: RollFeedPageProps) {
     const still = cover === undefined ? undefined : tileSources(cover, (id) => rollApi.assetUrl(id));
     setRouteMeta({
       title: `${title} — KINO Roll`,
-      description: `${String(count)} ${count === 1 ? 'frame' : 'frames'} from a KINO D4.`,
+      description: `${String(count)} ${count === 1 ? 'photo' : 'photos'} from a KINO D4.`,
       image: still === undefined ? undefined : absoluteUrl(still.src),
     });
   }, [cover, feed.captures.length, roll, slug]);
@@ -386,14 +386,14 @@ export function RollFeedPage({ slug }: RollFeedPageProps) {
         {tab !== 'info' ? (
           <>
             {tab === 'photos' && feed.captures.length === 0 && feed.loading ? (
-              <p className="k-note" role="status" aria-live="polite">Reading roll…</p>
+              <p className="k-note" role="status" aria-live="polite">Loading photos…</p>
             ) : null}
             {tab === 'photos' && feed.captures.length === 0 && !feed.loading && failure === null ? (
               <div className="k-note" role="status" aria-live="polite">
                 <span className="k-blank" aria-hidden="true"><b /><b /><b /><b /></span>
                 {/* A closed or archived roll takes no more uploads, so "leave
                     this page open" would be a promise nothing can keep. */}
-                <b>{acceptsUploads ? 'No photographs yet' : 'No photographs'}</b>
+                <b>{acceptsUploads ? 'No photos yet' : 'No photos'}</b>
                 {acceptsUploads ? 'They appear here as the camera sends them. You can leave this page open.' : null}
               </div>
             ) : null}
@@ -401,7 +401,7 @@ export function RollFeedPage({ slug }: RollFeedPageProps) {
               <div className="k-note" role="status" aria-live="polite">
                 <span className="k-blank" aria-hidden="true"><b /><b /><b /><b /></span>
                 <b>Nothing picked</b>
-                Tap the heart on a photograph to keep it here. Picks stay on this phone.
+                Tap the heart on a photo to keep it here. Picks stay on this phone.
               </div>
             ) : null}
 
@@ -416,7 +416,7 @@ export function RollFeedPage({ slug }: RollFeedPageProps) {
               <>
                 <span className="k-sr" role="status" aria-live="polite">
                   {feed.pending.length} new{' '}
-                  {feed.pending.length === 1 ? 'photograph' : 'photographs'}
+                  {feed.pending.length === 1 ? 'photo' : 'photos'}
                 </span>
                 <button type="button" className="new-pill" onClick={flushPending}>
                   {feed.pending.length} new
@@ -441,7 +441,7 @@ export function RollFeedPage({ slug }: RollFeedPageProps) {
               />
             ) : null}
 
-            <div ref={listRef} className="k-stream" role="region" aria-label="Roll captures">
+            <div ref={listRef} className="k-stream" role="region" aria-label="Roll photos">
               <div style={{ height: virtualizer.getTotalSize(), width: '100%', position: 'relative' }}>
                 {virtualRows.map((virtualRow) => {
                   const item = items[virtualRow.index];

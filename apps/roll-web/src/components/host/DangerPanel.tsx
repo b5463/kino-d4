@@ -34,7 +34,7 @@ export function DangerPanel({
     setClearing(false);
     setClearCode('');
     setClearResult(
-      `Cleared ${String(cleared)} ${cleared === 1 ? 'capture' : 'captures'}. In the trash for ${TRASH_GRACE}, then purged.`,
+      `Cleared ${String(cleared)} ${cleared === 1 ? 'photo' : 'photos'}. In the trash for ${TRASH_GRACE}. Restore them from the In trash filter.`,
     );
   };
 
@@ -51,8 +51,8 @@ export function DangerPanel({
             }}
           >
             <p>
-              This trashes all <b>{roll.counts.captures}</b> captures in this roll. Guests see
-              it empty at once. The trash is purged after {TRASH_GRACE}.
+              This puts all <b>{roll.counts.captures}</b> photos in the trash. Guests see the roll
+              empty at once. They can be restored for {TRASH_GRACE}.
             </p>
             <label htmlFor="host-clear-code">
               Type the roll code <code>{roll.slug}</code> to confirm
@@ -71,7 +71,7 @@ export function DangerPanel({
                 variant="danger-solid"
                 disabled={busy || clearCode.trim().toUpperCase() !== roll.slug.toUpperCase()}
               >
-                {busy ? 'Clearing…' : `Clear ${roll.counts.captures} captures`}
+                {busy ? 'Clearing…' : `Clear ${roll.counts.captures} photos`}
               </Button>
               <Button
                 type="button"
@@ -88,7 +88,7 @@ export function DangerPanel({
         ) : (
           <>
             <p>
-              Clear roll: every capture goes to the trash. Nothing is deleted for{' '}
+              Clear roll: every photo goes to the trash. They can be restored for{' '}
               {TRASH_GRACE}.
             </p>
             <Button

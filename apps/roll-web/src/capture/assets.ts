@@ -12,9 +12,9 @@ export function assetsByRole(capture: Pick<CaptureDetailView, 'assets'>, role: s
     .sort((left, right) => (left.frameIndex ?? 0) - (right.frameIndex ?? 0));
 }
 
-/** `CAM 3` — the camera that shot this frame, from frameIndex, never the array slot. */
+/** `Lens 3` — the lens that shot this frame, from frameIndex, never the array slot. */
 export function cameraLabel(asset: { frameIndex: number | null }, fallbackSlot: number): string {
-  return `CAM ${String(asset.frameIndex ?? fallbackSlot + 1)}`;
+  return `Lens ${String(asset.frameIndex ?? fallbackSlot + 1)}`;
 }
 
 /** `1-4` when every camera answered, `1, 3, 4` when one did not. */

@@ -15,8 +15,11 @@ import { auditEvents, devices, rolls } from '../src/db/schema';
 
 const suffix = randomBytes(2).readUInt16BE(0);
 const ip = (offset: number): string => `10.${(suffix >> 8) & 255}.${suffix & 255}.${offset}`;
+// tests/setup-env.ts raises HOST_CREATE_PER_MINUTE for the suites that create
+// rolls in loops. This one runs the shipped limit.
+const { HOST_CREATE_PER_MINUTE: _raised, ...shipped } = loadConfig();
 const app: FastifyInstance = buildServer({
-  ...loadConfig(),
+  ...shipped,
   TRUST_PROXY: true,
   LOG_LEVEL: 'silent',
 });
@@ -136,12 +139,41 @@ describe('shared production rate limits', () => {
     expect(RATE_LIMITS.pinAttempt.max).toBe(120);
     expect(RATE_LIMITS.registration.max).toBe(10);
     expect(RATE_LIMITS.deviceJoin.max).toBe(30);
-    expect(RATE_LIMITS.hostCreate.max).toBe(60);
+    expect(RATE_LIMITS.hostCreate.max).toBe(6);
     expect(RATE_LIMITS.deviceCreate.max).toBe(60);
     expect(RATE_LIMITS.deviceRead.max).toBe(120);
     expect(RATE_LIMITS.hostClear.max).toBe(5);
     for (const limit of Object.values(RATE_LIMITS)) {
       expect(limit.timeWindow).toBe('1 minute');
+    }
+  });
+
+  it('limits anonymous roll creation to 6 a minute per address', async () => {
+    const created: string[] = [];
+    const create = async (from: string) => {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/host/rolls',
+        headers: { 'x-forwarded-for': from },
+        payload: { title: `Create limit ${suffix}` },
+      });
+      if (res.statusCode === 201) created.push(res.json<{ rollId: string }>().rollId);
+      return res;
+    };
+    try {
+      for (let n = 1; n <= RATE_LIMITS.hostCreate.max; n += 1) {
+        expect((await create(ip(13))).statusCode, `creation ${n}`).toBe(201);
+      }
+      const limited = await create(ip(13));
+      expect(limited.statusCode).toBe(429);
+      expect(limited.headers['retry-after']).toBeDefined();
+      // Another address has its own six.
+      expect((await create(ip(14))).statusCode).toBe(201);
+    } finally {
+      for (const rollId of created) {
+        await app.db.delete(auditEvents).where(eq(auditEvents.rollId, rollId));
+        await app.db.delete(rolls).where(eq(rolls.id, rollId));
+      }
     }
   });
 

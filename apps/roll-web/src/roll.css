@@ -869,6 +869,8 @@ body[data-surface='guest'] .k-app:has(.photo-page) { display: flex; flex-directi
 .k-icon { width: 118px; background: var(--k-plate); color: var(--k-p-ink); font-variant-numeric: tabular-nums; }
 .k-icon[aria-pressed='true'] { color: var(--k-pick); }
 .k-status { padding: 7px 12px; color: var(--k-dim); font-size: 0.71875rem; }
+/* The server's own words under the plain line. */
+.k-status small { display: block; margin-top: 3px; color: var(--k-faint); font-size: 0.6875rem; overflow-wrap: anywhere; }
 
 /* ---- save sheet: the same plate, a moulded grip, printed legends ---- */
 

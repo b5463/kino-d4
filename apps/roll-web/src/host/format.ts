@@ -23,13 +23,13 @@ export function exportWording(status: string): string {
       return 'Queued. The server is getting to it.';
     case 'running':
     case 'processing':
-      return 'Building the ZIP. You can leave this page open.';
+      return 'Making the ZIP. This takes a few minutes. Keep this page open.';
     case 'done':
     case 'ready':
     case 'completed':
       return 'Ready.';
     case 'failed':
-      return 'The export failed. Prepare it again.';
+      return 'The ZIP failed. Press Get all photos again.';
     default:
       return `Export: ${status}`;
   }

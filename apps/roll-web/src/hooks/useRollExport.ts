@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { saveBlob, type HostApi, type HostExportEstimate } from '../api/hostClient';
-import { EXPORT_POLL_LIMIT_MS, exportWording, waitedFor } from '../host/format';
+import { EXPORT_POLL_LIMIT_MS, exportWording } from '../host/format';
 
 export interface RollExport {
   /** What the ZIP will cost, or null when the server has no estimate route. */
@@ -138,7 +138,7 @@ export function useRollExport({
         setExportSince(null);
         setExportFailed(true);
         setExportState(
-          `Given up watching after ${waitedFor(EXPORT_POLL_LIMIT_MS)}. The ZIP may still be building — prepare it again to start watching.`,
+          `Still building after ${String(EXPORT_POLL_LIMIT_MS / 60_000)} minutes. Press Get all photos again to keep waiting.`,
         );
         return;
       }

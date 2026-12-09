@@ -93,7 +93,8 @@ export function SaveSheet({
         >
           {lead}
           {label}
-          <span className="k-hint">{hint}</span>
+          {/* The end of "Preparing…": the row this guest asked for says it is done. */}
+          <span className="k-hint">{requestedRoles.has(role) ? 'Ready. Tap to save' : hint}</span>
         </a>
       );
     }
@@ -128,7 +129,7 @@ export function SaveSheet({
   // may still need building the first time somebody asks for them.
   const derived: [AssetRole, string, string, ReactElement][] = [
     ...(capture.mode === 'wiggle'
-      ? ([['wiggle-mp4', 'Wiggle', 'mp4 · to Photos', bars]] as [AssetRole, string, string, ReactElement][])
+      ? ([['wiggle-mp4', 'Wiggle video (MP4)', 'to Photos', bars]] as [AssetRole, string, string, ReactElement][])
       : []),
     ['social-9x16', 'Story', '9:16', box(11, 18)],
     ['social-4x5', 'Post', '4:5', box(14, 18)],

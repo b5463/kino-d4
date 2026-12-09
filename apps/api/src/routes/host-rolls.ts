@@ -91,8 +91,8 @@ export const hostRollRoutes: FastifyPluginAsync = async (app) => {
    * That means anyone who can reach this endpoint can create rolls, which is a
    * spam/storage-exhaustion surface and not a data-exposure one: a roll created
    * this way is reachable only through the host token in the response, which
-   * the caller already holds. Task 36 bounds the surface at 60 creations per
-   * minute per source IP in shared Redis.
+   * the caller already holds. Bounded at 6 creations per minute per address
+   * (`RATE_LIMITS.hostCreate`): a call with a `pin` runs scrypt.
    */
   app.post('/api/host/rolls', { config: hostCreateRateLimit }, async (request, reply) => {
     const parsed = createBody.safeParse(request.body);

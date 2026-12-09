@@ -35,7 +35,7 @@ export function NotFoundPage({ pathname }: NotFoundPageProps) {
 /** A valid Roll route whose secret slug is no longer available. */
 export function NoRollPage() {
   return (
-    <Dead title="No roll here" line="This link may be old, or the roll may have been removed.">
+    <Dead title="No roll here" line="No roll at this link. If the host changed the link, scan the code on the camera again.">
       <a className="k-gate-act" href="/">Enter a roll code</a>
     </Dead>
   );
@@ -52,7 +52,7 @@ export function NoRollPage() {
 export function NoCapturePage({ slug }: { slug: string }) {
   return (
     <Dead
-      title="This photograph is gone"
+      title="This photo is gone"
       line="The host removed it. The rest of the roll is still here."
     >
       <a className="k-gate-act" href={`/r/${encodeURIComponent(slug)}`}>

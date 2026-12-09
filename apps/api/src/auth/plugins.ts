@@ -1,3 +1,9 @@
+/**
+ * Authentication for the three scopes (device, host, guest) as Fastify
+ * preHandlers, the boot check that keeps each scope in its URL space, and the
+ * guest PIN exchange route. Request context, the PIN cookie and the access
+ * stamp live in ./context, ./pinCookie and ./accessStamp.
+ */
 import fp from 'fastify-plugin';
 import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
@@ -8,10 +14,9 @@ import '@fastify/cookie';
 import { bearerToken, hashToken, timingSafeHexEqual, tokenScope } from './tokens';
 import { PinVerifierBusyError, verifyPin } from './pins';
 import {
-  PIN_LOCKOUT_SECONDS,
-  clearPinAttempts,
-  pinLockoutOf,
+  type PinLock,
   recordPinFailure,
+  recordPinSuccess,
   releasePinAttempt,
   reservePinAttempt,
 } from './pinLockout';
@@ -222,9 +227,7 @@ export const authPlugin = fp(
         // same row; only the decision below is repeated, which it must be.
         const row = await deviceRowFor(request, presented);
 
-        // The indexed lookup selects a candidate; the comparison that actually
-        // decides is the constant-time one, so the equality that grants access
-        // never runs through the database's own byte comparison.
+        // Always true for a row selected by this hash; a cheap second check.
         if (row === null || !timingSafeHexEqual(row.tokenHash, presented)) {
           return fail(reply, 401, 'INVALID_DEVICE_TOKEN', 'unknown or revoked device token');
         }
@@ -326,6 +329,7 @@ export const authPlugin = fp(
           .from(rolls)
           .where(eq(rolls.hostTokenHash, presented))
           .limit(1);
+        // Always true for a row selected by this hash; a cheap second check.
         if (row === undefined || !timingSafeHexEqual(row.hostTokenHash, presented)) {
           return fail(reply, 401, 'INVALID_HOST_TOKEN', 'unknown or revoked host token');
         }
@@ -514,43 +518,30 @@ export const authPlugin = fp(
       }
 
       /**
-       * The per-roll counter, read before any scrypt runs. A roll that has
-       * already taken `PIN_ATTEMPT_LIMIT` wrong answers refuses without
-       * verifying, which closes the guessing and the CPU-burn at the same
-       * point — they are one attack seen from two sides.
-       *
        * 429 with `retry-after`, not 401: the caller is being rate limited, and
        * saying so is not a disclosure. The roll's existence was already
        * confirmed by the 404 two checks up, and this answer says nothing about
-       * whether any PIN was right.
+       * whether any PIN was right. One code for both locks; the message says
+       * whether it is this address or the whole roll.
        */
-      const lockout = await pinLockoutOf(app.redis, row.id);
-      if (lockout.locked) {
-        reply.header('retry-after', String(lockout.retryAfter));
+      const lockedOut = (lock: PinLock): FastifyReply => {
+        reply.header('retry-after', String(lock.retryAfter));
+        const whose = lock.scope === 'address' ? 'from this address' : 'for this roll';
         return fail(
           reply,
           429,
           'PIN_LOCKED',
-          `too many wrong PINs for this roll; try again in ${lockout.retryAfter} seconds`,
-        );
-      }
-
-      const lockedOut = (): FastifyReply => {
-        reply.header('retry-after', String(PIN_LOCKOUT_SECONDS));
-        return fail(
-          reply,
-          429,
-          'PIN_LOCKED',
-          `too many wrong PINs for this roll; try again in ${PIN_LOCKOUT_SECONDS} seconds`,
+          `too many wrong PINs ${whose}; try again in ${lock.retryAfter} seconds`,
         );
       };
 
-      // A slot is reserved before verifying: guesses queued on the verifier
-      // would otherwise all pass the read above before the first failure is
-      // written. Failures + in-flight never exceed the limit; a right PIN that
-      // finds every slot taken waits for one instead of being refused.
-      const reservation = await reservePinAttempt(app.redis, row.id);
-      if (reservation === 'locked') return lockedOut();
+      // Both wrong-PIN counters are checked and a slot is reserved before any
+      // scrypt runs: a locked address or roll costs no verification, and
+      // guesses queued on the verifier cannot all pass before the first
+      // failure is written. A right PIN that finds every slot taken waits for
+      // one instead of being refused. See `pinLockout.ts`.
+      const reservation = await reservePinAttempt(app.redis, row.id, request.ip);
+      if (typeof reservation === 'object') return lockedOut(reservation);
       if (reservation === 'wait') {
         reply.header('retry-after', '2');
         return fail(reply, 503, 'PIN_VERIFIER_BUSY', 'too many PIN checks at once; retry shortly');
@@ -566,25 +557,22 @@ export const authPlugin = fp(
         // Every verification slot and the whole waiting line are busy. A 503
         // with a retry hint is the honest answer; the alternative is a request
         // that sits in a queue until the client gives up.
+        await releasePinAttempt(app.redis, row.id, request.ip);
         if (!(err instanceof PinVerifierBusyError)) throw err;
-        await releasePinAttempt(app.redis, row.id);
         reply.header('retry-after', '2');
         return fail(reply, 503, 'PIN_VERIFIER_BUSY', 'too many PIN checks at once; retry shortly');
       }
 
       if (!opened) {
-        // Failure written before the slot is released, so the pair never
-        // undercounts.
-        const failed = await recordPinFailure(app.redis, row.id);
-        await releasePinAttempt(app.redis, row.id);
-        // The attempt that reaches the limit says so itself.
-        if (failed.locked) return lockedOut();
+        // Counted and released in one script. The attempt that reaches a
+        // limit says so itself.
+        const lock = await recordPinFailure(app.redis, row.id, request.ip);
+        if (lock !== null) return lockedOut(lock);
         return fail(reply, 401, 'INVALID_PIN', 'that PIN does not open this roll');
       }
 
-      // A guest who got in resets the roll for everybody. See `pinLockout.ts`.
-      await clearPinAttempts(app.redis, row.id);
-      await releasePinAttempt(app.redis, row.id);
+      // Clears this address's count on the roll; the roll-wide count stays.
+      await recordPinSuccess(app.redis, row.id, request.ip);
 
       reply.setCookie(pinCookieName(row.id), pinFingerprint(row.id, row.pinHash), {
         signed: true,
@@ -605,12 +593,11 @@ export const authPlugin = fp(
       return { ok: true };
     });
   },
-  // `kino-redis` joined `kino-db` when the PIN route grew its per-roll
-  // attempt counter: `app.redis` has to exist before this plugin loads.
+  // `kino-redis`: the PIN route's counters need `app.redis` before this loads.
   { name: 'kino-auth', dependencies: ['kino-db', 'kino-redis'] },
 );
 
-// Split by concern (audit SPLITS); re-exported so existing imports keep working.
+// Barrel: these three were part of this file, and callers still import them from here.
 export * from './context';
 export * from './pinCookie';
 export * from './accessStamp';
