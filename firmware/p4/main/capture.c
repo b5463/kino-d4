@@ -270,6 +270,18 @@ static int s_thumb_cam = -1;
 static capture_report_t s_last;
 static char s_device_id[20] = "kino-d4";
 static volatile capture_stage_t s_stage = CAPTURE_IDLE;
+/* Guards s_last, and the writes of s_stage that go with it. The report is a
+ * large struct copied in by the capture task and out by the UI and KDP tasks;
+ * a copy that interleaves with a write is a report that never existed. */
+static SemaphoreHandle_t s_last_lock;
+
+static void last_lock(void) {
+  if (s_last_lock != NULL) xSemaphoreTake(s_last_lock, portMAX_DELAY);
+}
+
+static void last_unlock(void) {
+  if (s_last_lock != NULL) xSemaphoreGive(s_last_lock);
+}
 /* Which cameras this capture asked, and which have staged a frame so far -
  * two aligned words a UI may read from another task while the shutter is
  * open. Set once per frame by its worker, cleared at the next trigger; no
@@ -483,9 +495,8 @@ static void store_frame(int cam, capture_frame_t *f, const uint8_t *jpeg, uint32
    *
    * f->crc keeps its meaning: on a successful write the stored bytes are the
    * transferred bytes, so it is the same 32-bit value the read-back produced.
-   * crc_match is true for the same reason it was before - do_frame returns on a
-   * transfer/node mismatch and never calls this, and a node that reported no
-   * CRC at all counted as a match then too.
+   * crc_match is true because do_frame returns on a transfer/node mismatch
+   * and on a reply with no CRC at all, and never calls this.
    */
   f->crc = transfer_crc;
   f->crc_match = true;
@@ -724,9 +735,11 @@ static void do_frame(worker_t *w) {
   const uint32_t transfer_crc = kdp_crc32_final(crc);
   char transfer_hex[12];
   snprintf(transfer_hex, sizeof transfer_hex, "%08lx", (unsigned long)transfer_crc);
-  if (cap.crc32[0] != '\0' && strcmp(transfer_hex, cap.crc32) != 0) {
+  /* A reply with no crc32 is a frame nothing checked. It used to pass as a
+   * match and mark the transfer validated; every node firmware sends one. */
+  if (cap.crc32[0] == '\0' || strcmp(transfer_hex, cap.crc32) != 0) {
     frame_fail_codef(f, "TRANSFER_CRC_MISMATCH", "link corrupted the frame (%s vs %s)",
-                     transfer_hex, cap.crc32);
+                     transfer_hex, cap.crc32[0] != '\0' ? cap.crc32 : "no node CRC");
     heap_caps_free(w->jpeg);
     w->jpeg = NULL;
     return;
@@ -787,7 +800,9 @@ static void do_frame(worker_t *w) {
   w->jpeg_bytes = cap.size;
   w->transfer_crc = transfer_crc;
   w->store_pending = true;
-  s_frames_in |= 1u << w->cam;
+  /* Four workers at one priority set bits in this word; a plain |= can lose
+   * one, and that lens's cell never shows its frame as in. */
+  __atomic_fetch_or(&s_frames_in, 1u << w->cam, __ATOMIC_RELAXED);
 }
 
 static void worker_task(void *arg) {
@@ -1495,7 +1510,7 @@ esp_err_t capture_fire(const char *source, capture_report_t *out) {
    * viewfinder_hold() also waits for a pump already in flight, which setting
    * the run flag alone does not.
    */
-  const bool vf_was_running = viewfinder_hold(VF_HOLD_MS);
+  (void)viewfinder_hold(VF_HOLD_MS);
 
   const int64_t t_start = esp_timer_get_time();
   capture_report_t r;
@@ -1553,6 +1568,7 @@ esp_err_t capture_fire(const char *source, capture_report_t *out) {
   uint32_t ask = 0;
   storage_capture_t store;
   bool folder_open = false;
+  bool loops_released = false;
   bool flash = false;
   int32_t first = 0, last = 0;
   bool have_span = false;
@@ -1560,7 +1576,9 @@ esp_err_t capture_fire(const char *source, capture_report_t *out) {
   char *text = NULL;
   esp_err_t committed = ESP_FAIL;
 
+  last_lock(); /* against publish_busy() deciding the stage is free */
   s_stage = CAPTURE_TRIGGERING;
+  last_unlock();
   s_asked_mask = 0;
   s_frames_in = 0;
   gpio_setup();
@@ -1923,6 +1941,7 @@ esp_err_t capture_fire(const char *source, capture_report_t *out) {
   /* The loops go back to the nodes' own control once every frame is on the
    * card: four short round trips, outside the window the trigger timed. */
   if (r.loop_locked != 0) unlock_loops(r.loop_locked);
+  loops_released = true;
 
   r.ok = true;
   r.status = r.stored == r.online ? "complete" : "partial";
@@ -1975,6 +1994,10 @@ esp_err_t capture_fire(const char *source, capture_report_t *out) {
 
 finish:
   flash_set(0);
+  /* A press that stored no frame jumps here past the unlock above. Without
+   * this its lenses kept AEC/AGC/AWB frozen, and the next press copied the
+   * stale meter values to all four. */
+  if (!loops_released && r.loop_locked != 0) unlock_loops(r.loop_locked);
   /* The thumbnail camera's worker leaves its staged frame allocated for the
    * thumb_write above; every other worker path already freed its own and left
    * NULL. One sweep here so no goto - SD_FULL, CAPTURE_FAILED, a META.JSON
@@ -1996,8 +2019,10 @@ finish:
   }
   s_active = NULL;
   s_store = NULL;
+  last_lock();
   s_last = r;
   s_stage = CAPTURE_DONE;
+  last_unlock();
   if (out != NULL) *out = r;
   for (int i = 0; i < s_listeners; i++) s_on_done[i](&r);
   /* Hold the tiles on the shot just taken before live resumes, the way a
@@ -2008,7 +2033,7 @@ finish:
    * freezing the panes for 450 ms after each attempt made a failing capture
    * path look like a failing screen. */
   if (r.ok) viewfinder_review(450);
-  viewfinder_release(vf_was_running);
+  viewfinder_release();
   if (card_held) storage_release(STORAGE_USER_CAPTURE);
   capture_unlock();
   return r.ok ? ESP_OK : ESP_FAIL;
@@ -2043,8 +2068,17 @@ static void publish_busy(const char *source) {
   r.captured_at_ms = clock_now_ms();
   fail(&r, "BUSY", "Camera busy. Press again.");
   klog("P4", "press dropped: %s", r.err_msg);
-  s_last = r;
-  s_stage = CAPTURE_DONE;
+  /* Only over a stage nobody owns. A host-fired capture in flight owns the
+   * stage and publishes its own report when it ends, which is also what ends
+   * the UI's wait; writing DONE over it showed a finished press mid-capture. */
+  last_lock();
+  const bool free_stage = s_stage == CAPTURE_IDLE || s_stage == CAPTURE_DONE;
+  if (free_stage) {
+    s_last = r;
+    s_stage = CAPTURE_DONE;
+  }
+  last_unlock();
+  if (!free_stage) return;
   /* The listeners run on this task, the same as after a real capture. Both of
    * them - the gallery rescan and the upload enqueue - ignore a report that is
    * not ok, so this publishes the state without inventing any work. */
@@ -2107,7 +2141,10 @@ bool capture_busy(void) {
 }
 
 void capture_last(capture_report_t *out) {
-  if (out != NULL) *out = s_last;
+  if (out == NULL) return;
+  last_lock();
+  *out = s_last;
+  last_unlock();
 }
 
 uint32_t capture_count(void) { return s_count; }
@@ -2142,11 +2179,13 @@ esp_err_t capture_init(const char *device_id) {
   s_sched_lock = xSemaphoreCreateMutex();
   s_probe_clear = xSemaphoreCreateBinary(); /* starts taken: nothing to wake yet */
   s_card = xSemaphoreCreateMutex();
+  s_last_lock = xSemaphoreCreateMutex();
   s_exposed = xEventGroupCreate();
   s_done = xEventGroupCreate();
   s_requests = xQueueCreate(1, 16);
   if (s_lock == NULL || s_card == NULL || s_exposed == NULL || s_done == NULL ||
-      s_requests == NULL || s_sched_lock == NULL || s_probe_clear == NULL) {
+      s_requests == NULL || s_sched_lock == NULL || s_probe_clear == NULL ||
+      s_last_lock == NULL) {
     return ESP_ERR_NO_MEM;
   }
   memset(&s_last, 0, sizeof s_last);

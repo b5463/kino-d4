@@ -583,9 +583,14 @@ static kdp_module_reply_t handle_upload_recipe(const cJSON *req) {
     }
   }
 
-  char path[160];
+  /* To <id>.tmp, renamed over <id>.json once it is whole. Written in place, a
+   * failed update of an existing look cut the file and then unlinked it: the
+   * look the owner had was gone, for an update that never landed. The listing
+   * reads *.json only, so a .tmp left by a power cut is not a look. */
+  char path[160], tmp[160];
   recipe_path(path, sizeof path, rid);
-  FILE *f = fopen(path, "wb");
+  snprintf(tmp, sizeof tmp, "%s/%s.tmp", RECIPES_DIR, rid);
+  FILE *f = fopen(tmp, "wb");
   bool opened = f != NULL;
   bool ok = false;
   if (opened) {
@@ -595,11 +600,14 @@ static kdp_module_reply_t handle_upload_recipe(const cJSON *req) {
     if (fclose(f) != 0) ok = false;
   }
   cJSON_free(text);
+  if (ok) {
+    unlink(path); /* FAT rename will not replace */
+    ok = rename(tmp, path) == 0;
+  }
 
   if (!ok) {
-    /* A half-written look is not a look. Leaving it would make the next
-     * listing skip a file the host believes it uploaded. */
-    if (opened) unlink(path);
+    /* A half-written look is not a look. */
+    if (opened) unlink(tmp);
     storage_release_if_taken(STORAGE_USER_UI, took);
     return kdp_module_fail("STORAGE_ERROR", "Could not write the look to the card");
   }

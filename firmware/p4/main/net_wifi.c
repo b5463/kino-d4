@@ -292,7 +292,12 @@ static void handle_scan_done(void) {
 
   if (esp_wifi_scan_get_ap_records(&number, records) != ESP_OK) {
     /* An empty answer is a real answer — a shielded room scans to nothing —
-     * so this is only reported when the call itself failed. */
+     * so this is only reported when the call itself failed. A camera that is
+     * still joined stays joined: reporting IDLE would drop its address. */
+    if (net_link_report_scan_done()) {
+      ESP_LOGW(TAG, "the scan finished but no records came back");
+      return;
+    }
     net_link_report_state(NET_WIFI_IDLE, NET_REASON_RADIO_FAILURE,
                           "the scan finished but no records came back", now_ms());
     return;
@@ -301,6 +306,7 @@ static void handle_scan_done(void) {
 
   /* Back to whatever the radio was doing before the scan. A scan while
    * associated does not drop the association, so IP_READY must survive it. */
+  if (net_link_report_scan_done()) return;
   net_status_t st;
   net_link_status(&st, now_ms());
   if (st.ip[0] == '\0') {
@@ -335,7 +341,10 @@ static esp_err_t apply_credential(const char *ssid, const char *passphrase,
 
   wifi_config_t cfg;
   memset(&cfg, 0, sizeof cfg);
-  snprintf((char *)cfg.sta.ssid, sizeof cfg.sta.ssid, "%s", ssid);
+  /* 32 bytes and no terminator when the name is 32 long: the field is a
+   * byte array, and snprintf cut a 32-character SSID to 31, which was stored
+   * and shown but never joined. cfg is zeroed above. */
+  memcpy(cfg.sta.ssid, ssid, strnlen(ssid, sizeof cfg.sta.ssid));
   if (passphrase != NULL) {
     snprintf((char *)cfg.sta.password, sizeof cfg.sta.password, "%s", passphrase);
   }
@@ -575,14 +584,24 @@ esp_err_t net_wifi_start(void) {
     err = esp_event_loop_create_default();
     if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) return err;
 
-    s_sta_netif = esp_netif_create_default_wifi_sta();
+    /* Each step once, whatever a later one returns: this block runs again on
+     * the next start when any step failed, and a second default STA netif or
+     * a second copy of a handler is not undone by anything. */
+    static bool wifi_handler, ip_handler;
+    if (s_sta_netif == NULL) s_sta_netif = esp_netif_create_default_wifi_sta();
     if (s_sta_netif == NULL) return ESP_FAIL;
 
-    err = esp_event_handler_instance_register(WIFI_EVENT, ESP_EVENT_ANY_ID, wifi_event, NULL,
-                                              NULL);
-    if (err != ESP_OK) return err;
-    err = esp_event_handler_instance_register(IP_EVENT, ESP_EVENT_ANY_ID, ip_event, NULL, NULL);
-    if (err != ESP_OK) return err;
+    if (!wifi_handler) {
+      err = esp_event_handler_instance_register(WIFI_EVENT, ESP_EVENT_ANY_ID, wifi_event, NULL,
+                                                NULL);
+      if (err != ESP_OK) return err;
+      wifi_handler = true;
+    }
+    if (!ip_handler) {
+      err = esp_event_handler_instance_register(IP_EVENT, ESP_EVENT_ANY_ID, ip_event, NULL, NULL);
+      if (err != ESP_OK) return err;
+      ip_handler = true;
+    }
     s_infra = true;
   }
 
@@ -607,13 +626,17 @@ esp_err_t net_wifi_start(void) {
    * remembers, in its own namespace, and a second store would be a second
    * answer to "which networks does it know". sdkconfig.radio sets
    * CONFIG_WIFI_RMT_NVS_ENABLED=n for the same reason. */
+  /* From here the stack is initialised. A failure below leaves it so with
+   * s_started false, and the next start would init a live stack: mark it
+   * stale, and that start deinits it first, as after a C6 reset. No deinit
+   * here - it is an RPC to a coprocessor that has just failed one. */
   err = esp_wifi_set_storage(WIFI_STORAGE_RAM);
-  if (err != ESP_OK) return err;
-
-  err = esp_wifi_set_mode(WIFI_MODE_STA);
-  if (err != ESP_OK) return err;
-  err = esp_wifi_start();
-  if (err != ESP_OK) return err;
+  if (err == ESP_OK) err = esp_wifi_set_mode(WIFI_MODE_STA);
+  if (err == ESP_OK) err = esp_wifi_start();
+  if (err != ESP_OK) {
+    s_stale = true;
+    return err;
+  }
 
   s_started = true;
   return ESP_OK;

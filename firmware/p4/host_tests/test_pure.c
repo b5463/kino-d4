@@ -153,6 +153,24 @@ static void test_frame_quality(void) {
 /* pure_ev_to_ae_level                                                 */
 /* ------------------------------------------------------------------ */
 
+static void test_num_i64(void) {
+  volatile double zero = 0.0;
+  const double inf = 1.0 / zero;
+  const double nan = zero / zero;
+  CHECK(pure_num_i64(5.9, 0, 10) == 5, "5.9 truncates to 5");
+  CHECK(pure_num_i64(-3.0, 0, 10) == 0, "below the range lands on lo");
+  CHECK(pure_num_i64(11.0, 0, 10) == 10, "above the range lands on hi");
+  CHECK(pure_num_i64(1e300, 0, INT32_MAX) == INT32_MAX, "1e300 saturates at hi");
+  CHECK(pure_num_i64(-1e300, INT32_MIN, INT32_MAX) == INT32_MIN, "-1e300 saturates at lo");
+  CHECK(pure_num_i64(inf, 0, UINT32_MAX) == UINT32_MAX, "infinity saturates at hi");
+  CHECK(pure_num_i64(-inf, -7, 7) == -7, "-infinity saturates at lo");
+  CHECK(pure_num_i64(nan, 3, 9) == 3, "NaN lands on lo");
+  CHECK(pure_num_i64(1e19, INT64_MIN, INT64_MAX) == INT64_MAX, "past int64 saturates");
+  CHECK(pure_num_i64(-1e19, INT64_MIN, INT64_MAX) == INT64_MIN, "past -int64 saturates");
+  CHECK(pure_num_i64(1700000000000.0, INT64_MIN, INT64_MAX) == 1700000000000LL,
+        "an epoch in ms passes through");
+}
+
 static void test_ev_to_ae_level(void) {
   /* The slider's own steps. Studio sends -2.0..2.0 in 0.1, so these are the
    * values that actually arrive. */
@@ -1137,6 +1155,35 @@ static void test_align(void) {
   pure_crop_t zc = pure_align_plan(1600, 1200, none4, 4, zxf);
   CHECK(zc.x == 2 && zc.y == 2, "zero-offset crop keeps only the 2 px pad (x %d y %d)", zc.x, zc.y);
   CHECK(zxf[3].dx == 0 && zxf[3].dy == 0, "zero-offset frame does not move");
+
+  /* A rotation of 1e30, infinity or NaN used to spin align_sin's range
+   * reduction for ever, on the gallery task with the card held. The plan must
+   * return, with a crop inside the frame and moves an int can hold. */
+  volatile double zero = 0.0;
+  const double inf = 1.0 / zero;
+  const double nan = zero / zero;
+  const double bad[5] = {1e30, -1e30, inf, -inf, nan};
+  for (int b = 0; b < 5; b++) {
+    const pure_cam_offset_t o[4] = {{0, 0, 0}, {bad[b], bad[b], bad[b]}, {0, 0, 0}, {0, 0, 0}};
+    pure_frame_xform_t bx[4];
+    pure_crop_t bc = pure_align_plan(800, 600, o, 4, bx);
+    CHECK(bc.w >= 16 && bc.w <= 800 && bc.h >= 16 && bc.h <= 600, "bad offset %d: crop %dx%d", b,
+          bc.w, bc.h);
+    CHECK(bc.x >= 0 && bc.y >= 0 && bc.x + bc.w <= 800 && bc.y + bc.h <= 600,
+          "bad offset %d: crop at %d,%d stays in the frame", b, bc.x, bc.y);
+    CHECK(bx[1].dx >= -PURE_ALIGN_MAX_SHIFT_PX && bx[1].dx <= PURE_ALIGN_MAX_SHIFT_PX &&
+              bx[1].dy >= -PURE_ALIGN_MAX_SHIFT_PX && bx[1].dy <= PURE_ALIGN_MAX_SHIFT_PX,
+          "bad offset %d: the move is bounded", b);
+    CHECK(bx[1].rot_deg >= -PURE_ALIGN_MAX_ROT_DEG && bx[1].rot_deg <= PURE_ALIGN_MAX_ROT_DEG,
+          "bad offset %d: the rotation is bounded", b);
+    CHECK(!pure_cam_offset_ok(&o[1]), "bad offset %d is refused", b);
+  }
+  const pure_cam_offset_t edge = {PURE_ALIGN_MAX_SHIFT_PX, -PURE_ALIGN_MAX_SHIFT_PX,
+                                  PURE_ALIGN_MAX_ROT_DEG};
+  CHECK(pure_cam_offset_ok(&edge), "an offset at the limits is accepted");
+  const pure_cam_offset_t past = {0, 0, 45.5};
+  CHECK(!pure_cam_offset_ok(&past), "a rotation past 45 degrees is refused");
+  CHECK(!pure_cam_offset_ok(NULL), "NULL offset is refused");
 }
 
 static void test_json_depth(void) {
@@ -1715,6 +1762,7 @@ int main(void) {
   test_wiggle_words();
   test_wiggle_period();
   test_align();
+  test_num_i64();
   test_match();
   test_json_depth();
   test_lid();

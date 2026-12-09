@@ -705,7 +705,13 @@ static void bring_up(void) {
   const bool bus_up = probe_transport();
   klog("C6", "esp_hosted_init rc=%d in %lldms", init_rc, (long long)((t_init1 - t_init0) / 1000));
 
-  net_link_report_transport(s_rx_bytes, s_tx_bytes, s_errors, bus_up);
+  {
+    /* Through the lock: the 64-bit counters are two stores each. */
+    uint64_t rx, tx;
+    uint32_t errs;
+    net_hosted_counters(&rx, &tx, &errs);
+    net_link_report_transport(rx, tx, errs, bus_up);
+  }
   if (!bus_up) {
     hostlog_end();
     count_error();
@@ -837,6 +843,9 @@ static void dma_reserve_release(void) {
       s_dma_reserve[i] = NULL;
     }
   }
+  /* Nothing is held from here until dma_reserve_take() runs again, and
+   * recoveryReady has to say so through the recovery itself. */
+  s_dma_reserve_held = 0;
   klog("C6", "recovery reserve released; largest free internal DMA block %u B",
        (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA | MALLOC_CAP_8BIT));
 }
@@ -977,6 +986,21 @@ static void perform(rr_action_t act) {
       net_time_start(); /* a no-op once the clock is trusted; armed otherwise */
       if (have) net_wifi_auto_join();
       rr_action_done(&s_rr, act, have ? 0 : -1, now_ms());
+      if (!have && s_rr.state == RR_HEALTHY) {
+        /* Nothing saved to join: the machine is HEALTHY without ever
+         * returning RR_ACT_RECOVERED. The transport is up all the same, and
+         * the watch has to be told, or it reads sdio_link_up false one second
+         * later and tears the link down again, for ever. No upload wake-up:
+         * there is no network. */
+        uint64_t rx, tx;
+        uint32_t errs;
+        net_hosted_counters(&rx, &tx, &errs);
+        net_link_report_transport(rx, tx, errs, true);
+        s_linked = true;
+        s_probe_failures = 0;
+        s_next_probe_ms = now_ms() + PROBE_PERIOD_MS;
+        dma_reserve_take();
+      }
       return;
     }
     case RR_ACT_RECOVERED: {
@@ -1026,10 +1050,17 @@ static void supervisor_task(void *arg) {
   rr_init(&s_rr);
   s_next_probe_ms = now_ms() + PROBE_PERIOD_MS;
   /* The default loop exists by now (esp_hosted_init created it). */
-  (void)esp_event_handler_register(EH_HOST_EVENT, ESP_EVENT_ANY_ID, hosted_event, NULL);
+  const esp_err_t ev_err =
+      esp_event_handler_register(EH_HOST_EVENT, ESP_EVENT_ANY_ID, hosted_event, NULL);
+  if (ev_err != ESP_OK) {
+    /* The liveness probe still finds a dead C6; it takes two probe periods
+     * longer than the event would. */
+    klog("C6", "transport failure events not registered: %s", esp_err_to_name(ev_err));
+  }
 
   for (;;) {
     vTaskDelay(pdMS_TO_TICKS(rr_active(&s_rr) ? 200 : 1000));
+    net_time_poll(); /* stops SNTP after its one answer; see net_time.h */
     const int64_t now = now_ms();
     net_status_t st;
     net_link_status(&st, now);
@@ -1122,7 +1153,13 @@ bool net_hosted_bench_c6_reset(void) {
   vTaskDelay(pdMS_TO_TICKS(EN_HOLD_MS));
   board_c6_enable();
   const int64_t t_release = esp_timer_get_time();
-  net_link_report_transport(s_rx_bytes, s_tx_bytes, s_errors, false);
+  {
+    /* Through the lock: the 64-bit counters are two stores each. */
+    uint64_t rx, tx;
+    uint32_t errs;
+    net_hosted_counters(&rx, &tx, &errs);
+    net_link_report_transport(rx, tx, errs, false);
+  }
   net_link_report_state(NET_C6_BOOTING, NET_REASON_C6_LINK_LOST, "bench: C6 reset pulse",
                         now_ms());
   s_loss_event = true; /* the supervisor recovers from here; see radio_recovery.h */

@@ -52,6 +52,15 @@ void kdp_decoder_init(kdp_decoder_t *d, uint8_t *buf, size_t cap);
 void kdp_decoder_reset(kdp_decoder_t *d);
 
 /**
+ * Throw away a frame that began and never finished, and count it: one resync,
+ * its bytes discarded. For a transport with no framing of its own, called
+ * when the line has gone quiet with bytes still buffered. Without it a
+ * truncated frame, or a stray magic with a plausible length, takes every
+ * later frame as its payload. Returns the bytes dropped, 0 when none were held.
+ */
+size_t kdp_decoder_drop_partial(kdp_decoder_t *d);
+
+/**
  * Feed raw bytes; invokes cb once per complete, CRC-valid frame, in order.
  * Never assumes one read equals one frame. Returns the number of frames
  * emitted by this call.

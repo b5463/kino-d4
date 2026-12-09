@@ -735,7 +735,17 @@ char *rq_redact(char *dst, size_t dst_size, const char *src) {
         dst[out++] = redacted[k];
       }
       i += plen;
+      const size_t value = i;
       while (src[i] != '\0' && token_char(src[i])) i++;
+      /* "Authorization: Bearer abc123": the run just swallowed is the scheme
+       * word, and the credential is the run after it. Without this only
+       * "Bearer" went and a token with no kdt_ prefix came through whole. */
+      const size_t run = i - value;
+      if ((run == 6 && starts_with_ci(&src[value], "bearer")) ||
+          (run == 5 && starts_with_ci(&src[value], "basic"))) {
+        while (src[i] == ' ') i++;
+        while (src[i] != '\0' && token_char(src[i])) i++;
+      }
       matched = true;
       break;
     }

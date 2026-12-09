@@ -171,13 +171,13 @@ void viewfinder_throttle(bool on);
  * does not wait for one already running. This clears the flag and then waits
  * for the in-flight pumps to finish, up to `timeout_ms`.
  *
- * Returns whether the viewfinder was running, to hand back to
- * viewfinder_release(). Always pair them.
+ * Returns whether the viewfinder was running. Always pair with
+ * viewfinder_release().
  */
 bool viewfinder_hold(uint32_t timeout_ms);
 
-/** Give the cameras back. Pass what viewfinder_hold() returned. */
-void viewfinder_release(bool was_running);
+/** Give the cameras back: one release per viewfinder_hold(). */
+void viewfinder_release(void);
 
 /**
  * Freeze the tiles for `ms` after a capture, then return to live by itself.

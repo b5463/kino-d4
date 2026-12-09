@@ -6,6 +6,35 @@ KINO has no published release yet. Changes intended for the first release collec
 
 ### Changed
 
+- **Firmware 0.4.75: the audit pass on the body and the nodes (#283).**
+  Body: a META.JSON calibration that is huge, infinite or not a number no
+  longer hangs the gallery (the angle loop never ended). A Wi-Fi scan on a
+  connected camera no longer stops uploads until the next reconnect. Radio
+  recovery with no saved network no longer tears the C6 link down every
+  second. A press that stores no frame releases the lenses' locked exposure,
+  gain and white balance. The viewfinder no longer power-cycles the camera
+  bank under a running capture or node update. Gallery tiles read the card
+  under the card lock; Delete All stops cleanly when the card is pulled;
+  wigglegram frames 2 to 4 keep their alignment view. 32-character SSIDs
+  join. A KDP payload that is not JSON gets BAD_REQUEST instead of running on
+  defaults, and a half-received frame is dropped after 0.5 s of silence.
+  Favourite, pivot and look updates write a temp file and rename it; the boot
+  sweep restores a META.TMP that lost its rename. REBOOT and FACTORY_RESET
+  answer BUSY while a capture or firmware update runs. A frame with no node
+  CRC no longer counts as verified; a bench capture that fails read-back is
+  deleted. Numbers from the wire, the card and NVS are clamped before integer
+  conversion; Bearer and Basic credentials are redacted from upload errors.
+  Nodes: CAPTURE sleeps in the camera driver instead of spinning at priority
+  10; the link UART interrupts at 32 of 128 RX FIFO bytes like the body; a
+  partial frame is dropped after 50 ms of silence and on every baud change; a
+  fresh-frame retry keeps a good photograph near the end of the budget
+  (`frameFresh:false`) instead of failing; a failed loop lock returns both
+  loops to automatic; a re-sent FW_CHUNK whose ACK was lost is acknowledged;
+  a failed rollback confirm is retried. `node_server.c` is split into sync,
+  capture, firmware-update and baud files. uvc-preview: the OV3660 gain
+  ceiling is really 16x (the enum ordinal gave 0.19x). Host tests: pure 7085,
+  roll-queue 1547, meta 197, net-report 113 checks; kdp_core 85.
+
 - **Roll web 0.6.1 and KINO Print 1.0.4: audit fixes and split pages (#283).**
   KINO Print holds the nozzle temperature to whole degrees from 180 to 280 °C
   in the UI, the Electron handler and the print worker; a bad value shows an

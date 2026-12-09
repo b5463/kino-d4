@@ -376,6 +376,12 @@ void net_link_report_versions(const char *host_version, const char *c6_version,
  * refused: a truncated list is usable and an empty one is not. */
 void net_link_report_scan(const net_scan_entry_t *entries, size_t count);
 
+/** The scan net_link_scan_start() began has ended. When the camera held an
+ * address when it began and nothing has changed the state since, the state
+ * before the scan is put back and this returns true. False leaves the state
+ * alone: the caller reports what the radio is doing now. */
+bool net_link_report_scan_done(void);
+
 /** Association facts. Called on the association event, before an address
  * exists — which is why it does not touch the state. */
 void net_link_report_association(const char *ssid, const char *bssid, int rssi, int channel);

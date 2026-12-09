@@ -7,6 +7,7 @@
 #include <unistd.h>
 
 #include "board_d4v1.h"
+#include "cJSON.h"
 #include "esp_attr.h"
 #include "upload_store.h"  /* UPLOAD_STORE_RECORD / _TEMP: this firmware's own files in a capture folder */
 #include "driver/sdmmc_host.h"
@@ -452,13 +453,20 @@ void storage_trash_purge(void) {
   if (s_card == NULL) return;
   /* One entry per pass of the directory, reopened each time: deleting the
    * entry a DIR is standing on is the one thing FatFs does not promise. */
+  /* Entries this call could not remove. They stay at the front of the
+   * directory, so each later round steps over that many: one folder holding
+   * a file this firmware never wrote used to be taken 64 times, and nothing
+   * behind it was ever purged. */
+  int stuck = 0;
   for (int round = 0; round < 64; round++) {
     DIR *d = opendir(TRASH_DIR);
     if (d == NULL) return;
     char name[48] = "";
     struct dirent *e;
+    int passed = 0;
     while ((e = readdir(d)) != NULL) {
       if (e->d_name[0] == '.') continue;
+      if (passed++ < stuck) continue;
       strlcpy(name, e->d_name, sizeof name);
       break;
     }
@@ -468,6 +476,11 @@ void storage_trash_purge(void) {
     snprintf(path, sizeof path, TRASH_DIR "/%s", name);
     storage_capture_delete(path);
     rmdir(path); /* a folder with files this firmware never wrote stays; not ours to take */
+    struct stat left;
+    if (stat(path, &left) == 0) {
+      if (stuck == 0) klog("SD", "trash: %.8s holds files that are not ours; left in place", name);
+      stuck++;
+    }
   }
 }
 
@@ -877,8 +890,11 @@ void storage_bench(uint32_t size_kb, uint32_t block_kb, uint32_t passes,
           out->sustained.read_bytes_per_sec = p.read_bytes_per_sec;
           out->sustained.read_ms = p.read_ms;
         }
+        /* Pass i is the (i+1)th. Halving per pass weighted the last pass at
+         * 1/2 and the first at 1/2^(n-1), which is not a mean. */
         out->sustained.mean_write_chunk_us =
-            (out->sustained.mean_write_chunk_us + p.mean_write_chunk_us) / 2u;
+            (uint32_t)(((uint64_t)out->sustained.mean_write_chunk_us * i + p.mean_write_chunk_us) /
+                       (i + 1u));
       }
     }
   }
@@ -1211,104 +1227,9 @@ bool storage_is_capture_dirname(const char *name) { return pure_is_capture_dirna
 /* Local media count                                                   */
 /* ------------------------------------------------------------------ */
 
-/* Last measured count and whether it can still be trusted. Written only under
- * the card lock by storage_media_count(); read without it, because an int is
- * read atomically on this target and a caller that races a commit wants the
- * number one capture stale rather than a blocked draw. */
-static int s_media_count = -1;
-static bool s_media_count_valid;
-
-void storage_media_count_invalidate(void) {
-  s_media_count_valid = false;
-  /* A capture folder came or went, so free space moved with it. */
-  info_mark_stale();
-}
-
-int storage_media_count(void) {
-  if (s_card == NULL) return -1;
-  /*
-   * unless_held, not acquire: MEDIA_LIST already runs inside with_card(),
-   * which holds STORAGE_USER_UI, and this lock is not recursive. Taking it
-   * again timed out after two seconds and made this function answer -1, so
-   * MEDIA_LIST silently fell back to the old inflated figure - the fix looked
-   * like it had not shipped. Same shape, same reason, as the note in
-   * upload_queue.c's enqueue.
-   */
-  bool took = false;
-  /* 0 ms: this must never WAIT for the card. A caller that cannot have it now
-   * gets the previous answer, because the alternative - seen on the bench - is
-   * a draw path blocking seconds behind a capture. */
-  if (!storage_acquire_unless_held(STORAGE_USER_UI, 0, &took)) return s_media_count;
-
-  DIR *d = opendir(MOUNT "/KINO/CAPTURES");
-  if (d == NULL) {
-    storage_release_if_taken(STORAGE_USER_UI, took);
-    /* No captures directory yet is a card holding no photographs, which is a
-     * different answer from a card that cannot be read. */
-    return 0;
-  }
-
-  int count = 0;
-  struct dirent *e;
-  while ((e = readdir(d)) != NULL) {
-    if (e->d_name[0] == '.') continue;
-    /* Name first: it is free, and it rejects the gallery's own index files and
-     * anything a person dropped on the card by hand before any I/O is spent. */
-    if (!storage_is_capture_dirname(e->d_name)) continue;
-
-    /* storage_is_capture_dirname has proved this is 36 characters, but d_name
-     * is declared up to NAME_MAX and the compiler reasons from the
-     * declaration. Same idiom as the reconciliation and sweep loops. */
-    char name[37];
-    memcpy(name, e->d_name, 36);
-    name[36] = '\0';
-
-    char meta[80];
-    snprintf(meta, sizeof meta, "%s/KINO/CAPTURES/%s/META.JSON", MOUNT, name);
-    struct stat st;
-    if (stat(meta, &st) != 0) continue; /* interrupted commit, not a photograph */
-    count++;
-
-    /*
-     * Give the card back the moment a capture wants it.
-     *
-     * A thousand stat()s is seconds of card time, and this used to hold
-     * STORAGE_USER_UI for all of it: on the bench that took grouped captures
-     * from 4 s to 75 s and left the KDP link answering in 9 s. An abandoned
-     * walk costs nothing - the previous count stands and the next call starts
-     * again - so yielding is strictly better than finishing.
-     */
-    if ((count & 0x3F) == 0 && storage_yield_requested(STORAGE_USER_UI)) {
-      closedir(d);
-      storage_release_if_taken(STORAGE_USER_UI, took);
-      return s_media_count; /* stale, and still not marked valid */
-    }
-  }
-  closedir(d);
-  storage_release_if_taken(STORAGE_USER_UI, took);
-
-  s_media_count = count;
-  s_media_count_valid = true;
-  return count;
-}
-
-int storage_media_count_cached(void) {
-  if (s_media_count_valid) return s_media_count;
-  /*
-   * Recount at most once every few seconds, however often this is called.
-   *
-   * The storage screen calls this on every redraw and every shutter
-   * invalidates it, so without a floor the card gets walked continuously - the
-   * regression this rate limit exists to prevent. Between attempts the last
-   * good number is shown, which is at worst a few captures stale on a screen
-   * that is about to be redrawn anyway.
-   */
-  static int64_t s_next_try_us;
-  const int64_t now = esp_timer_get_time();
-  if (now < s_next_try_us) return s_media_count;
-  s_next_try_us = now + 5000000; /* 5 s */
-  return storage_media_count();
-}
+/* A capture folder came or went. What that changes here is the free space;
+ * the count of photographs is the gallery's (gallery_media_count). */
+void storage_media_count_invalidate(void) { info_mark_stale(); }
 
 /**
  * How many capture directories the last sweep got through, kept across boots.
@@ -1346,6 +1267,27 @@ static void sweep_cursor_store(uint32_t at) {
   if (nvs_open("kino", NVS_READWRITE, &nvs) != ESP_OK) return;
   if (nvs_set_u32(nvs, "sweepat", at) == ESP_OK) nvs_commit(nvs);
   nvs_close(nvs);
+}
+
+/* META.TMP in `dir` parses as a JSON object: rename it to META.JSON. A torn
+ * write does not parse, and stays an interrupted capture. 4 KB is the cap
+ * every META.JSON reader on this card uses. */
+static bool meta_tmp_recover(const char *dir) {
+  char tmp[80], path[80];
+  snprintf(tmp, sizeof tmp, "%s/META.TMP", dir);
+  snprintf(path, sizeof path, "%s/META.JSON", dir);
+  FILE *f = fopen(tmp, "rb");
+  if (f == NULL) return false;
+  char *buf = malloc(4096);
+  size_t n = 0;
+  if (buf != NULL) n = fread(buf, 1, 4096, f);
+  fclose(f);
+  if (buf == NULL) return false;
+  cJSON *doc = n > 0 && n < 4096 ? cJSON_ParseWithLength(buf, n) : NULL;
+  free(buf);
+  const bool whole = cJSON_IsObject(doc);
+  cJSON_Delete(doc);
+  return whole && rename(tmp, path) == 0;
 }
 
 void storage_sweep_orphans(storage_sweep_t *out) {
@@ -1396,6 +1338,15 @@ void storage_sweep_orphans(storage_sweep_t *out) {
       s.complete++;
       continue; /* a real capture; never touched */
     }
+    /* A whole META.TMP is a finished document that lost its rename: a commit
+     * fsyncs it before the unlink, and a META.JSON rewrite (favourite, pivot)
+     * writes it whole first. Put it in place rather than delete a photograph
+     * for a power cut between two directory updates. */
+    if (meta_tmp_recover(dir)) {
+      s.complete++;
+      klog("SD", "capture %.8s: META.JSON restored from META.TMP", name);
+      continue;
+    }
 
     if (s.removed >= SWEEP_MAX_REMOVALS) {
       s.preserved++;
@@ -1424,7 +1375,10 @@ void storage_sweep_orphans(storage_sweep_t *out) {
   /* Where to start next time. Reaching the end closes the cycle and goes back
    * to the top; stopping early records the position so the next boot begins
    * there instead of re-walking what this one already answered for. */
-  sweep_cursor_store(s.skipped > 0 ? skip_to + (uint32_t)s.scanned : 0u);
+  /* Less what this pass removed: those folders are gone from the listing, so
+   * everything behind them moved up by that many, and a cursor that did not
+   * move with them skipped that many unexamined folders next boot. */
+  sweep_cursor_store(s.skipped > 0 ? skip_to + (uint32_t)(s.scanned - s.removed) : 0u);
 
   if (s.scanned > 0) {
     ESP_LOGI(TAG, "capture sweep: %d scanned, %d complete, %d removed, %d preserved, %d left",

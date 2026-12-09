@@ -20,6 +20,7 @@
 #include "clock.h"
 #include <dirent.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 #include "config_store.h"
 #include "roll_state.h"
@@ -96,7 +97,7 @@ static bool s_usb_seen; /* first decoded host frame marks USB validated */
 static _Atomic uint32_t s_log_dropped;
 
 static uint32_t s_job_counter;
-static volatile bool s_soak_running;
+
 static volatile bool s_selftest_running;
 static temperature_sensor_handle_t s_tsens;
 
@@ -631,12 +632,19 @@ static void run_capture(int cam, int jpeg_quality, bool keep_files, capture_resu
   char path[80];
   snprintf(path, sizeof path, "%s/C%d.JPG", capture.dir, cam + 1);
   uint32_t stored_crc = 0, stored_bytes = 0;
+  /* A capture that failed its read-back is committed and would stay on the
+   * card as a finished photograph, in the gallery and in MEDIA_LIST. It is
+   * known bad, so it goes. */
   if (storage_file_crc32(path, &stored_crc, &stored_bytes) != ESP_OK) {
+    storage_capture_delete(capture.dir);
+    r->dir[0] = '\0';
     fail(r, "SD_VERIFY_FAILED", "Stored file could not be read back");
     return;
   }
   snprintf(r->crc_stored, sizeof r->crc_stored, "%08lx", (unsigned long)stored_crc);
   if (stored_bytes != cap.size || strcmp(r->crc_stored, r->crc_transfer) != 0) {
+    storage_capture_delete(capture.dir);
+    r->dir[0] = '\0';
     fail(r, "SD_VERIFY_FAILED", "Stored file checksum disagrees with transfer");
     return;
   }
@@ -683,7 +691,8 @@ static void handle_hello(uint32_t seq, cJSON *req) {
   const cJSON *host_ms = cJSON_GetObjectItem(req, "hostEpochMs");
   if (cJSON_IsNumber(host_ms)) {
     const cJSON *off = cJSON_GetObjectItem(req, "hostUtcOffsetMin");
-    clock_set((int64_t)host_ms->valuedouble, cJSON_IsNumber(off) ? off->valueint : 0);
+    clock_set(pure_num_i64(host_ms->valuedouble, INT64_MIN, INT64_MAX),
+              cJSON_IsNumber(off) ? off->valueint : 0);
   }
 
   cJSON *json = cJSON_CreateObject();
@@ -1520,7 +1529,7 @@ static int media_scan(char (*names)[64], int cap, int *on_card) {
      * over 150 s and it timed out. MEDIA_LIST needs the gallery's persisted
      * order index (gallery_index.h) instead of re-reading the card, and that
      * is the change this figure waits on. The UI's Photos row and Delete All
-     * no longer depend on it - they use storage_media_count().
+     * no longer depend on it - they use gallery_media_count().
      */
     total++;
 
@@ -1722,6 +1731,41 @@ static uint8_t *media_buf_alloc(size_t n) {
  * double, so clamping to it cannot round past LONG_MAX on the way back. */
 #define MEDIA_OFFSET_MAX 2147483647.0
 
+/* One slice of one capture file as a binary reply: the request's offset and
+ * length, clamped. MEDIA_READ and MEDIA_THUMB differ only in the file they
+ * name and in what they say when it is not there. */
+static void media_send_slice(uint8_t cmd, uint32_t seq, const cJSON *req, const char *path,
+                             const char *not_found) {
+  FILE *f = fopen(path, "rb");
+  if (f == NULL) {
+    send_nack(cmd, seq, "NOT_FOUND", not_found);
+    return;
+  }
+  const long offset = clamp_num(cJSON_GetObjectItem(req, "offset"), 0, MEDIA_OFFSET_MAX, 0);
+  const long length =
+      clamp_num(cJSON_GetObjectItem(req, "length"), 1, MEDIA_READ_MAX, MEDIA_READ_MAX);
+  if (fseek(f, offset, SEEK_SET) != 0) {
+    fclose(f);
+    send_nack(cmd, seq, "BAD_REQUEST", "Offset is past the end of the file");
+    return;
+  }
+  uint8_t *buf = media_buf_alloc((size_t)length);
+  if (buf == NULL) {
+    fclose(f);
+    send_nack(cmd, seq, "BUSY", "Out of memory");
+    return;
+  }
+  const size_t got = fread(buf, 1, (size_t)length, f);
+  fclose(f);
+  /* The bytes are in RAM; the card is not needed to put them on the wire, and
+   * the wire can take 3.5 s. See media_card_done(). */
+  media_card_done();
+  /* A zero-length reply is the honest answer for a read that starts exactly
+   * at the end of the file, and is how a client knows it has everything. */
+  send_raw(cmd, KDP_FLAG_RESPONSE | KDP_FLAG_BINARY, seq, buf, got);
+  free(buf);
+}
+
 /**
  * Stream bytes out of one file in a capture.
  *
@@ -1744,38 +1788,9 @@ static void handle_media_read(uint32_t seq, const cJSON *req) {
     return;
   }
 
-  const cJSON *joff = cJSON_GetObjectItem(req, "offset");
-  const cJSON *jlen = cJSON_GetObjectItem(req, "length");
-  const long offset = clamp_num(joff, 0, MEDIA_OFFSET_MAX, 0);
-  const long length = clamp_num(jlen, 1, MEDIA_READ_MAX, MEDIA_READ_MAX);
-
   char path[200];
   snprintf(path, sizeof path, "%s/%s/%s", CAPTURES_DIR, jid->valuestring, file);
-  FILE *f = fopen(path, "rb");
-  if (f == NULL) {
-    send_nack(KDP_CMD_MEDIA_READ, seq, "NOT_FOUND", "No such capture file");
-    return;
-  }
-  if (fseek(f, offset, SEEK_SET) != 0) {
-    fclose(f);
-    send_nack(KDP_CMD_MEDIA_READ, seq, "BAD_REQUEST", "Offset is past the end of the file");
-    return;
-  }
-  uint8_t *buf = media_buf_alloc((size_t)length);
-  if (buf == NULL) {
-    fclose(f);
-    send_nack(KDP_CMD_MEDIA_READ, seq, "BUSY", "Out of memory");
-    return;
-  }
-  const size_t got = fread(buf, 1, (size_t)length, f);
-  fclose(f);
-  /* The bytes are in RAM; the card is not needed to put them on the wire, and
-   * the wire can take 3.5 s. See media_card_done(). */
-  media_card_done();
-  /* A zero-length reply is the honest answer for a read that starts exactly
-   * at the end of the file, and is how a client knows it has everything. */
-  send_raw(KDP_CMD_MEDIA_READ, KDP_FLAG_RESPONSE | KDP_FLAG_BINARY, seq, buf, got);
-  free(buf);
+  media_send_slice(KDP_CMD_MEDIA_READ, seq, req, path, "No such capture file");
 }
 
 /* THUMB.JPG is written at capture time, so this is a read with a fixed name
@@ -1789,32 +1804,8 @@ static void handle_media_thumb(uint32_t seq, const cJSON *req) {
   }
   char path[200];
   snprintf(path, sizeof path, "%s/%s/THUMB.JPG", CAPTURES_DIR, jid->valuestring);
-  FILE *f = fopen(path, "rb");
-  if (f == NULL) {
-    send_nack(KDP_CMD_MEDIA_THUMB, seq, "NOT_FOUND",
-              "This capture has no thumbnail; read C1.JPG instead");
-    return;
-  }
-  const cJSON *joff = cJSON_GetObjectItem(req, "offset");
-  const cJSON *jlen = cJSON_GetObjectItem(req, "length");
-  const long offset = clamp_num(joff, 0, MEDIA_OFFSET_MAX, 0);
-  const long length = clamp_num(jlen, 1, MEDIA_READ_MAX, MEDIA_READ_MAX);
-  if (fseek(f, offset, SEEK_SET) != 0) {
-    fclose(f);
-    send_nack(KDP_CMD_MEDIA_THUMB, seq, "BAD_REQUEST", "Offset is past the end of the file");
-    return;
-  }
-  uint8_t *buf = media_buf_alloc((size_t)length);
-  if (buf == NULL) {
-    fclose(f);
-    send_nack(KDP_CMD_MEDIA_THUMB, seq, "BUSY", "Out of memory");
-    return;
-  }
-  const size_t got = fread(buf, 1, (size_t)length, f);
-  fclose(f);
-  media_card_done(); /* the bytes are in RAM; see media_card_done() */
-  send_raw(KDP_CMD_MEDIA_THUMB, KDP_FLAG_RESPONSE | KDP_FLAG_BINARY, seq, buf, got);
-  free(buf);
+  media_send_slice(KDP_CMD_MEDIA_THUMB, seq, req, path,
+                   "This capture has no thumbnail; read C1.JPG instead");
 }
 
 /*
@@ -2065,26 +2056,43 @@ static void handle_media_delete(uint32_t seq, const cJSON *req) {
  * around the call.
  */
 /* The rewrite itself: META.JSON replaced whole from the parsed document,
- * which this takes over and deletes. The write is checked - a short write
- * leaves a truncated META.JSON, a capture whose mode, frame count and label
- * all disappear from the gallery, far worse than a flag that did not stick. */
+ * which this takes over and deletes.
+ *
+ * Written to META.TMP and renamed over, as storage_capture_commit() does. It
+ * was written in place: fopen "wb" cut the old document to nothing first, so
+ * a full card or a pulled one during a favourite tap left a truncated
+ * META.JSON - a capture whose mode, frame count and label are gone for good.
+ * Now a failed write leaves the old document whole. What remains is the gap
+ * between the unlink and the rename, two directory updates: a power cut
+ * there leaves a whole META.TMP and no META.JSON, which the boot sweep puts
+ * back in place (storage_sweep_orphans). */
 static esp_err_t media_meta_write(const char *id, cJSON *meta) {
-  char path[160];
+  char path[160], tmp[160];
   snprintf(path, sizeof path, "%s/%s/META.JSON", CAPTURES_DIR, id);
+  snprintf(tmp, sizeof tmp, "%s/%s/META.TMP", CAPTURES_DIR, id);
   char *text = cJSON_PrintUnformatted(meta);
   cJSON_Delete(meta);
   if (text == NULL) return ESP_ERR_NO_MEM;
 
-  FILE *f = fopen(path, "wb");
+  FILE *f = fopen(tmp, "wb");
   if (f == NULL) {
     cJSON_free(text);
     return ESP_FAIL;
   }
   const size_t len = strlen(text);
   const size_t wrote = fwrite(text, 1, len, f);
+  /* fclose is where FatFs commits the file and where a full card reports. */
   const int closed = fclose(f);
   cJSON_free(text);
-  if (wrote != len || closed != 0) return ESP_FAIL;
+  if (wrote != len || closed != 0) {
+    unlink(tmp);
+    return ESP_FAIL;
+  }
+  unlink(path); /* FAT rename will not replace */
+  if (rename(tmp, path) != 0 && rename(tmp, path) != 0) {
+    klog("SD", "META.JSON for %.8s: rename into place failed", id);
+    return ESP_FAIL;
+  }
   return ESP_OK;
 }
 
@@ -2255,13 +2263,16 @@ static void handle_storage_bench(uint32_t seq, const cJSON *req) {
   const cJSON *jpasses = cJSON_GetObjectItem(req, "passes");
 
   uint32_t size_kb = 0;
+  /* Clamped before each cast; storage_bench() applies its own limits after. */
   if (cJSON_IsNumber(jsize_kb) && jsize_kb->valuedouble > 0) {
-    size_kb = (uint32_t)jsize_kb->valuedouble;
+    size_kb = (uint32_t)pure_num_i64(jsize_kb->valuedouble, 0, UINT32_MAX);
   } else if (cJSON_IsNumber(jsize_mb) && jsize_mb->valuedouble > 0) {
-    size_kb = (uint32_t)(jsize_mb->valuedouble * 1024.0);
+    size_kb = (uint32_t)pure_num_i64(jsize_mb->valuedouble * 1024.0, 0, UINT32_MAX);
   }
-  const uint32_t block_kb = cJSON_IsNumber(jblock) ? (uint32_t)jblock->valuedouble : 0;
-  const uint32_t passes = cJSON_IsNumber(jpasses) ? (uint32_t)jpasses->valuedouble : 0;
+  const uint32_t block_kb =
+      cJSON_IsNumber(jblock) ? (uint32_t)pure_num_i64(jblock->valuedouble, 0, UINT32_MAX) : 0;
+  const uint32_t passes =
+      cJSON_IsNumber(jpasses) ? (uint32_t)pure_num_i64(jpasses->valuedouble, 0, UINT32_MAX) : 0;
 
   /* The card as well as the cameras, for the same reason the self-test takes
    * it: the card watcher writes its own files on a card that has just
@@ -2349,12 +2360,9 @@ static void handle_storage_self_test(uint32_t seq) {
   capture_unlock();
 
   if (result.ok) {
-    storage_status_t sd;
-    storage_get_status(&sd);
     char detail[40];
     snprintf(detail, sizeof detail, "self-test pass, %lu KB verified",
              (unsigned long)(result.bytes_tested / 1024));
-    (void)sd;
     hwv_mark_validated(HWV_SD_LDO_CH4, detail);
   }
 
@@ -2869,9 +2877,17 @@ static void selftest_task(void *arg) {
         } else if (!capture_lock(100)) {
           status = "skip";
           snprintf(detail, sizeof detail, "capture busy");
+        } else if (!storage_acquire(STORAGE_USER_UI, 3000)) {
+          /* The card as well, as handle_storage_self_test() takes it:
+           * storage_watch.c runs this test on the same path and buffer, and
+           * the loser latched a write failure on a healthy card (#210). */
+          capture_unlock();
+          status = "skip";
+          snprintf(detail, sizeof detail, "card busy");
         } else {
           storage_selftest_result_t st;
           storage_self_test(&st);
+          storage_release(STORAGE_USER_UI);
           capture_unlock();
           if (st.ok) {
             status = "pass";
@@ -3113,7 +3129,7 @@ static void handle_set_link_baud(uint32_t seq, cJSON *req) {
     send_nack(KDP_CMD_SET_LINK_BAUD, seq, "INVALID_ARGUMENT", "baud must be a number");
     return;
   }
-  const uint32_t baud = (uint32_t)baud_node->valuedouble;
+  const uint32_t baud = (uint32_t)pure_num_i64(baud_node->valuedouble, 0, UINT32_MAX);
 
   int only = -1;
   if (cJSON_GetObjectItem(req, "cam") != NULL) {
@@ -3138,14 +3154,14 @@ static void handle_set_link_baud(uint32_t seq, cJSON *req) {
    * that nothing was wrong with. viewfinder_hold() also waits for a pump
    * already in flight, which is the half that matters.
    */
-  const bool vf_was_running = viewfinder_hold(VF_HOLD_MS);
+  (void)viewfinder_hold(VF_HOLD_MS);
 
   cJSON *json = cJSON_CreateObject();
   cJSON *cams = cJSON_CreateArray();
   if (json == NULL || cams == NULL) {
     if (json != NULL) cJSON_Delete(json);
     if (cams != NULL) cJSON_Delete(cams);
-    viewfinder_release(vf_was_running);
+    viewfinder_release();
     capture_unlock();
     send_nack(KDP_CMD_SET_LINK_BAUD, seq, "INTERNAL_ERROR", "Out of memory");
     return;
@@ -3164,7 +3180,7 @@ static void handle_set_link_baud(uint32_t seq, cJSON *req) {
     if (err != ESP_OK) cJSON_AddStringToObject(entry, "error", esp_err_to_name(err));
     cJSON_AddItemToArray(cams, entry);
   }
-  viewfinder_release(vf_was_running);
+  viewfinder_release();
   capture_unlock();
 
   /*
@@ -3222,10 +3238,10 @@ static void handle_camera_test(uint32_t seq, cJSON *req) {
    * CRC errors. viewfinder_review() then holds the tiles briefly, which is
    * what a camera does with a shot just taken - and they already show the
    * last frame before the shutter. */
-  const bool vf_was = viewfinder_hold(VF_HOLD_MS);
+  (void)viewfinder_hold(VF_HOLD_MS);
   run_capture(index, -1, true, &result);
   viewfinder_review(450);
-  viewfinder_release(vf_was);
+  viewfinder_release();
   capture_unlock();
 
   if (!result.ok) {
@@ -3306,7 +3322,7 @@ static void soak_task(void *arg) {
    * back to back and the node holds one frame: a viewfinder taking frames of
    * its own between them would invalidate transfers at random and the run
    * would measure the race instead of the link. */
-  const bool vf_was = viewfinder_hold(VF_HOLD_MS);
+  (void)viewfinder_hold(VF_HOLD_MS);
 
   for (uint32_t i = 0; i < args->captures; i++) {
     capture_result_t r;
@@ -3410,8 +3426,7 @@ static void soak_task(void *arg) {
        (unsigned long)successful, (unsigned long)args->captures,
        (unsigned long)failed);
 
-  s_soak_running = false;
-  viewfinder_release(vf_was);
+  viewfinder_release();
   capture_unlock();
   free(args);
   vTaskDelete(NULL);
@@ -3484,9 +3499,7 @@ static void handle_soak_test(uint32_t seq, cJSON *req) {
   char job_id[sizeof args->job_id];
   strlcpy(job_id, args->job_id, sizeof job_id);
 
-  s_soak_running = true;
   if (xTaskCreate(soak_task, "soak", 8192, args, 5, NULL) != pdPASS) {
-    s_soak_running = false;
     free(args);
     capture_unlock();
     send_nack(KDP_CMD_CAMERA_SOAK_TEST, seq, "OUT_OF_MEMORY", "Could not start soak task");
@@ -3499,7 +3512,25 @@ static void handle_soak_test(uint32_t seq, cJSON *req) {
   send_json(KDP_CMD_CAMERA_SOAK_TEST, seq, json);
 }
 
+/* REBOOT and FACTORY_RESET restart the body 200 ms after the reply. Refused
+ * while a photograph is between its trigger and its META.JSON, or a firmware
+ * image is half written: the restart would cut either one. A bench capture
+ * and a soak run are not refused, so REBOOT still ends a bench that hangs. */
+static bool restart_refused(uint8_t cmd, uint32_t seq) {
+  const capture_stage_t stage = capture_stage();
+  if (stage == CAPTURE_TRIGGERING || stage == CAPTURE_READING || stage == CAPTURE_WRITING) {
+    send_nack(cmd, seq, "BUSY", "A capture is running");
+    return true;
+  }
+  if (fw_update_busy()) {
+    send_nack(cmd, seq, "BUSY", "A firmware update is running");
+    return true;
+  }
+  return false;
+}
+
 static void handle_reboot(uint32_t seq) {
+  if (restart_refused(KDP_CMD_REBOOT, seq)) return;
   cJSON *json = cJSON_CreateObject();
   cJSON_AddBoolToObject(json, "ok", true);
   send_json(KDP_CMD_REBOOT, seq, json); /* answer first, reboot after */
@@ -3510,6 +3541,7 @@ static void handle_reboot(uint32_t seq) {
 /* The POWER screen's factory reset, for a host: the same erase
  * (factory_reset.h), then the reboot. Photographs stay on the card. */
 static void handle_factory_reset(uint32_t seq) {
+  if (restart_refused(KDP_CMD_FACTORY_RESET, seq)) return;
   cJSON *json = cJSON_CreateObject();
   cJSON_AddBoolToObject(json, "ok", true);
   send_json(KDP_CMD_FACTORY_RESET, seq, json);
@@ -3575,9 +3607,9 @@ static void handle_sync_bench(uint32_t seq, const cJSON *req) {
   int gap_ms = 100;
   bool poll = true;
   const cJSON *jp = cJSON_GetObjectItem(req, "pulses");
-  if (cJSON_IsNumber(jp)) pulses = (int)jp->valuedouble;
+  if (cJSON_IsNumber(jp)) pulses = (int)pure_num_i64(jp->valuedouble, INT32_MIN, INT32_MAX);
   const cJSON *jg = cJSON_GetObjectItem(req, "gapMs");
-  if (cJSON_IsNumber(jg)) gap_ms = (int)jg->valuedouble;
+  if (cJSON_IsNumber(jg)) gap_ms = (int)pure_num_i64(jg->valuedouble, INT32_MIN, INT32_MAX);
   const cJSON *jpoll = cJSON_GetObjectItem(req, "poll");
   if (cJSON_IsBool(jpoll)) poll = cJSON_IsTrue(jpoll);
   if (pulses < 1 || pulses > SYNC_BENCH_MAX_PULSES) {
@@ -3869,6 +3901,14 @@ static void on_frame(const kdp_frame_t *frame, void *ctx) {
       return;
     }
     req = cJSON_ParseWithLength((const char *)frame->payload, frame->payload_len);
+    /* A payload that is not JSON used to leave req NULL and the command ran
+     * on its defaults: CAMERA_CAPTURE fired, STORAGE_BENCH wrote 1 MiB. The
+     * two chunk commands read the raw bytes and are let through, for a host
+     * that sends them without the binary flag. */
+    if (req == NULL && frame->type != KDP_CMD_FW_CHUNK && frame->type != KDP_CMD_SOUND_CHUNK) {
+      send_nack(frame->type, frame->seq, "BAD_REQUEST", "Payload is not JSON");
+      return;
+    }
   }
 
   /* Every FW_* command holds maintenance open another 600 s: an update in
@@ -3988,9 +4028,20 @@ static void on_frame(const kdp_frame_t *frame, void *ctx) {
 static void server_task(void *arg) {
   (void)arg;
   uint8_t rx[512];
+  int quiet = 0; /* consecutive 100 ms reads that returned nothing */
   for (;;) {
     int n = usb_link_read(rx, sizeof rx, 100);
-    if (n > 0) kdp_decoder_push(&s_decoder, rx, (size_t)n, on_frame, NULL);
+    if (n > 0) {
+      quiet = 0;
+      kdp_decoder_push(&s_decoder, rx, (size_t)n, on_frame, NULL);
+    } else if (s_decoder.len > 0 && ++quiet >= 5) {
+      /* Half a second of silence inside a frame: the rest is not coming. A
+       * host writes a frame in one piece, so this is a cut frame or a stray
+       * magic, and held any longer it takes every later request as its
+       * payload - the camera stops answering until it is restarted. */
+      quiet = 0;
+      (void)kdp_decoder_drop_partial(&s_decoder);
+    }
     /* The hardware-validation marks reach NVS from here and only here: this
      * task's 12 KB stack is created before anything can push it into TCM, and
      * it turns over every 100 ms whether or not a host is connected. */
@@ -4015,11 +4066,6 @@ esp_err_t kdp_server_start(const kdp_identity_t *identity) {
    * and degrade; neither can stop the server. */
   if (kdp_recipes_init() != ESP_OK) ESP_LOGW(TAG, "looks unavailable");
   if (kdp_sounds_init() != ESP_OK) ESP_LOGW(TAG, "custom sounds unavailable");
-  /* Registered before the transport starts: a capture cannot be reported to
-   * a host that is not listening yet, but a hook installed late would miss
-   * one taken in the gap. */
-  capture_on_done(on_capture_done);
-
   s_id = *identity;
   s_tx_lock = xSemaphoreCreateMutex();
   if (s_tx_lock == NULL) return ESP_ERR_NO_MEM;
@@ -4035,6 +4081,10 @@ esp_err_t kdp_server_start(const kdp_identity_t *identity) {
   }
   ESP_LOGI(TAG, "USB_TRANSPORT_READY: KDP on USB-Serial-JTAG, session %s",
            s_id.session_id);
+  /* After the last step that can fail. Registered first, an early return
+   * above left the hook installed with no s_tx_lock and no s_tx, and the
+   * next capture took a NULL semaphore. */
+  capture_on_done(on_capture_done);
   /* The queue and its drain task exist before the emitter is registered, so
    * no klog() call can ever find the emitter without somewhere to put the
    * event. Priority 1: below every product task, because this is the one
@@ -4084,6 +4134,7 @@ esp_err_t kdp_server_start(const kdp_identity_t *identity) {
    * snprintf from the guard page. Do not trim it back without re-measuring
    * GET_LOGS. */
   BaseType_t ok = xTaskCreate(server_task, "kdp_server", TASK_STACK_KDP_SERVER, NULL, 9, &srv);
+  if (ok != pdPASS) return ESP_ERR_NO_MEM; /* no handle to register */
   taskmon_register_sized("kdp_server", srv, TASK_STACK_KDP_SERVER);
-  return ok == pdPASS ? ESP_OK : ESP_ERR_NO_MEM;
+  return ESP_OK;
 }

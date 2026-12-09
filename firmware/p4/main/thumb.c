@@ -14,6 +14,7 @@
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
+#include "gallery.h" /* tile counts, for VIEW_SLOTS */
 #include "pure.h"
 
 static const char *TAG = "thumb";
@@ -35,10 +36,15 @@ static jpeg_encoder_handle_t s_enc;
 static ppa_client_handle_t s_srm;
 static SemaphoreHandle_t s_lock;
 
-/* The view of each tile last loaded: the photograph's still and its four
- * frames, with room. Under its own short lock, so a read from the UI task
- * never waits behind a decode that holds s_lock for the length of a JPEG. */
-#define VIEW_SLOTS 8
+/* The view of each tile last loaded. Keyed by tile pointer and never evicted,
+ * so it needs a slot per tile buffer that exists: the gallery page, the
+ * photograph's still in ui.c, and the photograph's frames. At 8 the six page
+ * tiles and the still left one slot, and frames 2-4 of a wigglegram were
+ * dropped without a word. Under its own short lock, so a read from the UI
+ * task never waits behind a decode that holds s_lock for the length of a JPEG. */
+#define VIEW_SLOTS 16
+_Static_assert(VIEW_SLOTS >= GALLERY_PAGE + GALLERY_FRAME_MAX + 1,
+               "a view slot for every tile buffer: page, frames, the still");
 static struct {
   const uint16_t *tile;
   thumb_view_t v;

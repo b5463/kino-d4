@@ -337,6 +337,47 @@ static void test_scan_results_round_trip(void) {
   CHECK(net_link_scan_results(out, NET_SCAN_MAX) == 0, "an empty scan reports zero");
 }
 
+/* ---- a scan on a joined camera ---------------------------------------- */
+
+static void test_scan_keeps_the_address(void) {
+  net_link_init(0);
+  net_link_set_driver(&stub, 0);
+  net_link_report_state(NET_RADIO_READY, NET_REASON_NONE, NULL, 0);
+  net_link_report_state(NET_WIFI_ASSOCIATED, NET_REASON_NONE, NULL, 5);
+  net_link_report_ip("192.168.1.20", 10);
+  net_status_t st = status_now(10);
+  CHECK(net_link_can_upload(&st), "joined with an address: uploads may run");
+
+  /* Studio scans. The association is untouched, so when the scan ends the
+   * camera is back in IP_READY - it used to stay SCANNING until the next
+   * address event, with uploads held. */
+  refuse = false;
+  CHECK(net_link_scan_start(1000), "a joined radio accepts a scan");
+  st = status_now(1000);
+  CHECK(st.state == NET_WIFI_SCANNING, "scanning while it runs, got %s", net_state_name(st.state));
+  CHECK(net_link_report_scan_done(), "the scan's end restores the state before it");
+  st = status_now(2000);
+  CHECK(st.state == NET_IP_READY, "IP_READY again, got %s", net_state_name(st.state));
+  CHECK(net_link_can_upload(&st), "and uploads may run again");
+  CHECK(strcmp(st.ip, "192.168.1.20") == 0, "with the same address, got '%s'", st.ip);
+  CHECK(st.since_ms == 1990, "since_ms still counts from the join, got %lld",
+        (long long)st.since_ms);
+  CHECK(!net_link_report_scan_done(), "a second end has nothing to restore");
+
+  /* The link drops during the scan: the drop is the newer fact and stays. */
+  CHECK(net_link_scan_start(3000), "second scan accepted");
+  net_link_report_state(NET_WIFI_IDLE, NET_REASON_NONE, NULL, 3100);
+  CHECK(!net_link_report_scan_done(), "a drop during the scan is not undone");
+  st = status_now(3200);
+  CHECK(st.state == NET_WIFI_IDLE && st.ip[0] == '\0', "idle with no address, got %s",
+        net_state_name(st.state));
+
+  /* A scan from idle has no address to keep; the driver reports IDLE itself. */
+  CHECK(net_link_scan_start(4000), "a scan from idle is accepted");
+  CHECK(!net_link_report_scan_done(), "nothing to restore without an address");
+  CHECK(status_now(4000).state == NET_WIFI_SCANNING, "state left for the driver to report");
+}
+
 /* ---- operations refuse before the radio is ready ---------------------- */
 
 static void test_operations_still_fail_closed(void) {
@@ -495,6 +536,7 @@ int main(void) {
   test_link_ready_is_not_connected();
   test_a_drop_clears_what_is_no_longer_true();
   test_scan_results_round_trip();
+  test_scan_keeps_the_address();
   test_operations_still_fail_closed();
   test_transport_counters();
   test_clock_reason_does_not_claim_disconnected();

@@ -99,12 +99,22 @@ static void flush_log(void) {
       announced = true;
       klog("SD", "field log: %s", s_log_path); /* once, so the file is findable from the log */
     }
+    /* klog_export() moves the cursor past what it hands over. A write the
+     * card refused - full, or pulled - must put it back, or those lines are
+     * gone from the field log for good. fclose is where FatFs commits, so a
+     * failure there takes the whole flush back: a line twice is better than
+     * a line never. */
+    const uint32_t flush_from = s_log_cursor;
     for (;;) {
+      const uint32_t before = s_log_cursor;
       const size_t n = klog_export(&s_log_cursor, s_log_buf, LOG_BUF);
       if (n == 0) break;
-      fwrite(s_log_buf, 1, n, f);
+      if (fwrite(s_log_buf, 1, n, f) != n) {
+        s_log_cursor = before;
+        break;
+      }
     }
-    fclose(f);
+    if (fclose(f) != 0) s_log_cursor = flush_from;
   }
   storage_release(STORAGE_USER_UI);
 }

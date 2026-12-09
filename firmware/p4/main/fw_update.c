@@ -61,7 +61,6 @@ static struct {
   esp_timer_handle_t restart;
   /* Node only: the viewfinder is held for the whole session (below). */
   bool vf_held;
-  bool vf_was_running;
 } s;
 
 static target_t s_t[FW_T_COUNT];
@@ -127,7 +126,7 @@ static bool hex_to_bytes(const char *hex, uint8_t *out, size_t n) {
 static void vf_give_back(void) {
   if (!s.vf_held) return;
   s.vf_held = false;
-  viewfinder_release(s.vf_was_running);
+  viewfinder_release();
 }
 
 /* Close the session without applying anything. Caller holds the lock. */
@@ -258,7 +257,7 @@ esp_err_t fw_update_begin(fw_target_t t, uint32_t size, const char *sha256_hex,
       refuse(why, "CAM_UNREACHABLE", dark);
       return ESP_ERR_TIMEOUT;
     }
-    s.vf_was_running = viewfinder_hold(1500);
+    (void)viewfinder_hold(1500);
     s.vf_held = true;
     err = camlink_fw_begin_ch((int)t - 1, size, sha256_hex, version != NULL ? version : "",
                               &node_chunk, code, sizeof code);
@@ -477,6 +476,10 @@ esp_err_t fw_update_end(bool *verified, fw_refusal_t *why) {
   s.open = false;
   vf_give_back();
   if (err != ESP_OK || !node_ok) {
+    /* The P4's session is closed either way. Tell the node so, or it keeps
+     * its OTA session and the half-written slot open until it is restarted.
+     * A node that verified, or one that is not answering, ignores this. */
+    (void)camlink_fw_abort_ch((int)t - 1);
     set_error(t, code[0] ? code : "The camera node did not confirm the image");
     xSemaphoreGive(s.lock);
     refuse(why, code[0] ? "CHECKSUM_FAILED" : "CAM_UNREACHABLE",

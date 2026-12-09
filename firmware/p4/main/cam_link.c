@@ -19,6 +19,7 @@
 #include "kdp/protocol.h"
 #include "klog.h"
 #include "node_link/node_link.h"
+#include "pure.h"
 
 /* Four chunks deep, not two.
  *
@@ -248,9 +249,17 @@ static void on_frame(const kdp_frame_t *frame, void *ctx) {
 
 /* Serialized request/response. Returns ESP_OK on a positive response,
  * ESP_ERR_INVALID_RESPONSE on a NACK, ESP_ERR_TIMEOUT on silence. */
+static esp_err_t request_coded(int cam, uint8_t cmd, uint8_t flags, const uint8_t *payload,
+                               size_t payload_len, uint8_t *resp, size_t resp_cap,
+                               size_t *resp_len, uint32_t timeout_ms, char *code,
+                               size_t code_cap);
+
 static esp_err_t request_raw(int cam, uint8_t cmd, uint8_t flags, const uint8_t *payload,
                              size_t payload_len, uint8_t *resp, size_t resp_cap,
-                             size_t *resp_len, uint32_t timeout_ms);
+                             size_t *resp_len, uint32_t timeout_ms) {
+  return request_coded(cam, cmd, flags, payload, payload_len, resp, resp_cap, resp_len,
+                       timeout_ms, NULL, 0);
+}
 
 /* A JSON request: the shape every command but a firmware chunk has. */
 static esp_err_t request(int cam, uint8_t cmd, const char *json, uint8_t *resp,
@@ -260,14 +269,19 @@ static esp_err_t request(int cam, uint8_t cmd, const char *json, uint8_t *resp,
                      resp_cap, resp_len, timeout_ms);
 }
 
-static esp_err_t request_raw(int cam, uint8_t cmd, uint8_t flags, const uint8_t *payload,
-                             size_t payload_len, uint8_t *resp, size_t resp_cap,
-                             size_t *resp_len, uint32_t timeout_ms) {
+/* `code`, when given, receives the node's NACK reason, or "" when there was
+ * none. Filled under the channel lock: read from ch->pending after the
+ * return, another task's request had already blanked it. */
+static esp_err_t request_coded(int cam, uint8_t cmd, uint8_t flags, const uint8_t *payload,
+                               size_t payload_len, uint8_t *resp, size_t resp_cap,
+                               size_t *resp_len, uint32_t timeout_ms, char *code,
+                               size_t code_cap) {
   /* Before any early return. camlink_read_ch passes the caller's `got`
    * straight through and does not check the channel itself, so on an invalid
    * cam or an encode failure the caller would read an uninitialised size_t and
    * treat that many bytes of its chunk buffer as received JPEG. */
   if (resp_len != NULL) *resp_len = 0;
+  if (code != NULL && code_cap > 0) code[0] = '\0';
   if (!valid_cam(cam)) return ESP_ERR_INVALID_ARG;
   channel_t *ch = &s_ch[cam];
   xSemaphoreTake(ch->lock, portMAX_DELAY);
@@ -409,6 +423,7 @@ static esp_err_t request_raw(int cam, uint8_t cmd, uint8_t flags, const uint8_t 
     result = ESP_ERR_INVALID_SIZE;
   } else if (ch->pending.nack) {
     set_last_error(ch, ch->pending.err_code[0] != '\0' ? ch->pending.err_code : "NACK");
+    if (code != NULL && code_cap > 0) strlcpy(code, ch->pending.err_code, code_cap);
     result = ESP_ERR_INVALID_RESPONSE;
   } else {
     ch->info.latency_ms = (uint32_t)((esp_timer_get_time() - start) / 1000);
@@ -589,6 +604,10 @@ void camlink_bank_on(void) {
     channel_t *ch = &s_ch[i];
     if (ch->lock == NULL) continue;
     if (xSemaphoreTake(ch->lock, pdMS_TO_TICKS(4000)) != pdTRUE) continue;
+    /* Every node is back at the default rate. A channel camlink_bank_off()
+     * could not take in its 4 s (a node update holds the lock 10-15 s) still
+     * has its old rate; channel_install() replaces a driver that is still in. */
+    ch->baud = NL_DEFAULT_BAUD;
     const esp_err_t err = channel_install(ch);
     ch->timeout_run = 0;
     if (err != ESP_OK) klog(ch->tag, "uart%d did not come back after the bank cycle: %s", (int)ch->uart, esp_err_to_name(err));
@@ -747,8 +766,6 @@ void camlink_note_retry_ch(int cam) {
   s_ch[cam].stats.retries++;
 }
 
-void camlink_reset_stats(void) { camlink_reset_stats_ch(0); }
-
 static void copy_str(char *dst, size_t cap, const cJSON *item) {
   dst[0] = '\0';
   if (cJSON_IsString(item)) strlcpy(dst, item->valuestring, cap);
@@ -853,8 +870,6 @@ esp_err_t camlink_ping_ch(int cam, uint32_t *rtt_ms) {
   return ESP_OK;
 }
 
-esp_err_t camlink_ping(uint32_t *rtt_ms) { return camlink_ping_ch(0, rtt_ms); }
-
 esp_err_t camlink_sync_ch(int cam, camlink_sync_t *out) {
   if (out == NULL) return ESP_ERR_INVALID_ARG;
   memset(out, 0, sizeof *out);
@@ -894,17 +909,21 @@ esp_err_t camlink_capture_pll_ch(int cam, const char *resolution, int jpeg_quali
                                  uint32_t timeout_ms, camlink_capture_result_t *out) {
   if (!valid_cam(cam)) return ESP_ERR_INVALID_ARG;
   char req_json[96];
+  int n = 2;
   if (resolution != NULL && jpeg_quality > 0 && pll > 0) {
-    snprintf(req_json, sizeof req_json, "{\"resolution\":\"%s\",\"quality\":%d,\"pll\":%d}",
-             resolution, jpeg_quality, pll);
+    n = snprintf(req_json, sizeof req_json, "{\"resolution\":\"%s\",\"quality\":%d,\"pll\":%d}",
+                 resolution, jpeg_quality, pll);
   } else if (resolution != NULL && jpeg_quality > 0) {
-    snprintf(req_json, sizeof req_json, "{\"resolution\":\"%s\",\"quality\":%d}",
-             resolution, jpeg_quality);
+    n = snprintf(req_json, sizeof req_json, "{\"resolution\":\"%s\",\"quality\":%d}",
+                 resolution, jpeg_quality);
   } else if (resolution != NULL) {
-    snprintf(req_json, sizeof req_json, "{\"resolution\":\"%s\"}", resolution);
+    n = snprintf(req_json, sizeof req_json, "{\"resolution\":\"%s\"}", resolution);
   } else {
     strcpy(req_json, "{}");
   }
+  /* A resolution name long enough to cut the request would send the node
+   * half a JSON object. */
+  if (n < 0 || (size_t)n >= sizeof req_json) return ESP_ERR_INVALID_SIZE;
 
   uint8_t resp[512];
   size_t len = 0;
@@ -1144,19 +1163,12 @@ esp_err_t camlink_read_ch(int cam, uint32_t frame_id, uint32_t offset, uint8_t *
   return request(cam, NL_CMD_READ, req_json, buf, want, got, timeout_ms);
 }
 
-esp_err_t camlink_read(uint32_t frame_id, uint32_t offset, uint8_t *buf, size_t want,
-                       size_t *got) {
-  return camlink_read_ch(0, frame_id, offset, buf, want, DEFAULT_TIMEOUT_MS, got);
-}
-
 esp_err_t camlink_release_ch(int cam, uint32_t frame_id) {
   char req_json[48];
   snprintf(req_json, sizeof req_json, "{\"frameId\":%lu}", (unsigned long)frame_id);
   uint8_t resp[128];
   return request(cam, NL_CMD_RELEASE, req_json, resp, sizeof resp - 1, NULL, DEFAULT_TIMEOUT_MS);
 }
-
-esp_err_t camlink_release(uint32_t frame_id) { return camlink_release_ch(0, frame_id); }
 
 uint32_t camlink_baud_ch(int cam) { return valid_cam(cam) ? s_ch[cam].baud : 0; }
 
@@ -1327,31 +1339,35 @@ esp_err_t camlink_set_baud_ch(int cam, uint32_t baud) {
   return hello;
 }
 
-/* Copy the node's NACK reason out for the caller, when there was one. */
-static void take_code(int cam, esp_err_t err, char *code, size_t cap) {
-  if (code == NULL || cap == 0) return;
-  code[0] = '\0';
-  if (err == ESP_ERR_INVALID_RESPONSE) strlcpy(code, s_ch[cam].pending.err_code, cap);
-}
-
 esp_err_t camlink_fw_begin_ch(int cam, uint32_t size, const char *sha256_hex,
                               const char *version, uint32_t *chunk_max, char *code,
                               size_t code_cap) {
   if (!valid_cam(cam) || sha256_hex == NULL) return ESP_ERR_INVALID_ARG;
+  if (code != NULL && code_cap > 0) code[0] = '\0';
   char req_json[160];
-  snprintf(req_json, sizeof req_json, "{\"size\":%lu,\"sha256\":\"%s\",\"version\":\"%s\"}",
-           (unsigned long)size, sha256_hex, version != NULL ? version : "");
+  const int n = snprintf(req_json, sizeof req_json,
+                         "{\"size\":%lu,\"sha256\":\"%s\",\"version\":\"%s\"}",
+                         (unsigned long)size, sha256_hex, version != NULL ? version : "");
+  /* A cut request is not JSON; the node would NACK it with no useful reason. */
+  if (n < 0 || (size_t)n >= sizeof req_json) return ESP_ERR_INVALID_SIZE;
   uint8_t resp[192];
   size_t len = 0;
   /* Erasing a 3 MB slot takes the node a few seconds. */
-  const esp_err_t err = request(cam, NL_CMD_FW_BEGIN, req_json, resp, sizeof resp - 1, &len, 10000);
-  take_code(cam, err, code, code_cap);
+  const esp_err_t err =
+      request_coded(cam, NL_CMD_FW_BEGIN, KDP_FLAG_NONE, (const uint8_t *)req_json, (size_t)n,
+                    resp, sizeof resp - 1, &len, 10000, code, code_cap);
   if (err != ESP_OK) return err;
   resp[len] = '\0';
   cJSON *json = cJSON_Parse((const char *)resp);
   if (json == NULL) return ESP_ERR_INVALID_RESPONSE;
   const cJSON *cs = cJSON_GetObjectItem(json, "chunkSize");
-  if (chunk_max != NULL) *chunk_max = cJSON_IsNumber(cs) ? (uint32_t)cs->valueint : NL_FW_CHUNK_MAX;
+  /* 1..NL_FW_CHUNK_MAX: a zero or negative size from the node reached the
+   * caller as 0 or as four gigabytes. */
+  if (chunk_max != NULL) {
+    *chunk_max = cJSON_IsNumber(cs)
+                     ? (uint32_t)pure_num_i64(cs->valuedouble, 1, NL_FW_CHUNK_MAX)
+                     : NL_FW_CHUNK_MAX;
+  }
   const bool ok = cJSON_IsTrue(cJSON_GetObjectItem(json, "ok"));
   cJSON_Delete(json);
   return ok ? ESP_OK : ESP_ERR_INVALID_RESPONSE;
@@ -1376,10 +1392,8 @@ esp_err_t camlink_fw_chunk_ch(int cam, uint32_t offset, const uint8_t *data, siz
   s_chunk[3] = (uint8_t)(offset >> 24);
   memcpy(s_chunk + 4, data, len);
   uint8_t resp[128];
-  const esp_err_t err = request_raw(cam, NL_CMD_FW_CHUNK, KDP_FLAG_BINARY, s_chunk, 4 + len, resp,
-                                    sizeof resp - 1, NULL, 4000);
-  take_code(cam, err, code, code_cap);
-  return err;
+  return request_coded(cam, NL_CMD_FW_CHUNK, KDP_FLAG_BINARY, s_chunk, 4 + len, resp,
+                       sizeof resp - 1, NULL, 4000, code, code_cap);
 }
 
 esp_err_t camlink_fw_end_ch(int cam, bool *verified, char *code, size_t code_cap) {
@@ -1387,8 +1401,8 @@ esp_err_t camlink_fw_end_ch(int cam, bool *verified, char *code, size_t code_cap
   if (!valid_cam(cam)) return ESP_ERR_INVALID_ARG;
   uint8_t resp[128];
   size_t len = 0;
-  const esp_err_t err = request(cam, NL_CMD_FW_END, "{}", resp, sizeof resp - 1, &len, 15000);
-  take_code(cam, err, code, code_cap);
+  const esp_err_t err = request_coded(cam, NL_CMD_FW_END, KDP_FLAG_NONE, (const uint8_t *)"{}", 2,
+                                      resp, sizeof resp - 1, &len, 15000, code, code_cap);
   if (err != ESP_OK) return err;
   resp[len] = '\0';
   cJSON *json = cJSON_Parse((const char *)resp);

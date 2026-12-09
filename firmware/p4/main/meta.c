@@ -293,6 +293,18 @@ bool meta_read_calibration(const void *meta_in, pure_cam_offset_t *out) {
     if (cJSON_IsNumber(y)) out[i].y = y->valuedouble;
     if (cJSON_IsNumber(rot)) out[i].rot = rot->valuedouble;
   }
+  /* The block comes off the card. One value that is not a number or is past
+   * what a lens mount can be off by (1e999 parses to infinity) and the whole
+   * block is refused: the photograph plays unaligned, as one with no block. */
+  for (int i = 0; i < PURE_WIGGLE_FRAMES_MAX; i++) {
+    if (pure_cam_offset_ok(&out[i])) continue;
+    for (int k = 0; k < PURE_WIGGLE_FRAMES_MAX; k++) {
+      out[k].x = 0.0;
+      out[k].y = 0.0;
+      out[k].rot = 0.0;
+    }
+    return false;
+  }
   return true;
 }
 
@@ -328,6 +340,12 @@ void *meta_patch_path(const char *dotted, void *leaf_in) {
    * for a feature-test macro to get one function is worse than a pointer
    * walk. It also leaves `dotted` const, which strtok would not. */
   char buf[96];
+  /* A path that does not fit is refused, not cut: a cut path names a
+   * different setting, and the patch would be written there. */
+  if (strlen(dotted) >= sizeof buf) {
+    cJSON_Delete(leaf);
+    return NULL;
+  }
   snprintf(buf, sizeof buf, "%s", dotted);
 
   size_t n = strlen(buf);
@@ -433,7 +451,7 @@ meta_migrate_result_t meta_migrate_config(void *root_in, void *defaults_in, int 
   const cJSON *ver = cJSON_GetObjectItem(root, "schemaVersion");
   /* Absent means pre-versioning. Treated as v1 rather than as corrupt: the
    * only firmware that ever wrote an unversioned envelope wrote a v1 one. */
-  int from = cJSON_IsNumber(ver) ? (int)ver->valuedouble : 1;
+  int from = cJSON_IsNumber(ver) ? (int)pure_num_i64(ver->valuedouble, 1, INT32_MAX) : 1;
   if (from < 1) from = 1;
 
   if (from > target_version) return META_MIGRATE_FROM_FUTURE;

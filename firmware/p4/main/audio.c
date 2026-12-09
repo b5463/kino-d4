@@ -1079,9 +1079,16 @@ static void measure_one(const char *name, const click_t *c, int vol) {
   esp_codec_dev_write(s_dev, buf, bytes);
   /* The recorder stops on its own once it has as many bytes as the playback
    * was long; the timeout is only so a stalled RX cannot hang the boot. */
-  ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(2000));
+  const bool recorded = ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(2000)) != 0;
   vTaskDelay(pdMS_TO_TICKS(TAIL_MS + 40));
   esp_codec_dev_close(s_dev);
+  if (!recorded) {
+    /* rec_task still writes into `rec` and reports through `ctx` on this
+     * stack; freeing or returning now hands it freed memory. The close fails
+     * its next read, and it notifies on the way out. */
+    ESP_LOGW(TAG, "CAL %-22s recorder stalled; waiting for it to stop", name);
+    ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+  }
 
   const int16_t *r = (const int16_t *)rec;
   const size_t n = ctx.got / sizeof(int16_t);

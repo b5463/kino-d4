@@ -191,6 +191,9 @@ static void list_drop(int idx) {
   s_added_seq[idx] = s_added_seq[s_count];
   memset(&s_jobs[s_count], 0, sizeof s_jobs[s_count]);
   s_added_seq[s_count] = 0;
+  /* The tail job moved into the hole. If the worker was on it, follow it, or
+   * s_active names an empty slot and status reports no upload in flight. */
+  if (s_active == s_count) s_active = idx;
 }
 
 /** Parked jobs currently in the RAM list. Lock held. */
@@ -259,7 +262,9 @@ static bool queue_scan(uint32_t *admitted) {
   if (s_parked_off_list == 0) s_revive_parked = false;
   unlock();
   if (!card_take()) {
+    lock();
     s_rescan = true;
+    unlock();
     return false;
   }
 
@@ -733,15 +738,16 @@ static bool run_one_step(void) {
         s_jobs[back_at].state = RQ_RETRY_WAIT;
         s_jobs[back_at].next_attempt_ms = now_ms() + (busy ? CARD_WAIT_MS : RQ_BACKOFF_CAP_MS);
       }
-      unlock();
+      /* Under the lock: upload_queue_status() copies s_last_error under it. */
       if (busy) {
         /* Same constant the steps use, so the three places that describe
          * this one condition cannot drift apart again. */
         rq_redact(s_last_error, sizeof s_last_error, ROLL_HTTP_CARD_YIELD_DETAIL);
       } else {
         rq_redact(s_last_error, sizeof s_last_error, "UPLOAD.JSON write failed");
-        ESP_LOGW(TAG, "could not persist %.8s; backing off", snapshot.uuid);
       }
+      unlock();
+      if (!busy) ESP_LOGW(TAG, "could not persist %.8s; backing off", snapshot.uuid);
       return true;
     }
   }
@@ -865,7 +871,9 @@ static void worker_task(void *arg) {
     net_link_status(&st, now_ms());
     bool ready = net_link_can_upload(&st);
     if (ready != s_net_ready) {
+      lock();
       s_net_ready = ready;
+      unlock();
       ESP_LOGI(TAG, "transport %s (%s)", ready ? "up" : "down", net_state_name(st.state));
       klog("P4", "upload transport %s: %s", ready ? "up" : "down", net_state_name(st.state));
     }
@@ -1016,12 +1024,23 @@ esp_err_t upload_queue_enqueue(const char *capture_uuid, bool thumb_present) {
    * UPLOAD_ENQUEUE is a host asking about an existing photograph, and the
    * photograph already says which Roll it was taken on, or that it was taken
    * on none, and which cameras it holds. */
-  char roll_id[RQ_CAPTURE_ID_LEN];
-  if (!upload_store_meta_roll_id(capture_uuid, roll_id, sizeof roll_id)) {
-    return ESP_ERR_INVALID_STATE;
+  /* Two META.JSON reads, from the KDP task or the UI task, which hold
+   * nothing: under the card lock like every other read in this file. Without
+   * it a read against a card a capture was writing failed and was reported
+   * as "not taken on a Roll". Released before enqueue_slots, which takes the
+   * card itself and the lock is not recursive. */
+  bool took = false;
+  if (!storage_acquire_unless_held(STORAGE_USER_UPLOAD, CARD_WAIT_MS, &took)) {
+    return ESP_ERR_TIMEOUT;
   }
+  char roll_id[RQ_CAPTURE_ID_LEN];
+  const bool have_roll = upload_store_meta_roll_id(capture_uuid, roll_id, sizeof roll_id);
   uint8_t slots[RQ_MAX_FRAMES];
-  const int n = upload_store_meta_frames(capture_uuid, STORAGE_CAPTURE_FRAMES, slots, RQ_MAX_FRAMES);
+  const int n = have_roll ? upload_store_meta_frames(capture_uuid, STORAGE_CAPTURE_FRAMES, slots,
+                                                     RQ_MAX_FRAMES)
+                          : 0;
+  storage_release_if_taken(STORAGE_USER_UPLOAD, took);
+  if (!have_roll) return ESP_ERR_INVALID_STATE;
   if (n < 0) return ESP_ERR_INVALID_RESPONSE;
   return upload_queue_enqueue_slots(capture_uuid, roll_id, slots, n, thumb_present);
 }
@@ -1187,10 +1206,12 @@ int upload_queue_retry_all(void) {
   }
   s_halted = false;
   s_last_error[0] = '\0';
-  /* The parked captures this list had to drop are still on the card, and the
-   * retry the user just pressed is meant for them too. Reviving the ones in
-   * RAM frees the parked slots, so a pass over the card brings the rest back
-   * in. The worker runs it when it next comes up empty. */
+  /* The parked captures this list had to drop are still on the card. The
+   * pass this asks for brings back only those parked by retries running out
+   * (rq_park_is_transient); one parked by a PARK or by re-reads running out
+   * stays parked on the card, unlike the same job in RAM, which the loop
+   * above revives whatever parked it. The worker runs the pass when it next
+   * comes up empty. */
   if (s_parked_off_list > 0) {
     s_revive_parked = true;
     s_rescan = true;

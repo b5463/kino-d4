@@ -396,17 +396,10 @@ esp_err_t camlink_fw_abort_ch(int cam);
 
 void camlink_get_info(camlink_info_t *out);
 void camlink_get_stats(camlink_stats_t *out);
-void camlink_reset_stats(void);
 
 /** Ping the node and refresh identity. Marks the node online/offline. */
 esp_err_t camlink_hello(void);
-/** Round-trip a STATUS request; refreshes state. Cheap link-health probe. */
-esp_err_t camlink_ping(uint32_t *rtt_ms);
 esp_err_t camlink_capture(const char *resolution, int jpeg_quality,
                           camlink_capture_result_t *out);
-/** Reads up to `want` bytes at `offset`; short reads past EOF are normal. */
-esp_err_t camlink_read(uint32_t frame_id, uint32_t offset, uint8_t *buf, size_t want,
-                       size_t *got);
-esp_err_t camlink_release(uint32_t frame_id);
 
 #endif

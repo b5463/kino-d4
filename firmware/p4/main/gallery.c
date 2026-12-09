@@ -356,7 +356,9 @@ static bool capture_name_ok(const char *name) {
    * card look like it holds one more than it does - and the verify pass would
    * then report a mismatch on every single gallery open. */
   if (gidx_is_index_file(name)) return false;
-  return gidx_name_ok(name);
+  /* And the sweep's own test, so the two cannot disagree on what a capture
+   * folder is: a name that is not a capture UUID showed as a NO IMAGE tile. */
+  return gidx_name_ok(name) && pure_is_capture_dirname(name);
 }
 
 /* ---------------------------------------------------------------- */
@@ -660,11 +662,10 @@ static int index_load(void) {
  * the card was busy or a capture asked for it back, and a stale index is
  * harmless because the verify pass catches it.
  *
- * s_lock is held across the whole write. 240 lines is about 12 KB through one
- * buffered stream, tens of milliseconds, and the only other taker of this
- * mutex is a page turn on the UI task - so the worst case is one page press
- * arriving late. The alternative was copying the name table out under the lock
- * first, which is 9.6 KB of memcpy plus a second copy of the table to hold it.
+ * The file is rendered into a PSRAM buffer under s_lock and written after the
+ * lock is released. It used to be written under the lock, budgeted at 240
+ * lines; MAX_SCAN is 4096, and at 1,325 captures that was about 80 KB of card
+ * writes with the UI polling the same mutex every frame.
  */
 static bool index_write(void) {
   if (!storage_present()) return true; /* nowhere to write it; nothing owed */
@@ -687,33 +688,59 @@ static bool index_write(void) {
    * taken anything.
    */
   if (storage_capture_active()) return false;
-  if (!storage_acquire(STORAGE_USER_UI, 2000)) return false;
+
+  /* Sized outside the lock, filled inside it. The list only grows on this
+   * task (drain_notes), so the count cannot pass `room`; if it somehow has,
+   * this turn is refused and the next one sizes again. */
+  lock();
+  const int room = s_total;
+  unlock();
+  const size_t cap = (size_t)(room + 1) * GIDX_LINE_MAX;
+  char *text = heap_caps_malloc(cap, MALLOC_CAP_SPIRAM);
+  if (text == NULL) {
+    ESP_LOGW(TAG, "no room to render the order index (%u bytes)", (unsigned)cap);
+    return false;
+  }
+  size_t used = 0;
+  lock();
+  const int n = s_total;
+  const int seen = s_total_seen > n ? s_total_seen : n;
+  bool ok = n <= room;
+  if (ok) {
+    used = gidx_render_header(text, GIDX_LINE_MAX, n, seen);
+    ok = used > 0;
+  }
+  for (int i = 0; ok && i < n; i++) {
+    const int at = s_order[i];
+    const size_t len = gidx_render_line(text + used, cap - used, s_mtime[at], s_names[at]);
+    ok = len > 0;
+    used += len;
+  }
+  unlock();
+  if (!ok || !storage_acquire(STORAGE_USER_UI, 2000)) {
+    heap_caps_free(text);
+    return false;
+  }
 
   FILE *f = fopen(INDEX_TMP_PATH, "wb");
   if (f == NULL) {
     storage_release(STORAGE_USER_UI);
+    heap_caps_free(text);
     return false;
   }
 
-  char line[GIDX_LINE_MAX];
-  lock();
-  const int n = s_total;
-  const int seen = s_total_seen > n ? s_total_seen : n;
-  size_t len = gidx_render_header(line, sizeof line, n, seen);
-  bool ok = len > 0 && fwrite(line, 1, len, f) == len;
-  for (int i = 0; ok && i < n; i++) {
-    /* Every 32 lines, not every line: a yield check is a lock read and this
-     * loop is already short. 32 lines is under 2 KB, well inside the time a
-     * capture can wait for a writer to finish a buffer. */
-    if ((i & 31) == 0 && storage_yield_requested(STORAGE_USER_UI)) {
+  /* 2 KB a turn with a yield check between: well inside the time a capture
+   * can wait for a writer to finish a buffer. */
+  for (size_t at = 0; ok && at < used;) {
+    if (storage_yield_requested(STORAGE_USER_UI)) {
       ok = false;
       break;
     }
-    const int at = s_order[i];
-    len = gidx_render_line(line, sizeof line, s_mtime[at], s_names[at]);
-    ok = len > 0 && fwrite(line, 1, len, f) == len;
+    const size_t chunk = used - at > 2048 ? 2048 : used - at;
+    ok = fwrite(text + at, 1, chunk, f) == chunk;
+    at += chunk;
   }
-  unlock();
+  heap_caps_free(text);
 
   const int closed = fclose(f);
   if (!ok || closed != 0) {
@@ -953,7 +980,16 @@ static bool wipe_step(void) {
   const int n = s_total;
   unlock();
   if (s_wipe_done < n) {
-    if (!storage_present()) return false;
+    if (!storage_present()) {
+      /* The card left mid-wipe. Returning "not done" here parked this task
+       * in the wipe, and the next card inserted had the old card's names
+       * deleted from it and an empty index written. The wipe ends; the list
+       * belongs to a card that is gone, so the next one is read fresh. */
+      klog("SD", "delete all photos stopped: card removed after %d of %d", s_wipe_done, n);
+      s_have_list = false;
+      s_dirty = true;
+      return true;
+    }
     if (!storage_acquire(STORAGE_USER_UI, 2000)) return false;
     int batch = 0;
     while (s_wipe_done < n && batch < WIPE_BATCH) {
@@ -996,6 +1032,10 @@ static bool wipe_step(void) {
     ESP_LOGW(TAG, "delete all: %d capture folders remain that were not indexed; rebuilding",
              left);
     s_rescan = true;
+  } else if (left < 0) {
+    /* The card was busy, so nothing was counted. Not "nothing left": the
+     * verify pass counts again when the card is free. */
+    s_verify = true;
   }
   ESP_LOGI(TAG, "delete all photos: %d removed", s_wipe_done);
   klog("SD", "delete all photos done: %d removed", s_wipe_done);
@@ -1026,8 +1066,7 @@ static void read_meta(gallery_item_t *it) {
      * about) or the commit never finished. Both mean the list is describing a
      * card that has changed, so one rebuild is owed - and exactly one, which
      * is why the latch is in the task loop rather than here. A failed open is
-     * not a busy card: nothing here waits on the storage lock, so a refusal
-     * would not present as a missing file.
+     * not a busy card: decode_page() holds the card for this read.
      */
     s_tile_fault = true;
     return;
@@ -1061,7 +1100,8 @@ static void read_meta(gallery_item_t *it) {
     snprintf(it->mode, sizeof it->mode, "%s", mode->valuestring);
   }
   const cJSON *n = cJSON_GetObjectItem(m, "frameCount");
-  if (cJSON_IsNumber(n)) it->frames = (int)n->valuedouble;
+  /* Off the card, so clamped before the cast. */
+  if (cJSON_IsNumber(n)) it->frames = (int)pure_num_i64(n->valuedouble, 0, 255);
   const cJSON *st = cJSON_GetObjectItem(m, "status");
   it->partial = cJSON_IsString(st) && st->valuestring && strcmp(st->valuestring, "partial") == 0;
   /* Absent on every capture written before MEDIA_FAVORITE existed, and absent
@@ -1069,7 +1109,7 @@ static void read_meta(gallery_item_t *it) {
    * want without a separate presence check. */
   it->favorite = cJSON_IsTrue(cJSON_GetObjectItem(m, "favorite"));
   const cJSON *cm = cJSON_GetObjectItem(m, "capturedAtMs");
-  it->captured_ms = cJSON_IsNumber(cm) ? (int64_t)cm->valuedouble : 0;
+  it->captured_ms = cJSON_IsNumber(cm) ? pure_num_i64(cm->valuedouble, 0, INT64_MAX) : 0;
   {
     /* Whether the Roll has it, from the queue's own record in the folder.
      * Static: the job is a few hundred bytes and this is one task's stack. */
@@ -1109,25 +1149,16 @@ static void read_meta(gallery_item_t *it) {
 
 /** THUMB.JPG first, then the frames. A capture from firmware without
  * thumbnails still shows, just slower — and one whose CAM1 failed shows
- * whichever camera did work. */
+ * whichever camera did work.
+ *
+ * The caller holds the card (decode_page). */
 static bool load_tile(gallery_item_t *it, uint16_t *pixels) {
   static const char *TRY[] = {"THUMB.JPG", "C1.JPG", "C2.JPG", "C3.JPG", "C4.JPG"};
-  /* Take the card as the UI user for the read. A tile decode that runs while
-   * four frames are being written shares the SDMMC bus with them and widens
-   * the spread between frames, which is the one number the capture pipeline
-   * exists to keep small. Bounded wait, and on a timeout the page is marked
-   * dirty again so the task comes back to it once the capture has let go,
-   * instead of showing a NO IMAGE tile for a picture that is on the card. */
-  if (!storage_acquire(STORAGE_USER_UI, 2000)) {
-    s_dirty = true;
-    return false;
-  }
   bool ok = false;
   for (size_t i = 0; i < sizeof TRY / sizeof TRY[0] && !ok; i++) {
     snprintf(s_tile_path, sizeof s_tile_path, "%s/%s/%s", CAPTURES_DIR, it->id, TRY[i]);
     ok = thumb_load(s_tile_path, pixels, GALLERY_TILE_W, GALLERY_TILE_H, 0x0000) == ESP_OK;
   }
-  storage_release(STORAGE_USER_UI);
   return ok;
 }
 
@@ -1319,8 +1350,20 @@ static void decode_page(void) {
     /* strlcpy: at -O2 GCC bounds want[i] by the whole 2-D array and flags
      * the snprintf as a possible 239-byte write into 40. */
     strlcpy(it.id, want[i], sizeof it.id);
+    /* The card as the UI user, once, around both reads. read_meta() used to
+     * run with no lock at all: META.JSON, UPLOAD.JSON and up to four access()
+     * calls against a card a capture was writing or a format was unmounting,
+     * and outside the open-file budget in storage.h. A tile decode that runs
+     * while four frames are being written also widens the spread between
+     * them. Bounded wait; on a refusal the slot keeps what it shows and the
+     * page is marked dirty, so the task comes back once the card is free. */
+    if (!storage_acquire(STORAGE_USER_UI, 2000)) {
+      s_dirty = true;
+      break;
+    }
     read_meta(&it);
     const bool ok = load_tile(&it, s_pixels[i]);
+    storage_release(STORAGE_USER_UI);
     it.state = ok ? TILE_READY : TILE_NO_IMAGE;
     it.pixels = ok ? s_pixels[i] : NULL;
     lock();

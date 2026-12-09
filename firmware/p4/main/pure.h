@@ -114,6 +114,20 @@ void pure_frame_quality(bool sensor_owns, int applied_quality, int mode_quality,
 int pure_ev_to_ae_level(double ev);
 
 /**
+ * A JSON number as an integer inside lo..hi.
+ *
+ * cJSON hands back a double, and the wire, the card and NVS can all carry
+ * 1e300 or a value that parsed to infinity. Casting that to an integer is
+ * undefined, not saturating, so the clamp comes before the cast. NaN lands on
+ * `lo`. In the header so a file outside pure.c's link set can use it.
+ */
+static inline int64_t pure_num_i64(double v, int64_t lo, int64_t hi) {
+  if (!(v > (double)lo)) return lo; /* negated so NaN lands here too */
+  if (v >= (double)hi) return hi;
+  return (int64_t)v;
+}
+
+/**
  * A QUAD slot's `gain` word to a gain-ceiling X-FACTOR for NL_CMD_SENSOR.
  *
  * Three words and one non-value:
@@ -727,6 +741,17 @@ typedef struct {
   double y;
   double rot;
 } pure_cam_offset_t;
+
+/* The largest move a stored offset may claim. No lens mount is off by more
+ * than the sensor is wide or turned past 45 degrees; a value beyond that, or
+ * one that is not a number, comes from a damaged or hand-edited document. */
+#define PURE_ALIGN_MAX_SHIFT_PX 4096.0
+#define PURE_ALIGN_MAX_ROT_DEG 45.0
+
+/** True when x, y and rot are numbers inside the limits above. The reader of
+ * a stored calibration refuses the block on false; the plan below clamps
+ * regardless, so it ends on any input. */
+bool pure_cam_offset_ok(const pure_cam_offset_t *o);
 
 /** A rectangle in source pixels. */
 typedef struct {

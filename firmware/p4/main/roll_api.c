@@ -70,6 +70,7 @@ bool roll_api_heartbeat(const char *roll_id, const roll_heartbeat_t *hb, int *ou
 #include "cJSON.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
+#include "pure.h"
 #include "roll_client.h"
 #include "roll_http.h"
 #include "storage.h"
@@ -300,7 +301,11 @@ static void step_asset(const rq_job_t *job, const char *role, int frame_index,
   char upload_id[64];
   roll_client_copy(upload_id, sizeof upload_id, reply, "uploadId");
   const cJSON *jsize = cJSON_GetObjectItem(reply, "partSize");
-  size_t part_size = cJSON_IsNumber(jsize) ? (size_t)jsize->valuedouble : PART_SIZE_MAX;
+  /* Clamped before the cast: a server reply can carry any number. 0 and
+   * anything past the cap become the cap below. */
+  size_t part_size = cJSON_IsNumber(jsize)
+                         ? (size_t)pure_num_i64(jsize->valuedouble, 0, PART_SIZE_MAX)
+                         : PART_SIZE_MAX;
   const bool done = cJSON_IsTrue(cJSON_GetObjectItem(reply, "alreadyComplete"));
   cJSON_Delete(reply);
 

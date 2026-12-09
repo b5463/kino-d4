@@ -128,12 +128,13 @@ bool recipe_rules_check(const cJSON *recipe, char *err, size_t err_cap) {
     const cJSON *m = cJSON_GetObjectItem(advanced, "rgbMatrix");
     /* `r.advanced?.rgbMatrix &&` on the other side, so the guard is JavaScript
      * truthiness, not presence: absent, null, false, 0 and "" all skip the
-     * length check. Everything else is measured, and a non-array reaches
-     * cJSON_GetArraySize() as 0 - not 9, so it is refused there too. */
+     * length check. Everything else must be an array of nine. The type is
+     * asked for: cJSON_GetArraySize() counts an object's members too, so an
+     * object with nine keys used to pass as a matrix. */
     const bool truthy = m != NULL && !cJSON_IsNull(m) && !cJSON_IsFalse(m) &&
                         !(cJSON_IsNumber(m) && m->valuedouble == 0.0) &&
                         !(cJSON_IsString(m) && m->valuestring && m->valuestring[0] == '\0');
-    if (truthy && cJSON_GetArraySize(m) != 9) {
+    if (truthy && (!cJSON_IsArray(m) || cJSON_GetArraySize(m) != 9)) {
       fail(err, err_cap, "advanced.rgbMatrix must contain 9 values");
       return false;
     }

@@ -484,6 +484,10 @@ static double align_sin(double rad) {
    * 45 degrees and the reduction costs nothing. */
   const double TWO_PI = 6.283185307179586;
   const double PI = 3.141592653589793;
+  /* The reduction below takes one turn off per pass: an angle of 1e30 or
+   * infinity never gets there, and NaN is no angle. The caller bounds what it
+   * passes; this is what keeps the loops finite if one does not. */
+  if (!(rad >= -TWO_PI && rad <= TWO_PI)) return 0.0;
   while (rad > PI) rad -= TWO_PI;
   while (rad < -PI) rad += TWO_PI;
   const double x2 = rad * rad;
@@ -503,6 +507,23 @@ static int align_floor_i(double v) {
   return ((double)i > v) ? i - 1 : i;
 }
 
+/* NaN fails both comparisons, so the question is asked as "inside". */
+static bool align_within(double v, double lim) { return v >= -lim && v <= lim; }
+
+bool pure_cam_offset_ok(const pure_cam_offset_t *o) {
+  return o != NULL && align_within(o->x, PURE_ALIGN_MAX_SHIFT_PX) &&
+         align_within(o->y, PURE_ALIGN_MAX_SHIFT_PX) &&
+         align_within(o->rot, PURE_ALIGN_MAX_ROT_DEG);
+}
+
+/* What the plan uses for a value the reader should have refused: NaN is no
+ * move, anything else stops at the limit. Every result is later cast to int,
+ * and a double outside int's range converts to nothing defined. */
+static double align_bound(double v, double lim) {
+  if (v != v) return 0.0;
+  return v > lim ? lim : (v < -lim ? -lim : v);
+}
+
 bool pure_align_has_offset(const pure_cam_offset_t *offsets, int n) {
   if (offsets == NULL) return false;
   for (int i = 0; i < n; i++) {
@@ -515,9 +536,9 @@ pure_crop_t pure_align_overlap_crop(int w, int h, const pure_cam_offset_t *offse
                                     double scale) {
   double max_x = 0.0, max_y = 0.0, max_rot = 0.0;
   for (int i = 0; offsets != NULL && i < n; i++) {
-    const double ax = align_abs(offsets[i].x) * scale;
-    const double ay = align_abs(offsets[i].y) * scale;
-    const double ar = align_abs(offsets[i].rot);
+    const double ax = align_abs(align_bound(offsets[i].x, PURE_ALIGN_MAX_SHIFT_PX)) * scale;
+    const double ay = align_abs(align_bound(offsets[i].y, PURE_ALIGN_MAX_SHIFT_PX)) * scale;
+    const double ar = align_abs(align_bound(offsets[i].rot, PURE_ALIGN_MAX_ROT_DEG));
     if (ax > max_x) max_x = ax;
     if (ay > max_y) max_y = ay;
     if (ar > max_rot) max_rot = ar;
@@ -543,9 +564,13 @@ pure_crop_t pure_align_plan(int src_w, int src_h, const pure_cam_offset_t *offse
   const double scale = (double)src_w / (double)PURE_ALIGN_SENSOR_BASE_W;
   if (out != NULL) {
     for (int i = 0; i < n; i++) {
-      out[i].dx = (offsets != NULL) ? offsets[i].x * scale : 0.0;
-      out[i].dy = (offsets != NULL) ? offsets[i].y * scale : 0.0;
-      out[i].rot_deg = (offsets != NULL) ? offsets[i].rot : 0.0;
+      if (offsets == NULL) {
+        out[i].dx = out[i].dy = out[i].rot_deg = 0.0;
+        continue;
+      }
+      out[i].dx = align_bound(offsets[i].x, PURE_ALIGN_MAX_SHIFT_PX) * scale;
+      out[i].dy = align_bound(offsets[i].y, PURE_ALIGN_MAX_SHIFT_PX) * scale;
+      out[i].rot_deg = align_bound(offsets[i].rot, PURE_ALIGN_MAX_ROT_DEG);
     }
   }
   return pure_align_overlap_crop(src_w, src_h, offsets, n, scale);

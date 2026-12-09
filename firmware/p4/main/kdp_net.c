@@ -448,8 +448,7 @@ static cJSON *probe_object(void) {
   const int64_t t0 = now_ms();
   struct addrinfo hints = {.ai_socktype = SOCK_STREAM};
   struct addrinfo *res = NULL;
-  const char *colon = strchr(host, ':'); /* api_host strips the port; default by scheme */
-  (void)colon;
+  /* api_host strips the port; the default goes by scheme. */
   const int rc = getaddrinfo(host, strncmp(base, "https://", 8) == 0 ? "443" : "80", &hints, &res);
   const int64_t t_dns = now_ms() - t0;
   cJSON_AddNumberToObject(o, "dnsMs", (double)t_dns);
@@ -732,23 +731,14 @@ kdp_net_reply_t kdp_net_upload_retry(void) {
   return ok_reply(o);
 }
 
-/* Count the frames a capture actually holds, and whether it has a thumbnail.
- * Read from the card rather than from META.JSON's `frameCount`: the queue must
- * upload what is there, and a document that disagrees with the directory is
- * exactly the case where fabricating a missing frame would happen. */
-static int capture_frames_on_card(const char *uuid, bool *thumb_out) {
+/* Whether a capture has a thumbnail on the card. Which frames it holds is
+ * META.JSON's `frames` list, read by upload_queue_enqueue(); this used to
+ * stat C1..C4.JPG as well and throw the count away. */
+static bool capture_thumb_on_card(const char *uuid) {
   char path[200];
   struct stat st;
-
   snprintf(path, sizeof path, "/sdcard/KINO/CAPTURES/%s/THUMB.JPG", uuid);
-  *thumb_out = stat(path, &st) == 0 && st.st_size > 0;
-
-  int frames = 0;
-  for (int i = 1; i <= STORAGE_CAPTURE_FRAMES; i++) {
-    snprintf(path, sizeof path, "/sdcard/KINO/CAPTURES/%s/C%d.JPG", uuid, i);
-    if (stat(path, &st) == 0 && st.st_size > 0) frames++;
-  }
-  return frames;
+  return stat(path, &st) == 0 && st.st_size > 0;
 }
 
 kdp_net_reply_t kdp_net_upload_enqueue(const cJSON *req) {
@@ -769,11 +759,10 @@ kdp_net_reply_t kdp_net_upload_enqueue(const cJSON *req) {
     return err_reply("NOT_FOUND", "No committed capture %s", id);
   }
 
-  bool thumb = false;
   /* Only the thumbnail is looked up here. Which frames the capture holds is
    * META.JSON's `frames` list, read by upload_queue_enqueue(): a count of
    * C<n>.JPG files cannot say which cameras they are (#164). */
-  (void)capture_frames_on_card(id, &thumb);
+  const bool thumb = capture_thumb_on_card(id);
 
   const esp_err_t err = upload_queue_enqueue(id, thumb);
   if (err == ESP_ERR_INVALID_STATE) {
@@ -785,6 +774,7 @@ kdp_net_reply_t kdp_net_upload_enqueue(const cJSON *req) {
   if (err == ESP_ERR_INVALID_RESPONSE) {
     return err_reply("INVALID_STATE", "Capture %s has no usable frame list in META.JSON", id);
   }
+  if (err == ESP_ERR_TIMEOUT) return err_reply("BUSY", "The card is busy. Ask again.");
   if (err != ESP_OK) return err_reply("STORAGE_ERROR", "Could not queue the capture");
 
   cJSON *o = cJSON_CreateObject();

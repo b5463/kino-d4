@@ -94,6 +94,9 @@ static struct {
   char detail[NET_DETAIL_LEN];
   net_scan_entry_t scan[NET_SCAN_MAX];
   size_t scan_count;
+  /* What a scan interrupted, for net_link_report_scan_done(). */
+  net_state_t scan_prev_state;
+  int64_t scan_prev_entered_ms;
   bool initialised;
 } s_net;
 
@@ -242,6 +245,13 @@ bool net_link_scan_start(int64_t now_ms) {
   if (!accepted) {
     fail(s_net.state, NET_REASON_RADIO_FAILURE, "the radio refused the scan", now_ms);
   } else {
+    /* A scan does not drop the association. Without this the state stayed
+     * SCANNING after a scan on a joined camera, and uploads waited for the
+     * next address event. */
+    if (s_net.state != NET_WIFI_SCANNING) {
+      s_net.scan_prev_state = s_net.state;
+      s_net.scan_prev_entered_ms = s_net.entered_ms;
+    }
     enter(NET_WIFI_SCANNING, now_ms);
   }
   unlock();
@@ -407,6 +417,20 @@ void net_link_report_scan(const net_scan_entry_t *entries, size_t count) {
   for (size_t i = 0; i < count; i++) s_net.scan[i] = entries[i];
   s_net.scan_count = count;
   unlock();
+}
+
+bool net_link_report_scan_done(void) {
+  lock();
+  /* Still SCANNING means no join, drop or address event arrived meanwhile;
+   * an address still held means the association survived. */
+  const bool restore = s_net.state == NET_WIFI_SCANNING && s_net.ip[0] != '\0' &&
+                       s_net.scan_prev_state > NET_WIFI_SCANNING;
+  if (restore) {
+    s_net.state = s_net.scan_prev_state;
+    s_net.entered_ms = s_net.scan_prev_entered_ms;
+  }
+  unlock();
+  return restore;
 }
 
 void net_link_report_association(const char *ssid, const char *bssid, int rssi, int channel) {

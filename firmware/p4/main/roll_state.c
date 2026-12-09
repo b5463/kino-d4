@@ -428,7 +428,12 @@ esp_err_t roll_state_set_credential(const char *device_id, const char *device_to
 
   /* Deliberately no token, and no length, in the log line. A length is not
    * nothing. */
-  ESP_LOGI(TAG, "stored device credential for %s", device_id);
+  if (err == ESP_OK) {
+    ESP_LOGI(TAG, "stored device credential for %s", device_id);
+  } else {
+    /* It said "stored" whatever NVS answered. */
+    ESP_LOGW(TAG, "device credential for %s not stored: %s", device_id, esp_err_to_name(err));
+  }
   return err;
 }
 
