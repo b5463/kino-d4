@@ -1278,6 +1278,15 @@ is broken, a round in plan and a chamfer in Z; the feet are round-cornered
 pads; each rail widens into its block over a shoulder. No fit changed.
 A01 and A02 unchanged, byte for byte.
 
+Sixty-fifth cut (2026-12-09): the owner, "the latches that hold it to the
+body break off quite easily it has now happened 3 times on 3 prints", and
+the frame will be printed in PLA. The lugs stand 7 mm up from the frame
+with their layers across them, so a knock or a pull breaks them at a layer.
+Each lug goes from 1.8 x 10 to 2.6 x 18 and its rails from 1.2 to 5.2; the
+window, the tooth and the bridge keep their sizes. A01's slots are 0.8
+deeper, so A01 and A03 are a pair from this cut. Not printed yet: where a
+lug breaks next, if it does, photograph the break before the next cut.
+
 ## Files changed
 
 - `hardware/cad/KINO_CARRIER_BODY/` (new; `print/` and `coupons/`)
