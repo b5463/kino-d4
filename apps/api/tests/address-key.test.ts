@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { addressKey } from '../src/net/addressKey';
+import { addressGroupKey, addressKey } from '../src/net/addressKey';
 import { TokenMissCache } from '../src/auth/tokenMissCache';
 import { guestMissKey, guestSweepKey } from '../src/auth/slugGuard';
-import { pinAddressAttemptKey } from '../src/auth/pinLockout';
+import { pinAddressAttemptKey, pinGroupAttemptKey } from '../src/auth/pinLockout';
 import { StreamRegistry } from '../src/events/streams';
 
 describe('addressKey', () => {
@@ -62,6 +62,38 @@ describe('addressKey', () => {
     expect(open('2001:db8:1:2::1')).not.toBeNull();
     expect(open('2001:db8:1:2::2')).toBeNull(); // same /64
     expect(open('2001:db8:1:3::1')).not.toBeNull();
+  });
+});
+
+describe('addressGroupKey', () => {
+  it('returns an IPv4 address, plain or mapped, as the address itself', () => {
+    expect(addressGroupKey('203.0.113.7')).toBe('203.0.113.7');
+    expect(addressGroupKey('::ffff:203.0.113.7')).toBe('203.0.113.7');
+    expect(addressGroupKey('::ffff:cb00:7107')).toBe('203.0.113.7');
+    expect(addressGroupKey('203.0.113.7')).toBe(addressKey('203.0.113.7'));
+  });
+
+  it('returns an IPv6 address as its /48, lower case, without leading zeros', () => {
+    expect(addressGroupKey('2001:db8:1:2:3:4:5:6')).toBe('2001:db8:1::/48');
+    expect(addressGroupKey('2001:0DB8:00AB:0002::9')).toBe('2001:db8:ab::/48');
+    expect(addressGroupKey('2001:db8::1')).toBe('2001:db8:0::/48');
+    expect(addressGroupKey('::1')).toBe('0:0:0::/48');
+    expect(addressGroupKey('fe80::1%eth0')).toBe('fe80:0:0::/48');
+  });
+
+  it('gives every /64 of one /48 the same group and the next /48 another', () => {
+    expect(addressGroupKey('2001:db8:1:2::1')).toBe(addressGroupKey('2001:db8:1:ffff::1'));
+    expect(addressKey('2001:db8:1:2::1')).not.toBe(addressKey('2001:db8:1:ffff::1'));
+    expect(addressGroupKey('2001:db8:2:2::1')).not.toBe(addressGroupKey('2001:db8:1:2::1'));
+    expect(pinGroupAttemptKey('rol_x', '2001:db8:1:2::1')).toBe(
+      pinGroupAttemptKey('rol_x', '2001:db8:1:9::7'),
+    );
+  });
+
+  it('returns anything that is not an address as it came', () => {
+    for (const raw of ['', 'unknown', '1.2.3', '2001:db8', '1::2::3']) {
+      expect(addressGroupKey(raw)).toBe(raw);
+    }
   });
 });
 

@@ -521,12 +521,16 @@ export const authPlugin = fp(
        * 429 with `retry-after`, not 401: the caller is being rate limited, and
        * saying so is not a disclosure. The roll's existence was already
        * confirmed by the 404 two checks up, and this answer says nothing about
-       * whether any PIN was right. One code for both locks; the message says
-       * whether it is this address or the whole roll.
+       * whether any PIN was right. One code for all three locks; the message
+       * says whether it is this address, its network or the whole roll.
        */
       const lockedOut = (lock: PinLock): FastifyReply => {
         reply.header('retry-after', String(lock.retryAfter));
-        const whose = lock.scope === 'address' ? 'from this address' : 'for this roll';
+        const whose = {
+          address: 'from this address',
+          group: 'from this network',
+          roll: 'for this roll',
+        }[lock.scope];
         return fail(
           reply,
           429,
@@ -535,7 +539,7 @@ export const authPlugin = fp(
         );
       };
 
-      // Both wrong-PIN counters are checked and a slot is reserved before any
+      // The wrong-PIN counters are checked and a slot is reserved before any
       // scrypt runs: a locked address or roll costs no verification, and
       // guesses queued on the verifier cannot all pass before the first
       // failure is written. A right PIN that finds every slot taken waits for
@@ -571,7 +575,7 @@ export const authPlugin = fp(
         return fail(reply, 401, 'INVALID_PIN', 'that PIN does not open this roll');
       }
 
-      // Clears this address's count on the roll; the roll-wide count stays.
+      // Forgives this address's wrong PINs on the roll. See `pinLockout.ts`.
       await recordPinSuccess(app.redis, row.id, request.ip);
 
       reply.setCookie(pinCookieName(row.id), pinFingerprint(row.id, row.pinHash), {

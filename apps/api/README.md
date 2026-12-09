@@ -506,27 +506,37 @@ It was then keyed on address plus roll, which gave an enumerator a fresh bucket
 per slug guessed; the address alone closes that, and 120 leaves room for a
 crowd.
 
-The *brute-force* limits are two wrong-PIN counters in
-`src/auth/pinLockout.ts`, both checked before any scrypt runs:
+The *brute-force* limits are three wrong-PIN counters in
+`src/auth/pinLockout.ts`, all checked before any scrypt runs:
 
-- **Per roll and address: 5 wrong PINs in 15 minutes.** That address then gets
-  429 `PIN_LOCKED` on that roll until the window ends. No other address is
-  affected. A correct PIN from the address clears its count. Guests behind one
-  venue address share the five.
+- **Per roll and address (IPv4 address or IPv6 /64): 5 wrong PINs in 15
+  minutes.** That address then gets 429 `PIN_LOCKED` on that roll until the
+  window ends. No other address is affected. Guests behind one venue address
+  share the five.
+- **Per roll and IPv6 /48 (`addressGroupKey`): 15 wrong PINs in 15 minutes.**
+  One IPv6 site holds 65 536 /64s; without this one host moving between them
+  gets a fresh five each time. The whole /48 is then refused, and only it.
+  IPv4 has no group counter.
 - **Per roll, all addresses: 50 wrong PINs in 15 minutes**, the backstop
-  against a guesser spread over many addresses. The roll then refuses every
+  against a guesser spread over many networks. The roll then refuses every
   PIN for 2 minutes, and until the window ends each further wrong PIN locks it
-  for 2 more. Only verified wrong PINs count, so it takes at least ten
-  addresses to trip. A correct PIN does not clear it.
+  for 2 more.
+
+Only verified wrong PINs count: a refused address or /48 adds nothing to the
+roll count. One /48 can put at most 15 into it and one IPv4 address at most 5,
+so tripping the roll lock takes four /48s or ten IPv4 addresses. A correct PIN
+forgives the wrong PINs its own address still has counted, on all three
+counters, and nobody else's.
 
 The roll counter used to be the only one, at ten, and anyone with the link
 could hold the PIN screen shut for every new guest with ten wrong PINs every
 fifteen minutes. The price of the change is the guess rate against a 4-digit
-PIN (the minimum length): 20 an hour from one address, at most 228 an hour
-from twelve or more, which is about 14 % of the 10 000 PINs across a six-hour
+PIN (the minimum length): 20 an hour from one IPv4 address or /64, 60 an hour
+from one /48, and at most 228 an hour from four or more /48s or twelve or more
+IPv4 addresses, which is about 14 % of the 10 000 PINs across a six-hour
 evening. A host who needs better sets a longer PIN (up to 64 characters).
 
-An attempt reserves a slot on both counters before scrypt runs and failures +
+An attempt reserves a slot on every counter before scrypt runs and failures +
 in-flight stay under each limit, so a burst of wrong guesses verifies no more
 than the limit allows, while a burst of right ones waits for a slot instead of
 taking a 429. scrypt remains defence in depth, not the request budget.
@@ -605,7 +615,8 @@ storage abuse surface, and a call with a `pin` takes a scrypt slot.
 uses `addressKey(request.ip)` (`src/net/addressKey.ts`): an IPv4 address as it
 is, an IPv4-mapped IPv6 address as its IPv4 address, and any other IPv6 address
 as its /64 (`2001:db8:1:2::/64`). One IPv6 subscriber holds a /64 or more, so
-the full address would hand it a fresh bucket per request.
+the full address would hand it a fresh bucket per request. The PIN counters
+also use `addressGroupKey`, the /48, for the same reason one level up.
 
 **Open event streams.** `StreamRegistry` (`src/events/streams.ts`) caps open
 SSE streams per process: 40 guest streams per address, 20 host streams per

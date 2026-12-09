@@ -13,6 +13,24 @@ import { isIPv4, isIPv6 } from 'node:net';
  * - Anything that does not parse is returned as it came.
  */
 export function addressKey(ip: string): string {
+  return prefixKey(ip, 4);
+}
+
+/**
+ * The coarser key for a counter that one site must not be able to multiply.
+ *
+ * An IPv6 site is commonly routed a /56 or a /48, which is 256 or 65 536 of
+ * the /64s `addressKey` tells apart. This returns the /48, e.g.
+ * `2001:db8:1::/48`. For IPv4 (and mapped IPv4) the group is the address
+ * itself, so it equals `addressKey(ip)`. Unparseable input is returned as it
+ * came.
+ */
+export function addressGroupKey(ip: string): string {
+  return prefixKey(ip, 3);
+}
+
+/** `ip` cut to its first `keep` 16-bit groups when it is IPv6; see `addressKey`. */
+function prefixKey(ip: string, keep: 3 | 4): string {
   if (isIPv4(ip)) return ip;
 
   const zone = ip.indexOf('%');
@@ -28,7 +46,8 @@ export function addressKey(ip: string): string {
   if (g0 === 0 && g1 === 0 && g2 === 0 && g3 === 0 && g4 === 0 && g5 === 0xffff) {
     return `${g6 >> 8}.${g6 & 0xff}.${g7 >> 8}.${g7 & 0xff}`;
   }
-  return `${[g0, g1, g2, g3].map((group) => group.toString(16)).join(':')}::/64`;
+  const head = groups.slice(0, keep).map((group) => group.toString(16)).join(':');
+  return `${head}::/${keep * 16}`;
 }
 
 /** The eight 16-bit groups of a valid IPv6 address, or null. */

@@ -7,9 +7,12 @@ import { loadConfig } from '../src/config';
 import {
   PIN_ADDRESS_ATTEMPT_LIMIT,
   PIN_ADDRESS_WINDOW_SECONDS,
+  PIN_GROUP_ATTEMPT_LIMIT,
+  PIN_GROUP_WINDOW_SECONDS,
   PIN_ROLL_ATTEMPT_LIMIT,
   PIN_ROLL_LOCK_SECONDS,
   pinAddressAttemptKey,
+  pinGroupAttemptKey,
   pinRollAttemptKey,
   pinRollLockKey,
 } from '../src/auth/pinLockout';
@@ -36,6 +39,7 @@ let deviceId = '';
 let rollA: { rollId: string; slug: string };
 let rollB: { rollId: string; slug: string };
 let rollC: { rollId: string; slug: string };
+let rollD: { rollId: string; slug: string };
 
 const bearer = (token: string): Record<string, string> => ({ authorization: `Bearer ${token}` });
 
@@ -82,6 +86,7 @@ beforeAll(async () => {
   rollA = await create(PIN_A);
   rollB = await create(PIN_B);
   rollC = await create(PIN_A);
+  rollD = await create(PIN_A);
 }, 60_000);
 
 afterAll(async () => {
@@ -144,21 +149,26 @@ describe('per-address PIN lockout', () => {
     expect(await app.redis.exists(pinRollLockKey(rollA.rollId))).toBe(0);
   });
 
-  it('clears the address count when a guest gets in, and keeps the roll count', async () => {
+  it('forgives an address its own wrong PINs when it gets in, and nobody else’s', async () => {
     const from = ip(3);
     const key = pinAddressAttemptKey(rollB.rollId, from);
+    const rollKey = pinRollAttemptKey(rollB.rollId);
+
+    // Somebody else's wrong PIN, which no success of `from` may forgive.
+    expect((await attempt(rollB.slug, '1111', ip(5))).statusCode).toBe(401);
 
     for (let guess = 1; guess < PIN_ADDRESS_ATTEMPT_LIMIT; guess += 1) {
       expect((await attempt(rollB.slug, '1111', from)).statusCode).toBe(401);
     }
     expect(Number(await app.redis.get(key))).toBe(PIN_ADDRESS_ATTEMPT_LIMIT - 1);
+    expect(Number(await app.redis.get(rollKey))).toBe(PIN_ADDRESS_ATTEMPT_LIMIT);
 
     const opened = await attempt(rollB.slug, PIN_B, from);
     expect(opened.statusCode).toBe(200);
     expect(await app.redis.get(key)).toBeNull();
-    expect(Number(await app.redis.get(pinRollAttemptKey(rollB.rollId)))).toBe(
-      PIN_ADDRESS_ATTEMPT_LIMIT - 1,
-    );
+    // Its four come off the roll count; the other address's one stays, with its TTL.
+    expect(Number(await app.redis.get(rollKey))).toBe(1);
+    expect(await app.redis.ttl(rollKey)).toBeGreaterThan(0);
 
     // So the next wrong answer starts a new count rather than tripping the lock.
     const after = await attempt(rollB.slug, '1111', from);
@@ -173,6 +183,55 @@ describe('per-address PIN lockout', () => {
     expect(addressTtl).toBeGreaterThan(0);
     expect(addressTtl).toBeLessThanOrEqual(PIN_ADDRESS_WINDOW_SECONDS);
     expect(await app.redis.ttl(pinRollAttemptKey(rollB.rollId))).toBeGreaterThan(0);
+  });
+});
+
+describe('per-group PIN lockout (IPv6 /48)', () => {
+  const site = randomBytes(2).readUInt16BE(0).toString(16);
+  /** One /64 of the attacker's /48 per `n`. */
+  const attacker = (n: number): string => `2001:db8:${site}:${n.toString(16)}::1`;
+  const elsewhere = `2001:db9:${site}:1::1`;
+
+  it('locks a /48 that guesses from 20 different /64s, and only that /48', async () => {
+    const codes: number[] = [];
+    for (let n = 1; n <= 20; n += 1) {
+      const res = await attempt(rollD.slug, '0000', attacker(n));
+      codes.push(res.statusCode);
+      if (res.statusCode === 429) {
+        expect(res.json()).toMatchObject({ code: 'PIN_LOCKED' });
+        const retryAfter = Number(res.headers['retry-after']);
+        expect(retryAfter).toBeGreaterThan(0);
+        expect(retryAfter).toBeLessThanOrEqual(PIN_GROUP_WINDOW_SECONDS);
+      }
+    }
+    // One wrong PIN per /64, so no address count ever passes 1: the group stops it.
+    expect(codes).toEqual([
+      ...Array.from({ length: PIN_GROUP_ATTEMPT_LIMIT - 1 }, () => 401),
+      ...Array.from({ length: 20 - PIN_GROUP_ATTEMPT_LIMIT + 1 }, () => 429),
+    ]);
+    expect(Number(await app.redis.get(pinGroupAttemptKey(rollD.rollId, attacker(1))))).toBe(
+      PIN_GROUP_ATTEMPT_LIMIT,
+    );
+
+    // Refused attempts added nothing: the roll saw 15 of its 50 and is not locked.
+    expect(Number(await app.redis.get(pinRollAttemptKey(rollD.rollId)))).toBe(
+      PIN_GROUP_ATTEMPT_LIMIT,
+    );
+    expect(await app.redis.exists(pinRollLockKey(rollD.rollId))).toBe(0);
+
+    // A /64 of that /48 that never guessed is refused, right PIN or not.
+    const fresh = await attempt(rollD.slug, PIN_A, attacker(999));
+    expect(fresh.statusCode).toBe(429);
+    expect(fresh.json()).toMatchObject({ code: 'PIN_LOCKED' });
+
+    // A second /48 and an IPv4 address with the right PIN get in.
+    expect((await attempt(rollD.slug, PIN_A, elsewhere)).statusCode).toBe(200);
+    expect((await attempt(rollD.slug, PIN_A, ip(70))).statusCode).toBe(200);
+  }, 60_000);
+
+  it('keeps no group count for IPv4', async () => {
+    expect((await attempt(rollD.slug, '0000', ip(71))).statusCode).toBe(401);
+    expect(await app.redis.get(pinGroupAttemptKey(rollD.rollId, ip(71)))).toBeNull();
   });
 });
 

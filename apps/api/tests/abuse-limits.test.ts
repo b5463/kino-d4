@@ -357,7 +357,7 @@ describe('the roll-wide PIN backstop (security review)', () => {
 
     // Under the limit: an address that never guessed still gets in.
     expect((await post(PIN, ip(13))).statusCode).toBe(200);
-    // A correct PIN does not clear the roll count.
+    // A correct PIN from an address with no wrong PINs takes nothing off the roll count.
     expect(Number(await app.redis.get(rollKey))).toBe(PIN_ROLL_ATTEMPT_LIMIT - 1);
 
     const tripping = await post('0000', ip(14));
