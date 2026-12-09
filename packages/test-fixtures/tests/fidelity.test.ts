@@ -11,7 +11,7 @@ import type {
   RuntimeStats,
   SyncBenchResponse,
 } from '@kino/kdp';
-import { MockKinoDevice, SETTINGS_0_4_9_COMMANDS, FIRMWARE_PROFILES, PROFILE_FOR_VERSION, encodeWav, SOUND_SAMPLE_RATE, DEFAULT_SCENARIOS } from '../src/index';
+import { MockKinoDevice, SETTINGS_0_4_9_COMMANDS, FIRMWARE_PROFILES, profileForVersion, encodeWav, SOUND_SAMPLE_RATE, DEFAULT_SCENARIOS } from '../src/index';
 
 let open: { transport: MockTransport; client: KinoProtocolClient }[] = [];
 
@@ -59,7 +59,7 @@ describe('profiles: 0.4.9..0.4.56 answer what the dispatcher answers', () => {
     expect(settings.filter((c) => !looks.includes(c))).toEqual([Cmd.SYNC_BENCH, Cmd.STORAGE_BENCH, Cmd.MEDIA_PIVOT]);
     expect(looks).not.toContain(Cmd.SYNC_BENCH);
     expect(looks).not.toContain(Cmd.STORAGE_BENCH);
-    expect(PROFILE_FOR_VERSION['0.4.56']).toBe('d4-settings-0-4-9');
+    expect(profileForVersion('0.4.56')).toBe('d4-settings-0-4-9');
   });
 
   it('no real profile advertises the mock-only syncBench flag', () => {

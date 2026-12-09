@@ -64,6 +64,16 @@
   color: var(--ink);
 }
 
+.c-nokino-foot-actions {
+  display: flex;
+  align-items: baseline;
+  gap: 24px;
+}
+
+.c-nokino-foot .c-nokino-dev {
+  color: var(--ink-45);
+}
+
 .c-nokino-foot button:hover {
   text-decoration: underline;
   text-underline-offset: 3px;

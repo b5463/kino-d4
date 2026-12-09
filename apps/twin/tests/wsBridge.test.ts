@@ -3,7 +3,7 @@
 // Studio's client arriving over WebSocketTransport. If HELLO answers and
 // device info flows, the carrier swap is proven transport-only.
 import { afterEach, describe, expect, it } from 'vitest';
-// eslint-disable-next-line import/no-relative-packages -- dev relay script, not a package
+// A dev relay script, not a package: the relative path is on purpose.
 import { createTwinRelay } from '../../../scripts/twin-ws-relay.mjs';
 import { bridgeTwinChannel, Cmd, KinoProtocolClient, WebSocketTransport } from '@kino/kdp';
 import type { DeviceInfo, HelloResponse } from '@kino/kdp';

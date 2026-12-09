@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { BodyConfig } from '@kino/kdp';
 import { applyConfigChecked } from '../../app/session';
-import { supports, useDeviceStore } from '../../state/deviceStore';
+import { supports, useDeviceFields } from '../../state/deviceStore';
 import { useReadOnly } from '../useReadOnly';
 import { useRowMarks } from '../shoot/useSaved';
 import type { RowMark } from '../shoot/useSaved';
@@ -21,7 +21,7 @@ export const SLEEP_OPTIONS = [
  * here because Studio sets the clock from this computer on every connect.
  */
 export function CameraSettings() {
-  const state = useDeviceStore();
+  const state = useDeviceFields('info', 'config', 'capabilities', 'capabilitiesState');
   const body = state.config?.body ?? null;
   const readOnly = useReadOnly();
   const { save, mark, retry } = useRowMarks();

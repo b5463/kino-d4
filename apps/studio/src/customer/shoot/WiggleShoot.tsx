@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { WiggleConfig, WiggleDirection } from '@kino/kdp';
 import { applyConfigChecked, getDevice, refreshDeviceInfo } from '../../app/session';
-import { allRecipes, useDeviceStore } from '../../state/deviceStore';
+import { allRecipes, useDeviceFields } from '../../state/deviceStore';
 import { playBuiltin, playWav } from '../../utils/soundFx';
 import type { BuiltinSoundId } from '../../utils/soundFx';
 import { readSound } from '../../device/sounds';
@@ -32,7 +32,7 @@ const HINT_MS = 1000;
  * direction control. Under the body: the look, the feel, More.
  */
 export function WiggleShoot({ layout, readOnly, onOpenPhotos }: { layout: ShootLayout; readOnly: boolean; onOpenPhotos: () => void }) {
-  const state = useDeviceStore();
+  const state = useDeviceFields('info', 'config', 'storage', 'sounds', 'factoryRecipes', 'customRecipes');
   const config = state.config;
   const reduced = useReducedMotion();
   const { save, mark, retry } = useRowMarks();

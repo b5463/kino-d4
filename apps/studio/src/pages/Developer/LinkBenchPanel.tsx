@@ -10,7 +10,7 @@ import { Led } from '../../components/Led';
 import { Unsupported } from '../../components/Unsupported';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { getDevice, refreshAll } from '../../app/session';
-import { useDeviceStore, supports } from '../../state/deviceStore';
+import { useDeviceFields, supports } from '../../state/deviceStore';
 import { claimDevice, releaseDevice, useBlockedBy } from '../../state/deviceBusy';
 import {
   benchStamp,
@@ -39,7 +39,7 @@ function baudLabel(baud: number): string {
 }
 
 export function LinkBenchPanel() {
-  const state = useDeviceStore();
+  const state = useDeviceFields('info', 'cameras', 'limits', 'firmwareLabel', 'capabilities', 'capabilitiesState');
   const [running, setRunning] = useState(false);
   const [current, setCurrent] = useState<number | null>(null);
   const [rung, setRung] = useState(0);

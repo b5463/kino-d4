@@ -20,7 +20,7 @@ import {
 import { clearDeviceState, pollFailed, pollSucceeded, useDeviceStore, usePollStore } from '../src/state/deviceStore';
 import { claimDevice, releaseDevice, resetDeviceBusy, useDeviceBusy } from '../src/state/deviceBusy';
 import { connectCopy } from '../src/customer/copy';
-import { recordUpdateCheck, updateLine, useUpdateCheckStore } from '../src/customer/kino/useUpdateCheck';
+import { checkForUpdateAgain, recordUpdateCheck, updateLine, useUpdateCheckStore } from '../src/customer/kino/useUpdateCheck';
 import { UPDATE_SERVER_UNREACHABLE, listFirmwareReleases } from '../src/firmware/catalog';
 import type { CatalogRelease } from '../src/firmware/catalog';
 import { statusBar } from '../src/pages/Overview/inspectorSections';
@@ -46,7 +46,9 @@ describe('1. the update check', () => {
 
   it('says up to date only when the catalog answered', () => {
     expect(updateLine(null, 'ok', '0.4.76')).toBe('KINO is up to date, 0.4.76.');
-    expect(updateLine(null, 'failed', '0.4.76')).toBe("Couldn't check for updates. KINO has 0.4.76.");
+    expect(updateLine(null, 'failed', '0.4.76')).toBe(
+      "Couldn't check for updates. Check this computer's internet, then press Check again. KINO has 0.4.76.",
+    );
     expect(updateLine(null, 'pending', '0.4.76')).not.toContain('up to date');
     expect(updateLine(release('0.5.0'), 'ok', '0.4.76')).toBe('KINO 0.5.0 is ready.');
   });
@@ -57,6 +59,20 @@ describe('1. the update check', () => {
     recordUpdateCheck({ ok: true, value: [release('0.4.76'), release('0.5.0')] }, info);
     expect(useUpdateCheckStore.getState().check).toBe('ok');
     expect(useUpdateCheckStore.getState().available?.release).toBe('0.5.0');
+  });
+
+  it('asks the catalog again when Check again is pressed after a failed check', async () => {
+    const full = { ...info, hardware: 'D4-V1', protocol: 1 } as DeviceInfo;
+    useDeviceStore.setState({ info: full });
+    recordUpdateCheck({ ok: false, error: UPDATE_SERVER_UNREACHABLE }, full);
+    const fetched = vi.fn(async () => new Response('bad gateway', { status: 502 }));
+    vi.stubGlobal('fetch', fetched);
+    checkForUpdateAgain();
+    // Pending while it asks: the row must not keep saying the old failure.
+    expect(useUpdateCheckStore.getState()).toMatchObject({ check: 'pending', serial: 'KD4-0412' });
+    await vi.waitFor(() => expect(useUpdateCheckStore.getState().check).toBe('failed'));
+    expect(fetched).toHaveBeenCalledTimes(1);
+    clearDeviceState();
   });
 
   it('turns a 502 and a dead network into one plain line with the cause as detail', async () => {

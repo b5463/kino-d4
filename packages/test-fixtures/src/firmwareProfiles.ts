@@ -426,18 +426,18 @@ export const FIRMWARE_PROFILES: Record<FirmwareProfileId, FirmwareProfile> = {
   },
   'd4-settings-0-4-9': {
     id: 'd4-settings-0-4-9',
-    label: 'CURRENT FIRMWARE 0.4.77 — settings reach the hardware',
+    label: 'CURRENT FIRMWARE 0.4.78 — settings reach the hardware',
     simulatedFuture: false,
     /* This profile covers every release from 0.4.9 up to the current
-     * firmware/VERSION (see PROFILE_FOR_VERSION) — one of them (0.4.73) added a KDP
-     * command or a capability — so it reports the newest of them, which is
+     * firmware/VERSION (the last range of PROFILE_FOR_VERSION) — one of them
+     * (0.4.73) added a KDP command — so it reports the newest of them, which is
      * what a camera flashed with today's build answers. Bump alongside
      * firmware/VERSION. */
-    p4Fw: '0.4.77',
+    p4Fw: '0.4.78',
     /* The node image is built from the same firmware/VERSION, so a camera
      * node on this body reports the same version — 0.4.9 was the first
      * release where the node has work of its own to do (NL_CMD_SENSOR). */
-    camFw: '0.4.77',
+    camFw: '0.4.78',
     /* Unchanged: one node is jumpered to the bench harness. Per-camera
      * exposure reaches the one sensor that is wired. */
     camsOnline: [true, false, false, false],
@@ -455,8 +455,8 @@ export const FIRMWARE_PROFILES: Record<FirmwareProfileId, FirmwareProfile> = {
      * capabilities it does not have yet (labelled SIMULATED FUTURE wherever
      * they surface), and the version a body reports is the build's. Bump
      * alongside firmware/VERSION. */
-    p4Fw: '0.4.77',
-    camFw: '0.4.77',
+    p4Fw: '0.4.78',
+    camFw: '0.4.78',
     camsOnline: [true, true, true, true],
     capabilities: null,
     maxUartBaud: 5_000_000,
@@ -487,242 +487,65 @@ export function profileById(id: string | null | undefined): FirmwareProfile | un
 }
 
 /**
- * Installed-artifact version → profile. Flashing the real repository build
- * (firmware/VERSION) onto the Twin makes it behave like that firmware —
- * including losing the FW_* surface itself, exactly as the physical M1B
- * build would.
+ * Installed-artifact version → profile, by range. Flashing the real
+ * repository build (firmware/VERSION) onto the Twin makes it behave like that
+ * firmware — including losing the FW_* surface itself, exactly as the
+ * physical M1B build would.
+ *
+ * Each row is the first release a profile describes; the profile holds until
+ * the next row's `from`. Ascending order. A patch release that adds no KDP
+ * command and no capability needs no row: it falls in the last range, which
+ * is why a firmware bump no longer touches this list. Add a row only together
+ * with a new profile.
+ *
+ * The last range is open only along its own minor line (0.4.x today). A new
+ * minor or major is where commands and capabilities arrive, so it resolves to
+ * nothing until it gets a row — the same answer the per-release table gave an
+ * unlisted version, and what keeps the 0.5.0 demo update package from turning
+ * the full simulated device into today's firmware.
+ *
+ * The last range is long because everything since 0.4.9 is behaviour behind
+ * surfaces that were already on the wire, with three exceptions the profile
+ * records itself: MEDIA_PIVOT (0.4.73) is in SETTINGS_0_4_9_COMMANDS, and the
+ * whitelist lags the body on FW_BEGIN..FW_STATUS (0.4.58), the maintenance
+ * pair and FACTORY_RESET (0.4.62) and the Screen group (0.4.63) — d4-sim-full
+ * answers those. What each release changed is in firmware/CHANGELOG.md.
  */
-export const PROFILE_FOR_VERSION: Record<string, FirmwareProfileId> = {
-  '0.1.0': 'd4-m1b',
-  '0.2.0': 'd4-body-0-2',
-  '0.3.0': 'd4-capture-0-3',
-  '0.4.0': 'd4-roll-0-4',
-  '0.4.1': 'd4-roll-0-4',
-  '0.4.2': 'd4-roll-0-4',
-  '0.4.3': 'd4-roll-0-4',
-  '0.4.4': 'd4-roll-0-4',
-  '0.4.5': 'd4-roll-0-4',
-  '0.4.6': 'd4-roll-0-4',
-  '0.4.7': 'd4-roll-0-4',
-  '0.4.8': 'd4-looks-0-4-8',
-  '0.4.9': 'd4-settings-0-4-9',
-  // 0.4.10 adds no KDP command and no capability. Its changes are behaviour
-  // behind existing surfaces (the viewfinder no longer overwrites the look's
-  // JPEG quality, bounded TX writes, the boot sweep budget) plus the additive
-  // GET_RUNTIME_STATS protocol.droppedTxFrames field, which the profile does
-  // not model — so it maps onto the 0.4.9 profile the same way 0.4.1..0.4.7
-  // map onto d4-roll-0-4.
-  '0.4.10': 'd4-settings-0-4-9',
-  // 0.4.11 is the gallery order index and DELETE ALL PHOTOS (#147) - all of
-  // it device-side UI and card layout, no KDP command and no capability, so
-  // it maps onto the 0.4.9 profile like 0.4.10 does.
-  '0.4.11': 'd4-settings-0-4-9',
-  // 0.4.12 fixes three 0.4.11 gallery defects found on the bench (a dropped
-  // capture note, index-write card thrash under photography, a sleepless task
-  // loop). Same surface, same profile.
-  '0.4.12': 'd4-settings-0-4-9',
-  // 0.4.13 is node-only (#149): a photograph is served only from a frame
-  // armed after the last encoding-register write. No KDP surface change.
-  '0.4.13': 'd4-settings-0-4-9',
-  // 0.4.14 puts the upload record in the capture-delete list, so deleting a
-  // queued capture no longer leaves its folder behind. Card behaviour only.
-  '0.4.14': 'd4-settings-0-4-9',
-  // 0.4.15 is the device-screen relayout (#151) - drawing only, no KDP
-  // surface, no capability. Same profile.
-  '0.4.15': 'd4-settings-0-4-9',
-  // 0.4.16 is the Win98 chrome system (#152) - bevels, group boxes, wells,
-  // focus and press states. Drawing only, same profile.
-  '0.4.16': 'd4-settings-0-4-9',
-  // 0.4.17 finishes the shooting screen (#153): a real back button, a status
-  // bar carrying mode/flash/look/live count. Drawing only, same profile.
-  '0.4.17': 'd4-settings-0-4-9',
-  // 0.4.18 stops the camera lying about itself (#140, D21, D22): the STALLED
-  // line reports on an edge, a card refusal names its holder, refused preview
-  // frames are counted, and GET_MODES derives availability instead of
-  // hardcoding it. Additive response fields only, so the same profile.
-  '0.4.18': 'd4-settings-0-4-9',
-  // 0.4.19: every camera channel answers CAMERA_STATUS for itself (#151-era
-  // stub removed), and the OV3660 gain ceiling is written in the sensor's
-  // 1/16-step units instead of the enum, which had capped AGC at 0.19x and
-  // made every frame near-black (#156). Behaviour only, same profile.
-  '0.4.19': 'd4-settings-0-4-9',
-  // 0.4.20: the photo screen plays a wigglegram (#160), and the bench capture
-  // path reaches all four channels (#159, committed unbumped by a concurrent
-  // session and carried here). Device-side only, same profile.
-  '0.4.20': 'd4-settings-0-4-9',  // 0.4.21: wiggle playback aligns each frame by its META calibration offset
-  // and crossfades the steps (#161); also repairs #162's build break. Device
-  // side only, same profile.
-  '0.4.21': 'd4-settings-0-4-9',
-  // 0.4.22: the crossfade is a short front-loaded fade, not a whole-dwell
-  // dissolve - the snap is back (#161). Device side only, same profile.
-  '0.4.22': 'd4-settings-0-4-9',
-  // 0.4.23: hard cuts, no crossfade at all; wiggle defaults 10 fps / continuous
-  // to match the reference reel (#161). Device side only, same profile.
-  '0.4.23': 'd4-settings-0-4-9',
-  // 0.4.24: SET_CONFIG roll.credentials reaches roll_state (Studio provisioning
-  // actually provisions) and NETWORK_SET joins a saved auto-join network at
-  // once. Device side only, same profile.
-  '0.4.24': 'd4-settings-0-4-9',
-  // 0.4.25: the C6 recovery reserve is taken at the top of app_main, before the
-  // camera links, capture, display and UI fragment internal DMA RAM (#162).
-  // Device side only, same profile.
-  '0.4.25': 'd4-settings-0-4-9',
-  // 0.4.27: the early reserve goes (it boot-looped 0.4.25) and task-only
-  // statics move to PSRAM so internal RAM has real headroom (#162). Device side
-  // only, same profile.
-  '0.4.27': 'd4-settings-0-4-9',  // 0.4.28: four-camera link tails stop being lost (RX threshold, card writes
-  // after the transfers), quad detail view, panic audit fixes (#158 #163).
-  // Device side only, same profile.
-  '0.4.28': 'd4-settings-0-4-9',
-  // 0.4.29: the Roll queue uploads the cameras a capture holds (frameSlots from
-  // META), not C1..C<frameCount>; a set with a middle camera dark now leaves
-  // the body (#164). Device side only, same profile.
-  '0.4.29': 'd4-settings-0-4-9',
-  // 0.4.30: the nodes timestamp the SYNC_OUT edge and the capture reply / META
-  // carry syncSeq, syncEdgeUs, syncToFrameUs, syncClass - measurement only,
-  // nothing in the sensor path changes (#165). Device side only, same profile.
-  '0.4.30': 'd4-settings-0-4-9',
-  // 0.4.31: SYNC_BENCH (0x46) implemented as the edge-integrity instrument, a
-  // 10 ms dead time on the node's sync input with the raw edge count kept
-  // beside the accepted one, and sync attribution against the pulses actually
-  // fired rather than a bare +1 (#165). Device side only, same profile.
-  '0.4.31': 'd4-settings-0-4-9',
-  // 0.4.36: reconciliation is a resumable window on the card rather than a
-  // prefix of it, so a capture past the 512-directory bound is discoverable
-  // (#167); the reader that decides a capture's Roll provenance uses the same
-  // 4 KB bound as the frame-list reader, and an unreadable META is its own
-  // answer rather than "names no Roll", which had retired every four-camera
-  // capture that reached reconciliation (#168); a settled job leaves the RAM
-  // list even when its record write was refused (#166). UPLOAD_QUEUE_STATUS
-  // gains cardPending and scanComplete. Device side only, same profile.
-  '0.4.32': 'd4-settings-0-4-9',
-  '0.4.33': 'd4-settings-0-4-9',
-  '0.4.34': 'd4-settings-0-4-9',
-  '0.4.35': 'd4-settings-0-4-9',
-  '0.4.36': 'd4-settings-0-4-9',
-  '0.4.37': 'd4-settings-0-4-9',
-  // 0.4.38: camnode only - a photograph must be armed after the command that
-  // asked for it, not merely after the last encoding change, so freshness no
-  // longer depends on whether a UI happens to be draining the preview queue.
-  // No KDP, settings or protocol change.
-  '0.4.38': 'd4-settings-0-4-9',
-  // 0.4.39: the card's photograph count is one authoritative walk - a capture
-  // directory holding a committed META.JSON is one photograph - instead of the
-  // gallery list's 240-capped total, and MEDIA_LIST reports it as `total`.
-  // media_meta's buffer grows past a four-camera META. Same profile.
-  '0.4.39': 'd4-settings-0-4-9',
-  // 0.4.40: the media count never waits for the card and yields it back to a
-  // capture, and it recounts at most once every five seconds - 0.4.39 walked
-  // the card from the draw path on every redraw. Same profile.
-  '0.4.40': 'd4-settings-0-4-9',
-  // 0.4.41: MEDIA_LIST and the Photos row answer from the persisted order
-  // index instead of walking the card; the index holds every capture (cap
-  // 240 -> 4096, arrays in PSRAM); `total` is the counted valid-photograph
-  // figure. Same profile.
-  '0.4.41': 'd4-settings-0-4-9',
-  // 0.4.42: Delete All removes exactly the indexed photographs, tells the
-  // upload queue about each one first, and writes the empty index when done;
-  // the gallery walk only indexes folders holding a committed META.JSON.
-  // Same profile.
-  '0.4.42': 'd4-settings-0-4-9',
-  // 0.4.43: single delete tells the upload queue; the ROLL screen counts
-  // the index and the card, not a 32-entry window; parked-for-network jobs
-  // resume by themselves; serverReachable is what the server said. Same
-  // profile.
-  '0.4.43': 'd4-settings-0-4-9',
-  // 0.4.44: the restart and shut-down dialogs speak to the owner. Same profile.
-  '0.4.44': 'd4-settings-0-4-9',
-  // 0.4.45: the capture task gets the stack the physical shutter path needs
-  // (6 KB overflowed by 48 bytes); boot logs the last panic. Same profile.
-  '0.4.45': 'd4-settings-0-4-9',
-  // 0.4.46: the gallery says in the KDP log when it rebuilds, verifies or
-  // cannot write its index. Same profile.
-  '0.4.46': 'd4-settings-0-4-9',
-  // 0.4.47: the gallery verifies its index against the card at boot (the
-  // 0.4.45 edit that was meant to do this never reached the file). Same profile.
-  '0.4.47': 'd4-settings-0-4-9',
-  // 0.4.48: the ROLL screen speaks to a guest - address under the QR, one lamp
-  // word, one big count, and only the upload lines that matter. Same profile.
-  '0.4.48': 'd4-settings-0-4-9',
-  // 0.4.49: the ROLL column spaced over its height. Same profile.
-  '0.4.49': 'd4-settings-0-4-9',
-  // 0.4.50: the gallery and the photograph screen give the panel to the
-  // pictures - 252x189 tiles with the facts on the tile and paging in the
-  // header, a 600x450 well that is an exact sixth of a frame. Same profile.
-  '0.4.50': 'd4-settings-0-4-9',
-  // 0.4.52: the camera reports its queue to the host and re-inits an upload
-  // session the server has forgotten. Nothing on the settings surface moved.
-  '0.4.52': 'd4-settings-0-4-9',
-  '0.4.53': 'd4-settings-0-4-9',
-  // 0.4.55: the audit pass. A capture document finally carries `look`, the
-  // host-log buffer stops reading past its own stack frame, an http API base
-  // needs an explicit build flag, and the decoder counts one resync per
-  // discarded frame. Nothing on the settings surface moved.
-  '0.4.55': 'd4-settings-0-4-9',
-  // 0.4.56: GET_DEVICE_INFO/GET_RUNTIME_STATS report all four camera channels;
-  // SOUND_BEGIN validates the name (BAD_NAME). Device side only, same profile.
-  '0.4.56': 'd4-settings-0-4-9',
-  // 0.4.57: the on-device UI audit - contrast, control edges, 44 px targets,
-  // severity words, a splash a press can cut. Screen only, same profile.
-  '0.4.57': 'd4-settings-0-4-9',
-  // 0.4.58: the on-device UI laid out for the hand that holds the shutter -
-  // chrome on the thumb's side, the shoot card on the right, the menu in two
-  // columns, thumb-sized targets, body.hand. Screen only, same profile.
-  '0.4.58': 'd4-settings-0-4-9',
-  '0.4.59': 'd4-settings-0-4-9',
-  // 0.4.60: the on-device UI in MAO pink with a launch shade, one control,
-  // one spacing grid, smooth marks, and the copy held to the glass (#234,
-  // #235). Screen only, same profile.
-  '0.4.60': 'd4-settings-0-4-9',
-  // 0.4.61: the on-device UI behaviour pass - the review shutter, no
-  // long-press timer, truthful readings, the dead-pane restart and the card
-  // pill, the four cells as the four lenses, moves by hand, the TIMER panel
-  // (#237). Screen only, same profile.
-  '0.4.61': 'd4-settings-0-4-9',
-  // 0.4.62: update safety (#242) - ENTER_MAINTENANCE and EXIT_MAINTENANCE
-  // answer, the shutter waits for an update, an abandoned session or
-  // maintenance ends by itself, GET_CONFIG copies under the lock, and an
-  // image built with rollback off fails to configure. The two maintenance
-  // commands are new on the wire; this profile's whitelist already lags the
-  // body on FW_BEGIN..FW_STATUS (0.4.58) and FACTORY_RESET, and lags it on
-  // these two as well. d4-sim-full answers all of them.
-  '0.4.62': 'd4-settings-0-4-9',
-  // 0.4.63: internal SRAM (#244), the screen over KDP (#246), honest glass
-  // and faster review (#247), the new start and the ODD JOBS mark (#245).
-  // GET_SCREEN, SCREEN_PLATE, UI_TAP and UI_KEY are new on the wire and the
-  // body reports screenControl true; this profile reports it false and its
-  // whitelist lags the body on these four as well. d4-sim-full answers them.
-  '0.4.63': 'd4-settings-0-4-9',
-  '0.4.64': 'd4-settings-0-4-9',
-  '0.4.65': 'd4-settings-0-4-9',
-  '0.4.66': 'd4-settings-0-4-9',
-  '0.4.67': 'd4-settings-0-4-9',
-  '0.4.68': 'd4-settings-0-4-9',
-  '0.4.69': 'd4-settings-0-4-9',
-  '0.4.70': 'd4-settings-0-4-9',
-  // 0.4.71: every wigglegram measured on the camera, the face pinned, the
-  // vertical axis held (#230). Player only, same profile.
-  '0.4.71': 'd4-settings-0-4-9',
-  // 0.4.72: the measurement says in the log when it starts and when it could
-  // not (#230). Player only, same profile.
-  '0.4.72': 'd4-settings-0-4-9',
-  // 0.4.73: a tap on the review pins the wigglegram (META.JSON pivot,
-  // MEDIA_PIVOT 0x76), the one-lens finder with the pin box and the depth
-  // word, the live debug view (#272). shoot.finder is firmware-only (D26);
-  // same profile.
-  '0.4.73': 'd4-settings-0-4-9',
-  // 0.4.74: the node keeps a photograph small enough to arrive whole in a
-  // dark scene and answers inside the body's timeout when it cannot (#274).
-  // Node link only; no KDP change, same profile.
-  '0.4.74': 'd4-settings-0-4-9',
-  // 0.4.75: the audit pass (#283). BAD_REQUEST for a non-JSON payload,
-  // BUSY for REBOOT during a capture, BAD_OFFSET for a sound gap: replies
-  // the protocol already defines. No new command, same profile.
-  '0.4.75': 'd4-settings-0-4-9',
-  // 0.4.76: second audit pass and the ui.c split (#283). REBOOT takes an
-  // optional force flag; replies are ones the protocol already defines.
-  '0.4.76': 'd4-settings-0-4-9',
-  // 0.4.77: review fixes (#283). Image confirm waits for a HELLO or 45 s,
-  // the Roll token is bound to its API origin. No KDP shape changed.
-  '0.4.77': 'd4-settings-0-4-9',
-};
+export const PROFILE_FOR_VERSION: readonly { from: string; profile: FirmwareProfileId }[] = [
+  { from: '0.1.0', profile: 'd4-m1b' },
+  { from: '0.2.0', profile: 'd4-body-0-2' },
+  { from: '0.3.0', profile: 'd4-capture-0-3' },
+  { from: '0.4.0', profile: 'd4-roll-0-4' },
+  { from: '0.4.8', profile: 'd4-looks-0-4-8' },
+  { from: '0.4.9', profile: 'd4-settings-0-4-9' },
+];
+
+function parseVersion(version: string): [number, number, number] | null {
+  const m = /^(\d+)\.(\d+)\.(\d+)$/.exec(version);
+  return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+}
+
+function compareVersions(a: [number, number, number], b: [number, number, number]): number {
+  return a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+}
+
+/**
+ * The profile a firmware version behaves as: the last range starting at or
+ * below it. A newer patch of the newest row's minor line resolves to the
+ * newest profile. Undefined for a version older than the first row, for a
+ * minor or major past the newest row, and for anything that is not plain
+ * `major.minor.patch` — the caller then leaves the profile alone, as it did
+ * for a version the old per-release table did not list.
+ */
+export function profileForVersion(version: string): FirmwareProfileId | undefined {
+  const v = parseVersion(version);
+  if (!v) return undefined;
+  let found: { from: [number, number, number]; profile: FirmwareProfileId; last: boolean } | undefined;
+  PROFILE_FOR_VERSION.forEach((row, i) => {
+    const from = parseVersion(row.from);
+    if (from && compareVersions(v, from) >= 0) found = { from, profile: row.profile, last: i === PROFILE_FOR_VERSION.length - 1 };
+  });
+  if (!found) return undefined;
+  if (found.last && (v[0] !== found.from[0] || v[1] !== found.from[1])) return undefined;
+  return found.profile;
+}

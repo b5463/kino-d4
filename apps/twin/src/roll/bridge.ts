@@ -47,6 +47,8 @@ export interface RollBridgeState {
   uploaded: number;
   lastError: string | null;
   busy: boolean;
+  /** A provisioning token is held in memory for the next registration. Never the token itself. */
+  tokenTyped: boolean;
 }
 
 const STORAGE_KEY = 'kino-twin-roll-bridge';
@@ -90,6 +92,7 @@ export const useRollBridge = create<RollBridgeState>(() => ({
   uploaded: 0,
   lastError: null,
   busy: false,
+  tokenTyped: false,
 }));
 
 // ponytail: the queue lives in memory only — it exists to survive a Roll
@@ -188,12 +191,52 @@ async function sha256Hex(bytes: Uint8Array): Promise<string> {
 declare const __KINO_DEV_PROVISIONING_TOKEN__: string | null;
 
 /**
- * The token registration is sent with (issue #146): the dev default under
- * `vite dev`, else none. A build never carries one: anything inlined into the
- * bundle is public, so there is no env path for it.
+ * The token registration is sent with (issue #146): the one typed into the
+ * panel, else the dev default under `vite dev`, else none. A build never
+ * carries one: anything inlined into the bundle is public, so there is no env
+ * path for it. A built Twin registers with a token typed at runtime.
  */
-export function provisioningToken(devDefault: string | null): string | null {
+export function provisioningToken(devDefault: string | null, typed: string | null = null): string | null {
+  if (typeof typed === 'string' && typed.trim() !== '') return typed.trim();
   return typeof devDefault === 'string' && devDefault.trim() !== '' ? devDefault : null;
+}
+
+/**
+ * The token typed into the Roll panel. Module memory only: it is not written
+ * to localStorage, not put in the store (the store is readable from devtools
+ * and from any subscriber), and it is dropped once registration succeeds.
+ */
+let typedProvisioningToken: string | null = null;
+
+export function setProvisioningToken(token: string): void {
+  typedProvisioningToken = token.trim() === '' ? null : token.trim();
+  useRollBridge.setState({ tokenTyped: typedProvisioningToken !== null });
+}
+
+/** True when this bundle has the dev default, so the panel asks for nothing. */
+export function hasBuiltInProvisioningToken(): boolean {
+  return provisioningToken(__KINO_DEV_PROVISIONING_TOKEN__) !== null;
+}
+
+/**
+ * True when `serverUrl` may be sent a typed provisioning token: https, or
+ * http to this machine. The token mints device credentials for the whole
+ * server, so it does not go out in clear text. An empty URL is the page's
+ * own origin and is judged as that.
+ */
+export function mayReceiveProvisioningToken(
+  serverUrl: string,
+  pageHref: string | undefined = typeof window === 'undefined' ? undefined : window.location.href,
+): boolean {
+  let url: URL;
+  try {
+    url = new URL(serverUrl === '' ? '/' : serverUrl, pageHref);
+  } catch {
+    return false;
+  }
+  if (url.protocol === 'https:') return true;
+  const local = url.hostname === 'localhost' || url.hostname === '127.0.0.1' || url.hostname === '[::1]';
+  return url.protocol === 'http:' && local;
 }
 
 /** Register once, then reuse; the token never leaves localStorage. */
@@ -204,9 +247,12 @@ async function ensureRegistered(): Promise<{ deviceId: string; deviceToken: stri
   }
   // Registration is gated (issue #146). The Twin bridge is a dev tool
   // speaking to a dev API; a build without a token does not ask.
-  const token = provisioningToken(__KINO_DEV_PROVISIONING_TOKEN__);
+  const token = provisioningToken(__KINO_DEV_PROVISIONING_TOKEN__, typedProvisioningToken);
   if (token === null) {
-    throw new Error('No provisioning token in this build. Registering from a built Twin is not supported; run the Twin under vite dev.');
+    throw new Error('This Twin is not registered with the Roll server. Type the server\'s provisioning token in PROVISIONING TOKEN, then try again.');
+  }
+  if (typedProvisioningToken !== null && !mayReceiveProvisioningToken(useRollBridge.getState().serverUrl)) {
+    throw new Error('The provisioning token is sent only over https://, or over http:// to localhost. Change SERVER, then try again.');
   }
   const serial = persisted.serial ?? `KD4-TWIN-${crypto.randomUUID().slice(0, 12)}`;
   const credential = await api<{ deviceId: string; deviceToken: string }>(
@@ -218,7 +264,9 @@ async function ensureRegistered(): Promise<{ deviceId: string; deviceToken: stri
     ),
   );
   savePersisted({ serial, ...credential });
-  useRollBridge.setState({ deviceId: credential.deviceId });
+  // Used once: the device credential is what every later call carries.
+  typedProvisioningToken = null;
+  useRollBridge.setState({ deviceId: credential.deviceId, tokenTyped: false });
   return credential;
 }
 
@@ -454,4 +502,5 @@ export function resetRollBridgeForTests(): void {
   retryTimer = null;
   attachedDevice = null;
   detachTelemetry = null;
+  typedProvisioningToken = null;
 }

@@ -11,7 +11,7 @@ import { Led } from '../../components/Led';
 import { SegField } from '../../components/fields';
 import { Unsupported } from '../../components/Unsupported';
 import { getDevice } from '../../app/session';
-import { useDeviceStore, supports } from '../../state/deviceStore';
+import { useDeviceFields, supports } from '../../state/deviceStore';
 import { claimDevice, releaseDevice, useBlockedBy } from '../../state/deviceBusy';
 import {
   benchStamp,
@@ -58,7 +58,7 @@ const range = (v: number[]): [number, number] => [
 const spread = (v: number[]) => Math.round(Math.max(...v) - Math.min(...v));
 
 export function TimingBench() {
-  const state = useDeviceStore();
+  const state = useDeviceFields('info', 'firmwareLabel', 'capabilities', 'capabilitiesState');
   const [runs, setRuns] = useState(10);
   const [running, setRunning] = useState(false);
   const [progress, setProgress] = useState(0);

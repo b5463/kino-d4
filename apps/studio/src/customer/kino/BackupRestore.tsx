@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { getDevice, refreshCalibration, refreshConfig, refreshDeviceInfo, refreshRecipes, refreshSounds } from '../../app/session';
 import { blockedBy, claimDevice, releaseDevice } from '../../state/deviceBusy';
-import { supports, useDeviceStore } from '../../state/deviceStore';
+import { supports, useDeviceFields } from '../../state/deviceStore';
 import { backupFilename, base64ToBytes, buildBackup, bytesToBase64, validateBackup } from '../../device/backup';
 import type { BackupSound, KinoBackup } from '../../device/backup';
 import { readSound, uploadSound } from '../../device/sounds';
@@ -18,7 +18,7 @@ const OWNER = 'restore';
  * words. The writes take the link's claim like every long operation.
  */
 export function BackupRestore() {
-  const state = useDeviceStore();
+  const state = useDeviceFields('info', 'config', 'calibration', 'sounds', 'customRecipes', 'capabilities', 'capabilitiesState');
   const readOnly = useReadOnly();
   const [note, setNote] = useState<string | null>(null);
   const [pending, setPending] = useState<KinoBackup | null>(null);

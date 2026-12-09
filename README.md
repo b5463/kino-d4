@@ -63,7 +63,9 @@ npm run build -w @kino/studio -w @kino/twin
 npm run preview:all
 ```
 
-Open <http://localhost:4400/studio/>, then open <http://localhost:4400/dev/twin/> in a second tab and press **CONNECT KINO TWIN** back in Studio. KINO Twin is the simulated camera: it speaks the same protocol as hardware, so Studio exercises its full interface without a D4 on the bench.
+Open <http://localhost:4400/studio/?dev=1>, then open <http://localhost:4400/dev/twin/> in a second tab and press **CONNECT KINO TWIN** back in Studio. KINO Twin is the simulated camera: it speaks the same protocol as hardware, so Studio exercises its full interface without a D4 on the bench.
+
+A plain <http://localhost:4400/studio/> opens the simple shell an owner gets: photos, the shutter, the update and the Roll. `?dev=1` opens the full workbench for one visit; the **Developer mode** switch in the simple shell does the same and is remembered. `?twin=1` makes the simple shell offer the simulated camera.
 
 Both apps must be served from one origin, as `preview:all` does: the bridge between them is a `BroadcastChannel`. To run them on separate dev servers instead, start `npm run twin:relay` and open Twin with `?ws=1`; Studio offers the bridge automatically in a dev build.
 

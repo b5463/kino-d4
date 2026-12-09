@@ -3,7 +3,7 @@ import { Icon } from '../../components/Icon';
 import { ApplyBar } from '../../components/ApplyBar';
 import { WiggleViz } from '../../components/WiggleViz';
 import { SegField, SelectField, SliderField, ToggleField } from '../../components/fields';
-import { useDeviceStore, allRecipes, supports } from '../../state/deviceStore';
+import { useDeviceFields, allRecipes, supports } from '../../state/deviceStore';
 import { FlashNotFittedNote } from '../../components/FlashNote';
 import { withNotReadHint } from '../../utils/firmwareHints';
 import { useDraft } from '../../hooks/useDraft';
@@ -37,7 +37,7 @@ function speedLabel(fps: number): string {
 }
 
 export function WigglePage() {
-  const state = useDeviceStore();
+  const state = useDeviceFields('config', 'limits', 'firmwareLabel', 'factoryRecipes', 'customRecipes', 'capabilities', 'capabilitiesState');
   const config = state.config;
   const { draft, dirty, changes, changedFields, patch, discard, rebase } = useDraft<WiggleConfig>(
     config?.wiggle ?? null,

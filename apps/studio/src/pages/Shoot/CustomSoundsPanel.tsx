@@ -3,7 +3,7 @@ import { Panel } from '../../components/Panel';
 import { Button } from '../../components/Button';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { Unsupported } from '../../components/Unsupported';
-import { useDeviceStore, supports } from '../../state/deviceStore';
+import { useDeviceFields, supports } from '../../state/deviceStore';
 import { getDevice, refreshSounds, refreshConfig } from '../../app/session';
 import { dropSound, readSound, uploadSound, SoundUploadCancelled, SoundUploadHandle } from '../../device/sounds';
 import { playWav, prepareSoundFile, soundIdFromName, soundNameFromFile } from '../../utils/soundFx';
@@ -13,7 +13,7 @@ import type { SoundInfo } from '@kino/kdp';
 // above (draft + apply), everything here writes to the device immediately —
 // same contract as the Looks page.
 export function CustomSoundsPanel() {
-  const state = useDeviceStore();
+  const state = useDeviceFields('config', 'sounds', 'soundLimits', 'firmwareLabel', 'capabilities', 'capabilitiesState');
   const sounds = state.sounds;
   const limits = state.soundLimits;
   const volume = state.config?.shoot.volume ?? 6;

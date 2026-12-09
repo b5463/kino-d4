@@ -14,6 +14,7 @@ import { useConnectionStore } from '../state/connectionStore';
 import { supports, supportsRollUpload, useDeviceStore } from '../state/deviceStore';
 import { usePrefs, setDensity, setDeveloperMode } from '../state/prefs';
 import { emitUi } from '../state/uiBus';
+import { setDeveloperShell, wantsService } from './shell';
 import { useNavRequest } from '../state/navRequest';
 import { blockedBy } from '../state/deviceBusy';
 import { useDraftStore } from '../state/draftStore';
@@ -243,7 +244,14 @@ export function App() {
   const gear: MenuCommand[] = [
     { label: 'Compact Density', checked: density === 'compact', action: () => setDensity('compact') },
     { label: 'Comfortable Density', checked: density === 'comfortable', action: () => setDensity('comfortable') },
+    // The bench pages inside this shell. Not the switch that opened this
+    // shell: that one is Simple View, below.
     { label: 'Developer Mode', separatorAbove: true, checked: developerMode, action: () => setDeveloperMode(!developerMode) },
+    // Back to the shell a plain visit opens. A page load; Service has its
+    // own way back in the band, so the item is left out there.
+    ...(wantsService(window.location.pathname, window.location.search)
+      ? []
+      : [{ label: 'Simple View', separatorAbove: true, action: () => setDeveloperShell(false) }]),
     { label: 'About KINO Studio…', separatorAbove: true, action: () => setAboutOpen(true) },
   ];
 

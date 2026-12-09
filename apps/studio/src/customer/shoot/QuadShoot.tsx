@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { CamId, QuadConfig, SlotColorMode } from '@kino/kdp';
 import { CAM_IDS } from '@kino/kdp';
 import { applyConfigChecked } from '../../app/session';
-import { allRecipes, useDeviceStore } from '../../state/deviceStore';
+import { allRecipes, useDeviceFields } from '../../state/deviceStore';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import type { Recipe } from '../../recipes/recipeTypes';
 import { KinoFront } from '../physical/KinoFront';
@@ -37,7 +37,7 @@ interface Traveller {
  * they land. At rest there is no accent anywhere.
  */
 export function QuadShoot({ layout, readOnly, onOpenPhotos }: { layout: ShootLayout; readOnly: boolean; onOpenPhotos: () => void }) {
-  const state = useDeviceStore();
+  const state = useDeviceFields('info', 'config', 'storage', 'factoryRecipes', 'customRecipes');
   const config = state.config;
   const reduced = useReducedMotion();
   const { save, mark, retry } = useRowMarks();

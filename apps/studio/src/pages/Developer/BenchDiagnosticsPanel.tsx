@@ -11,7 +11,7 @@ import type {
 import { Panel } from '../../components/Panel';
 import { Button } from '../../components/Button';
 import { Unsupported } from '../../components/Unsupported';
-import { useDeviceStore } from '../../state/deviceStore';
+import { useDeviceFields } from '../../state/deviceStore';
 import { claimDevice, releaseDevice, useBlockedBy } from '../../state/deviceBusy';
 import { getDevice } from '../../app/session';
 import { benchStamp, putBenchResult, useBenchResult } from '../../state/benchResults';
@@ -67,7 +67,7 @@ export function StorageBenchReadout({ entry }: { entry: BenchEntry<StorageBenchR
 }
 
 export function BenchDiagnosticsPanel() {
-  const state = useDeviceStore();
+  const state = useDeviceFields('capabilities', 'firmwareLabel');
   const hasBench = state.capabilities?.benchDiagnostics === true;
 
   const [busy, setBusy] = useState<BenchAction | null>(null);

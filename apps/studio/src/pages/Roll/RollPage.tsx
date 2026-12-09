@@ -4,7 +4,7 @@ import { Button } from '../../components/Button';
 import { Unsupported } from '../../components/Unsupported';
 import { KinoUnsupportedError } from '@kino/kdp';
 import { getDevice, isSimulated } from '../../app/session';
-import { supports, supportsRollUpload, useDeviceStore } from '../../state/deviceStore';
+import { supports, supportsRollUpload, useDeviceFields } from '../../state/deviceStore';
 import {
   forgetCreatedRoll,
   putRollLinks,
@@ -43,7 +43,7 @@ function message(err: unknown): string {
  * queue; Studio only reads them back and writes what the user typed.
  */
 export function RollPage() {
-  const state = useDeviceStore();
+  const state = useDeviceFields('info', 'config', 'firmwareLabel', 'capabilities', 'capabilitiesState');
   const supported = supportsRollUpload(state);
   // The same gates the session poller uses (`pollNetworkRoll`). This page
   // used to send NETWORK_STATUS and ROLL_STATUS regardless, so a firmware

@@ -170,7 +170,10 @@ export function GalleryPage() {
       .split(',')
       .filter((id) => !thumbsRef.current[id] && !thumbErrorsRef.current[id] && !inFlight.current.has(id));
     if (need.length === 0) return;
-    need.forEach((id) => inFlight.current.add(id));
+    // The same Set for the life of the page; named here so the cleanup
+    // releases ids from the set this run added them to.
+    const flights = inFlight.current;
+    need.forEach((id) => flights.add(id));
     setThumbBusy((n) => n + need.length);
     const queue = [...need];
     // Paging away used to leave both workers running: they kept pulling
@@ -205,11 +208,10 @@ export function GalleryPage() {
       // Whatever is left in the queue was never started, so no `finally` will
       // ever clear it. Release the ids so this page can be asked for again.
       const abandoned = queue.length;
-      for (const id of queue) inFlight.current.delete(id);
+      for (const id of queue) flights.delete(id);
       queue.length = 0;
       if (abandoned > 0 && alive.current) setThumbBusy((n) => Math.max(0, n - abandoned));
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pageKey, retryTick]);
 
   if (phase !== 'connected' && phase !== 'maintenance') {

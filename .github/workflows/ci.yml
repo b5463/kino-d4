@@ -45,8 +45,10 @@ jobs:
             echo "::warning::push base '$BEFORE' is not in the clone and HEAD has no parent; version base compare skipped"
             echo "ref=" >> "$GITHUB_OUTPUT"
           fi
-      # The gates and the type-checks, as one script so a developer and
-      # scripts/release.mjs run the same list (package.json, "check").
+      # The gates, the type-checks and ESLint (`npm run lint` is tsc per
+      # workspace, then eslint.config.mjs from the root), as one script so a
+      # developer and scripts/release.mjs run the same list (package.json,
+      # "check").
       - run: npm run check
         env:
           # Empty: the "no version goes backwards" check compares HEAD with itself.

@@ -13,7 +13,7 @@ import { Button } from '../../components/Button';
 import { Sparkline } from '../../components/Sparkline';
 import { Unsupported } from '../../components/Unsupported';
 import { getDevice } from '../../app/session';
-import { useDeviceStore, supports } from '../../state/deviceStore';
+import { useDeviceFields, supports } from '../../state/deviceStore';
 import { claimDevice, releaseDevice, useBlockedBy } from '../../state/deviceBusy';
 import {
   benchStamp,
@@ -105,7 +105,7 @@ async function driveRung(
 }
 
 export function PowerLoadPanel() {
-  const state = useDeviceStore();
+  const state = useDeviceFields('info', 'limits', 'firmwareLabel', 'capabilities', 'capabilitiesState');
   const [running, setRunning] = useState(false);
   const [stage, setStage] = useState('');
   const [error, setError] = useState<string | null>(null);

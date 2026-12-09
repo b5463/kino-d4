@@ -40,7 +40,7 @@ No giant-card, oversized-heading, decorative-status, generic SaaS-shell, or soci
 ## Verification evidence
 
 - `@kino/design-system`: 14 tests, including token contrast and shared semantics.
-- Studio focused acceptance: 79 tests (`specAudit` + `rollPage`).
+- Studio focused acceptance: 79 tests (`specAudit*` + `rollPage`).
 - Roll focused interaction acceptance: 12 tests (`pinGate`, `captureDetail`, `host`).
 - Full application and workspace verification is recorded with the Task 35 commit/PR update.
 

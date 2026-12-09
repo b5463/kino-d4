@@ -9,7 +9,7 @@ import { Led } from '../../components/Led';
 import { Unsupported } from '../../components/Unsupported';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { getDevice, onPhaseEvent } from '../../app/session';
-import { useDeviceStore, supports } from '../../state/deviceStore';
+import { useDeviceFields, supports } from '../../state/deviceStore';
 import { claimDevice, releaseDevice, useBlockedBy } from '../../state/deviceBusy';
 import {
   benchStamp,
@@ -40,7 +40,7 @@ function invalidateCaptureBenches(reason: string) {
 }
 
 export function PhasePanel() {
-  const state = useDeviceStore();
+  const state = useDeviceFields('firmwareLabel', 'capabilities', 'capabilitiesState');
   const [busy, setBusy] = useState<'measure' | 'rephase' | 'reset' | null>(null);
   const [step, setStep] = useState<string>('');
   const [error, setError] = useState<string | null>(null);

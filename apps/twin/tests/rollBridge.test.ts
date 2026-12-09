@@ -6,8 +6,10 @@ import {
   backoffMs,
   captureDocumentFor,
   detachRollBridge,
+  mayReceiveProvisioningToken,
   provisioningToken,
   resetRollBridgeForTests,
+  setProvisioningToken,
   retryUploads,
   useRollBridge,
 } from '../src/roll/bridge';
@@ -17,9 +19,37 @@ describe('the provisioning token registration is sent with', () => {
     expect(provisioningToken('dev-default')).toBe('dev-default');
   });
 
-  it('is absent in a build: registration stays off, and no env var can put one in the bundle', () => {
+  it('is absent in a build until one is typed, and no env var can put one in the bundle', () => {
     expect(provisioningToken(null)).toBeNull();
     expect(provisioningToken('   ')).toBeNull();
+    expect(provisioningToken(null, '   ')).toBeNull();
+  });
+
+  it('is the token typed into the panel, in a build and over the dev default', () => {
+    expect(provisioningToken(null, ' typed-at-runtime ')).toBe('typed-at-runtime');
+    expect(provisioningToken('dev-default', 'typed-at-runtime')).toBe('typed-at-runtime');
+  });
+
+  it('goes out over https or to this machine only', () => {
+    const page = 'http://localhost:4400/dev/twin/';
+    expect(mayReceiveProvisioningToken('https://roll.example.org', page)).toBe(true);
+    expect(mayReceiveProvisioningToken('http://localhost:3000', page)).toBe(true);
+    expect(mayReceiveProvisioningToken('http://127.0.0.1:3000', page)).toBe(true);
+    // Empty is the page's own origin.
+    expect(mayReceiveProvisioningToken('', page)).toBe(true);
+    expect(mayReceiveProvisioningToken('', 'https://twin.example.org/dev/twin/')).toBe(true);
+    expect(mayReceiveProvisioningToken('', 'http://192.168.1.20:4400/dev/twin/')).toBe(false);
+    expect(mayReceiveProvisioningToken('http://192.168.1.20:3000', page)).toBe(false);
+    expect(mayReceiveProvisioningToken('http://roll.example.org', page)).toBe(false);
+    expect(mayReceiveProvisioningToken('ftp://localhost', page)).toBe(false);
+  });
+
+  it('is held outside the store: the store only says that one was typed', () => {
+    setProvisioningToken('  secret-token  ');
+    expect(useRollBridge.getState().tokenTyped).toBe(true);
+    expect(JSON.stringify(useRollBridge.getState())).not.toContain('secret-token');
+    setProvisioningToken('   ');
+    expect(useRollBridge.getState().tokenTyped).toBe(false);
   });
 });
 

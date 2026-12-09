@@ -49,7 +49,10 @@ function CardPhotos() {
     if (!dev || wantIds === '') return;
     const queue = wantIds.split(',').filter((id) => !thumbs[id] && !inFlight.current.has(id));
     if (queue.length === 0) return;
-    queue.forEach((id) => inFlight.current.add(id));
+    // The same Set for the life of the page; named here so the cleanup
+    // releases ids from the set this run added them to.
+    const flights = inFlight.current;
+    queue.forEach((id) => flights.add(id));
     let cancelled = false;
     const worker = async () => {
       while (!cancelled && queue.length > 0) {
@@ -67,7 +70,7 @@ function CardPhotos() {
     void Promise.all(Array.from({ length: THUMB_WORKERS }, worker));
     return () => {
       cancelled = true;
-      queue.forEach((id) => inFlight.current.delete(id));
+      queue.forEach((id) => flights.delete(id));
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wantIds]);

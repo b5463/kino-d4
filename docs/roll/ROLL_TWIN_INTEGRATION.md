@@ -32,6 +32,16 @@ Then in the Twin:
 4. Press SHUTTER. On the `SIMULATED FUTURE` profile the four rendered frames upload (thumb first); the guest feed updates live over SSE and the worker upgrades the tile to a Wiggle.
 5. On the `CURRENT FIRMWARE` profile there is no group capture — use SEND TEST FRAME for the Milestone-1 single-frame ingest (`mode: single`, no Wiggle controls in Roll).
 
+### From a built Twin
+
+`npm run dev -w @kino/twin` registers the virtual camera with the API's published dev provisioning token; Vite defines it for `vite dev` only. A built Twin (`npm run build -w @kino/twin`, served by `npm run preview:all` at `/dev/twin/`) has no token in its bundle, because anything in a bundle is public. To register from a built Twin:
+
+1. ROLL tab. Under SERVER, leave the field empty for the same origin, or type the API address.
+2. PROVISIONING TOKEN appears while this browser profile holds no device credential. Type the server's `PROVISIONING_TOKEN` (`infra/.env`; the dev default is in `apps/api/src/config.ts`).
+3. CREATE ROLL or JOIN. The token is sent once with `POST /api/studio/devices/register`.
+
+The token is kept in memory and never written to storage; a reload forgets it. The Twin sends it only over `https://`, or over `http://` to `localhost`. The device credential the server returns is stored in `localStorage`, so the token is needed once per browser profile.
+
 Note: guest and host URLs are built from the API's `PUBLIC_BASE_URL` (default `https://kino.acronym.sk`). For a phone-scannable local QR, start the API with `PUBLIC_BASE_URL` pointed at the roll-web dev server as reachable from the phone, e.g. `PUBLIC_BASE_URL=http://<your-lan-ip>:5173`.
 
 ## Capture mapping

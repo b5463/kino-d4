@@ -24,7 +24,7 @@ export const useUpdateCheckStore = create<UpdateCheckState>(() => ({ serial: nul
 /** The Update row's sentence. Pure so each outcome can be tested. */
 export function updateLine(available: CatalogRelease | null, check: UpdateCheckState['check'], version: string): string {
   if (available) return `KINO ${available.release} is ready.`;
-  if (check === 'failed') return `Couldn't check for updates. KINO has ${version}.`;
+  if (check === 'failed') return `Couldn't check for updates. Check this computer's internet, then press Check again. KINO has ${version}.`;
   if (check === 'pending') return `Checking for updates. KINO has ${version}.`;
   return `KINO is up to date, ${version}.`;
 }
@@ -53,21 +53,31 @@ export function useUpdateCheck(): void {
   useEffect(() => {
     if (!info) return;
     if (useUpdateCheckStore.getState().serial === info.serial) return;
-    useUpdateCheckStore.setState({ serial: info.serial, available: null, dismissed: false, check: 'pending' });
-    // Keyed on the serial, not on this effect's lifetime: `info` is replaced
-    // while the check is in flight and the re-run returns early above, so a
-    // cancelled flag dropped the only answer there would ever be.
-    const current = () => useUpdateCheckStore.getState().serial === info.serial;
-    if (simulatedUpdateWanted()) {
-      void buildDemoPackage().then((pkg) => {
-        if (current()) useUpdateCheckStore.setState({ available: demoRelease(pkg), check: 'ok' });
-      });
-      return;
-    }
-    void listFirmwareReleases(info.hardware, info.protocol).then((result) => {
-      if (current()) recordUpdateCheck(result, info);
-    });
+    runUpdateCheck(info);
   }, [info]);
+}
+
+function runUpdateCheck(info: DeviceInfo): void {
+  useUpdateCheckStore.setState({ serial: info.serial, available: null, dismissed: false, check: 'pending' });
+  // Keyed on the serial, not on an effect's lifetime: `info` is replaced
+  // while the check is in flight and the effect returns early on the same
+  // serial, so a cancelled flag dropped the only answer there would ever be.
+  const current = () => useUpdateCheckStore.getState().serial === info.serial;
+  if (simulatedUpdateWanted()) {
+    void buildDemoPackage().then((pkg) => {
+      if (current()) useUpdateCheckStore.setState({ available: demoRelease(pkg), check: 'ok' });
+    });
+    return;
+  }
+  void listFirmwareReleases(info.hardware, info.protocol).then((result) => {
+    if (current()) recordUpdateCheck(result, info);
+  });
+}
+
+/** Ask the catalog again for the connected camera. The Update row offers this after a failed check. */
+export function checkForUpdateAgain(): void {
+  const info = useDeviceStore.getState().info;
+  if (info) runUpdateCheck(info);
 }
 
 /** Store what a catalog answer means for this camera. */

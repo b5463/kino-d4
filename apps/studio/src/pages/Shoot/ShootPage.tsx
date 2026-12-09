@@ -4,7 +4,7 @@ import { Icon } from '../../components/Icon';
 import { Button } from '../../components/Button';
 import { ApplyBar } from '../../components/ApplyBar';
 import { SegField, SelectField, SliderField } from '../../components/fields';
-import { useDeviceStore, supports } from '../../state/deviceStore';
+import { useDeviceStore, supports, useDeviceFields } from '../../state/deviceStore';
 import { claimDevice, releaseDevice, useBlockedBy } from '../../state/deviceBusy';
 import { FocusPanel } from './FocusPanel';
 import { Unsupported } from '../../components/Unsupported';
@@ -237,7 +237,7 @@ function ViewfinderPanel({ defaultCam }: { defaultCam: CamId }) {
 // General shooting behavior — mode, flash policy, viewfinder, sounds and
 // review. Wiggle- and Quad-specific settings live on their own pages.
 export function ShootPage() {
-  const state = useDeviceStore();
+  const state = useDeviceFields('info', 'config', 'storage', 'modes', 'sounds', 'firmwareLabel', 'capabilities', 'capabilitiesState');
   const config = state.config;
   const storage = state.storage;
   const { draft, dirty, changes, changedFields, patch, discard, rebase } = useDraft<ShootConfig>(config?.shoot ?? null, {

@@ -34,17 +34,32 @@ npm run build -w @kino/studio
 
 Web Serial needs a secure browser context. `localhost` qualifies. A deployed Studio needs HTTPS. Unsupported browsers should show a direct explanation instead of a dead Connect button.
 
+Studio has three shells, chosen in `apps/studio/src/app/shell.ts` before anything else loads:
+
+| Address | Shell |
+|---|---|
+| `/studio/` | The simple shell (`src/customer/`): connect, photos, shutter, looks, update, Wi-Fi and Roll in plain words. The default |
+| `/studio/?dev=1` | The full Studio (`src/app/App.tsx`): rail, inspector, every page and bench. For this visit only |
+| Developer mode switch | The same full Studio, remembered in `localStorage` (`kino-studio-shell`). The switch is on the simple shell's connect screen and under KINO, About. The full Studio's gear menu has **Simple View** to go back |
+| `/studio/?dev=0`, `/studio/?customer=1` | The simple shell for this visit, whatever is remembered |
+| `/studio/service`, `/studio/?service=1` | The full Studio under the SERVICE band |
+
+The simple shell offers the simulated camera in a dev build, and in a built bundle at `?twin=1`. The acceptance walk and every tool that drives the rail open `/studio/?dev=1`.
+
 ## Service-free checks
 
 These need no Docker, and they are what `.github/workflows/ci.yml` runs in its `build-test` job:
 
 ```bash
 npm run check       # version, license, copy, palette, ui:doc and twin:body gates, then lint and lint:e2e
+npm run lint        # tsc --noEmit in every workspace, then ESLint from the root
 npm run test:unit   # every workspace suite that needs no service
 npm run build
 ```
 
 Add a new workspace to `test:unit` in `package.json`.
+
+ESLint is one flat config, `eslint.config.mjs`: the typescript-eslint recommended set without type information, plus `react-hooks/rules-of-hooks` and `react-hooks/exhaustive-deps`, over `apps/`, `packages/`, `e2e/` and `infra/`. It is a bug net and formats nothing; there is no Prettier. A finding is fixed, or silenced on its own line with `// eslint-disable-next-line <rule> -- <reason>`; an unused directive is itself an error. `npm run lint:eslint` runs it alone.
 
 Root `npm run build` uses `--if-present`. Only browser applications currently produce a bundle.
 

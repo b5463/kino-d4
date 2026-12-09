@@ -209,11 +209,28 @@ for (const [enumName, cPrefix] of [['Cmd', 'KDP_CMD_'], ['Evt', 'KDP_EVT_']]) {
 // firmware version bump without a profile mapping silently breaks that
 // emulation (issue #90).
 const profiles = await text('packages/test-fixtures/src/firmwareProfiles.ts');
-const profileMapBody = profiles.match(/export const PROFILE_FOR_VERSION[^=]*=\s*\{([\s\S]*?)\}/)?.[1] ?? '';
-const mappedVersions = [...profileMapBody.matchAll(/'([^']+)':/g)].map((m) => m[1]);
+// The table is ranges: each row names the first release a profile describes,
+// so a bump needs no new row. What can still go wrong is a row out of order
+// (every later version then resolves to the wrong profile) or a current
+// version that falls outside the newest range. That range is open along its
+// own minor line only: a new minor needs its own row, and usually a profile.
+const profileMapBody = profiles.match(/export const PROFILE_FOR_VERSION[^=]*=\s*\[([\s\S]*?)\n\];/)?.[1] ?? '';
+const profileRows = [...profileMapBody.matchAll(/\{\s*from:\s*'([^']+)',\s*profile:\s*'([^']+)'\s*\}/g)].map((m) => ({ from: m[1], profile: m[2] }));
+const versionKey = (v) => {
+  const m = /^(\d+)\.(\d+)\.(\d+)$/.exec(v);
+  return m ? Number(m[1]) * 1e6 + Number(m[2]) * 1e3 + Number(m[3]) : NaN;
+};
+check(profileRows.length > 0, 'PROFILE_FOR_VERSION has no { from, profile } rows that this check can read');
 check(
-  mappedVersions.includes(versions.firmware.version),
-  `PROFILE_FOR_VERSION has no entry for firmware ${versions.firmware.version} (has: ${mappedVersions.join(', ') || 'none'})`,
+  profileRows.every((row, i) => Number.isFinite(versionKey(row.from)) && (i === 0 || versionKey(row.from) > versionKey(profileRows[i - 1].from))),
+  `PROFILE_FOR_VERSION rows are not ascending major.minor.patch (${profileRows.map((r) => r.from).join(', ')})`,
+);
+const currentRange = profileRows.findLast((row) => versionKey(row.from) <= versionKey(versions.firmware.version));
+const minorLine = (v) => v.split('.').slice(0, 2).join('.');
+check(
+  profileRows.length === 0 ||
+    (currentRange === profileRows.at(-1) && minorLine(currentRange.from) === minorLine(versions.firmware.version)),
+  `PROFILE_FOR_VERSION has no range for firmware ${versions.firmware.version}: the newest row is ${profileRows.at(-1)?.from} ${profileRows.at(-1)?.profile} and covers ${minorLine(profileRows.at(-1)?.from ?? '')}.x only. Add a { from, profile } row in packages/test-fixtures/src/firmwareProfiles.ts`,
 );
 
 if (!firmwareOnly) {

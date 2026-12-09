@@ -10,7 +10,9 @@
   "scripts": {
     "build": "npm run build --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
-    "lint": "npm run lint --workspaces --if-present",
+    "lint": "npm run lint:types && npm run lint:eslint",
+    "lint:types": "npm run lint --workspaces --if-present",
+    "lint:eslint": "eslint . --max-warnings 0",
     "lint:e2e": "tsc --noEmit -p e2e",
     "test:unit": "npm run test -w @kino/studio -w @kino/kdp -w @kino/schemas -w @kino/test-fixtures -w @kino/hardware-profiles -w @kino/simulator-engine -w @kino/three-assets -w @kino/twin -w @kino/design-system -w @kino/media -w @kino/roll-web",
     "check": "npm run version:check && npm run license:check && npm run copy:check && npm run palette:check && npm run ui:doc:check && npm run twin:body:check && npm run lint && npm run lint:e2e",
@@ -45,11 +47,15 @@
     "twin:body:check": "node scripts/bake-twin-body.mjs --check"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.62.1",
+    "eslint": "^10.16.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
     "manifold-3d": "^3.5.1",
     "occt-import-js": "^0.0.23",
     "serialport": "^13.0.0",
     "tsx": "^4.21.0",
+    "typescript-eslint": "^8.75.0",
     "ws": "^8.19.0"
   },
   "optionalDependencies": {

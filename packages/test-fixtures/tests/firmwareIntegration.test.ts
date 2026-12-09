@@ -17,7 +17,7 @@ import type {
   MediaListResponse,
   StorageStatus,
 } from '@kino/kdp';
-import { MockKinoDevice, FIRMWARE_PROFILES, PROFILE_FOR_VERSION } from '../src/index';
+import { MockKinoDevice, FIRMWARE_PROFILES, PROFILE_FOR_VERSION, profileForVersion } from '../src/index';
 import type { MockFrameRequest } from '../src/index';
 
 let transports: MockTransport[] = [];
@@ -239,42 +239,97 @@ describe('firmware install switches the profile (§35/§36)', () => {
 });
 
 /**
- * The version→profile map is what makes flashing a real artifact change the
- * device's behaviour, and it is a plain object keyed by strings: a released
- * version with no entry silently leaves the Twin on whatever profile it had,
- * which looks like the flash worked and did nothing.
+ * The version→profile lookup is what makes flashing a real artifact change the
+ * device's behaviour. It resolves by range: a row names the first release a
+ * profile describes. Until 0.4.77 it was one row per release; that table is
+ * kept here as the expectation, so the ranges are proven to give every
+ * released version the profile it had.
  */
+const PER_RELEASE_TABLE: Record<string, string[]> = {
+  'd4-m1b': [
+    '0.1.0',
+  ],
+  'd4-body-0-2': [
+    '0.2.0',
+  ],
+  'd4-capture-0-3': [
+    '0.3.0',
+  ],
+  'd4-roll-0-4': [
+    '0.4.0', '0.4.1', '0.4.2', '0.4.3', '0.4.4', '0.4.5', '0.4.6', '0.4.7',
+  ],
+  'd4-looks-0-4-8': [
+    '0.4.8',
+  ],
+  'd4-settings-0-4-9': [
+    '0.4.9', '0.4.10', '0.4.11', '0.4.12', '0.4.13', '0.4.14', '0.4.15', '0.4.16',
+    '0.4.17', '0.4.18', '0.4.19', '0.4.20', '0.4.21', '0.4.22', '0.4.23', '0.4.24',
+    '0.4.25', '0.4.27', '0.4.28', '0.4.29', '0.4.30', '0.4.31', '0.4.32', '0.4.33',
+    '0.4.34', '0.4.35', '0.4.36', '0.4.37', '0.4.38', '0.4.39', '0.4.40', '0.4.41',
+    '0.4.42', '0.4.43', '0.4.44', '0.4.45', '0.4.46', '0.4.47', '0.4.48', '0.4.49',
+    '0.4.50', '0.4.52', '0.4.53', '0.4.55', '0.4.56', '0.4.57', '0.4.58', '0.4.59',
+    '0.4.60', '0.4.61', '0.4.62', '0.4.63', '0.4.64', '0.4.65', '0.4.66', '0.4.67',
+    '0.4.68', '0.4.69', '0.4.70', '0.4.71', '0.4.72', '0.4.73', '0.4.74', '0.4.75',
+    '0.4.76', '0.4.77',
+  ],
+};
+
 describe('PROFILE_FOR_VERSION', () => {
-  it('resolves every released firmware version to a real profile', () => {
-    const released = [
-      '0.1.0',
-      '0.2.0',
-      '0.3.0',
-      '0.4.0',
-      '0.4.1',
-      '0.4.2',
-      '0.4.3',
-      '0.4.4',
-      '0.4.5',
-      '0.4.6',
-      '0.4.7',
-      '0.4.8',
-      '0.4.9',
-    ];
-    for (const version of released) {
-      const id = PROFILE_FOR_VERSION[version];
-      expect(id, `no profile for firmware ${version}`).toBeDefined();
-      expect(FIRMWARE_PROFILES[id]).toBeDefined();
-      expect(FIRMWARE_PROFILES[id].capabilities).not.toBeNull();
-    }
-    // Each profile states all three Network/Roll flags rather than omitting
-    // one — an absent flag is indistinguishable from a newer camera's unknown
-    // key, and `roll` was missing from the 0.1.0..0.3.0 chain.
-    for (const version of released) {
-      const caps = FIRMWARE_PROFILES[PROFILE_FOR_VERSION[version]].capabilities!;
-      for (const flag of ['network', 'roll', 'rollUpload'] as const) {
-        expect(typeof caps[flag], `${version} does not state ${flag}`).toBe('boolean');
+  it('resolves every released firmware version to the profile the per-release table gave it', () => {
+    let count = 0;
+    for (const [profile, versions] of Object.entries(PER_RELEASE_TABLE)) {
+      for (const version of versions) {
+        expect(profileForVersion(version), `firmware ${version}`).toBe(profile);
+        count++;
       }
     }
+    expect(count).toBe(78);
+  });
+
+  it('gives every range a real profile that states all three Network/Roll flags', () => {
+    // An absent flag is indistinguishable from a newer camera's unknown key,
+    // and `roll` was missing from the 0.1.0..0.3.0 chain.
+    for (const row of PROFILE_FOR_VERSION) {
+      const profile = FIRMWARE_PROFILES[row.profile];
+      expect(profile, `no profile ${row.profile}`).toBeDefined();
+      const caps = profile.capabilities!;
+      expect(caps).not.toBeNull();
+      for (const flag of ['network', 'roll', 'rollUpload'] as const) {
+        expect(typeof caps[flag], `${row.from} does not state ${flag}`).toBe('boolean');
+      }
+    }
+  });
+
+  it('keeps the ranges in ascending order', () => {
+    const key = (v: string) => v.split('.').map(Number).reduce((a, n) => a * 1000 + n, 0);
+    const starts = PROFILE_FOR_VERSION.map((row) => key(row.from));
+    expect(starts).toEqual([...starts].sort((a, b) => a - b));
+    expect(new Set(starts).size).toBe(starts.length);
+  });
+
+  it('resolves a newer patch version nobody listed to the current profile', () => {
+    const current = PROFILE_FOR_VERSION[PROFILE_FOR_VERSION.length - 1]!.profile;
+    expect(current).toBe('d4-settings-0-4-9');
+    expect(profileForVersion('0.4.78')).toBe(current);
+    expect(profileForVersion('0.4.200')).toBe(current);
+    // The gaps the per-release table had (never released) now resolve too.
+    expect(profileForVersion('0.4.26')).toBe(current);
+  });
+
+  it('resolves nothing for a minor or major past the newest range: that release needs its own row', () => {
+    // 0.5.0 is the demo update package; it must leave the full simulated
+    // device as it is, as it did when the table had no row for it.
+    expect(profileForVersion('0.5.0')).toBeUndefined();
+    expect(profileForVersion('1.0.0')).toBeUndefined();
+    expect(profileForVersion('9.9.9')).toBeUndefined();
+  });
+
+  it('resolves nothing for a version below the first range or one that is not major.minor.patch', () => {
+    expect(profileForVersion('0.0.9')).toBeUndefined();
+    expect(profileForVersion('')).toBeUndefined();
+    expect(profileForVersion('0.4')).toBeUndefined();
+    expect(profileForVersion('v0.4.77')).toBeUndefined();
+    expect(profileForVersion('0.4.77-rc1')).toBeUndefined();
+    expect(profileForVersion('constructor')).toBeUndefined();
   });
 });

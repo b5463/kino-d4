@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Button } from '../../components/Button';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { getDevice } from '../../app/session';
-import { useDeviceStore, recipeName, supportsRollUpload } from '../../state/deviceStore';
+import { useDeviceFields, recipeName, supportsRollUpload } from '../../state/deviceStore';
 import { useModal } from '../../hooks/useModal';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import type { InspectorSummary } from '../../device/localImport';
@@ -55,7 +55,7 @@ export function CaptureInspector({
   onClose: () => void;
   onChanged: (change: 'favorite' | 'deleted') => void;
 }) {
-  const deviceState = useDeviceStore();
+  const deviceState = useDeviceFields('config', 'calibration', 'factoryRecipes', 'customRecipes', 'capabilities', 'capabilitiesState');
   const wiggleCfg = deviceState.config?.wiggle;
   const calibration = deviceState.calibration;
   const reducedMotion = useReducedMotion();

@@ -7,7 +7,7 @@ npm run build
 npm run preview:all
 ```
 
-Open `http://localhost:4400/dev/twin/` and `http://localhost:4400/studio/` in separate tabs. Keep this checklist blunt: record PASS, FAIL, or BLOCKED with evidence for every line.
+Open `http://localhost:4400/dev/twin/` and `http://localhost:4400/studio/?dev=1` in separate tabs (`?dev=1` is the full Studio this checklist walks; a plain `/studio/` opens the simple shell). Keep this checklist blunt: record PASS, FAIL, or BLOCKED with evidence for every line.
 
 Part of this walk is automated: `npm run build && npm run test:acceptance` runs `e2e/twin-acceptance.spec.ts` headless on port 4401, and CI runs the same job on every pull request. It covers the render, inspect, optics, power-on, KDP connect, capture, CAM3 fault, battery sag, measured-override, disconnect and recorder lines. The 3D/WebGL confirmations and the Studio configuration, UART stress, Skew Bench, gallery-scale, Roll and firmware-update lines stay manual.
 

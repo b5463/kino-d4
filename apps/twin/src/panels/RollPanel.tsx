@@ -11,7 +11,9 @@ import {
   joinRoll,
   leaveRoll,
   retryUploads,
+  hasBuiltInProvisioningToken,
   sendTestFrame,
+  setProvisioningToken,
   setServerUrl,
   useRollBridge,
 } from '../roll/bridge';
@@ -31,6 +33,12 @@ export function RollPanel() {
   const [slug, setSlug] = useState('');
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  // Local to the field: the bridge keeps the token in module memory and the
+  // store only says whether one is held.
+  const [token, setToken] = useState('');
+  // A built bundle carries no token, and a Twin that never registered has no
+  // device credential either: the only way in is a token typed here.
+  const needsToken = bridge.deviceId === null && !hasBuiltInProvisioningToken();
 
   const guestUrl = bridge.roll?.guestUrl ?? null;
   useEffect(() => {
@@ -98,6 +106,33 @@ export function RollPanel() {
         </div>
       </div>
 
+      {needsToken ? (
+        <div className="twin-panel-section">
+          <span className="twin-field-label">PROVISIONING TOKEN</span>
+          <div className="twin-control-row">
+            <input
+              className="twin-numeric twin-numeric--wide"
+              type="password"
+              value={token}
+              autoComplete="off"
+              spellCheck={false}
+              placeholder="the server's PROVISIONING_TOKEN"
+              onChange={(e) => {
+                setToken(e.target.value);
+                setProvisioningToken(e.target.value);
+              }}
+              aria-label="Roll server provisioning token"
+            />
+          </div>
+          <p className="twin-panel-note">
+            This Twin is not registered with the Roll server, and a built Twin carries no token. Type the
+            server's PROVISIONING_TOKEN, then CREATE ROLL or JOIN. It is sent once, to SERVER, over https or
+            to localhost only. It is kept in memory, not in storage: a reload forgets it. The device
+            credential the server returns is stored, so the token is needed once per browser profile.
+          </p>
+        </div>
+      ) : null}
+
       {bridge.roll ? (
         <div className="twin-panel-section">
           <span className="twin-field-label">ROLL {bridge.roll.slug}</span>
@@ -140,14 +175,14 @@ export function RollPanel() {
           <span className="twin-field-label">CREATE</span>
           <div className="twin-control-row">
             <input className="twin-numeric twin-numeric--wide" value={title} onChange={(e) => setTitle(e.target.value)} aria-label="Roll title" />
-            <button type="button" className="twin-btn" disabled={bridge.busy || title.trim() === ''} onClick={() => void act(() => createRoll(title.trim()))}>
+            <button type="button" className="twin-btn" disabled={bridge.busy || title.trim() === '' || (needsToken && !bridge.tokenTyped)} title={needsToken && !bridge.tokenTyped ? 'Type the provisioning token first' : undefined} onClick={() => void act(() => createRoll(title.trim()))}>
               CREATE ROLL
             </button>
           </div>
           <span className="twin-field-label">OR JOIN</span>
           <div className="twin-control-row">
             <input className="twin-numeric twin-numeric--wide" value={slug} placeholder="slug, e.g. AMBER-042" onChange={(e) => setSlug(e.target.value)} aria-label="Roll slug" />
-            <button type="button" className="twin-btn" disabled={bridge.busy || slug.trim() === ''} onClick={() => void act(() => joinRoll(slug.trim()))}>
+            <button type="button" className="twin-btn" disabled={bridge.busy || slug.trim() === '' || (needsToken && !bridge.tokenTyped)} title={needsToken && !bridge.tokenTyped ? 'Type the provisioning token first' : undefined} onClick={() => void act(() => joinRoll(slug.trim()))}>
               JOIN
             </button>
           </div>

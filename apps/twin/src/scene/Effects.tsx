@@ -57,14 +57,15 @@ export function Effects() {
   const snapshot = useSimStore((state) => state.snapshot);
   const fw = useSimStore((state) => state.fw);
   const transforms = useMemo(() => instanceTransforms(profile, pitchMm, explode), [explode, pitchMm, profile]);
+  const nets = profile.nets;
   const netByCam = useMemo(() => {
-    const out = new Map<CamId, (typeof profile.nets)[number]>();
+    const out = new Map<CamId, (typeof nets)[number]>();
     for (const cam of CAM_IDS) {
-      const net = profile.nets.find((candidate) => candidate.id === `${cam}-tx`);
+      const net = nets.find((candidate) => candidate.id === `${cam}-tx`);
       if (net) out.set(cam, net);
     }
     return out;
-  }, [profile.nets]);
+  }, [nets]);
 
   /**
    * The UART dot path per camera, resolved once per (nets × transforms)

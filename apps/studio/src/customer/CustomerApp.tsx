@@ -5,7 +5,7 @@ import './customer.css';
 import './customer-shoot.css';
 import './customer-pages.css';
 import { useConnectionStore } from '../state/connectionStore';
-import { useDeviceStore } from '../state/deviceStore';
+import { useDeviceFields } from '../state/deviceStore';
 import { useUpdateStore } from '../state/updateStore';
 import { useReducedMotion } from '../hooks/useReducedMotion';
 import { pickLocalCaptures } from '../device/localImport';
@@ -37,7 +37,7 @@ const RECOGNITION_MS = 240 + 600;
  */
 export function CustomerApp() {
   const phase = useConnectionStore((s) => s.phase);
-  const state = useDeviceStore();
+  const state = useDeviceFields('info', 'config', 'storage', 'cameras', 'calibration', 'stats', 'network', 'roll');
   const { info, config } = state;
   const reduced = useReducedMotion();
   const busyLabel = useBusyLabel();

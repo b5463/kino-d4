@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Recipe } from '../../recipes/recipeTypes';
-import { allRecipes, useDeviceStore } from '../../state/deviceStore';
+import { allRecipes, useDeviceFields } from '../../state/deviceStore';
 import { lensPhrase } from '../physical/fieldBody';
 import { lookCharacter } from '../shoot/lookFilter';
 import { LookAdjust } from './LookAdjust';
@@ -27,7 +27,7 @@ export function LookBrowser({
   onUse: (id: string) => void;
   onClose: () => void;
 }) {
-  const state = useDeviceStore();
+  const state = useDeviceFields('factoryRecipes', 'customRecipes');
   const recipes = allRecipes(state);
   const [selected, setSelected] = useState(currentId);
   const [hovered, setHovered] = useState<string | null>(null);

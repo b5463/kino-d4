@@ -1,9 +1,11 @@
 import { useEffect } from 'react';
 import { APP_VERSION } from '../../app/version';
-import { supports, useDeviceStore } from '../../state/deviceStore';
+import { setDeveloperShell } from '../../app/shell';
+import { supports, useDeviceFields } from '../../state/deviceStore';
 import { helpUrl } from '../copy';
 import { CameraSettings } from './CameraSettings';
 import { Maintenance } from './Maintenance';
+import { SettingRow } from './Setting';
 import { MatchLenses } from './MatchLenses';
 import { UpdateFlow } from './UpdateFlow';
 import { WifiSettings } from './WifiSettings';
@@ -16,7 +18,7 @@ export type KinoView = 'settings' | 'wifi' | 'update' | 'match';
  * page (an update, matching the lenses) take it and come back here.
  */
 export function KinoPage({ view, nonce, onView }: { view: KinoView; nonce: number; onView: (v: KinoView) => void }) {
-  const state = useDeviceStore();
+  const state = useDeviceFields('info', 'capabilities', 'capabilitiesState');
   const hasNetwork = supports(state, 'network');
 
   useEffect(() => {
@@ -52,6 +54,10 @@ export function KinoPage({ view, nonce, onView }: { view: KinoView; nonce: numbe
           </a>
         </span>
       </div>
+      <SettingRow label="Developer mode" action="Turn on" onAction={() => setDeveloperShell(true)}>
+        Opens the full Studio: every setting, bench and diagnostic. Studio reloads and you connect KINO again. To come back,
+        open the gear menu there and choose Simple View.
+      </SettingRow>
     </section>
   );
 }

@@ -36,7 +36,7 @@ That is the `build-test` job in `.github/workflows/ci.yml`, in order. `npm run c
 | `palette:check` | `ui_palette.h` is stale against `packages/design-system/kino-device-palette.json` |
 | `ui:doc:check` | `firmware/UI_DIRECTION.md` names a constant or value the code does not hold |
 | `twin:body:check` | the body in `packages/hardware-profiles/src/profiles/d4-v1.json` differs from the released field-body CAD datums |
-| `lint` | `tsc --noEmit` fails in any workspace |
+| `lint` | `tsc --noEmit` fails in any workspace, or ESLint (`eslint.config.mjs`) reports a problem |
 | `lint:e2e` | `tsc --noEmit -p e2e` fails |
 
 One gate is outside `check`:

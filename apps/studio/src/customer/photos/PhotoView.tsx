@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { getDevice } from '../../app/session';
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent } from 'react';
 import type { Pivot } from '@kino/kdp';
-import { recipeName, supportsMediaPivot, supportsRollUpload, useDeviceStore } from '../../state/deviceStore';
+import { recipeName, supportsMediaPivot, supportsRollUpload, useDeviceFields } from '../../state/deviceStore';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import type { LocalCapture } from '../../device/localImport';
 import { alignedSources, buildGifBytes, buildMp4Bytes, buildZipBytes, saveBlob, savedLine } from '../../pages/Gallery/captureExports';
@@ -43,7 +43,7 @@ export function PhotoView({
   onClose: () => void;
   onChanged: (change: PhotoChange) => void;
 }) {
-  const state = useDeviceStore();
+  const state = useDeviceFields('info', 'config', 'factoryRecipes', 'customRecipes', 'capabilities', 'capabilitiesState');
   const reduced = useReducedMotion();
   const localRaw = useMemo(() => (local ? localFrames(local.frames) : null), [local]);
   useEffect(() => () => localRaw?.forEach((f) => URL.revokeObjectURL(f.url)), [localRaw]);

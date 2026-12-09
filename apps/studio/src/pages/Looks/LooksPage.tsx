@@ -6,7 +6,7 @@ import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { ApplyBar } from '../../components/ApplyBar';
 import { SegField, SliderField, TextField } from '../../components/fields';
 import { Unsupported } from '../../components/Unsupported';
-import { useDeviceStore, allRecipes, supports } from '../../state/deviceStore';
+import { useDeviceFields, allRecipes, supports } from '../../state/deviceStore';
 import { useDraft } from '../../hooks/useDraft';
 import { dropDraft } from '../../state/draftStore';
 import { getDevice, refreshRecipes, refreshDeviceInfo } from '../../app/session';
@@ -138,7 +138,7 @@ function LookPreview({ recipe }: { recipe: Recipe | null }) {
 }
 
 export function LooksPage() {
-  const state = useDeviceStore();
+  const state = useDeviceFields('info', 'firmwareLabel', 'factoryRecipes', 'customRecipes', 'capabilities', 'capabilitiesState');
   const [selectedId, setSelectedId] = useState<string>('party-neg');
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -236,7 +236,9 @@ export function LooksPage() {
       setDeleteOpen(false);
     });
 
-  const useForWiggle = (id: string) =>
+  // Not a hook: a `use` prefix here made the hooks lint read the click
+  // handler below as a hook called in a callback.
+  const applyToWiggle = (id: string) =>
     withDevice(async (dev) => {
       await dev.setActiveRecipe(id);
       await refreshDeviceInfo();
@@ -397,7 +399,7 @@ export function LooksPage() {
               actions={
                 <>
                   {activeRecipeId !== selected.id ? (
-                    <Button size="sm" onClick={() => void useForWiggle(selected.id)}>
+                    <Button size="sm" onClick={() => void applyToWiggle(selected.id)}>
                       USE FOR WIGGLE
                     </Button>
                   ) : null}

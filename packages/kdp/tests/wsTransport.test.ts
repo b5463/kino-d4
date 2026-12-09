@@ -4,7 +4,7 @@
 // machine through the network carrier plus the carrier-only failure mode
 // (relay death).
 import { afterEach, describe, expect, it } from 'vitest';
-// eslint-disable-next-line import/no-relative-packages -- dev relay script, not a package
+// A dev relay script, not a package: the relative path is on purpose.
 import { createTwinRelay } from '../../../scripts/twin-ws-relay.mjs';
 import { WebSocketTransport } from '../src/transport/WebSocketTransport';
 import type { TwinWireMsg } from '../src/transport/twinWire';

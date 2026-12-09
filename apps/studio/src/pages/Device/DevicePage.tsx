@@ -6,7 +6,7 @@ import { Icon } from '../../components/Icon';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { ApplyBar } from '../../components/ApplyBar';
 import { SegField, SelectField, SliderField, TextField, ToggleField } from '../../components/fields';
-import { useDeviceStore, supports } from '../../state/deviceStore';
+import { useDeviceFields, supports } from '../../state/deviceStore';
 import {
   applyConfigChecked,
   getDevice,
@@ -76,7 +76,7 @@ function diffLabel(path: string): string {
 }
 
 export function DevicePage() {
-  const state = useDeviceStore();
+  const state = useDeviceFields('info', 'power', 'storage', 'config', 'calibration', 'sounds', 'customRecipes', 'capabilities', 'capabilitiesState');
   const { draft, dirty, changes, changedFields, patch, discard, rebase } = useDraft<BodyConfig>(state.config?.body ?? null, {
     key: 'device',
     label: 'Device',

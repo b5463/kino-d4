@@ -28,10 +28,13 @@ capture pipeline, the Roll surface, looks and settings all landed.
 
 `FirmwareProfileId` and `PROFILE_FOR_VERSION` in
 `packages/test-fixtures/src/firmwareProfiles.ts` are the source for this table.
-`PROFILE_FOR_VERSION` maps every shipped release — 0.1.0 through the current
-`firmware/VERSION` — onto one of the six, and `npm run version:check` fails if a
-firmware bump does not add its entry. Read the mapping there rather than
-inferring a profile from a version number.
+`PROFILE_FOR_VERSION` is a list of ranges: each row names the first release a
+profile describes, and `profileForVersion(version)` returns the last row at or
+below a version. A newer patch of the last row's minor line gets the newest
+profile, so a patch bump adds no row; a new minor or major resolves to nothing
+until it has a row. `npm run version:check` fails if the rows are out of
+order or `firmware/VERSION` does not resolve to the newest one. Read the mapping
+there rather than inferring a profile from a version number.
 
 Switching: programmatically
 `device.setFirmwareProfile(id)`. Like a flashed image, the profile survives
@@ -42,7 +45,7 @@ reboot and factory reset.
 The `d4-sim-full` OTA path is real end-to-end: maintenance gate, 8 KB
 chunks, device-side SHA-256 (`SHA256_MISMATCH` on corruption), staged
 apply/reboot timeline. On a successful P4 apply,
-`PROFILE_FOR_VERSION[version]` maps the installed release to a profile —
+`profileForVersion(version)` maps the installed release to a profile —
 flashing the repository's current artifact lands on `d4-settings-0-4-9`, and
 flashing an old `0.1.0` artifact turns the Twin into the M1B device. Either
 way the Twin loses the `FW_*` surface: no firmware-generation profile carries

@@ -166,7 +166,10 @@ test('Twin acceptance walk', async ({ context, page }) => {
   });
 
   await test.step('Studio connects to the Twin over KDP', async () => {
-    await studio.goto('/studio/');
+    // `?dev=1` is the full Studio: the rail, the inspector and CONNECT KINO
+    // TWIN. A plain /studio/ opens the simple shell, which this walk does
+    // not drive.
+    await studio.goto('/studio/?dev=1');
     await connectStudioToTwin();
     // Shoot is the home page, and its head line (shots remaining, or no
     // card) renders only once HELLO, DEVICE_INFO, CAPABILITIES and
@@ -218,7 +221,7 @@ test('Twin acceptance walk', async ({ context, page }) => {
     const battery = studio.locator('.datarow').filter({ hasText: 'BATTERY' }).first();
     const twinBattery = page.locator('.twin-status-cell').filter({ hasText: 'BAT' });
     const low = page.locator('.twin-fault-row').filter({ hasText: 'LOW BATTERY' }).locator('input[type=checkbox]');
-    const volts = async () => Number(((await twinBattery.innerText()).match(/([\d.]+)V/) ?? [, 'NaN'])[1]);
+    const volts = async () => Number((await twinBattery.innerText()).match(/([\d.]+)V/)?.[1] ?? 'NaN');
 
     // This step used to check BATTERY SAG and assert the sagged voltage
     // appeared in Studio's POWER & STORAGE row. Neither half of that works
@@ -298,11 +301,19 @@ test('Twin acceptance walk', async ({ context, page }) => {
     await expect(recorderStatus).toHaveText(/[1-9]\d* EVENTS SAVED/);
 
     await page.getByRole('button', { name: 'VERIFY', exact: true }).click();
-    // VERIFY byte-compares against a device built fresh from the seed, and a
-    // fresh device is powered off with an empty card. A session recorded
-    // part-way through a walk therefore reports a divergence rather than
-    // REPLAY OK; what is asserted here is that VERIFY returns a verdict and
-    // names where the streams parted.
+    // VERIFY byte-compares against a device built fresh from the seed. A
+    // session recorded in a browser reports a divergence rather than
+    // REPLAY OK, from a fresh Twin too (measured 2026-12-09: three fresh
+    // Twins, DIVERGED AT 1767, 2073 and 1524 ms, each at the first reply):
+    //  - the recorder starts after POWER ON, so the recorded device has
+    //    booted and drawn from the seeded generator; the replay device has not;
+    //  - the verifier listens from 0 ms and hears the ambient log events the
+    //    recording's short-lived shutter client never saw;
+    //  - log events carry the device clock in ms, and real timers do not
+    //    land on the same millisecond twice.
+    // REPLAY OK is proven where time is virtual: packages/simulator-engine
+    // tests/replay.test.ts, under fake timers. What is asserted here is that
+    // VERIFY returns a verdict and names where the streams parted.
     await expect(recorderStatus).toHaveText(/REPLAY OK|DIVERGED AT \d+ MS/, { timeout: 120_000 });
 
     await page.getByRole('button', { name: 'REPLAY 1×', exact: true }).click();

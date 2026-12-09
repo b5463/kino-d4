@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { useShallow } from 'zustand/react/shallow';
 import type {
   CalibrationData,
   Capabilities,
@@ -135,6 +136,28 @@ const initial: DeviceState = {
 
 export const useDeviceStore = create<DeviceState>(() => initial);
 
+/**
+ * The named fields of the device store, as one object. The component
+ * re-renders when one of them changes and not when another field does:
+ * `useDeviceStore()` with no selector re-rendered a page on every write to
+ * the store, the poller's power, storage and stats included. The gates below
+ * (`supports`, `allRecipes`, ...) take the result when it carries their fields.
+ */
+export function useDeviceFields<K extends keyof DeviceState>(...keys: K[]): Pick<DeviceState, K> {
+  return useDeviceStore(
+    useShallow((s) => {
+      const out = {} as Pick<DeviceState, K>;
+      for (const k of keys) out[k] = s[k];
+      return out;
+    }),
+  );
+}
+
+/** What the capability gates read. */
+export type CapabilityFields = Pick<DeviceState, 'capabilities' | 'capabilitiesState'>;
+/** What the recipe lookups read. */
+export type RecipeFields = Pick<DeviceState, 'factoryRecipes' | 'customRecipes'>;
+
 export function setDeviceState(patch: Partial<DeviceState>) {
   useDeviceStore.setState(patch);
 }
@@ -200,11 +223,11 @@ export function pollPaused(label: string) {
   usePollStore.setState({ poll: { ...poll, pausedBy: label } });
 }
 
-export function allRecipes(state: DeviceState): Recipe[] {
+export function allRecipes(state: RecipeFields): Recipe[] {
   return [...state.factoryRecipes, ...state.customRecipes];
 }
 
-export function recipeName(state: DeviceState, id: string): string {
+export function recipeName(state: RecipeFields, id: string): string {
   return allRecipes(state).find((r) => r.id === id)?.name ?? id;
 }
 
@@ -272,7 +295,7 @@ const CAPABILITY_DEFAULTS: Partial<Record<keyof Capabilities, boolean>> = {
  *   full surface to a device that never answered is how a flaky link
  *   impersonates a full-featured camera — gate closed.
  */
-export function supports(state: DeviceState, name: keyof Capabilities): boolean {
+export function supports(state: CapabilityFields, name: keyof Capabilities): boolean {
   if (state.capabilitiesState === 'legacy') return true;
   if (!state.capabilities) return false;
   // Read through `unknown`: a device may report a flag under a name
@@ -292,7 +315,7 @@ export function supports(state: DeviceState, name: keyof Capabilities): boolean 
  * reach into the untyped reported object with its own copy of the three-state
  * rule, which is one gate with two implementations waiting to disagree.
  */
-export function supportsRollUpload(state: DeviceState): boolean {
+export function supportsRollUpload(state: CapabilityFields): boolean {
   return supports(state, 'rollUpload');
 }
 
@@ -305,7 +328,7 @@ export const MEDIA_PIVOT_FIRMWARE = '0.4.73';
  * firmware NACKs UNSUPPORTED_COMMAND; Studio pins locally on those and
  * sends nothing. Nothing connected is nothing to send to.
  */
-export function supportsMediaPivot(state: DeviceState): boolean {
+export function supportsMediaPivot(state: Pick<DeviceState, 'info'>): boolean {
   const version = state.info?.p4Firmware;
   if (!version) return false;
   return compareVersions(version, MEDIA_PIVOT_FIRMWARE) >= 0;

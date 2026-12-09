@@ -4,7 +4,8 @@
 import { describe, expect, it } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { codeSizePx, joinCodeReady, normaliseJoinCode, uploadDetail } from '../src/customer/roll/rollCopy';
+import { codeSizePx, joinCodeReady, normaliseJoinCode, rollFailure, serverName, setupWifiLine, uploadDetail } from '../src/customer/roll/rollCopy';
+import { RollSetup } from '../src/customer/roll/RollSetup';
 import { ActiveRoll } from '../src/customer/roll/ActiveRoll';
 import type { NetworkStatus } from '../src/roll/rollTypes';
 
@@ -81,5 +82,78 @@ describe('the active page', () => {
     const html = render({ pin: '4471', downloadsOn: true });
     expect(html).toContain('Guest PIN 4471');
     expect(html).toContain('Downloads on');
+  });
+});
+
+describe('a Roll failure', () => {
+  const coded = (code: string, message = 'raw text nobody should read') => Object.assign(new Error(message), { code });
+
+  it('says what happened and what to do, for every code the server and the camera send', () => {
+    const cases: [string, RegExp, 'wifi' | 'setup' | null][] = [
+      ['SERVER_UNREACHABLE', /can't reach the Roll server\. Check this computer's internet/, null],
+      ['INSECURE_SERVER_URL', /must start with https:\/\//, null],
+      ['PROVISIONING_TOKEN_REQUIRED', /didn't accept the setup code\. Check it/, null],
+      ['HTTP_401', /didn't accept the setup code/, null],
+      ['RATE_LIMITED', /Too many tries\. Wait a few minutes/, null],
+      ['HTTP_429', /Too many tries/, null],
+      ['DEVICE_NOT_REGISTERED', /isn't set up on this KINO\. Set it up/, 'setup'],
+      ['SERVER_NOT_CONFIGURED', /isn't set up on this KINO/, 'setup'],
+      ['UNAUTHORIZED', /isn't set up on this KINO/, 'setup'],
+      ['NETWORK_UNAVAILABLE', /needs Wi-Fi for this\. Add a network/, 'wifi'],
+      ['NOT_FOUND', /No Roll has that code\. Check it/, null],
+      ['INVALID_ARGUMENT', /isn't a Roll code\. Type it/, null],
+      ['INVALID_STATE', /already on a Roll\. End that Roll first/, null],
+      ['SERVER_ERROR', /Roll server had a problem\. Try again in a minute/, null],
+      ['HTTP_503', /Roll server had a problem/, null],
+    ];
+    for (const [code, text, action] of cases) {
+      const failure = rollFailure(coded(code));
+      expect(failure.text, code).toMatch(text);
+      expect(failure.action, code).toBe(action);
+      expect(failure.text, code).not.toContain('raw text');
+    }
+  });
+
+  it('never shows the browser or protocol text for a failure it has no code for', () => {
+    expect(rollFailure(new TypeError('Failed to fetch')).text).toBe("KINO didn't do that. Try again.");
+    expect(rollFailure('boom').text).toBe("KINO didn't do that. Try again.");
+    const timeout = Object.assign(new Error('No response to ROLL_CREATE — command timed out'), { name: 'KinoTimeoutError' });
+    expect(rollFailure(timeout).text).toBe("KINO didn't answer. Check the cable, then try again.");
+  });
+});
+
+describe('Roll setup', () => {
+  it('states the Wi-Fi the camera has in one sentence', () => {
+    expect(setupWifiLine(wifi)).toBe('KINO is on venue.');
+    expect(setupWifiLine({ ...noWifi, state: 'connecting' })).toBe('KINO is joining its Wi-Fi network.');
+    expect(setupWifiLine(noWifi)).toMatch(/^KINO is not on Wi-Fi\. Add the network/);
+    expect(setupWifiLine(null)).toMatch(/^KINO is not on Wi-Fi/);
+  });
+
+  it('names the server by its host', () => {
+    expect(serverName('https://kino.acronym.sk')).toBe('kino.acronym.sk');
+    expect(serverName('http://localhost:3000/')).toBe('localhost:3000');
+    expect(serverName('not a url')).toBe('not a url');
+  });
+
+  it('asks for a setup code in plain words and offers Wi-Fi, with no token or URL jargon', () => {
+    const html = renderToStaticMarkup(
+      createElement(RollSetup, {
+        info: { serial: 'KD4-0001', product: 'KINO D4', hardware: 'D4-V1' } as Parameters<typeof RollSetup>[0]['info'],
+        network: noWifi,
+        hasNetwork: true,
+        again: false,
+        onSetupWifi: () => {},
+        onDone: () => {},
+        onCancel: null,
+      }),
+    );
+    expect(html).toContain('Set up Roll.');
+    expect(html).toContain('Setup code. You get it from whoever runs your Roll server.');
+    expect(html).toContain('Add Wi-Fi');
+    expect(html).toContain('Roll server: kino.acronym.sk.');
+    expect(html).not.toMatch(/provisioning|token|bearer|register|apiBase/i);
+    // Nothing to send yet: the button waits for the code.
+    expect(html).toMatch(/<button type="submit"[^>]*disabled=""[^>]*>Set up Roll<\/button>/);
   });
 });

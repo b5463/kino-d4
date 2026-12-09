@@ -1,6 +1,6 @@
 // The mock device's state shapes, limits and timing constants.
 
-import type { CameraFocus, SoundInfo, TargetId } from '@kino/kdp';
+import type { CamId, CameraFocus, SoundInfo, TargetId } from '@kino/kdp';
 import type { CamFault } from '../scenarios';
 
 // Per-camera UART link counters (Milestone 1B, CAMERA_LINK_STATS).
@@ -77,7 +77,7 @@ export const VIEWFINDER_FPS_WINDOW = 8;
  * 96 characters of printable ASCII.
  */
 export const API_BASE_MAX = 96;
-export const API_BASE_RE = /^https?:\/\/[^\s@?#\/:]+(?::\d+)?$/;
+export const API_BASE_RE = /^https?:\/\/[^\s@?#/:]+(?::\d+)?$/;
 
 /**
  * The SYNC_BENCH bounds `handle_sync_bench` enforces
@@ -223,3 +223,15 @@ export interface JobState {
 }
 
 export const ROLL_WORDS = ['amber', 'harbor', 'meridian', 'saltbox', 'lantern', 'cobalt'];
+
+/**
+ * True when a firmware target is one of the camera nodes.
+ *
+ * Replaces the `target !== 'p4'` test that used to mean the same thing. It
+ * stopped meaning it when TargetId gained `c6`: the radio coprocessor is not
+ * the P4 and is not a camera either, and `this.cams[target]` for it is a
+ * lookup into an object that has no such key.
+ */
+export function isCamTarget(target: TargetId): target is CamId {
+  return target !== 'p4' && target !== 'c6';
+}

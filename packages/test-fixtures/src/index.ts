@@ -16,6 +16,7 @@ export {
   M1B_COMMANDS,
   SETTINGS_0_4_9_COMMANDS,
   PROFILE_FOR_VERSION,
+  profileForVersion,
   type FirmwareProfile,
   type FirmwareProfileId,
 } from './firmwareProfiles';

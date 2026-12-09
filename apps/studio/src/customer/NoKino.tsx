@@ -5,13 +5,17 @@ import { useTwinProbe } from '../hooks/useTwinProbe';
 import { pageTwinRelayParam } from '../utils/twinRelay';
 import { connectSerial, connectTwin } from '../app/session';
 import { APP_VERSION } from '../app/version';
+import { setDeveloperShell } from '../app/shell';
 import { KinoFront } from './physical/KinoFront';
 import { connectCopy, helpUrl } from './copy';
 
-/** Service builds may reach the simulated camera; a customer build never shows this. */
+/**
+ * The simulated camera (KINO Twin) is offered in a dev build, or at `?twin=1`.
+ * A plain visit never shows it: an owner has a camera, not a Twin tab.
+ */
 function serviceEntry(): boolean {
   if (import.meta.env.DEV) return true;
-  return typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('service');
+  return typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('twin');
 }
 
 /** 5.5 px/mm is the Shoot scale; No KINO draws the same body at the same size. */
@@ -116,7 +120,7 @@ export function NoKino({
             </button>
             {service && simulatedAt ? (
               <p className="c-nokino-service">
-                Service:{' '}
+                No camera here:{' '}
                 <button type="button" onClick={() => void connectTwin(simulatedAt === 'same-origin' ? undefined : simulatedAt)}>
                   connect the simulated camera
                 </button>
@@ -127,9 +131,14 @@ export function NoKino({
       </div>
       <footer className="c-nokino-foot">
         <span>Studio {APP_VERSION}</span>
-        <button type="button" onClick={onOpenFolder}>
-          Open photos from a card or folder.
-        </button>
+        <span className="c-nokino-foot-actions">
+          <button type="button" onClick={onOpenFolder}>
+            Open photos from a card or folder.
+          </button>
+          <button type="button" className="c-nokino-dev" title="Opens the full Studio: every setting, bench and diagnostic." onClick={() => setDeveloperShell(true)}>
+            Developer mode
+          </button>
+        </span>
       </footer>
     </div>
   );

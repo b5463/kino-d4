@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { ComponentType } from 'react';
 import { Button } from '../../components/Button';
 import { Led } from '../../components/Led';
-import { useDeviceStore, usePollStore, recipeName, supports } from '../../state/deviceStore';
+import { useDeviceStore, usePollStore, recipeName, supports, useDeviceFields } from '../../state/deviceStore';
 import type { DeviceState } from '../../state/deviceStore';
 import { useConnectionStore } from '../../state/connectionStore';
 import type { ConnectionPhase } from '../../state/connectionStore';
@@ -35,8 +35,11 @@ export const SELF_TEST_TIMEOUT_MS = 60_000;
 /** The positions, left to right, in the operator's words. */
 const CAM_POSITION = ['Left', 'Centre-left', 'Centre-right', 'Right'] as const;
 
+/** What the ready bar reads from the device store. */
+type ReadinessFields = Pick<DeviceState, 'cameras' | 'storage' | 'power'>;
+
 /** The ready bar's verdict: what is wrong, and how badly. */
-export function readiness(state: DeviceState): { issues: string[]; severity: 'ok' | 'warn' | 'err' } {
+export function readiness(state: ReadinessFields): { issues: string[]; severity: 'ok' | 'warn' | 'err' } {
   const { cameras, storage, power } = state;
   const issues: string[] = [];
   for (const cam of cameras) {
@@ -66,7 +69,7 @@ export interface StatusBar {
  * update or a restart, or after a read timed out, READY / NOTHING TO FIX was
  * the last good poll talking.
  */
-export function statusBar(state: DeviceState, phase: ConnectionPhase, unanswered: number): StatusBar {
+export function statusBar(state: ReadinessFields, phase: ConnectionPhase, unanswered: number): StatusBar {
   if (phase === 'updating') return { severity: 'warn', headline: 'UPDATING', note: 'KEEP USB CONNECTED', issues: [] };
   if (phase === 'reconnecting') return { severity: 'warn', headline: 'KINO IS RESTARTING', note: 'RECONNECTS ON ITS OWN', issues: [] };
   if (unanswered > 0) return { severity: 'warn', headline: 'KINO NOT ANSWERING', note: 'CHECKING…', issues: [] };
@@ -77,7 +80,7 @@ export function statusBar(state: DeviceState, phase: ConnectionPhase, unanswered
 }
 
 function StatusSection() {
-  const state = useDeviceStore();
+  const state = useDeviceFields('info', 'cameras', 'storage', 'power');
   const phase = useConnectionStore((s) => s.phase);
   const unanswered = usePollStore((s) => s.poll.unanswered);
   if (!state.info) return null;
@@ -102,7 +105,7 @@ function StatusSection() {
 }
 
 function NextShotSection() {
-  const state = useDeviceStore();
+  const state = useDeviceFields('info', 'config', 'factoryRecipes', 'customRecipes');
   const { info, config } = state;
   if (!info) return null;
   return (
@@ -117,7 +120,7 @@ function NextShotSection() {
 }
 
 function CamerasSection() {
-  const state = useDeviceStore();
+  const state = useDeviceFields('info', 'cameras', 'stats');
   const [camTestBusy, setCamTestBusy] = useState<string | null>(null);
   const [camTestResults, setCamTestResults] = useState<Record<string, string>>({});
 
@@ -181,7 +184,7 @@ function CamerasSection() {
 }
 
 function SupplySection() {
-  const state = useDeviceStore();
+  const state = useDeviceFields('info', 'power', 'storage', 'network', 'roll', 'capabilities', 'capabilitiesState');
   const { info, power, storage, capabilities, network, roll } = state;
   if (!info) return null;
   const supply = supplyRows({
