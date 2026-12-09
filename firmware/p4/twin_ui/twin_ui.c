@@ -718,6 +718,8 @@ bool capture_has_flash(void) { return false; }
  * never refused for one and no update banner is drawn (#242). */
 #include "fw_update.h"
 bool fw_update_busy(void) { return false; }
+/* Nothing a restart would cut that capture_busy() does not already say. */
+bool restart_safe_now(void) { return true; }
 bool fw_update_progress(fw_target_t *target, int *percent) {
   (void)target;
   (void)percent;

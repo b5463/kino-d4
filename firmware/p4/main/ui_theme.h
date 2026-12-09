@@ -96,14 +96,12 @@
   X(K_INK, K_ROW, 45, "a row's label, a menu row, a dialog's action at rest")           \
   X(K_INK, K_OFF, 45, "a toggle that is off, Cancel, a neutral press")                  \
   X(K_INK, K_TOAST, 45, "a toast")                                                      \
-  X(K_INK_QUIET, K_GROUND, 45, "a caption, a photograph's second line")                 \
+  X(K_INK_QUIET, K_GROUND, 45, "a caption, a second line, a NOTE's severity word")      \
   X(K_INK_QUIET, K_SURFACE, 45, "a note in a window")                                   \
-  X(K_INK_QUIET, K_ROW, 45, "a NOTE row's severity word")                               \
   X(K_TITLE, K_FACE, 45, "a screen's title")                                            \
   X(K_TITLE, K_SURFACE, 45, "a dialog's title")                                         \
-  X(K_FAULT_INK, K_GROUND, 45, "red words on a screen")                                 \
+  X(K_FAULT_INK, K_GROUND, 45, "fault words on a screen, PROBLEM, an erasing row")      \
   X(K_FAULT_INK, K_SURFACE, 45, "DELETE at rest, a destructive dialog's title")         \
-  X(K_FAULT_INK, K_ROW, 45, "a PROBLEM row, a destructive dialog action at rest")       \
   /* inks on the fills */                                                               \
   X(K_ON_INK, K_ON, 45, "the live segment, a toggle's knob, a set favourite")           \
   X(K_GROUND, K_INK, 45, "SENT on a gallery tile, a QR module, the first-use pill")     \

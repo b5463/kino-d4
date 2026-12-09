@@ -43,6 +43,10 @@ static bool s_timer_on;
 /* LOOK opened from the finder goes back to the finder, not to the menu: the
  * hand that changed the flash is still holding the camera up. */
 static bool s_look_from_shoot;
+/* STATUS opened from the header chip goes back to the screen the chip was
+ * on, SCR_COUNT for none: opened from its SETTINGS row it goes to SETTINGS.
+ * Set by activate(), cleared by go() when STATUS is left and by the sleep. */
+static screen_t s_status_from = SCR_COUNT;
 /*
  * The review after a shot (first_review_open) is PHOTO opened from the
  * finder, not from GALLERY, and it goes back where it came from: BACK and a
@@ -160,13 +164,15 @@ static bool cams_starting(void) {
  * the wigglegram would hold still. FOUR is those panes. LIVE is the debug
  * view: the four lenses played as the photograph screen would play them,
  * corrected by the live measurement, with the numbers - the camera finding
- * and correcting the wiggle, watched in real time. The VIEW button at the
- * far top corner cycles them; the config keeps the choice.
+ * and correcting the wiggle, watched in real time. The VIEW button beside
+ * MENU, in the hand's corner, cycles them, the bench view last; the config
+ * keeps the choice.
  */
 typedef enum { FINDER_ONE = 0, FINDER_FOUR, FINDER_LIVE } finder_view_t;
 static const char *const FINDER_WORDS[3] = {"one", "four", "live"};
-/* What the VIEW button says: the view that is up. */
-static const char *const FINDER_NAMES[3] = {"1 LENS", "4 LENSES", "LIVE"};
+/* What the VIEW button says, by the view a tap goes to: the action, not the
+ * view that is up. The glass already shows which one is up. */
+static const char *const FINDER_NAMES[3] = {"SHOW 1", "SHOW 4", "SHOW LIVE"};
 static finder_view_t finder_view(void) {
   const char *const v = config_str("shoot.finder", "one");
   for (int i = 0; i < 3; i++) {
@@ -181,8 +187,17 @@ static int match_ref(void);
 #define SH_VIEW_W 128
 #define SH_VIEW_Y SH_BACK_Y
 #define SH_VIEW_H SH_BACK_H
-/* The far top corner: the back button has the hand's. */
-static int sh_view_x(void) { return s_right_hand ? PAGE_M : UI_W - PAGE_M - SH_VIEW_W; }
+/* The hand's corner, inward of MENU: it sat at the far top corner, 650 px
+ * from the thumb that presses it. */
+static int sh_view_x(void) { return from_hand(PAGE_M + SH_BACK_W + PAIR_GAP, SH_VIEW_W); }
+/* The top band the two buttons leave, from the far margin to GRID short of
+ * VIEW. The card pill, the hints and the live view's numbers are centred in
+ * it. */
+static void sh_top_band(int *lo, int *hi) {
+  const int vx = sh_view_x();
+  *lo = s_right_hand ? PAGE_M : vx + SH_VIEW_W + GRID;
+  *hi = s_right_hand ? vx - GRID : UI_W - PAGE_M;
+}
 
 static void sh_pane_rect(int cam, int *x, int *y) {
   *x = (cam % 2) * SH_PANE_W;
@@ -636,6 +651,8 @@ static void draw_finder_one(finder_view_t fv, bool starting, bool in_flight) {
     snprintf(line, sizeof line, "NEAR %+d  FAR %+d  %d/4  %lu MS", fm_round(s_fm.near_dx),
              fm_round(s_fm.far_dx), __builtin_popcount(s_fm.have) + 1,
              (unsigned long)(s_fm.took_ms % 100000));
-    sh_word(UI_W / 2, GRID, line);
+    int lo, hi;
+    sh_top_band(&lo, &hi);
+    sh_word((lo + hi) / 2, GRID, line);
   }
 }

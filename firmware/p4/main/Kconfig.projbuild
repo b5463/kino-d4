@@ -26,3 +26,24 @@ config ESP_HOSTED_HOST_USB_CHERRYUSB_MANIFEST
 config ESP_HOSTED_HOST_USB_RNDIS_MANIFEST
     int
     default 0
+
+# Image signing (docs/RELEASE_TRUST.md). Empty, the default: an update is
+# checked by its SHA-256 alone and FW_QUERY reports "signed": false. Set only
+# through an sdkconfig.signed fragment named in SDKCONFIG_DEFAULTS, which is
+# also what puts the verifier in the build; main/CMakeLists.txt fails the
+# configure when the two disagree. Public keys only. A private key never
+# belongs in this tree.
+
+config KINO_FW_SIGN_PUBKEY
+    string "Release public key for firmware updates (Ed25519, 64 hex)"
+    default ""
+    help
+        The Ed25519 public key an update's signature must verify against.
+        scripts/kino-fw-keygen.mjs prints it and writes the fragment.
+
+config KINO_FW_SIGN_PUBKEY_NEXT
+    string "Next release public key, during a rotation (Ed25519, 64 hex)"
+    default ""
+    help
+        A second accepted key for the one release in which the signing key
+        changes. Empty outside a rotation.

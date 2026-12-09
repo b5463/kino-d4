@@ -1057,6 +1057,9 @@ static void handle_fw_query(uint32_t seq) {
    * cannot tell which. */
   cJSON_AddBoolToObject(c6, "fitted", net.radio_fitted);
   cJSON_AddBoolToObject(c6, "reachable", net.radio_routed);
+  /* Additive: true only on a build that carries a release public key and
+   * refuses an FW_BEGIN without a valid `signature` (docs/RELEASE_TRUST.md). */
+  cJSON_AddBoolToObject(json, "signed", fw_update_signed());
 
   send_json(KDP_CMD_FW_QUERY, seq, json);
 }
@@ -1076,6 +1079,7 @@ static void handle_fw_begin(uint32_t seq, cJSON *req) {
   const cJSON *size = cJSON_GetObjectItem(req, "size");
   const cJSON *sha = cJSON_GetObjectItem(req, "sha256");
   const cJSON *version = cJSON_GetObjectItem(req, "version");
+  const cJSON *signature = cJSON_GetObjectItem(req, "signature");
   fw_target_t t;
   if (!cJSON_IsString(target) || !fw_update_target_parse(target->valuestring, &t)) {
     send_nack(KDP_CMD_FW_BEGIN, seq, "INVALID_ARGUMENT", "target must be p4 or cam1..cam4");
@@ -1089,8 +1093,9 @@ static void handle_fw_begin(uint32_t seq, cJSON *req) {
   fw_refusal_t why = {"ERROR", "Update could not start"};
   const esp_err_t err = fw_update_begin(t, (uint32_t)size->valuedouble,
                                         cJSON_IsString(sha) ? sha->valuestring : NULL,
-                                        cJSON_IsString(version) ? version->valuestring : "", &sid,
-                                        &chunk, &why);
+                                        cJSON_IsString(version) ? version->valuestring : "",
+                                        cJSON_IsString(signature) ? signature->valuestring : NULL,
+                                        &sid, &chunk, &why);
   if (err != ESP_OK) {
     send_nack(KDP_CMD_FW_BEGIN, seq, why.code, why.message);
     return;
@@ -3549,25 +3554,28 @@ static void handle_soak_test(uint32_t seq, cJSON *req) {
 }
 
 /* REBOOT and FACTORY_RESET restart the body 200 ms after the reply. Refused
- * while a photograph is between its trigger and its META.JSON, or a firmware
- * image is half written: the restart would cut either one. A bench capture
- * and a soak run are not refused, so REBOOT still ends a bench that hangs.
- * A capture stage older than 30 s is a hang and is not refused either, and
- * REBOOT {"force":true} skips both checks. */
+ * BUSY while a firmware update session is open, the body is in maintenance,
+ * or a photograph is between its trigger and its META.JSON: the restart would
+ * cut it (restart_gate, the rule the glass uses). A bench capture and a soak
+ * run are not refused, so REBOOT still ends a bench that hangs. A capture
+ * stage older than 30 s is a hang and is not refused, and REBOOT
+ * {"force":true} skips the capture check. It does not skip the other two:
+ * FW_ABORT and EXIT_MAINTENANCE end those. */
 static bool restart_refused(uint8_t cmd, uint32_t seq, bool force) {
-  if (force) return false;
-  const capture_stage_t stage = capture_stage();
-  const bool capturing =
-      stage == CAPTURE_TRIGGERING || stage == CAPTURE_READING || stage == CAPTURE_WRITING;
-  if (pure_restart_refused(capturing, capture_stage_since_us(), esp_timer_get_time(), false)) {
-    send_nack(cmd, seq, "BUSY", "A capture is running");
-    return true;
+  switch (restart_gate(force)) {
+    case PURE_RESTART_UPDATE:
+      send_nack(cmd, seq, "BUSY", "A firmware update is running. Send FW_ABORT first");
+      return true;
+    case PURE_RESTART_MAINT:
+      send_nack(cmd, seq, "BUSY", "In maintenance. Send EXIT_MAINTENANCE first");
+      return true;
+    case PURE_RESTART_CAPTURE:
+      send_nack(cmd, seq, "BUSY", "A capture is running");
+      return true;
+    case PURE_RESTART_OK:
+    default:
+      return false;
   }
-  if (fw_update_busy()) {
-    send_nack(cmd, seq, "BUSY", "A firmware update is running");
-    return true;
-  }
-  return false;
 }
 
 static void handle_reboot(uint32_t seq, const cJSON *req) {

@@ -591,6 +591,9 @@ static bool g_fw_open;
 static fw_target_t g_fw_target = FW_T_P4;
 static int g_fw_pct;
 bool fw_update_busy(void) { return g_fw_open; }
+/* fw_update.c's gate, as far as this renderer has state for it. */
+static bool g_maint;
+bool restart_safe_now(void) { return !g_fw_open && !g_maint; }
 bool fw_update_progress(fw_target_t *target, int *percent) {
   if (!g_fw_open) return false;
   if (target != NULL) *target = g_fw_target;
@@ -599,7 +602,6 @@ bool fw_update_progress(fw_target_t *target, int *percent) {
 }
 /* Maintenance, the same way: out unless a scene puts the body in. */
 #include "maint.h"
-static bool g_maint;
 bool maint_active(void) { return g_maint; }
 void maint_poll(void) {}
 
@@ -1672,7 +1674,7 @@ static int g_ppm_n;
  * reviewer approves, the way the golden hashes are (make check). CI checks
  * the files on disk against `preview --ppms`, which is twice this.
  */
-#define PPMS_PER_HAND 278
+#define PPMS_PER_HAND 281
 /* Set when the capture landing under the review move is not in the shade
  * when it should be (scenes(), capture_review_stash). Fails the run. */
 static bool g_land_failed;
@@ -4220,6 +4222,21 @@ static void scenes(void) {
   /* The finder's other two views, and the pin box with each depth word.
    * The measurement is set the way finder_measure_poll() leaves it: the
    * measuring task does not run here. */
+  /* VIEW sits beside MENU in the hand's corner and says what a tap does. */
+  s_pressed = SH_IT_VIEW;
+  SHOT(SCR_SHOOT, "shoot_view_pressed");
+  s_pressed = -1;
+  {
+    const int vx = sh_view_x(), bx = sh_back_x();
+    review_expect(hit_test(vx + SH_VIEW_W / 2, SH_VIEW_Y + SH_VIEW_H / 2) == SH_IT_VIEW, "VIEW's face is not VIEW's target");
+    review_expect(hit_test(bx + SH_BACK_W / 2, SH_BACK_Y + SH_BACK_H / 2) == SH_IT_BACK, "VIEW took MENU's face");
+    review_expect(s_right_hand ? vx >= UI_W / 2 && vx + SH_VIEW_W <= bx : vx + SH_VIEW_W <= UI_W / 2 && vx >= bx + SH_BACK_W,
+                  "VIEW is not in the hand's corner, inward of MENU");
+    int lo, hi;
+    sh_top_band(&lo, &hi);
+    review_expect(hi - lo >= text_w(K_TYPE_CAPTION, "CARD FULL. DELETE PHOTOS OR CHANGE THE CARD") + 2 * GRID,
+                  "the top band is too short for the longest card pill");
+  }
   g_finder = "four";
   SHOT(SCR_SHOOT, "shoot_view_four");
   {
@@ -4811,9 +4828,19 @@ static void scenes(void) {
   g_after_shot_s = 2;
   g_cam_idle_s = 300;
   SHOT(SCR_SOUND, "settings_sound");
-  /* On a launch row other than 0: K_SEL is the ink on row 0 and acid on the
-   * other three, so the live segment, the switch and the LOOK target are a
-   * different colour on three starts in four. */
+  /* A pressed control beside selected ones: the picker's button under a
+   * finger is K_ON, the two switches and the live segment K_SEL. On no start
+   * are the two one colour; on row 0 they were. */
+  s_pressed = SN_IT_NEXT;
+  SHOT(SCR_SOUND, "settings_sound_pressed");
+  s_pressed = -1;
+  for (unsigned i = 0; i < K_LAUNCH_N; i++) {
+    ui_set_launch_index(i);
+    review_expect(K_SEL != K_ON && K_SEL != K_GROUND && K_SEL != K_OFF, "selected and pressed are one colour on a launch row");
+  }
+  ui_set_launch_index(0);
+  /* On a launch row other than 0: K_SEL is acid on every start, so these
+   * differ from row 0 by nothing a segment or a switch shows. */
   ui_set_launch_index(1);
   SHOT(SCR_SOUND, "settings_sound_launch_1");
   SHOT(SCR_DISPLAY, "settings_display_launch_1");
@@ -4826,6 +4853,39 @@ static void scenes(void) {
   review_expect(s_chip_x1 > s_chip_x0 && hit_test((s_chip_x0 + s_chip_x1) / 2, HEAD_H / 2) == IT_CHIP,
                 "the header chip is not a target");
   review_expect(hit_test(hd_btn_x() + HD_BTN_W / 2, HEAD_H / 2) == IT_BACK, "the chip's target took Back");
+  /* Back from a STATUS the chip opened is the screen the chip was on; from
+   * the SETTINGS row it is SETTINGS; and LOOK opened from the finder still
+   * goes back to the finder after the detour. */
+  {
+    g_audit_off = true;
+    s_screen = SCR_GALLERY;
+    activate(IT_CHIP);
+    s_anim.kind = ANIM_NONE;
+    review_expect(s_screen == SCR_STATUS && s_status_from == SCR_GALLERY, "the chip on GALLERY did not open STATUS");
+    go_back();
+    s_anim.kind = ANIM_NONE;
+    review_expect(s_screen == SCR_GALLERY && s_status_from == SCR_COUNT, "Back from the chip's STATUS did not return to GALLERY");
+    s_screen = SCR_SETTINGS;
+    activate(IT_CHIP);
+    s_anim.kind = ANIM_NONE;
+    go_back();
+    s_anim.kind = ANIM_NONE;
+    review_expect(s_screen == SCR_SETTINGS && s_focus[SCR_SETTINGS] == 5, "Back from STATUS off SETTINGS did not land on its STATUS row");
+    s_screen = SCR_LOOK;
+    s_look_from_shoot = true;
+    activate(IT_CHIP);
+    s_anim.kind = ANIM_NONE;
+    go_back();
+    s_anim.kind = ANIM_NONE;
+    review_expect(s_screen == SCR_LOOK && s_look_from_shoot, "the chip's detour made LOOK forget the finder");
+    go_back();
+    s_anim.kind = ANIM_NONE;
+    review_expect(s_screen == SCR_SHOOT && !s_look_from_shoot, "LOOK after the chip's detour did not go back to SHOOT");
+    s_screen = SCR_SETTINGS;
+    s_focus[SCR_SETTINGS] = 0;
+    s_pressed = -1;
+    g_audit_off = false;
+  }
   /* A custom clip in the picker: the longest name the row has to fit, and the
    * only proof the card's clips reach the built-ins' list at all. */
   g_shutter_sound = "snd-polaroid";
@@ -4932,6 +4992,19 @@ static void scenes(void) {
     review_expect(strcmp(s_toast, "Wait for the photo to save") == 0, "FACTORY RESET mid-capture was not refused");
     s_toast[0] = '\0';
     g_stage = st0;
+    /* And during an update or maintenance: the update's own line. */
+    g_fw_open = true;
+    s_dialog = DLG_RESTART;
+    dialog_commit();
+    review_expect(strcmp(s_toast, "Updating. Keep the camera on.") == 0, "RESTART during an update was not refused");
+    s_toast[0] = '\0';
+    g_fw_open = false;
+    g_maint = true;
+    s_dialog = DLG_FACTORY;
+    dialog_commit();
+    review_expect(strcmp(s_toast, "Updating. Keep the camera on.") == 0, "FACTORY RESET in maintenance was not refused");
+    s_toast[0] = '\0';
+    g_maint = false;
   }
   /* The two notes: one row each, nothing to cancel. */
   s_screen = SCR_MENU;
@@ -5234,23 +5307,42 @@ static void scenes(void) {
   }
 
   /* ---- a toast, which every screen can raise ---- */
-  /* On the menu it is the status bar's message. It used to float 44 px off the
-   * bottom, which put it across the SETTINGS tile's label - a tooltip covering
-   * the control that raised it, and this shot is the one that showed it. */
+  /* On the menu it sits at the right end of the POWER row, the one row end
+   * with no reading. It lay over the plate's status line, which is what a
+   * card toast is about, and before that across the SETTINGS row's label. */
   s_screen = SCR_MENU;
-  toast("Mode: Quad");
+  toast("Card ready, 4571 left");
   scan_conditions();
   draw_screen();
   shot("toast");
+  {
+    int tx, ty, tw, th;
+    toast_rect(&tx, &ty, &tw, &th);
+    review_expect(ty >= MZ_ROW_Y(5) && ty + th <= MZ_ROW_Y(5) + MZ_ROW_H, "the menu's toast is not inside the POWER row");
+  }
+  /* The longest line a toast may carry: it still clears the row's own word. */
+  toast("Card taken out. Photos cannot be saved");
+  draw_screen();
+  shot("toast_menu_long");
+  {
+    int tx, ty, tw, th;
+    toast_rect(&tx, &ty, &tw, &th);
+    review_expect(tx >= MZ_PAD + 40 + text_w(K_TYPE_TITLE, "POWER") + GRID, "the menu's longest toast reaches the POWER row's word");
+  }
 
-  /* The same band on the gallery, where the footer's two buttons sit. Every
-   * message this screen raises is "Card busy", and the point of the shot is
-   * that it lands between PREV and NEXT rather than on either. */
+  /* On the gallery it lies over the lower tiles' pictures, clear of the
+   * facts strips under them: at the foot it covered a tile's four-mark and
+   * its mode. */
   s_screen = SCR_GALLERY;
-  toast("Card busy");
+  toast("Card busy. Try again");
   scan_conditions();
   draw_screen();
   shot("toast_gallery");
+  {
+    int tx, ty, tw, th;
+    toast_rect(&tx, &ty, &tw, &th);
+    review_expect(ty + th <= G_Y0 + G_PITCH + G_TILE_H - G_STRIP, "the gallery's toast covers a tile's facts strip");
+  }
 
   /* ---- an update, mid-way (#242) ----
    * The working banner in ink over whatever is up: the body's own image on

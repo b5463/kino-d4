@@ -23,6 +23,10 @@ typedef enum {
 } fm_cell_t;
 
 #define FM_GAP 6
+/* The smallest cell the mark is drawn at: a CAPTION capital's height. The
+ * SHOOT bar and the gallery strip drew it at 8, which the keyline left 6 px
+ * of ink in: 0.7 mm on this glass. */
+#define FM_CELL_MIN 12
 
 /* The ink a landed cell is in on this pass: the launch shade for 120 ms,
  * then back to K_INK. Set once per pass by land_step(), never inside a

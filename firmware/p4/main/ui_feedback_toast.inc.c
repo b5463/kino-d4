@@ -13,9 +13,15 @@ static void toast_rect(int *ox, int *oy, int *ow, int *oh) {
   if (s_screen == SCR_SHOOT) y = SH_BAR_Y - h - 10;
   int x = (UI_W - w) / 2;
   if (s_screen == SCR_MENU) {
-    /* Over the plate's status line: on the menu it is that line's message. */
-    y = 3;
-    x = MZ_PAD - 8;
+    /* At the right end of the POWER row, which carries no reading. It lay
+     * over the plate's status line, the line most menu toasts are about. */
+    y = MZ_ROW_Y(5) + (MZ_ROW_H - h) / 2;
+    x = UI_W - MZ_PAD - w;
+  }
+  if (s_screen == SCR_GALLERY) {
+    /* Over the lower tiles' pictures, GRID above their facts strips: at the
+     * foot it covered the four-mark and the mode of the tile under it. */
+    y = G_Y0 + G_PITCH + G_TILE_H - G_STRIP - GRID - h;
   }
   if (s_screen == SCR_PHOTO) {
     x = ph_well_x() + (PH_W - w) / 2;
@@ -43,6 +49,8 @@ static void draw_toast(void) {
    * above the finder's status bar where the controls are, and centred on the
    * photograph's own well rather than the panel, because every message there
    * is about the picture and the panel's centre straddles the button column.
+   * On the menu and on GALLERY it is beside what it is about, never on it
+   * (toast_rect()).
    */
   int x, y, w, h;
   toast_rect(&x, &y, &w, &h);
@@ -263,15 +271,12 @@ static void draw_screen(void) {
     if (pill != NULL) {
       int w = text_w(K_TYPE_CAPTION, pill) + 32;
       const int h = 30;
-      /* Centred on the panel, and GRID clear of the two buttons it sits
-       * between: the longest line gives up padding and centre for that. */
-      const int bx = sh_back_x(), vx = sh_view_x();
-      const int lo = (bx < vx ? bx + SH_BACK_W : vx + SH_VIEW_W) + GRID;
-      const int hi = (bx < vx ? vx : bx) - GRID;
+      /* Centred in the band MENU and VIEW leave, GRID clear of VIEW: the
+       * longest line gives up padding for that. */
+      int lo, hi;
+      sh_top_band(&lo, &hi);
       if (w > hi - lo) w = hi - lo;
-      int x = (UI_W - w) / 2, cx = UI_W / 2;
-      if (x < lo) x = lo, cx = x + w / 2;
-      if (x + w > hi) x = hi - w, cx = x + w / 2;
+      const int cx = (lo + hi) / 2, x = cx - w / 2;
       /* The ground's ink on the red, 5.1:1; K_INK on it is 3.4:1 (#176).
        * The pulse grows the pill round its words, which stay put. */
       round_rect(x - g, 12 - g, w + 2 * g, h + 2 * g, UI_R + g, teach ? K_INK : K_FAULT);

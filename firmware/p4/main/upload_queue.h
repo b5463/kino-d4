@@ -199,6 +199,17 @@ void upload_queue_network_restored(void);
  */
 void upload_queue_forget(const char *capture_uuid);
 
+/**
+ * The card was formatted or wiped whole: every job in the RAM window names a
+ * folder that no longer exists. Drops them all (the one the worker is
+ * mid-step on is dropped when its step returns, as upload_queue_forget does),
+ * zeroes the parked and card-pending counts and the last error, and restarts
+ * the card scan from the top. storage_format() calls it; nothing else needs
+ * to. Safe from any task and before upload_queue_start(); takes the queue
+ * lock, never the card. Returns how many jobs were dropped or marked.
+ */
+int upload_queue_card_cleared(void);
+
 
 
 

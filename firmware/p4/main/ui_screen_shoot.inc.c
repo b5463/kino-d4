@@ -116,9 +116,9 @@ static void draw_shoot(void) {
            K_GROUND, "MENU", ICON_BACK);
   if (foc(SCR_SHOOT, SH_IT_BACK)) focus_inset(sbx, SH_BACK_Y, SH_BACK_W, SH_BACK_H, K_INK);
 
-  /* The view, at the far top corner: its words are the view that is up. */
+  /* The view, beside MENU: its words are the view a tap goes to. */
   btn_text(sh_view_x(), SH_VIEW_Y, SH_VIEW_W, SH_VIEW_H,
-           s_pressed == SH_IT_VIEW ? CTL_DOWN : CTL_REST, K_GROUND, FINDER_NAMES[fv], ICON_N);
+           s_pressed == SH_IT_VIEW ? CTL_DOWN : CTL_REST, K_GROUND, FINDER_NAMES[(fv + 1) % 3], ICON_N);
 
   /* ---- how it will shoot ---- */
 
@@ -143,8 +143,8 @@ static void draw_shoot(void) {
   const int w_mode = text_w(K_TYPE_CAPTION, mode) + 2 * SH_PN_PAD;
   const int w_flash = flash_fitted ? bolt_w + bolt_gap + text_w(K_TYPE_CAPTION, flash) + 2 * SH_PN_PAD : 0;
   const int g_flash = flash_fitted ? SH_PN_GAP : 0;
-  /* The mark, then the count. Four 8 px cells and three 6 px gaps. */
-#define SH_FM_CELL 8
+  /* The mark, then the count. Four cells at the floor and three 6 px gaps. */
+#define SH_FM_CELL FM_CELL_MIN
 #define SH_FM_W (4 * SH_FM_CELL + 3 * FM_GAP)
   const int w_cams = SH_FM_W + (cams[0] != '\0' ? 10 + text_w(K_TYPE_CAPTION, cams) : 0) + 2 * SH_PN_PAD;
 

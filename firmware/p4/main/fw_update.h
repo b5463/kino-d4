@@ -18,6 +18,7 @@
 #include <stdint.h>
 
 #include "esp_err.h"
+#include "pure.h"
 
 typedef enum {
   FW_T_P4 = 0,
@@ -40,13 +41,19 @@ const char *fw_update_target_name(fw_target_t t);
 
 /**
  * Open a session. `sha256_hex` is 64 hex characters of the whole image;
- * `version` is what the target should report afterwards (may be ""). On
- * ESP_OK, *session_id and *chunk_size are set; otherwise *why says what to
- * NACK with.
+ * `version` is what the target should report afterwards (may be "").
+ * `signature_hex` is the request's Ed25519 signature, 128 hex characters, or
+ * NULL: required and verified only when fw_update_signed(), ignored
+ * otherwise (fw_rules.h, fwr_sig_check). On ESP_OK, *session_id and
+ * *chunk_size are set; otherwise *why says what to NACK with.
  */
 esp_err_t fw_update_begin(fw_target_t t, uint32_t size, const char *sha256_hex,
-                          const char *version, uint32_t *session_id, uint32_t *chunk_size,
-                          fw_refusal_t *why);
+                          const char *version, const char *signature_hex,
+                          uint32_t *session_id, uint32_t *chunk_size, fw_refusal_t *why);
+
+/** True when this build carries a release public key and refuses an image
+ *  without a valid signature. False: checksum only. FW_QUERY reports it. */
+bool fw_update_signed(void);
 
 /** One in-order slice of the image. */
 esp_err_t fw_update_chunk(uint32_t session_id, uint32_t offset, const uint8_t *data, size_t len,
@@ -68,11 +75,14 @@ void fw_update_abort(void);
 bool fw_update_busy(void);
 
 /**
- * False while a restart would cut something: an update session, the restart
- * after one, or a photograph between its trigger and its META.JSON (the same
- * 30 s stage rule as REBOOT, pure_restart_refused). Any task; ask it right
- * before esp_restart().
+ * Why a restart would cut something now, or PURE_RESTART_OK: an update
+ * session or the restart after one, maintenance, or a photograph between its
+ * trigger and its META.JSON (30 s stage rule). `force` lifts the capture
+ * refusal only (pure_restart_gate). Any task; ask right before esp_restart().
  */
+pure_restart_gate_t restart_gate(bool force);
+
+/** restart_gate(false) == PURE_RESTART_OK. */
 bool restart_safe_now(void);
 
 /**

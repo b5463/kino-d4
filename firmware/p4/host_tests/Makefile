@@ -17,6 +17,10 @@
 #   make -C firmware/p4/host_tests test-faces  # faces.c, the face detector the player pins with
 #   make -C firmware/p4/host_tests test-theme  # the on-glass palette's contrast and colour rules
 #   make -C firmware/p4/host_tests test-config # config_store.c, two writers and a reader, needs cJSON
+#   make -C firmware/p4/host_tests test-fw     # fw_rules.c, what a firmware update refuses
+#   make -C firmware/p4/host_tests test-capture # capture_rules.c, which frame is believed
+#   make -C firmware/p4/host_tests test-link   # link_rules.c, the camera link's reply matching
+#   make -C firmware/p4/host_tests test-upload # upload_rules.c, the upload worker's decisions
 #   make -C firmware/p4/host_tests test-all    # all of them
 #
 # Several targets because they have different dependencies, not because the
@@ -144,7 +148,7 @@ test_cam_sched: $(SCHED_SRC) $(MAIN)/cam_sched.h
 test_board_pins: $(PINS_SRC) $(MAIN)/board_d4v1.h $(MAIN)/board_d4v1_checks.h
 	$(CC) $(filter-out -std=c99,$(CFLAGS)) -std=c11 -I$(MAIN) $(PINS_SRC) -o $@
 
-.PHONY: test test-queue test-net test-report test-qr test-meta test-store test-pins test-hwv test-bench test-recovery test-sched test-recipes test-wav test-index test-theme test-config test-faces test-all clean
+.PHONY: test test-queue test-net test-report test-qr test-meta test-store test-pins test-hwv test-bench test-recovery test-sched test-recipes test-wav test-index test-theme test-config test-faces test-fw test-capture test-link test-upload test-all clean
 test: test_pure
 	./test_pure
 
@@ -181,10 +185,10 @@ test-recovery: test_radio_recovery
 test-sched: test_cam_sched
 	./test_cam_sched
 
-test-all: test test-queue test-net test-report test-qr test-meta test-store test-pins test-hwv test-bench test-recovery test-sched test-recipes test-wav test-index test-theme test-config test-faces
+test-all: test test-queue test-net test-report test-qr test-meta test-store test-pins test-hwv test-bench test-recovery test-sched test-recipes test-wav test-index test-theme test-config test-faces test-fw test-capture test-link test-upload
 
 clean:
-	rm -f test_pure test_roll_queue test_net_link test_net_report test_qr test_meta test_upload_store test_board_pins test_hwv_rules test_bench_c6 test_radio_recovery test_cam_sched test_recipe_rules test_wav_probe test_gallery_index test_theme test_config_store test_faces
+	rm -f test_pure test_roll_queue test_net_link test_net_report test_qr test_meta test_upload_store test_board_pins test_hwv_rules test_bench_c6 test_radio_recovery test_cam_sched test_recipe_rules test_wav_probe test_gallery_index test_theme test_config_store test_faces test_fw_rules test_capture_rules test_link_rules test_upload_rules
 
 # recipe_rules.c is the look validator: cJSON only, no ESP-IDF. Same container
 # rule as test-meta, for the same reason - it must agree with the cJSON the
@@ -264,3 +268,35 @@ test_config_store: $(CONFIG_SRC) $(MAIN)/config_store.h $(wildcard $(CONFIG_SHIM
 
 test-config: test_config_store
 	./test_config_store
+
+# The rules modules: decisions lifted out of fw_update.c, capture.c, cam_link.c
+# and upload_queue.c, which cannot run off the device. No ESP-IDF, no cJSON.
+FW_SRC = $(MAIN)/fw_rules.c test_fw_rules.c
+# -std=c11: capture_rules.h holds a _Static_assert on the chunk budget.
+CAPTURE_SRC = $(MAIN)/capture_rules.c test_capture_rules.c
+LINK_SRC = $(MAIN)/link_rules.c test_link_rules.c
+UPLOAD_SRC = $(MAIN)/upload_rules.c $(MAIN)/roll_queue.c test_upload_rules.c
+
+test_fw_rules: $(FW_SRC) $(MAIN)/fw_rules.h
+	$(CC) $(CFLAGS) -I$(MAIN) $(FW_SRC) -o $@
+
+test_capture_rules: $(CAPTURE_SRC) $(MAIN)/capture_rules.h
+	$(CC) $(filter-out -std=c99,$(CFLAGS)) -std=c11 -I$(MAIN) $(CAPTURE_SRC) -o $@
+
+test_link_rules: $(LINK_SRC) $(MAIN)/link_rules.h
+	$(CC) $(CFLAGS) -I$(MAIN) $(LINK_SRC) -o $@
+
+test_upload_rules: $(UPLOAD_SRC) $(MAIN)/upload_rules.h $(MAIN)/roll_queue.h
+	$(CC) $(CFLAGS) -I$(MAIN) $(UPLOAD_SRC) -o $@
+
+test-fw: test_fw_rules
+	./test_fw_rules
+
+test-capture: test_capture_rules
+	./test_capture_rules
+
+test-link: test_link_rules
+	./test_link_rules
+
+test-upload: test_upload_rules
+	./test_upload_rules

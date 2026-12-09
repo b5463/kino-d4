@@ -119,6 +119,15 @@ jobs:
       # The face detector (faces.c) against the cascade in packages/media/assets,
       # the copy the firmware embeds.
       - run: make -C firmware/p4/host_tests test-faces
+      # The rules lifted out of fw_update.c, capture.c, cam_link.c and
+      # upload_queue.c: update refusals and the signature rule, frame
+      # acceptance, reply matching, the upload worker's decisions.
+      - run: make -C firmware/p4/host_tests test-fw
+      - run: make -C firmware/p4/host_tests test-capture
+      - run: make -C firmware/p4/host_tests test-link
+      - run: make -C firmware/p4/host_tests test-upload
+      # The camera node's update rules (firmware/camnode/main/node_fw_rules.c).
+      - run: make -C firmware/camnode/host_tests test
       - name: Every test-all suite is named in this workflow
         run: |
           targets=$(sed -n 's/^test-all:[[:space:]]*//p' firmware/p4/host_tests/Makefile | tr -d '\r')

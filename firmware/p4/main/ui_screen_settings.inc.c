@@ -299,30 +299,29 @@ static void draw_settings(void) {
 
 /* Label, band, and the pitch between rows. The brightness note sits under the
  * fourth band, so all five have to fit BODY_Y..UI_H with room to read. */
-#define DSP_Y0 (BODY_Y + 10)
-/* 44, the floor a thumb needs and what every other control here measures;
- * the pitch grew by the same four pixels so the group boxes still clear
- * each other. Four bands and the brightness note's box end at 463 of 480,
- * inside the 16 px page margin. */
-#define DSP_PITCH 82
+#define DSP_Y0 (BODY_Y + 12)
+/* A group is its legend and, GROUP_LEGEND_H under the legend's top, its
+ * band. The pitch leaves DSP_GROUP_GAP between a band's foot and the next
+ * legend's line: a legend's capitals stand 6 px over their own band and
+ * 16 px under the band before. They stood 9 px over their own and 5 px under
+ * the last one's box, so each word read as the caption of the group above.
+ * Four groups and the brightness note end at 463 of 480, inside the 16 px
+ * page margin. */
 #define DSP_BAND_H 52 /* 6.1 mm on this glass; 44 was 5.2 */
+#define DSP_GROUP_GAP 14
+#define DSP_PITCH (GROUP_LEGEND_H + DSP_BAND_H + DSP_GROUP_GAP)
 #define DSP_X (PAGE_M + INSET_TEXT)
 #define DSP_W (UI_W - 2 * DSP_X)
 #define DSP_LABEL_Y(r) (DSP_Y0 + (r) * DSP_PITCH)
-#define DSP_BAND_Y(r) (DSP_LABEL_Y(r) + 22)
-/* The group box round each band: INSET_TEXT wider than the control on each
- * side, so the band sits on its legend's left edge; it starts on the legend's
- * line, with 6 px of air under the buttons. */
-#define DSP_BOX_X (DSP_X - INSET_TEXT)
-#define DSP_BOX_W (DSP_W + 2 * INSET_TEXT)
-#define DSP_BOX_H (22 + DSP_BAND_H + 6)
-/* The brightness note's box, one grid step under the fourth band's box: its
- * legend line, one BODY line (24 px), the box's foot. The assert and the draw
- * both use this height, so the assert checks what is drawn. */
-#define DSP_NOTE_H (22 + 24 + 10)
-#define DSP_NOTE_Y (DSP_LABEL_Y(DSP_ROWS - 1) + DSP_BOX_H + GRID)
+#define DSP_BAND_Y(r) (DSP_LABEL_Y(r) + GROUP_LEGEND_H)
+/* The brightness note, a fifth group at the same pitch: its legend line and
+ * one BODY line (24 px) where a band would be. The assert and the draw both
+ * use this height, so the assert checks what is drawn. */
+#define DSP_NOTE_H (GROUP_LEGEND_H + 24)
+#define DSP_NOTE_Y DSP_LABEL_Y(DSP_ROWS)
 
-_Static_assert(DSP_BOX_H < DSP_PITCH, "the DISPLAY group boxes overlap each other");
+_Static_assert(DSP_GROUP_GAP > GROUP_LEGEND_H - 14,
+               "a DISPLAY legend is nearer the band above it than its own");
 _Static_assert(DSP_NOTE_Y + DSP_NOTE_H <= UI_H - PAGE_M, "the DISPLAY note runs off the page");
 
 /* DIM_S, SLEEP_S and their names sit with SET_ROWS, where the SETTINGS
@@ -381,9 +380,8 @@ static void draw_display(void) {
 
   const int f0 = s_focus_shown ? s_focus[SCR_DISPLAY] : -1;
   for (int r = 0; r < DSP_ROWS; r++) {
-    /* Four bands that used to sit under four bare words. The frame is what
-     * says which band each word names; the words are unchanged. */
-    group_box(DSP_BOX_X, DSP_LABEL_Y(r), DSP_BOX_W, DSP_BOX_H, DSP_ROW[r].label, K_INK, NULL);
+    /* Each band under its own word, on the band's left edge. */
+    text(K_TYPE_CAPTION, DSP_X, DSP_LABEL_Y(r), DSP_ROW[r].label, K_INK);
     draw_segments(DSP_X, DSP_BAND_Y(r), DSP_W, DSP_BAND_H, DSP_ROW[r].names, DSP_ROW[r].count,
                   dsp_selected(r), band_rel(s_pressed, DSP_ROW[r].base, DSP_ROW[r].count),
                   band_rel(f0, DSP_ROW[r].base, DSP_ROW[r].count));
@@ -394,16 +392,15 @@ static void draw_display(void) {
    * the dialog face - which is exactly how 1998 said "this does not apply".
    * GET_CAPABILITIES says the same thing to Studio as brightnessControl.
    *
-   * In a group box like the four live rows, because it is the fifth setting on
-   * this screen and not a footnote about the other four. An empty box with one
-   * grey sentence in it is also the clearest possible statement that there is
-   * nothing here to press. */
+   * A group like the four live rows, because it is the fifth setting on this
+   * screen and not a footnote about the other four: a legend, and one grey
+   * sentence where a band would be, which says there is nothing here to
+   * press. */
   const int ny = DSP_NOTE_Y;
   /* One line, inside the safe area: what the backlight cannot do, and the
    * two things about it a person has to know. */
-  group_box(DSP_BOX_X, ny, DSP_BOX_W, DSP_NOTE_H, "BRIGHTNESS AND POWER",
-            K_INK_QUIET, NULL);
-  text(K_TYPE_BODY, DSP_X, ny + 22,
+  text(K_TYPE_CAPTION, DSP_X, ny, "BRIGHTNESS AND POWER", K_INK_QUIET);
+  text(K_TYPE_BODY, DSP_X, ny + GROUP_LEGEND_H,
        "On or off, not dimmable. Tap the screen to wake. Hold the slide to switch off.",
        K_INK_QUIET);
 }
@@ -543,7 +540,7 @@ static int sn_pick_text_x(void) {
 static int sn_pick_text_w(void) {
   return (s_right_hand ? sn_pair_outer_x() - 2 * GRID : LIST_X + LIST_W - INSET_TEXT) - sn_pick_text_x();
 }
-/* The VOLUME band. The group box starts at sn_vol_y(), the three segments sit
+/* The VOLUME band. The group starts at sn_vol_y(), the three segments sit
  * 24 px into it, and the draw and the hit test both read them from here - the
  * convention the picker buttons above already keep, and the one this band
  * skipped. */
@@ -618,11 +615,9 @@ static void draw_sound(void) {
   draw_toggle(LIST_X + LIST_W - INSET_TEXT - 52, SN_ROW_Y(2) + (ROW_H - ROW_GAP - 28) / 2, ui, false);
 
   const int y = sn_vol_y();
-  /* The one control on this screen that sat outside the list well, under a
-   * bare word. Same treatment as every other band on the camera, and the box
-   * reaches to the window margin the list well uses rather than to the band
-   * the band happens to be drawn at. */
-  group_box(LIST_X, y, LIST_W, 24 + SN_VOL_H + 6, "VOLUME", K_INK, NULL);
+  /* The same treatment as DISPLAY's bands: the legend on the band's left
+   * edge, GROUP_LEGEND_H over it, and the band's own frame the only one. */
+  text(K_TYPE_CAPTION, SN_VOL_X, sn_vol_band_y() - GROUP_LEGEND_H, "VOLUME", K_INK);
   draw_segments(SN_VOL_X, sn_vol_band_y(), SN_VOL_W, SN_VOL_H, VOL_NAMES, 3,
                 nearest_idx(config_int("shoot.volume", 6), VOL_LEVEL), band_rel(s_pressed, SN_IT_VOL, 3),
                 band_rel(s_focus_shown ? s_focus[SCR_SOUND] : -1, SN_IT_VOL, 3));

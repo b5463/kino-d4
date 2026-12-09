@@ -68,6 +68,15 @@ firmware/p4/host_tests/test_*
 !firmware/p4/host_tests/test_*.c
 firmware/components/kdp_core/host_tests/test_*
 !firmware/components/kdp_core/host_tests/test_*.c
+firmware/camnode/host_tests/test_*
+!firmware/camnode/host_tests/test_*.c
+# Firmware signing keys never live in the checkout. The public key goes in a
+# local sdkconfig.signed; the private key stays outside the repository.
+*.pem
+*.key
+*signing-key*
+*signing_key*
+sdkconfig.signed
 firmware/*/build-*/
 
 # Device and tool logs, anywhere. There was no rule for these at all: a

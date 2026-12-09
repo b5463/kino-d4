@@ -31,7 +31,7 @@
     },
     "K_INK": {
       "hex": "f1ece2",
-      "note": "The light ink: every word on the dark grounds, the marks, the star, SENT, a selected segment's fill."
+      "note": "The light ink: every word on the dark grounds, the marks, the star, SENT, a pressed control's fill."
     },
     "K_INK_QUIET": {
       "hex": "cdd0ff",
@@ -101,9 +101,9 @@
       ]
     },
     "K_LAUNCH_SEL": {
-      "note": "What is selected, per launch shade: a switch that is on, the live cell of a segment row. Acid, but ink on the start whose plate is acid.",
+      "note": "What is selected, per launch shade: a switch that is on, the live cell of a segment row. Acid on every start, so it is never the pressed fill (K_ON, the ink). It was the ink on the start whose plate is acid, and selected and pressed were one colour there.",
       "values": [
-        "f1ece2",
+        "d4ff00",
         "d4ff00",
         "d4ff00",
         "d4ff00"

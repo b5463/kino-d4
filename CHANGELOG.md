@@ -6,6 +6,73 @@ KINO has no published release yet. Changes intended for the first release collec
 
 ### Changed
 
+- **Roll: a host starts, recovers and cleans up a roll without an engineer (#283).**
+  roll-web: new "Start a roll" page at `/host/new` (name, optional PIN) that
+  shows the roll code, the host link once and the camera steps. The host
+  token is no longer kept in the browser: sessions use a signed httpOnly
+  `SameSite=Strict` cookie (`POST/GET/DELETE /api/host/session`), and a token
+  stored by 0.6.0 is traded for it once. Replace host link, Remove camera, a
+  large photo view for hide and delete, "Updated N s ago" with a 15 s
+  re-read, and a ZIP download that streams to disk and resumes a running
+  build. api: a host can replace the host link and revoke a camera's token;
+  Studio can revoke by serial; a revoked camera gets `401
+  INVALID_DEVICE_TOKEN` until it registers again. Export hands the browser a
+  10-minute signed link and reuses a ZIP under 24 h old when nothing changed.
+  A guest asset request needs the roll's access-stamp cookie; a bare asset id
+  gets `403 ACCESS_REVOKED`. Migration 0016 adds `devices.token_revoked_at`.
+  The auth and rate-limit plugins are split into modules. worker: optional
+  `ROLL_RETENTION_DAYS` moves the photos of a closed roll to the trash after
+  N days (off by default); the unused recap, AI-enhance and contact-sheet
+  handlers moved to `experimental/` and are not registered. infra: Caddy
+  access logs redact roll slugs, query strings, Referer and Location; the API
+  and worker use scoped MinIO accounts (`kino-api`, `kino-worker`), which
+  needs `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD`, `WORKER_S3_ACCESS_KEY` and
+  `WORKER_S3_SECRET_KEY` in the production env; the Redis healthcheck and
+  `deploy.ps1 init` secret generation are fixed (deployments made with the
+  old `init` should rotate their secrets).
+- **Studio opens in the simple shell; ESLint runs in CI (#283).**
+  Studio: a plain visit opens the simple shell; the full Studio opens from
+  the Developer mode switch (remembered) or `?dev=1`; Simple View in the gear
+  menu goes back. Roll setup in the simple shell is Wi-Fi, then a setup code,
+  and every Roll failure says what to do. A failed update check offers Check
+  again. Pages read the device store through `useDeviceFields`. The
+  spec-audit sweep is six test files (81 s to 44 s, same 60 tests). Twin: a
+  built Twin registers with Roll using a provisioning token typed at
+  runtime, held in memory and sent only over https or to localhost.
+  test-fixtures: MockKinoDevice is split into `src/mock/` modules (4378 to
+  957 lines, no behaviour change); `PROFILE_FOR_VERSION` resolves by range,
+  so a patch firmware bump needs no new row. Repo: ESLint (typescript-eslint
+  recommended plus the React hooks rules) runs in `npm run lint`.
+- **Firmware 0.4.78: a shot no longer loses a lens to the link (#283).**
+  Cause: the body's UART dropped bytes out of a node's reply in the seconds
+  after start-up or wake, while the radio comes up. At 5 Mbaud the receive
+  FIFO leaves 0.19 ms to service it. A 400-byte CAPTURE reply that arrived
+  short was never asked for again, so that lens failed after 4 s and the set
+  was saved as 1, 2 or 3 of 4. Three fixes. The body now asks the node what
+  it holds (STATUS `frameId` / `frameSize`) when a CAPTURE reply does not
+  decode, and transfers that frame; the log line is `capture reply lost,
+  frame N recovered from the node`. A chunk is asked for five times, not
+  three. The link runs at 3 Mbaud again, not 5: a four-lens set costs about
+  half a second more; `body.linkBaud` still takes 4 or 5 Mbaud. Bench, shots
+  4.5 s after a restart on KD4-D121BC with 0.4.77: 5 Mbaud 23 of 24 sets
+  complete, 3 Mbaud 36 of 36 (one chunk retried), 921600 24 of 24.
+  Screen: VIEW sits beside MENU on the shutter hand's side and names what a
+  tap does (SHOW 4, SHOW LIVE, SHOW 1). A toast no longer covers the menu's
+  status line or a gallery tile's facts strip. The four-mark on the SHOOT
+  bar and under gallery tiles is 12 px a cell, up from 8. DISPLAY and SOUND
+  have one frame per band. A selected control is acid on every start and no
+  longer shares the pressed colour. Back from STATUS opened by the header
+  chip returns to the screen the chip was on. The finder stops when the move
+  out of SHOOT starts, not after it.
+  Body: RESTART, FACTORY RESET and KDP `REBOOT` are refused during a firmware
+  update or maintenance (`force` lifts only the capture refusal). FORMAT
+  clears the upload queue's record of the card. A capture commit whose
+  rename fails keeps the temp file, retries twice, then restores. Capture,
+  link, update and upload decisions moved into `capture_rules`, `link_rules`,
+  `fw_rules` and `upload_rules` with host tests (22 suites). `FW_BEGIN`
+  takes a `signature` and `FW_QUERY` reports `signed`; the Ed25519 check
+  (libsodium, `firmware/p4/signing`) is compiled only with an
+  `sdkconfig.signed` defaults file and no build ships with it yet.
 - **Firmware 0.4.77: review fixes on the body, the nodes and the screen (#283).**
   Body: a new P4 image is confirmed on the first host HELLO, or 45 s after
   boot once the panel has drawn a frame (45 s alone with no panel), instead

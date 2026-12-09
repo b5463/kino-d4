@@ -75,9 +75,18 @@
  * so; a node older than 0.4.73 refuses it, and gets the same step.
  *
  * `body.linkBaud` overrides this.
+ *
+ * Back to 3 Mbaud in 0.4.78. At 5 Mbaud the body's UART dropped reply bytes
+ * in the seconds after start-up, while the radio comes up: of 24 shots taken
+ * 4.5 s after a restart, one lost a lens outright (its 400-byte CAPTURE reply
+ * arrived short) and others needed chunk retries; the owner lost three sets
+ * the same way. 36 such shots at 3 Mbaud were all complete with one chunk
+ * retried, and 24 at 921600 with none. A four-lens set costs about half a
+ * second more than at 5 Mbaud. 4 and 5 Mbaud stay in the table for
+ * `body.linkBaud` and the link bench.
  */
-#define NL_BAUD_PREFERRED 5000000
-/* What the body steps down to when a node refuses the preferred rate: the
+#define NL_BAUD_PREFERRED 3000000
+/* What the body steps down to when the configured rate does not hold: the
  * fastest rate every node since 0.4.59 takes. */
 #define NL_BAUD_FALLBACK 3000000
 

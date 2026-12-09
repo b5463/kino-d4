@@ -144,8 +144,8 @@ static bool undo_hit(int x, int y) {
   if (s_undo_id[0] == '\0' || s_toast[0] == '\0' || toast_expired()) return false;
   int tx, ty, tw, th;
   toast_rect(&tx, &ty, &tw, &th);
-  /* On the menu the toast sits at y 3 and the slop above it is off the
-   * glass: what is lost there is added below, so the box stays 52 px. */
+  /* Slop a toast near the top edge would lose off the glass is added
+   * below, so the box stays 52 px. */
   int y0 = ty - 8, h = th + 16;
   if (y0 < 0) {
     h -= y0;
@@ -322,6 +322,7 @@ static void sleep_safe_state(void) {
     const int row = menu_item_of(top);
     if (row >= 0) s_focus[SCR_MENU] = row;
     s_look_from_shoot = false;
+    s_status_from = SCR_COUNT;
     s_screen = SCR_MENU;
   }
   s_pressed = -1;

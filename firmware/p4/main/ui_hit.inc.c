@@ -83,9 +83,14 @@ static int hit_test(int x, int y) {
       /* The plate, its slop, and the corner beyond it to the hand's edge:
        * every part of that looks pressable because it is, and the picture
        * under it is the one part of the finder nobody frames with. */
-      if (hit_hand_button(x, y, sh_back_x(), SH_BACK_Y, SH_BACK_W, SH_BACK_H)) return SH_IT_BACK;
-      /* The view button, at the far top corner. */
+      /* The view button first, on its drawn face: MENU's slop reaches across
+       * the gap between the two, and a press on VIEW's face is VIEW's. */
       if (in(x, y, sh_view_x(), SH_VIEW_Y, SH_VIEW_W, SH_VIEW_H)) return SH_IT_VIEW;
+      if (hit_hand_button(x, y, sh_back_x(), SH_BACK_Y, SH_BACK_W, SH_BACK_H)) return SH_IT_BACK;
+      /* VIEW's own slop, on the three sides MENU does not have. */
+      if (in(x, y, sh_view_x() - HIT_SLOP, SH_VIEW_Y - HIT_SLOP, SH_VIEW_W + 2 * HIT_SLOP,
+             SH_VIEW_H + 2 * HIT_SLOP))
+        return SH_IT_VIEW;
       /* The decisions group on the bar, as one control. Its extent was set
        * by the draw. */
       if (y >= UI_H - SH_LOOK_HIT_H && x >= s_sh_set_x0 && x < s_sh_set_x1) return SH_IT_LOOK;

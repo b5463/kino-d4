@@ -391,7 +391,8 @@ static void go(screen_t s, int ms) {
   /* LOOK opened from the finder returns to the finder: that is a step back
    * too, and the slide has to say so. */
   const bool back = SCREEN_PARENT[from] == s || (from == SCR_LOOK && s == SCR_SHOOT) ||
-                    (from == SCR_PHOTO && s == SCR_SHOOT && s_review_from_shot);
+                    (from == SCR_PHOTO && s == SCR_SHOOT && s_review_from_shot) ||
+                    (from == SCR_STATUS && s == s_status_from);
   /* The row this move is about: the one being opened, or the one being put
    * back. Either way it is the menu row for whichever end is not the menu. */
   const int row = from == SCR_MENU ? menu_item_of(s) : (back && s == SCR_MENU ? menu_item_of(from) : -1);
@@ -434,7 +435,13 @@ static void go(screen_t s, int ms) {
     s_lift_mark = 0;
   }
 
-  if (from == SCR_LOOK && s != SCR_LOOK) s_look_from_shoot = false;
+  /* The chip on LOOK leads to STATUS and back: LOOK still remembers the
+   * finder across that, and forgets it if STATUS is left any other way. */
+  if (from == SCR_LOOK && s != SCR_LOOK && s != SCR_STATUS) s_look_from_shoot = false;
+  if (from == SCR_STATUS && s != SCR_STATUS) {
+    if (s != SCR_LOOK) s_look_from_shoot = false;
+    s_status_from = SCR_COUNT;
+  }
   if (from == SCR_PHOTO && s != SCR_PHOTO) s_review_from_shot = false;
   s_screen = s;
   s_pressed = -1;
@@ -449,15 +456,27 @@ static void go(screen_t s, int ms) {
      * The leaving screen is on the canvas and in the snapshot from above. */
     anim_start_slide(s, !back, ms);
   }
+  /* The finder stops with the move that leaves it, not after it. ui_pass()
+   * returns early while a move runs, so its viewfinder_run() came 340 ms
+   * late and the four lenses kept sending and decoding previews under the
+   * move's frames: the back move out of SHOOT ran at 45 fps where every
+   * other row's ran at 58 to 63. After the stash above: it is drawn from the
+   * tiles. The pumps finish the frame they are on and take no other. */
+  if (from == SCR_SHOOT && s != SCR_SHOOT) viewfinder_run(false);
 }
 
 static void go_back(void) {
   /* One level up, deterministically. Back on the viewfinder and back on the
-   * menu both land on the menu, which is the camera's home. Two routes
-   * remember where they came from, and both go back to the finder: LOOK
-   * opened off the finder's own bar, and the review after a shot. */
+   * menu both land on the menu, which is the camera's home. Three routes
+   * remember where they came from. Two go back to the finder: LOOK opened
+   * off the finder's own bar, and the review after a shot. STATUS opened
+   * from a header's chip goes back to that header's screen. */
   if ((s_screen == SCR_LOOK && s_look_from_shoot) || (s_screen == SCR_PHOTO && s_review_from_shot)) {
     go(SCR_SHOOT, MOTION_BACK_MS);
+    return;
+  }
+  if (s_screen == SCR_STATUS && s_status_from != SCR_COUNT) {
+    go(s_status_from, MOTION_BACK_MS);
     return;
   }
   go(SCREEN_PARENT[s_screen], MOTION_BACK_MS);

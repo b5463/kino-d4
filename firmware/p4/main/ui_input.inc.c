@@ -5,13 +5,18 @@
 /* ------------------------------------------------------------------ */
 
 /*
- * A restart cuts a photograph between the lenses and the card. Refused while
- * one is in flight or queued, or anything else holds the capture (a bench
- * capture over KDP, a probe sweep): the same line RESTART THE CAMERAS gives.
+ * A restart cuts a photograph between the lenses and the card, and an image
+ * in the middle of its flash write. Refused during a firmware update or
+ * maintenance, and while a photograph is in flight or queued or anything
+ * else holds the capture (a bench capture over KDP, a probe sweep): the two
+ * lines RESTART THE CAMERAS gives. restart_safe_now() is fw_update.c's own
+ * gate, asked last so a reason this file does not know still refuses.
  */
 static bool restart_refused(void) {
-  if (!capture_in_flight() && !capture_busy()) return false;
-  toast("Wait for the photo to save");
+  if (fw_update_busy() || maint_active()) toast("Updating. Keep the camera on.");
+  else if (capture_in_flight() || capture_busy() || !restart_safe_now())
+    toast("Wait for the photo to save");
+  else return false;
   audio_warning();
   return true;
 }
@@ -139,8 +144,10 @@ static void activate(int item) {
   if (item == IT_BACK) { go_back(); return; }
   if (item == IT_CHIP) {
     /* The chip names the worst condition; STATUS lists them all. Back from
-     * there is SETTINGS, with its STATUS row in focus. */
-    s_focus[SCR_SETTINGS] = 5;
+     * there is the screen the chip was pressed on; from SETTINGS that is
+     * SETTINGS, with its STATUS row in focus. */
+    if (s_screen == SCR_SETTINGS) s_focus[SCR_SETTINGS] = 5;
+    else s_status_from = s_screen;
     go(SCR_STATUS, MOTION_OPEN_MS);
     return;
   }

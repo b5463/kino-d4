@@ -218,10 +218,10 @@ static void draw_gallery(void) {
     }
     const int sy0 = y + G_TILE_H - G_STRIP;
     fill(x, sy0, G_TILE_W, G_STRIP, K_GROUND);
-    /* The mark is 8 px in a 20 px strip and the type is 18, so each sits in
-     * the strip's middle on its own terms: 6 above the cells, 1 above the
+    /* The mark is 12 px in a 20 px strip and the type is 18, so each sits in
+     * the strip's middle on its own terms: 4 above the cells, 1 above the
      * line. Dark-ground cells, which is the variant the capture banner uses. */
-    four_mark(x + 6, sy0 + (G_STRIP - 8) / 2, 8, st);
+    four_mark(x + 6, sy0 + (G_STRIP - FM_CELL_MIN) / 2, FM_CELL_MIN, st);
     /* The mode, only when it is not the one every photograph has. Six tiles
      * that all say `wiggle` is six copies of a word that distinguishes
      * nothing, and a label that never varies stops being read - which is

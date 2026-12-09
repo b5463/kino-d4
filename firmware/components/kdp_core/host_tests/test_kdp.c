@@ -400,6 +400,37 @@ static int test_over_cap_frame_resyncs(void) {
   return 0;
 }
 
+// A header whose length is legal for the protocol but larger than this
+// decoder's buffer. The frame can never complete, so it must be skipped at the
+// header: waiting for it would hold every frame behind it until the buffer
+// filled. Here the whole stream is 32 bytes in a 64-byte buffer, so only the
+// `total > d->cap` check can let the second frame out.
+static int test_over_cap_header_is_not_waited_on(void) {
+  uint8_t head[14] = {0x4b, 0x49, 0x01, 0x01, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+  head[10] = 100; /* payload 100: 14 + 100 + 4 = 118 > 64, and far under KDP_MAX_PAYLOAD */
+  uint8_t small[32];
+  size_t m = kdp_encode_frame(small, sizeof small, KDP_PROTOCOL_VERSION,
+                              KDP_CMD_SAVE_CONFIG, KDP_FLAG_NONE, 9, NULL, 0);
+  uint8_t stream[64];
+  memcpy(stream, head, sizeof head);
+  memcpy(stream + sizeof head, small, m);
+
+  uint8_t buf[64];
+  kdp_decoder_t d;
+  kdp_decoder_init(&d, buf, sizeof buf);
+  reset_capture();
+  size_t emitted = kdp_decoder_push(&d, stream, sizeof head + m, on_frame, NULL);
+
+  CHECK(sizeof head + m <= sizeof buf);
+  CHECK(emitted == 1);
+  CHECK(cap.count == 1);
+  CHECK(cap.frames[0].seq == 9);
+  CHECK(d.stats.resyncs == 1);
+  CHECK(d.stats.discarded_bytes == sizeof head);
+  CHECK(d.stats.crc_failures == 0);
+  return 0;
+}
+
 // Byte accounting on the corrupt-length path, pinned against packet.ts: a
 // declared length that cannot be honored costs exactly 2 discarded bytes (the
 // magic that is skipped past), and the junk between that magic and the next
@@ -478,6 +509,7 @@ int main(void) {
   if (test_sequence_wrap()) return 1;
   if (test_max_payload_frame()) return 1;
   if (test_over_cap_frame_resyncs()) return 1;
+  if (test_over_cap_header_is_not_waited_on()) return 1;
   if (test_corrupt_length_discard_accounting()) return 1;
   if (test_magic_inside_payload()) return 1;
   printf("kdp_core host tests: %d checks passed\n", checks);

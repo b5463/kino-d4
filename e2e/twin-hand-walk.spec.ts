@@ -16,12 +16,12 @@ import { expect, test } from '@playwright/test';
  */
 
 // The Twin wears launch row 0, acid, so the plate is always this colour there
-// and what is selected is cream (K_LAUNCH_SEL[0]).
+// and what is selected is acid (K_LAUNCH_SEL, the same on every row).
 const CARD = [0xd4, 0xff, 0x00]; // K_LAUNCH[0]: the SHOOT plate
 const GROUND = [0x1a, 0x22, 0xe0]; // K_GROUND: the page
 const INK = [0xf1, 0xec, 0xe2]; // K_INK: the rule under every detail header, a live control's frame
 const DEAD = [0x4b, 0x53, 0xff]; // K_RULE: a dead control's frame
-const SEL = [0xf1, 0xec, 0xe2]; // K_SEL on launch row 0: a lit segment
+const SEL = [0xd4, 0xff, 0x00]; // K_SEL, acid on every launch row: a lit segment
 
 type Rgb = [number, number, number];
 const near = (p: Rgb, c: number[], tol = 24): boolean => p.every((v, i) => Math.abs(v - (c[i] ?? 0)) <= tol);

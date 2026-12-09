@@ -244,6 +244,29 @@ void camlink_note_retry_ch(int cam);
  */
 esp_err_t camlink_release_held_ch(int cam, uint32_t timeout_ms);
 
+/* What a node holds, asked after a CAPTURE whose reply never decoded. */
+typedef struct {
+  bool held;         /* the node has a frame in its buffer */
+  uint32_t frame_id; /* that frame's id */
+  uint32_t size;     /* and its length in bytes */
+  bool has_prev;     /* this body has seen a CAPTURE reply from the node */
+  uint32_t prev_id;  /* the id that reply carried */
+} camlink_held_t;
+
+/**
+ * Ask the node which frame it holds (NL_CMD_STATUS frameId / frameSize).
+ *
+ * A CAPTURE reply is about 400 bytes and travels once. When the body's UART
+ * drops bytes out of it, the node has still exposed and still holds the
+ * frame; only the id and the size were lost, and STATUS repeats both. The
+ * request queues behind the node's capture, so `timeout_ms` has to cover it.
+ * `prev_id` lets the caller refuse the frame an earlier reply already named.
+ */
+esp_err_t camlink_held_frame_ch(int cam, uint32_t timeout_ms, camlink_held_t *out);
+
+/** Record `frame_id` as the last one this node announced (an adopted frame). */
+void camlink_note_frame_ch(int cam, uint32_t frame_id);
+
 esp_err_t camlink_init(void);
 
 /*

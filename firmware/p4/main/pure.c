@@ -897,6 +897,14 @@ bool pure_restart_refused(bool capturing, int64_t stage_us, int64_t now_us, bool
   return now_us - stage_us < (int64_t)PURE_RESTART_STAGE_HOLD_MS * 1000;
 }
 
+pure_restart_gate_t pure_restart_gate(bool capturing, int64_t stage_us, int64_t now_us,
+                                      bool updating, bool maint, bool force) {
+  if (updating) return PURE_RESTART_UPDATE;
+  if (maint) return PURE_RESTART_MAINT;
+  if (pure_restart_refused(capturing, stage_us, now_us, force)) return PURE_RESTART_CAPTURE;
+  return PURE_RESTART_OK;
+}
+
 pure_screen_page_t pure_screen_page(uint32_t shot, uint32_t held, uint32_t total, int64_t offset,
                                     int64_t length, uint32_t *start, uint32_t *len) {
   if (start != NULL) *start = 0;

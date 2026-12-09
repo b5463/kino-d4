@@ -15,6 +15,7 @@
 #include "freertos/task.h"
 #include "kdp/crc32.h"
 #include "mbedtls/sha256.h"
+#include "node_fw_rules.h"
 #include "node_internal.h"
 #include "node_link/node_link.h"
 
@@ -32,23 +33,6 @@ static struct {
   mbedtls_sha256_context sha;
 } s_fw;
 
-static bool fw_hex32(const char *hex, uint8_t out[32]) {
-  if (hex == NULL || strlen(hex) != 64) return false;
-  for (int i = 0; i < 32; i++) {
-    unsigned v = 0;
-    for (int k = 0; k < 2; k++) {
-      const char c = hex[i * 2 + k];
-      v <<= 4;
-      if (c >= '0' && c <= '9') v |= (unsigned)(c - '0');
-      else if (c >= 'a' && c <= 'f') v |= (unsigned)(c - 'a' + 10);
-      else if (c >= 'A' && c <= 'F') v |= (unsigned)(c - 'A' + 10);
-      else return false;
-    }
-    out[i] = (uint8_t)v;
-  }
-  return true;
-}
-
 static void fw_drop(void) {
   if (!s_fw.open) return;
   esp_ota_abort(s_fw.handle);
@@ -61,16 +45,13 @@ static void fw_drop(void) {
  *
  * The body drops its side of a session on the first chunk that fails and
  * does not always get an FW_ABORT through, so after a link glitch this node
- * held an open OTA handle and a live SHA context until it restarted. 60 s
- * with no BEGIN and no chunk is the same figure the body gives its own
- * session (fw_update.c); a chunk is a few milliseconds apart on a live one.
+ * held an open OTA handle and a live SHA context until it restarted. The
+ * figure is NFW_IDLE_ABANDON_US (node_fw_rules.h).
  */
-#define FW_IDLE_ABANDON_US (60 * 1000000LL)
 static int64_t s_fw_touch_us;
 
 void node_fw_idle_poll(void) {
-  if (!s_fw.open) return;
-  if (esp_timer_get_time() - s_fw_touch_us < FW_IDLE_ABANDON_US) return;
+  if (!nfw_idle(s_fw.open, s_fw_touch_us, esp_timer_get_time())) return;
   ESP_LOGW(TAG, "update abandoned: no chunk for 60 s at %lu of %lu B",
            (unsigned long)s_fw.received, (unsigned long)s_fw.size);
   fw_drop();
@@ -108,17 +89,21 @@ void node_handle_fw_begin(uint32_t seq, cJSON *req) {
   const cJSON *size = cJSON_GetObjectItem(req, "size");
   const cJSON *sha = cJSON_GetObjectItem(req, "sha256");
   uint8_t want[32];
-  if (!cJSON_IsNumber(size) || size->valuedouble < 1 || size->valuedouble > 4.0 * 1024 * 1024) {
-    node_send_nack(NL_CMD_FW_BEGIN, seq, "BAD_SIZE", "Image size must be 1 byte to 4 MB");
-    return;
-  }
-  if (!cJSON_IsString(sha) || !fw_hex32(sha->valuestring, want)) {
-    node_send_nack(NL_CMD_FW_BEGIN, seq, "INVALID_ARGUMENT", "sha256 must be 64 hex characters");
-    return;
-  }
-  if (node_frame_held()) {
-    node_send_nack(NL_CMD_FW_BEGIN, seq, "BUSY", "A frame is held; release it first");
-    return;
+  switch (nfw_begin_check(cJSON_IsNumber(size), cJSON_IsNumber(size) ? size->valuedouble : 0,
+                          cJSON_IsString(sha) ? sha->valuestring : NULL, node_frame_held(),
+                          want)) {
+    case NFW_BEGIN_BAD_SIZE:
+      node_send_nack(NL_CMD_FW_BEGIN, seq, "BAD_SIZE", "Image size must be 1 byte to 4 MB");
+      return;
+    case NFW_BEGIN_BAD_SHA:
+      node_send_nack(NL_CMD_FW_BEGIN, seq, "INVALID_ARGUMENT", "sha256 must be 64 hex characters");
+      return;
+    case NFW_BEGIN_BUSY:
+      node_send_nack(NL_CMD_FW_BEGIN, seq, "BUSY", "A frame is held; release it first");
+      return;
+    case NFW_BEGIN_OK:
+    default:
+      break;
   }
   fw_drop(); /* a new BEGIN supersedes a stale session */
   const esp_partition_t *next = esp_ota_get_next_update_partition(NULL);
@@ -164,38 +149,39 @@ static void fw_chunk_ack(uint32_t seq, size_t n) {
 }
 
 void node_handle_fw_chunk(uint32_t seq, const uint8_t *payload, size_t len) {
-  if (!s_fw.open) {
-    node_send_nack(NL_CMD_FW_CHUNK, seq, "NO_SESSION", "No update session is open");
-    return;
-  }
-  if (len < 5) {
-    node_send_nack(NL_CMD_FW_CHUNK, seq, "INVALID_ARGUMENT", "A chunk is 4 bytes of offset and data");
-    return;
-  }
-  const uint32_t offset = (uint32_t)payload[0] | ((uint32_t)payload[1] << 8) |
-                          ((uint32_t)payload[2] << 16) | ((uint32_t)payload[3] << 24);
-  const uint8_t *data = payload + 4;
-  const size_t n = len - 4;
-  const uint32_t crc = kdp_crc32(data, n);
-  if (offset != s_fw.received) {
-    /* The last chunk again, byte for byte: its ACK was lost on the way to
-     * the body. It is in the slot already, so it is acknowledged again and
-     * not written twice. */
-    if (offset < s_fw.received && s_fw.received - offset == n && n == s_fw.last_len &&
-        crc == s_fw.last_crc) {
+  const bool whole = len >= 5;
+  const uint32_t offset = whole ? nfw_chunk_offset(payload) : 0;
+  const uint8_t *data = whole ? payload + 4 : payload;
+  const size_t n = whole ? len - 4 : 0;
+  const uint32_t crc = whole ? kdp_crc32(data, n) : 0;
+  switch (nfw_chunk_check(s_fw.open, len, offset, s_fw.received, s_fw.size, n, crc,
+                          s_fw.last_len, s_fw.last_crc)) {
+    case NFW_CHUNK_NO_SESSION:
+      node_send_nack(NL_CMD_FW_CHUNK, seq, "NO_SESSION", "No update session is open");
+      return;
+    case NFW_CHUNK_TOO_SHORT:
+      node_send_nack(NL_CMD_FW_CHUNK, seq, "INVALID_ARGUMENT",
+                     "A chunk is 4 bytes of offset and data");
+      return;
+    case NFW_CHUNK_REPEAT:
+      /* The last chunk again, its ACK lost on the way to the body. It is in
+       * the slot already: acknowledged again, not written twice. */
       s_fw_touch_us = esp_timer_get_time();
       fw_chunk_ack(seq, n);
       return;
+    case NFW_CHUNK_BAD_OFFSET: {
+      char msg[64];
+      snprintf(msg, sizeof msg, "Chunks must arrive in order; next offset is %lu",
+               (unsigned long)s_fw.received);
+      node_send_nack(NL_CMD_FW_CHUNK, seq, "BAD_OFFSET", msg);
+      return;
     }
-    char msg[64];
-    snprintf(msg, sizeof msg, "Chunks must arrive in order; next offset is %lu",
-             (unsigned long)s_fw.received);
-    node_send_nack(NL_CMD_FW_CHUNK, seq, "BAD_OFFSET", msg);
-    return;
-  }
-  if (s_fw.received + n > s_fw.size) {
-    node_send_nack(NL_CMD_FW_CHUNK, seq, "BAD_SIZE", "Chunk runs past the image size");
-    return;
+    case NFW_CHUNK_BAD_SIZE:
+      node_send_nack(NL_CMD_FW_CHUNK, seq, "BAD_SIZE", "Chunk runs past the image size");
+      return;
+    case NFW_CHUNK_WRITE:
+    default:
+      break;
   }
   const esp_err_t err = esp_ota_write(s_fw.handle, data, n);
   if (err != ESP_OK) {
@@ -213,11 +199,12 @@ void node_handle_fw_chunk(uint32_t seq, const uint8_t *payload, size_t len) {
 }
 
 void node_handle_fw_end(uint32_t seq) {
-  if (!s_fw.open) {
+  const nfw_end_t ready = nfw_end_ready(s_fw.open, s_fw.received, s_fw.size);
+  if (ready == NFW_END_NO_SESSION) {
     node_send_nack(NL_CMD_FW_END, seq, "NO_SESSION", "No update session is open");
     return;
   }
-  if (s_fw.received < s_fw.size) {
+  if (ready == NFW_END_SHORT) {
     fw_drop();
     node_send_nack(NL_CMD_FW_END, seq, "SHORT_IMAGE", "Not every byte of the image arrived");
     return;

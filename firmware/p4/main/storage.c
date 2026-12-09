@@ -10,6 +10,7 @@
 #include "board_d4v1.h"
 #include "cJSON.h"
 #include "esp_attr.h"
+#include "upload_queue.h"  /* upload_queue_card_cleared: a format empties the queue's RAM window */
 #include "upload_store.h"  /* UPLOAD_STORE_RECORD / _TEMP: this firmware's own files in a capture folder */
 #include "driver/sdmmc_host.h"
 #include "esp_heap_caps.h"
@@ -416,6 +417,9 @@ esp_err_t storage_format(void) {
     mkdir(MOUNT "/KINO/CAPTURES", 0775);
     set_error("");
     storage_media_count_invalidate();
+    /* Every queued upload named a folder that is gone. Left in RAM, each job
+     * re-read a missing asset to the retry cap and parked FAILED. */
+    upload_queue_card_cleared();
     info_read(); /* the empty card's figure, on the caller's task: it already waited seconds */
     klog("SD", "card formatted");
   } else {
@@ -1098,15 +1102,22 @@ esp_err_t storage_capture_commit(storage_capture_t *c, const char *meta_json) {
   failed |= fflush(meta) != 0;
   failed |= fsync(fileno(meta)) != 0;
   failed |= fclose(meta) != 0;
-  if (!failed) {
-    unlink(path); /* a re-commit of the same folder; FAT rename will not replace */
-    failed = rename(tmp, path) != 0;
-  }
   if (failed) {
+    /* The write itself failed: META.TMP is short or unsynced, and worthless. */
     set_error("SD_WRITE_FAILED");
     unlink(tmp);
+    return ESP_FAIL;
   }
-  return failed ? ESP_FAIL : ESP_OK;
+  unlink(path); /* a re-commit of the same folder; FAT rename will not replace */
+  if (rename(tmp, path) != 0 && rename(tmp, path) != 0 && !storage_meta_tmp_restore(c->dir)) {
+    /* A whole META.TMP is the only copy of the document now, so it is not
+     * unlinked: if the caller's abort cannot remove the folder either, the
+     * boot sweep still finds a photograph it can finish. */
+    klog("SD", "META.JSON rename failed (errno %d); the document waits in META.TMP", errno);
+    set_error("SD_WRITE_FAILED");
+    return ESP_FAIL;
+  }
+  return ESP_OK;
 }
 
 void storage_capture_abort(storage_capture_t *c) {

@@ -10,7 +10,7 @@ The written contract that has to exist before signing or rollback is implemented
 | Studio bundle | The KINO release key | `SHA256SUMS.sig`, detached, over `SHA256SUMS` |
 | Individual images | Not signed separately | Their SHA-256 is inside the signed manifest; signing the manifest signs the set |
 
-One key signs both, because a KINO release is one decision. Ed25519, because the verifier is a browser (Web Crypto supports it natively) and an ESP32 (mbedTLS supports it) and neither should carry an X.509 stack for this.
+One key signs both, because a KINO release is one decision. Ed25519, because the verifier is a browser (Web Crypto supports it natively) and an ESP32 (libsodium, `firmware/p4/signing/fw_sig`; the mbedTLS in ESP-IDF 5.5 has no Ed25519) and neither should carry an X.509 stack for this.
 
 **Signing happens off the build machine.** `npm run release` produces the unsigned bundle and its `SHA256SUMS`; the signing step takes that directory, verifies the sums itself, and writes the `.sig` files. A build machine that could sign would make every CI compromise a supply-chain compromise.
 

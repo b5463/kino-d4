@@ -1685,6 +1685,19 @@ static void test_restart_refused(void) {
   CHECK(!pure_restart_refused(true, t0, t0 + S_US(3600), false), "still refused an hour on");
   CHECK(!pure_restart_refused(true, t0, t0, true), "force refused");
   CHECK(pure_restart_refused(true, t0 + S_US(5), t0, false), "a stage time ahead of now not counted as fresh");
+
+  /* The whole gate: update, then maintenance, then the capture. */
+  CHECK(pure_restart_gate(false, t0, t0, false, false, false) == PURE_RESTART_OK, "an idle body refused a restart");
+  CHECK(pure_restart_gate(false, t0, t0, true, false, false) == PURE_RESTART_UPDATE, "a restart allowed during an update");
+  CHECK(pure_restart_gate(false, t0, t0, false, true, false) == PURE_RESTART_MAINT, "a restart allowed in maintenance");
+  CHECK(pure_restart_gate(true, t0, t0, false, false, false) == PURE_RESTART_CAPTURE, "a restart allowed mid-capture");
+  CHECK(pure_restart_gate(true, t0, t0, true, true, false) == PURE_RESTART_UPDATE, "the update is not the first reason given");
+  CHECK(pure_restart_gate(true, t0, t0, false, true, false) == PURE_RESTART_MAINT, "maintenance is not named before the capture");
+  CHECK(pure_restart_gate(true, t0, t0 + hold, false, false, false) == PURE_RESTART_OK, "a hung capture still blocks the restart");
+  /* force lifts the capture and nothing else. */
+  CHECK(pure_restart_gate(true, t0, t0, false, false, true) == PURE_RESTART_OK, "force did not lift the capture refusal");
+  CHECK(pure_restart_gate(false, t0, t0, true, false, true) == PURE_RESTART_UPDATE, "force restarted through an update");
+  CHECK(pure_restart_gate(false, t0, t0, false, true, true) == PURE_RESTART_MAINT, "force restarted through maintenance");
 }
 
 /* ------------------------------------------------------------------ */

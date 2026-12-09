@@ -1147,6 +1147,23 @@ bool pure_maint_expired(bool active, int64_t deadline_us, int64_t now_us);
  */
 bool pure_restart_refused(bool capturing, int64_t stage_us, int64_t now_us, bool force);
 
+/** Why a restart is refused, most specific first. */
+typedef enum {
+  PURE_RESTART_OK = 0,
+  PURE_RESTART_UPDATE,  /* an update session is open, or its restart is pending */
+  PURE_RESTART_MAINT,   /* the body is in maintenance for an update */
+  PURE_RESTART_CAPTURE, /* a photograph is between its trigger and META.JSON */
+} pure_restart_gate_t;
+
+/**
+ * The one restart rule, for REBOOT, FACTORY_RESET and the glass
+ * (restart_gate in fw_update.c). `force` lifts the capture refusal only: a
+ * hung capture has no other way out, while an update ends with FW_ABORT or
+ * its 60 s idle and maintenance with EXIT_MAINTENANCE or its 600 s hold.
+ */
+pure_restart_gate_t pure_restart_gate(bool capturing, int64_t stage_us, int64_t now_us,
+                                      bool updating, bool maint, bool force);
+
 /* ------------------------------------------------------------------ */
 /* The screen over KDP (#246)                                          */
 /* ------------------------------------------------------------------ */

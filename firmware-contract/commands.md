@@ -684,7 +684,7 @@ Both reboots produce a new `sessionId` — see [Session change](#session-change)
 D4-V1: `REBOOT` and `FACTORY_RESET` answer `BUSY` while a photograph is between its trigger and its
 `META.JSON` (stage TRIGGERING, READING or WRITING) and while a firmware image is being written. From
 firmware 0.4.76 the capture refusal holds only for 30 s after the stage was entered: an older stage is
-a hung capture and the restart goes ahead. `REBOOT` with `"force": true` skips both refusals.
+a hung capture and the restart goes ahead. `REBOOT` with `"force": true` skips the capture refusal only. Since 0.4.78 `REBOOT` and `FACTORY_RESET` also answer `BUSY` during a firmware update or maintenance, and `force` does not lift that.
 `FACTORY_RESET` has no `force`.
 
 ### Firmware — 0x60–0x66
@@ -693,8 +693,8 @@ a hung capture and the restart goes ahead. `REBOOT` with `"force": true` skips b
 
 | Cmd | Value | Payload |
 |---|---:|---|
-| `FW_QUERY` | `0x60` | → `{}` ← **typed** `FwQueryResponse` = `{ "targets": { "p4": { "version", "state" }, "cam1": {...} } }` |
-| `FW_BEGIN` | `0x61` | → **typed** `FwBeginRequest` ← **typed** `FwBeginResponse` = `{ "sessionId": 101, "chunkSize": 8192 }`. Timeout 8 s |
+| `FW_QUERY` | `0x60` | → `{}` ← **typed** `FwQueryResponse` = `{ "targets": { "p4": { "version", "state" }, "cam1": {...} } }`. Since 0.4.78 the reply carries `"signed": true` on a build that requires a signature (no released build does) |
+| `FW_BEGIN` | `0x61` | → **typed** `FwBeginRequest` ← **typed** `FwBeginResponse` = `{ "sessionId": 101, "chunkSize": 8192 }`. Timeout 8 s. Since 0.4.78 the request may carry `"signature"` (hex Ed25519 over the image hash, docs/RELEASE_TRUST.md); a build that requires one answers `SIGNATURE_REQUIRED` or `SIGNATURE_INVALID` |
 | `FW_CHUNK` | `0x62` | → **BINARY**, 8-byte `sessionId`/`offset` header + data ← **inline** `{ "ok": true, "received": 8192 }`. Timeout 8 s |
 | `FW_END` | `0x63` | → `{}` ← **typed** `FwEndResponse` = `{ "ok": true, "verified": true }`. Timeout 15 s |
 | `FW_ABORT` | `0x64` | → `{}` ← **mock** `{ "ok": true }` |

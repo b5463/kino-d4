@@ -277,16 +277,13 @@ static void draw_header(screen_t s) {
  * since it was written. A full-strength caption over a grey sentence would
  * put the two halves of that statement in different voices.
  */
-static void group_box(int x, int y, int w, int h, const char *legend, uint16_t ink,
-                      const char *note) {
-  const int cap_h = (legend != NULL || note != NULL) ? K_TYPE_CAPTION->line_h + 4 : 0;
-  fill(x, y + cap_h, w, h - cap_h, K_GROUND);
-  frame(x, y + cap_h, w, h - cap_h, 1, K_EDGE);
-  /* The legend on the inset its contents are set at, so a box and what is
-   * in it share one left edge. */
-  if (legend != NULL) text(K_TYPE_CAPTION, x + INSET_TEXT, y, legend, ink);
-  if (note != NULL) text_right(K_TYPE_BODY, x + w - INSET_TEXT, y - 2, note, K_INK_QUIET);
-}
+/*
+ * No box (#283): the band under a legend has its own 2 px
+ * K_INK frame, and a 1 px K_EDGE box round that was a frame in a frame. The
+ * legend alone names the band, GROUP_LEGEND_H above it and further from the
+ * group before: what says which band a word names is the distance.
+ */
+#define GROUP_LEGEND_H 20 /* the CAPTION line and 2 px: the legend's top to its band */
 
 
 /**
@@ -322,7 +319,8 @@ static void group_box(int x, int y, int w, int h, const char *legend, uint16_t i
  *                rest K_INK and a K_INK rule; pressed K_ON with K_ON_INK.
  *   ROW_DANGER   a row or a dialog's action that erases: DELETE ALL PHOTOS,
  *                FORMAT CARD, FACTORY RESET. At rest K_FAULT_INK words and
- *                rule; pressed the K_FAULT fill with the ground's ink.
+ *                rule; pressed the K_FAULT fill with the ground's ink;
+ *                disabled, dim words and a K_INK rule like any other row.
  *   ROW_CANCEL   the way out of a dialog: K_INK on K_OFF, one step up from
  *                the dialog's own surface so it reads as a row on it.
  *
@@ -350,7 +348,8 @@ static void draw_row_face(int x, int w, int y, int h, int idx, bool numbered, bo
    * finger. They disagreed: the fill stopped at the page margin. */
   const bool wide = w >= UI_W - 2 * PAGE_M;
   fill(wide ? 0 : x, y, wide ? UI_W : w, h, face);
-  fill(wide ? 0 : x, y + h, wide ? UI_W : w, 2, tone == ROW_DANGER ? K_FAULT_INK : K_INK);
+  /* A disabled row has receded: its rule is the page's, not the fault's. */
+  fill(wide ? 0 : x, y + h, wide ? UI_W : w, 2, tone == ROW_DANGER && enabled ? K_FAULT_INK : K_INK);
 
   /* The second voice, measured against the row's OWN tone rather than set to
    * a fixed grey. A row can be K_ROW or K_OFF at rest, and one grey cannot be

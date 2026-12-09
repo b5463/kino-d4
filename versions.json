@@ -146,10 +146,10 @@
   ],
   "database": {
     "journal": "apps/api/drizzle/meta/_journal.json",
-    "latestMigration": "0015_upload_purge_indexes"
+    "latestMigration": "0016_device_token_revoked"
   },
   "firmware": {
-    "version": "0.4.77",
+    "version": "0.4.78",
     "source": "firmware/VERSION",
     "protocolHeader": "firmware/components/kdp_core/include/kdp/protocol.h",
     "tagPrefix": "kino-fw-v"
