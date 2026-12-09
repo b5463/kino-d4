@@ -572,10 +572,12 @@ static void run_capture(int cam, int jpeg_quality, bool keep_files, capture_resu
 
   snprintf(r->crc_transfer, sizeof r->crc_transfer, "%08lx",
            (unsigned long)kdp_crc32_final(crc_state));
-  if (r->crc_node[0] != '\0' && strcmp(r->crc_node, r->crc_transfer) != 0) {
+  /* No node CRC is a frame nothing checked: failed, as capture.c does. */
+  if (r->crc_node[0] == '\0' || strcmp(r->crc_node, r->crc_transfer) != 0) {
     free(jpeg);
     failf(r, "TRANSFER_CRC_MISMATCH", "Checksums disagree over %lu B: node %s, transfer %s",
-          (unsigned long)cap.size, r->crc_node, r->crc_transfer);
+          (unsigned long)cap.size, r->crc_node[0] != '\0' ? r->crc_node : "no node CRC",
+          r->crc_transfer);
     return;
   }
   // JPEG sanity: SOI marker.
@@ -3515,10 +3517,15 @@ static void handle_soak_test(uint32_t seq, cJSON *req) {
 /* REBOOT and FACTORY_RESET restart the body 200 ms after the reply. Refused
  * while a photograph is between its trigger and its META.JSON, or a firmware
  * image is half written: the restart would cut either one. A bench capture
- * and a soak run are not refused, so REBOOT still ends a bench that hangs. */
-static bool restart_refused(uint8_t cmd, uint32_t seq) {
+ * and a soak run are not refused, so REBOOT still ends a bench that hangs.
+ * A capture stage older than 30 s is a hang and is not refused either, and
+ * REBOOT {"force":true} skips both checks. */
+static bool restart_refused(uint8_t cmd, uint32_t seq, bool force) {
+  if (force) return false;
   const capture_stage_t stage = capture_stage();
-  if (stage == CAPTURE_TRIGGERING || stage == CAPTURE_READING || stage == CAPTURE_WRITING) {
+  const bool capturing =
+      stage == CAPTURE_TRIGGERING || stage == CAPTURE_READING || stage == CAPTURE_WRITING;
+  if (pure_restart_refused(capturing, capture_stage_since_us(), esp_timer_get_time(), false)) {
     send_nack(cmd, seq, "BUSY", "A capture is running");
     return true;
   }
@@ -3529,8 +3536,10 @@ static bool restart_refused(uint8_t cmd, uint32_t seq) {
   return false;
 }
 
-static void handle_reboot(uint32_t seq) {
-  if (restart_refused(KDP_CMD_REBOOT, seq)) return;
+static void handle_reboot(uint32_t seq, const cJSON *req) {
+  const bool force = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(req, "force"));
+  if (force) klog("P4", "REBOOT forced: capture stage %d", (int)capture_stage());
+  if (restart_refused(KDP_CMD_REBOOT, seq, force)) return;
   cJSON *json = cJSON_CreateObject();
   cJSON_AddBoolToObject(json, "ok", true);
   send_json(KDP_CMD_REBOOT, seq, json); /* answer first, reboot after */
@@ -3541,7 +3550,7 @@ static void handle_reboot(uint32_t seq) {
 /* The POWER screen's factory reset, for a host: the same erase
  * (factory_reset.h), then the reboot. Photographs stay on the card. */
 static void handle_factory_reset(uint32_t seq) {
-  if (restart_refused(KDP_CMD_FACTORY_RESET, seq)) return;
+  if (restart_refused(KDP_CMD_FACTORY_RESET, seq, false)) return;
   cJSON *json = cJSON_CreateObject();
   cJSON_AddBoolToObject(json, "ok", true);
   send_json(KDP_CMD_FACTORY_RESET, seq, json);
@@ -3906,7 +3915,8 @@ static void on_frame(const kdp_frame_t *frame, void *ctx) {
      * two chunk commands read the raw bytes and are let through, for a host
      * that sends them without the binary flag. */
     if (req == NULL && frame->type != KDP_CMD_FW_CHUNK && frame->type != KDP_CMD_SOUND_CHUNK) {
-      send_nack(frame->type, frame->seq, "BAD_REQUEST", "Payload is not JSON");
+      /* NULL is also an allocation that failed, so not "is not JSON". */
+      send_nack(frame->type, frame->seq, "BAD_REQUEST", "Payload could not be parsed");
       return;
     }
   }
@@ -3973,7 +3983,7 @@ static void on_frame(const kdp_frame_t *frame, void *ctx) {
     case KDP_CMD_GET_LOGS: handle_get_logs(frame->seq); break;
     case KDP_CMD_CLEAR_LOGS: handle_clear_logs(frame->seq); break;
     case KDP_CMD_SELF_TEST: handle_self_test(frame->seq); break;
-    case KDP_CMD_REBOOT: handle_reboot(frame->seq); break;
+    case KDP_CMD_REBOOT: handle_reboot(frame->seq, req); break;
     case KDP_CMD_ENTER_MAINTENANCE: handle_enter_maintenance(frame->seq); break;
     case KDP_CMD_EXIT_MAINTENANCE: handle_exit_maintenance(frame->seq); break;
     case KDP_CMD_FACTORY_RESET: handle_factory_reset(frame->seq); break;

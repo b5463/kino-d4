@@ -275,6 +275,10 @@ bool capture_ready(void);
 
 capture_stage_t capture_stage(void);
 
+/** esp_timer time the current stage was entered. REBOOT reads it to tell a
+ * running capture from a hung one. */
+int64_t capture_stage_since_us(void);
+
 /**
  * Bitmask of cameras that have a capture worker behind them, bit 0 = CAM1.
  *

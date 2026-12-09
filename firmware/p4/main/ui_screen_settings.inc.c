@@ -1,0 +1,627 @@
+/* ui.c, part: settings tables and summaries, STATUS, SETTINGS, DISPLAY, SOUND. Included by ui.c only. */
+
+static const char *const SET_ROWS[6] = {"Display", "Sound",   "Connection",
+                                        "Storage", "About",   "Status"};
+static const screen_t SET_DEST[6] = {SCR_DISPLAY, SCR_SOUND, SCR_CONNECTION,
+                                     SCR_STORAGE, SCR_ABOUT, SCR_STATUS};
+
+/* The values the DISPLAY and SOUND bands offer, and the words they are drawn
+ * with. One table each: the SETTINGS summary reads a setting with the same
+ * words its own screen does, and the press writes the same number the band
+ * drew. Durations are in capitals like every other value on a band. */
+static const int DIM_S[3] = {15, 30, 60};
+static const int SLEEP_S[3] = {60, 120, 300};
+static const char *const SECS_15[3] = {"15 S", "30 S", "60 S"};
+static const char *const SECS_60[3] = {"1 MIN", "2 MIN", "5 MIN"};
+static const int VOL_LEVEL[3] = {3, 6, 9};
+static const char *const VOL_NAMES[3] = {"LOW", "MEDIUM", "HIGH"};
+
+static int nearest_idx(int v, const int *opts) {
+  int best = 0, bd = 1 << 30;
+  for (int i = 0; i < 3; i++) {
+    const int d = v > opts[i] ? v - opts[i] : opts[i] - v;
+    if (d < bd) { bd = d; best = i; }
+  }
+  return best;
+}
+
+/*
+ * Six rows when the camera has something to say, five when it does not.
+ *
+ * The conditions used to be a panel at the foot of this screen, and the panel
+ * had room for two of them - so a camera with four things wrong showed two and
+ * the words "and 2 more", and there was nowhere in the product to read the
+ * rest. D4_INTERACTION.md called that out before it was built: the conditions
+ * are a list, and a list belongs on a screen.
+ */
+static int settings_rows(void) { return conditions_count() > 0 ? 6 : 5; }
+
+/*
+ * Five rows, each carrying what it is set to.
+ *
+ * They were five bare names with a chevron at the far right - five doors, and
+ * the only way to learn the camera's state was to open all of them and come
+ * back. A settings list that shows its values is the state of the machine on
+ * one screen, which is what someone opens SETTINGS to find out: is the sound
+ * on, is it on the network, how much card is left.
+ *
+ * Every value is read the same way its own screen reads it. Nothing here
+ * paraphrases a setting or keeps a second copy of one - a summary that drifts
+ * from the screen it summarises is worse than no summary.
+ */
+static void settings_summary(int i, char *out, size_t cap) {
+  out[0] = 0;
+  if (i == 5) {
+    /* The worst one, by name. A count on its own ("3 conditions") is a number
+     * a person has to open the screen to understand; the title of the worst
+     * of them is the thing they would have opened it to read. */
+    const cond_t *w = conditions_at(0);
+    const int n = conditions_count();
+    if (w == NULL) return;
+    if (n > 1) snprintf(out, cap, "%s, and %d more", w->title, n - 1);
+    else snprintf(out, cap, "%s", w->title);
+    return;
+  }
+  switch (i) {
+    case 0: /* Display: the sleep timeout, which is the one that changes behaviour */
+      snprintf(out, cap, "%s", SECS_60[nearest_idx(config_int("body.sleepS", 120), SLEEP_S)]);
+      break;
+    case 1: { /* Sound: off when both families are, else the volume it is set to */
+      const bool shut = config_bool("body.sounds.save", true);
+      const bool ui = config_bool("body.sounds.ui", true);
+      if (!shut && !ui) snprintf(out, cap, "OFF");
+      else snprintf(out, cap, "%s", VOL_NAMES[nearest_idx(config_int("shoot.volume", 6), VOL_LEVEL)]);
+      break;
+    }
+    case 2: { /* Connection: the network it is actually on */
+      const net_status_t net = *net_status();
+      if (net.state == NET_IP_READY && net.ssid[0]) snprintf(out, cap, "%s", net.ssid);
+      else snprintf(out, cap, "Not connected");
+      break;
+    }
+    case 3: { /* Storage: what is left, in the words the header chip uses */
+      const storage_status_t sd = *sd_status();
+      card_words(out, cap, &sd);
+      break;
+    }
+    default: snprintf(out, cap, "%s", KINO_FW_VERSION); break;
+  }
+}
+
+/*
+ * What is wrong with the camera, under what it is set to.
+ *
+ * This is the third of the screen that was empty grey, and conditions are the
+ * right thing to put in it: a list of settings is where someone goes to find
+ * out about the body, and the body's own state was the one thing they could
+ * not find out there. No new screen, because a screen needs a baked title
+ * bitmap and the baker is a Playwright job with a hard-coded path on somebody
+ * else's desktop - which is its own finding, and why this is in the space the
+ * list already had rather than behind a sixth row.
+ *
+ * When nothing is wrong it says so. A status area that is blank when all is
+ * well is indistinguishable from one that is broken.
+ */
+
+/* ------------------------------------------------------------------ */
+/* Status                                                              */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Everything the camera has to say about itself, in one list.
+ *
+ * This was two lines and the words "and 2 more" at the foot of SETTINGS, on a
+ * panel that had room for two conditions however many there were - so a body
+ * with four things wrong could not be read anywhere in the product. The chip
+ * in the header has always carried the true count; this is where the count
+ * goes when you touch it.
+ *
+ * Each condition gets a row in the list grammar, its severity as the tone of
+ * its mark rather than of the whole row: a screen of red cards reads as a
+ * camera on fire, and three of these six are notes.
+ */
+/*
+ * The one thing a person can DO on STATUS: ask for the cameras to be measured
+ * again. Calibration runs once, on the first photograph, and nothing on the
+ * camera could ask for it a second time - a lens knocked, a body reassembled,
+ * and the offsets stayed. This clears the stored result; the next photograph
+ * measures, as the first one did. Drawn at the foot, and only while there is
+ * a result to clear and room under the list for the row.
+ */
+#define STS_IT_RESTART_CAMS 0
+#define STS_IT_REMEASURE 1
+/* The action rows hang from the bottom: RESTART THE CAMERAS always - half of
+ * every support call ends with "turn it off and on", and the camera bank
+ * cycle is that for the four lenses - and MEASURE AGAIN above it once there
+ * is a measurement to redo. Row k's top edge, or -1 when the list above
+ * leaves it no room. */
+static int sts_action_y(int rows, int k) {
+  const int y = UI_H - PAGE_M - (k + 1) * (ROW_H - ROW_GAP) - k * ROW_GAP;
+  return LIST_TOP_DEFAULT + rows * ROW_H <= y - 8 ? y : -1;
+}
+static int sts_action_count(void) { return config_bool("body.calibration.done", false) ? 2 : 1; }
+static int64_t s_cams_restart_us; /* when RESTART THE CAMERAS was pressed; the banner's clock */
+#define CAMS_RESTART_BANNER_US ((int64_t)MOTION_CAMS_RESTART_BANNER_MS * 1000)
+/* RESTART THE CAMERAS, from the STATUS row or a dead pane's button: one
+ * action, no confirm from either. Both start the boot grace and re-arm the
+ * finder's settle clock, so back on SHOOT the panes wait out the boot instead
+ * of offering the restart again. Inside the grace nothing is cycled: the
+ * draw hides the pane's button then, and this is the fence for the row.
+ * Nor while a photograph is being taken: the cycle cuts all four nodes in
+ * the middle of their transfers. The draw hides the button then too; this
+ * catches a press that beat the repaint, and the row. */
+static void cams_restart(void) {
+  if (fw_update_busy() || maint_active()) {
+    /* A bank cycle mid-update cuts a node in the middle of its flash write. */
+    toast("Updating. Keep the camera on.");
+    return;
+  }
+  if (capture_in_flight()) {
+    toast("Wait for the photo to save");
+    return;
+  }
+  if (cams_starting()) {
+    toast("The cameras are starting");
+    return;
+  }
+  power_cam_bank_cycle();
+  s_cams_restart_us = s_cams_boot_us = s_shoot_since_us = esp_timer_get_time();
+  audio_done();
+}
+static void draw_status_action(int rows) {
+  const int n = sts_action_count();
+  for (int k = 0; k < n; k++) {
+    const int y = sts_action_y(rows, k);
+    if (y < 0) continue;
+    const bool restart = k == STS_IT_RESTART_CAMS;
+    draw_row_at(LIST_X, LIST_W, y, ROW_H - ROW_GAP, k, false, foc(SCR_STATUS, k), s_pressed == k,
+                true, restart ? "Restart the cameras" : "Measure cameras again",
+                restart ? "Switches the four lenses off and on" : "The next photograph measures them",
+                true);
+  }
+}
+
+static void draw_status(void) {
+  fill(0, 0, UI_W, UI_H, K_FACE);
+  draw_header(SCR_STATUS);
+
+  const int n = conditions_count();
+  if (n == 0) {
+    /* The screen is reachable from the header chip's own count, so it can be
+     * opened at the moment the last condition clears. */
+    s_list_top = LIST_TOP_DEFAULT;
+    text_mid(K_TYPE_TITLE, UI_W / 2, UI_H / 2 - K_TYPE_TITLE->line_h, "NOTHING TO REPORT", K_INK);
+    text_mid(K_TYPE_BODY, UI_W / 2, UI_H / 2 + 8, "The camera has no complaints.", K_INK_QUIET);
+    draw_status_action(0);
+    return;
+  }
+
+  const int rows = n < 6 ? n : 6;
+  /*
+   * From the header, like every other list. Lists used to be centred when
+   * they did not fill the page (body_top), which put the first row of POWER
+   * and STATUS a third of the way down and the first row of SETTINGS at the
+   * top - the same control in a different place on every screen, which is
+   * the one thing a thumb cannot learn. A list hangs from the header now,
+   * and the room under a short one is room.
+   */
+  s_list_top = LIST_TOP_DEFAULT;
+
+  for (int i = 0; i < rows; i++) {
+    const cond_t *c = conditions_at(i);
+    const int y = LIST_Y + i * ROW_H;
+    const int h = ROW_H - ROW_GAP;
+    round_rect(LIST_X, y, LIST_W, h, UI_R, K_ROW);
+
+    /* The severity twice, in one colour: a bar down the row's edge, which
+     * reads across the room, and the word at the right, which reads up
+     * close. An alert is not a destination, so no chevron. */
+    fill(LIST_X, y + 10, 4, h - 20, sev_ink(c->sev));
+    text_right(K_TYPE_CAPTION, LIST_X + LIST_W - INSET_TEXT, y + 12, sev_word(c->sev), sev_ink(c->sev));
+    if (c->id == COND_CAMERA_DOWN) {
+      /* Which ones: the four cells the SHOOT bar uses, left to right as the
+       * lenses are on the body. */
+      fm_cell_t st[4];
+      for (int k = 0; k < 4; k++) st[k] = (c->mask & (1u << k)) ? FM_LOST : FM_ON;
+      const int cell = 12;
+      const int mw = 4 * cell + 3 * FM_GAP;
+      four_mark(LIST_X + LIST_W - INSET_TEXT - text_w(K_TYPE_CAPTION, sev_word(c->sev)) - 2 * GRID - mw, y + 12, cell,
+                st);
+    }
+
+    char name[48];
+    snprintf(name, sizeof name, "%s", c->title);
+    upcase(name);
+    const int tx = LIST_X + INSET_TEXT;
+    text(K_TYPE_LABEL, tx, y + 6, name, K_INK);
+    /* What to do about it, which is the only reason to list a condition at
+     * all - a fault a person can do nothing about is a log line. */
+    char det[64];
+    text_fit(det, sizeof det, K_TYPE_BODY, c->detail, LIST_W - 2 * INSET_TEXT - 70);
+    text(K_TYPE_BODY, tx, y + 6 + K_TYPE_LABEL->line_h - 4, det, dim_ink(K_INK, K_ROW));
+  }
+  draw_status_action(rows);
+}
+
+static void draw_settings(void) {
+  fill(0, 0, UI_W, UI_H, K_FACE);
+  draw_header(SCR_SETTINGS);
+  const int rows = settings_rows();
+  s_list_top = LIST_TOP_DEFAULT;
+  draw_list_frame();
+  for (int i = 0; i < rows; i++) {
+    char v[40];
+    settings_summary(i, v, sizeof v);
+    draw_row(i, foc(SCR_SETTINGS, i), s_pressed == i, true, SET_ROWS[i],
+             v[0] ? v : NULL, true);
+  }
+}
+
+/* --- Display ------------------------------------------------------ */
+
+/*
+ * Four bands, one table.
+ *
+ * The screen carried two and wrote its geometry and its item arithmetic out
+ * twice - once in the draw, once in the hit test, with the band boundaries as
+ * bare 3s and 6s in both. Adding two more rows that way is four more places to
+ * get an index wrong, so the rows are a table and the draw and the hit test
+ * both walk it. A row moved here moves in both.
+ *
+ * The item indices are the row bases plus the segment: 0..2 DIM, 3..5 SLEEP,
+ * 6..10 AFTER SHOT, 11..13 CAM IDLE. DSP_IT_COUNT is what item_count() returns
+ * and what the focus clamp in ui_task bounds against.
+ */
+#define DSP_ROWS 4
+#define DSP_IT_DIM 0
+#define DSP_IT_SLEEP 3
+#define DSP_IT_SHOT 6
+#define DSP_IT_IDLE 11
+#define DSP_IT_COUNT 14
+
+/* Label, band, and the pitch between rows. The brightness note sits under the
+ * fourth band, so all five have to fit BODY_Y..UI_H with room to read. */
+#define DSP_Y0 (BODY_Y + 10)
+/* 44, the floor a thumb needs and what every other control here measures;
+ * the pitch grew by the same four pixels so the group boxes still clear
+ * each other. Four bands and the brightness note's box end at 463 of 480,
+ * inside the 16 px page margin. */
+#define DSP_PITCH 82
+#define DSP_BAND_H 52 /* 6.1 mm on this glass; 44 was 5.2 */
+#define DSP_X (PAGE_M + INSET_TEXT)
+#define DSP_W (UI_W - 2 * DSP_X)
+#define DSP_LABEL_Y(r) (DSP_Y0 + (r) * DSP_PITCH)
+#define DSP_BAND_Y(r) (DSP_LABEL_Y(r) + 22)
+/* The group box round each band: INSET_TEXT wider than the control on each
+ * side, so the band sits on its legend's left edge; it starts on the legend's
+ * line, with 6 px of air under the buttons. */
+#define DSP_BOX_X (DSP_X - INSET_TEXT)
+#define DSP_BOX_W (DSP_W + 2 * INSET_TEXT)
+#define DSP_BOX_H (22 + DSP_BAND_H + 6)
+/* The brightness note's box, one grid step under the fourth band's box: its
+ * legend line, one BODY line (24 px), the box's foot. The assert and the draw
+ * both use this height, so the assert checks what is drawn. */
+#define DSP_NOTE_H (22 + 24 + 10)
+#define DSP_NOTE_Y (DSP_LABEL_Y(DSP_ROWS - 1) + DSP_BOX_H + GRID)
+
+_Static_assert(DSP_BOX_H < DSP_PITCH, "the DISPLAY group boxes overlap each other");
+_Static_assert(DSP_NOTE_Y + DSP_NOTE_H <= UI_H - PAGE_M, "the DISPLAY note runs off the page");
+
+/* DIM_S, SLEEP_S and their names sit with SET_ROWS, where the SETTINGS
+ * summary reads them too. */
+
+/* shoot.displayAfterShotS, including the -1 that means HOLD - the result
+ * screen stays until it is acknowledged. Written as the contract's own values
+ * so the row and the setting cannot drift apart. */
+static const int SHOT_S[5] = {0, 1, 2, 3, -1};
+static const char *const SHOT_NAMES[5] = {"OFF", "1 S", "2 S", "3 S", "HOLD"};
+
+/* body.camIdleTimeoutS: how long before the camera bank is powered down.
+ * 0 is NEVER, which is the contract's own encoding, not a sentinel invented
+ * here - so NEVER is a value like the other two and not a missing setting. */
+static const int IDLE_S[3] = {60, 300, 0};
+static const char *const IDLE_NAMES[3] = {"1 MIN", "5 MIN", "NEVER"};
+
+static const struct {
+  const char *label;
+  const char *const *names;
+  const int *values;
+  int count;
+  int base;
+} DSP_ROW[DSP_ROWS] = {
+    {"DIM AFTER", SECS_15, DIM_S, 3, DSP_IT_DIM},
+    {"SLEEP AFTER", SECS_60, SLEEP_S, 3, DSP_IT_SLEEP},
+    {"AFTER SHOT", SHOT_NAMES, SHOT_S, 5, DSP_IT_SHOT},
+    {"CAM IDLE", IDLE_NAMES, IDLE_S, 3, DSP_IT_IDLE},
+};
+
+/* Exact match, not nearest.
+ *
+ * nearest_idx() is right for a duration: 45 s stored by a host is honestly
+ * shown as the 60 s segment. It is wrong for these two, where the values are
+ * not a scale - -1 is further from 3 than 0 is, arithmetically, and 0 means
+ * NEVER rather than "the shortest timeout". A value the row does not carry
+ * lights nothing, which is what an unrecognised setting should look like. */
+static int exact_idx(int v, const int *opts, int count) {
+  for (int i = 0; i < count; i++)
+    if (opts[i] == v) return i;
+  return -1;
+}
+
+static int dsp_selected(int row) {
+  switch (row) {
+    case 0: return nearest_idx(config_int("body.autoDimS", 30), DIM_S);
+    case 1: return nearest_idx(config_int("body.sleepS", 120), SLEEP_S);
+    case 2: return exact_idx(config_int("shoot.displayAfterShotS", 2), SHOT_S, 5);
+    default: return exact_idx(config_int("body.camIdleTimeoutS", 300), IDLE_S, 3);
+  }
+}
+
+static void draw_display(void) {
+  fill(0, 0, UI_W, UI_H, K_FACE);
+  draw_header(SCR_DISPLAY);
+
+  const int f0 = s_focus_shown ? s_focus[SCR_DISPLAY] : -1;
+  for (int r = 0; r < DSP_ROWS; r++) {
+    /* Four bands that used to sit under four bare words. The frame is what
+     * says which band each word names; the words are unchanged. */
+    group_box(DSP_BOX_X, DSP_LABEL_Y(r), DSP_BOX_W, DSP_BOX_H, DSP_ROW[r].label, K_INK, NULL);
+    draw_segments(DSP_X, DSP_BAND_Y(r), DSP_W, DSP_BAND_H, DSP_ROW[r].names, DSP_ROW[r].count,
+                  dsp_selected(r), band_rel(s_pressed, DSP_ROW[r].base, DSP_ROW[r].count),
+                  band_rel(f0, DSP_ROW[r].base, DSP_ROW[r].count));
+  }
+
+  /* The backlight is a plain GPIO, on or off. A brightness control here would
+   * be a slider that moves and changes nothing, so it is greyed-out text on
+   * the dialog face - which is exactly how 1998 said "this does not apply".
+   * GET_CAPABILITIES says the same thing to Studio as brightnessControl.
+   *
+   * In a group box like the four live rows, because it is the fifth setting on
+   * this screen and not a footnote about the other four. An empty box with one
+   * grey sentence in it is also the clearest possible statement that there is
+   * nothing here to press. */
+  const int ny = DSP_NOTE_Y;
+  /* One line, inside the safe area: what the backlight cannot do, and the
+   * two things about it a person has to know. */
+  group_box(DSP_BOX_X, ny, DSP_BOX_W, DSP_NOTE_H, "BRIGHTNESS AND POWER",
+            K_INK_QUIET, NULL);
+  text(K_TYPE_BODY, DSP_X, ny + 22,
+       "On or off, not dimmable. Tap the screen to wake. Hold the slide to switch off.",
+       K_INK_QUIET);
+}
+
+/* --- Sound -------------------------------------------------------- */
+
+/* The five sounds audio.c synthesises, then whatever clips are on the card.
+ * The ids are the wire values of shoot.shutterSound; the names are what the
+ * row shows. The two lists are separate because a built-in cannot be deleted
+ * and a clip cannot be compiled in. */
+static const char *const SND_BUILTIN_ID[5] = {"click", "cheap-digi", "tiny-beep", "mechanical",
+                                              "silent"};
+static const char *const SND_BUILTIN_NAME[5] = {"CLICK", "CHEAP DIGI", "TINY BEEP", "MECHANICAL",
+                                                "SILENT"};
+#define SND_BUILTINS 5
+
+static int snd_count(void) { return SND_BUILTINS + kdp_sounds_count(); }
+
+/**
+ * Clip `index` in the picker's flat order: the five built-ins, then the card's.
+ *
+ * `id` and `name` may each be NULL, which is what kdp_recipes_name() has always
+ * documented and this did not honour - it passed both straight to snprintf and
+ * then called upcase() on `name` unconditionally. A caller wanting only the id
+ * segfaulted on the first CUSTOM clip, and there was no such caller until
+ * snd_position() below, which is how the preview found it: the harness renders
+ * with two fake card clips, so the crash was immediate and total rather than
+ * latent on a card nobody had.
+ */
+static bool snd_at(int index, char *id, size_t id_cap, char *name, size_t name_cap) {
+  if (id != NULL && id_cap > 0) id[0] = '\0';
+  if (name != NULL && name_cap > 0) name[0] = '\0';
+  if (index < 0) return false;
+  if (index < SND_BUILTINS) {
+    if (id != NULL && id_cap > 0) snprintf(id, id_cap, "%s", SND_BUILTIN_ID[index]);
+    if (name != NULL && name_cap > 0) snprintf(name, name_cap, "%s", SND_BUILTIN_NAME[index]);
+    return true;
+  }
+  if (!kdp_sounds_info(index - SND_BUILTINS, id, id_cap, name, name_cap)) return false;
+  if (name != NULL && name_cap > 0) upcase(name);
+  return true;
+}
+
+static void snd_display(char *out, size_t cap) {
+  char cur[KDP_SOUND_ID_MAX];
+  config_str_copy("shoot.shutterSound", cur, sizeof cur);
+  for (int i = 0, n = snd_count(); i < n; i++) {
+    char id[KDP_SOUND_ID_MAX], name[KDP_SOUND_NAME_MAX];
+    if (snd_at(i, id, sizeof id, name, sizeof name) && strcmp(id, cur) == 0) {
+      snprintf(out, cap, "%s", name);
+      return;
+    }
+  }
+  /* A clip named in the config that is no longer on the card. Its id, for the
+   * same reason the LOOK picker shows an unknown look's id. */
+  snprintf(out, cap, "%s", cur[0] ? cur : SND_BUILTIN_NAME[0]);
+  upcase(out);
+}
+
+/**
+ * Where the selected clip sits in the list, as "3 / 7". Empty when the config
+ * names a clip the camera does not have, for the same reason look_position()
+ * is: a position in a list you are not in is a number that means nothing.
+ *
+ * The same treatment as the LOOK picker, because it is the same control with
+ * the same complaint - cycling one at a time with no idea how long the list is.
+ */
+static void snd_position(char *out, size_t cap) {
+  out[0] = '\0';
+  char cur[KDP_SOUND_ID_MAX];
+  config_str_copy("shoot.shutterSound", cur, sizeof cur);
+  for (int i = 0, n = snd_count(); i < n; i++) {
+    char id[KDP_SOUND_ID_MAX];
+    if (snd_at(i, id, sizeof id, NULL, 0) && strcmp(id, cur) == 0) {
+      snprintf(out, cap, "%d / %d", i + 1, n);
+      return;
+    }
+  }
+}
+
+static void snd_step(int delta) {
+  const int n = snd_count();
+  char cur[KDP_SOUND_ID_MAX];
+  config_str_copy("shoot.shutterSound", cur, sizeof cur);
+
+  int at = -1;
+  for (int i = 0; i < n; i++) {
+    char id[KDP_SOUND_ID_MAX], name[KDP_SOUND_NAME_MAX];
+    if (snd_at(i, id, sizeof id, name, sizeof name) && strcmp(id, cur) == 0) {
+      at = i;
+      break;
+    }
+  }
+  const int next = at < 0 ? (delta > 0 ? 0 : n - 1) : (((at + delta) % n) + n) % n;
+
+  char id[KDP_SOUND_ID_MAX], name[KDP_SOUND_NAME_MAX];
+  if (!snd_at(next, id, sizeof id, name, sizeof name)) return;
+  cfg_set_str("shoot.shutterSound", id);
+  /* Played, not described. Choosing a shutter sound off a list of names is
+   * choosing blind, and this is the one control on the camera whose whole
+   * subject is what it sounds like. */
+  audio_shutter();
+  toast(name);
+}
+
+/* Item ranges: the shutter-sound picker 0..1, the two toggles 2 and 3,
+ * volume 4..6. */
+#define SN_IT_PREV 0
+#define SN_IT_NEXT 1
+#define SN_IT_SHUTTER 2
+#define SN_IT_BUTTON 3
+#define SN_IT_VOL 4
+#define SN_IT_COUNT 7
+
+/* The picker's two buttons, at the right-hand end of the row. 44, not 36:
+ * they were the last two controls on the interface under the thumb floor,
+ * and the 58 px row has room for them. */
+#define SN_BTN BTN_SQ /* 6.1 mm on this glass, the most a 58 px row holds */
+#define SN_VOL_H 52 /* the volume band, at the same floor as DISPLAY's */
+
+/* The picker's two buttons and the value beside them, right-aligned in the
+ * row the same way a toggle is. */
+static int sn_next_x(void) { return LIST_X + LIST_W - 14 - SN_BTN; }
+static int sn_prev_x(void) { return sn_next_x() - 6 - SN_BTN; }
+static int sn_btn_y(void) { return LIST_Y + (ROW_H - ROW_GAP - SN_BTN) / 2; }
+/* The VOLUME band. The group box starts at sn_vol_y(), the three segments sit
+ * 24 px into it, and the draw and the hit test both read them from here - the
+ * convention the picker buttons above already keep, and the one this band
+ * skipped. */
+#define SN_VOL_X (LIST_X + INSET_TEXT) /* on the VOLUME legend's edge, as DISPLAY's bands are */
+#define SN_VOL_W (LIST_W - 2 * INSET_TEXT)
+static int sn_vol_y(void) { return LIST_Y + 3 * ROW_H + 26; }
+static int sn_vol_band_y(void) { return sn_vol_y() + 24; }
+static int sn_vol_seg_w(void) { return SN_VOL_W / 3; }
+static int sn_vol_seg_x(int i) { return SN_VOL_X + i * sn_vol_seg_w(); }
+
+static void draw_sound(void) {
+  fill(0, 0, UI_W, UI_H, K_FACE);
+  draw_header(SCR_SOUND);
+  /* Three rows, the volume group below them, and two lines of note. */
+  s_list_top = LIST_TOP_DEFAULT;
+
+  const bool shut = config_bool("body.sounds.save", true);
+  const bool ui = config_bool("body.sounds.ui", true);
+
+  draw_list_frame();
+
+  /* Which sound the shutter makes, above the two rows that decide whether a
+   * sound is made at all. Those two used to be titled "Shutter sound" and
+   * "Button sound", which now collides with the picker - they are renamed to
+   * what they actually do, which is switch a sound on and off. */
+  /*
+   * The clip is the row's VALUE, not a second thing laid over the row.
+   *
+   * The two picker buttons used to sit at the row's vertical centre with the
+   * clip name right-aligned beside them, which worked while a row was one
+   * line with nothing in the middle of it. A row is two lines now - a name
+   * and what it is set to - so the buttons were drawn straight through the
+   * word SHUTTER SOUND. The row already has a place for the clip; it goes
+   * there, and the buttons take the right-hand end that the chevron would
+   * have had.
+   */
+  char clip[KDP_SOUND_NAME_MAX + 32];
+  {
+    char name[KDP_SOUND_NAME_MAX];
+    snd_display(name, sizeof name);
+    char pos[24];
+    snd_position(pos, sizeof pos);
+    if (pos[0] != '\0') snprintf(clip, sizeof clip, "%s   %s", name, pos);
+    else snprintf(clip, sizeof clip, "%s", name);
+  }
+  draw_row(0, false, false, true, "Shutter sound", clip, false);
+  {
+    const int by = sn_btn_y(), nx = sn_next_x(), px = sn_prev_x();
+    const bool pd = s_pressed == SN_IT_PREV, nd = s_pressed == SN_IT_NEXT;
+    picker_pair(px, nx, by, UI_R - 2, K_ROW, true, pd, nd);
+    if (foc(SCR_SOUND, SN_IT_PREV)) focus_inset(px, by, SN_BTN, SN_BTN, K_INK);
+    if (foc(SCR_SOUND, SN_IT_NEXT)) focus_inset(nx, by, SN_BTN, SN_BTN, K_INK);
+  }
+
+  draw_row(1, foc(SCR_SOUND, SN_IT_SHUTTER), s_pressed == SN_IT_SHUTTER, true,
+           "Play shutter sound", NULL, false);
+  draw_toggle(LIST_X + LIST_W - INSET_TEXT - 52, LIST_Y + ROW_H + (ROW_H - ROW_GAP - 28) / 2, shut, false);
+  draw_row(2, foc(SCR_SOUND, SN_IT_BUTTON), s_pressed == SN_IT_BUTTON, true,
+           "Play button sound", NULL, false);
+  draw_toggle(LIST_X + LIST_W - INSET_TEXT - 52, LIST_Y + 2 * ROW_H + (ROW_H - ROW_GAP - 28) / 2, ui, false);
+
+  const int y = sn_vol_y();
+  /* The one control on this screen that sat outside the list well, under a
+   * bare word. Same treatment as every other band on the camera, and the box
+   * reaches to the window margin the list well uses rather than to the band
+   * the band happens to be drawn at. */
+  group_box(LIST_X, y, LIST_W, 24 + SN_VOL_H + 6, "VOLUME", K_INK, NULL);
+  draw_segments(SN_VOL_X, sn_vol_band_y(), SN_VOL_W, SN_VOL_H, VOL_NAMES, 3,
+                nearest_idx(config_int("shoot.volume", 6), VOL_LEVEL), band_rel(s_pressed, SN_IT_VOL, 3),
+                band_rel(s_focus_shown ? s_focus[SCR_SOUND] : -1, SN_IT_VOL, 3));
+
+  /*
+   * The 155 px below the volume band.
+   *
+   * Two things the screen had no way to say. First, where the list the picker
+   * cycles comes from: five built-ins are compiled in and the rest are on the
+   * card, so a picker that gains three entries after a card swap is explained
+   * rather than mysterious, and a picker with none of them says the card is
+   * why. Second, and more important, whether the audio hardware came up at
+   * all - this screen offered a volume band and two toggles without ever
+   * consulting audio_ready(), so on a body whose I2S did not start it was three
+   * live-looking controls over silence.
+   *
+   * Below the volume band on purpose: the band is hit-tested at
+   * sn_vol_band_y() for SN_VOL_H, so everything here is clear of the only
+   * touch targets on the lower half of the screen.
+   */
+  const int ny = y + 24 + SN_VOL_H + 30;
+  char line[72];
+
+  if (!audio_ready()) {
+    /* Named as hardware, not as a setting. "Muted" would read as something a
+     * user did and can undo from this screen, and it is not. */
+    text(K_TYPE_BODY_L, PAGE_M, ny, "No audio output on this body", K_INK);
+    text(K_TYPE_BODY, PAGE_M, ny + 30,
+         "The settings above are stored, and nothing plays until the amplifier starts.",
+         K_INK_QUIET);
+    return;
+  }
+
+  const int custom = kdp_sounds_count();
+  if (custom > 0) {
+    snprintf(line, sizeof line, "%d built-in sounds, and %d clip%s from the card.", SND_BUILTINS,
+             custom, custom == 1 ? "" : "s");
+  } else {
+    snprintf(line, sizeof line, "%d built-in sounds. No clips on the card.", SND_BUILTINS);
+  }
+  /* On the page rule. The notes on this screen, CONNECTION and STORAGE sat
+   * at a literal 24 while every card starts at PAGE_M, which put a second
+   * left edge 8 px inside the first down the whole lower half of the panel. */
+  text(K_TYPE_BODY, PAGE_M, ny, line, K_INK_QUIET);
+  text(K_TYPE_BODY, PAGE_M, ny + 20, "Upload your own in Studio over USB-C.", K_INK_QUIET);
+}

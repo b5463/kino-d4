@@ -147,7 +147,7 @@ The rows at the foot of STATUS:
 | Card ready, 4571 left | A card was put in while running and mounted. |
 | Card full. Delete photos | The same, and the card has no room. |
 | Card taken out. Photos cannot be saved | The card was pulled while running. |
-| Card busy. Try again | The card lock was held for two seconds by a capture or an upload. |
+| Card busy. Try again | The card lock was held for two seconds by a capture or an upload, or SEND TO ROLL waited 200 ms for it while a capture was writing. |
 | Card formatted | FORMAT finished. |
 | The card could not be formatted | FORMAT failed; the log has the reason. |
 | Deleted.  TAP TO UNDO | One photograph moved to the trash; the toast stays thirty seconds, or until the next photograph, and a tap restores it. Deleted from the review after a shot, it shows on the finder. |

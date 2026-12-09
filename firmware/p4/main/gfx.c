@@ -125,11 +125,6 @@ static SemaphoreHandle_t s_srm_done;
  */
 /* s_vsync, s_swap_pending and s_vsync_us are declared with the interrupt
  * handler that gives the first of them, at the top of the file. */
-/* Time spent inside gfx_present() since boot: the rotate and the hand-over,
- * which is the part of a frame the drawing code cannot see. A move's report
- * (ui.c, anim_report) subtracts it from the move's wall time to say how much
- * of each frame was drawing and how much was presenting. */
-static uint64_t s_present_us;
 static uint16_t *s_canvas;   /* landscape, what the UI draws into */
 /* Where the UI's primitives write right now: the whole canvas unless a
  * render pass has pointed them at a tile. */
@@ -164,21 +159,6 @@ static uint16_t *s_to;       /* portrait, the dissolve's ending frame */
  * hardware that does not exist yet.
  */
 static uint16_t *s_mix;      /* landscape, the two of them side by side */
-/*
- * A second retained layer, for the parts of a transition that only move.
- *
- * The menu's open move redrew six cards with their type and their icons on
- * every frame, while all any of them did was translate. Measured, that made
- * the first frame of the move cost 2.07 screens of memory traffic and the
- * last 1.00 - so the frames at the start of the move took twice as long as
- * the frames at the end, and the motion lurched in its first third. Which is
- * what "choppy" turned out to mean here: not a low frame rate, an UNEVEN one.
- *
- * Draw it once, keep it, then blit the pieces where they belong. 768 KB of
- * the 32 MB of PSRAM for a transition whose per-frame cost stops depending on
- * what it is drawing.
- */
-static uint16_t *s_layer;
 static void *s_fb[FB_COUNT]; /* the panel driver's own framebuffers */
 static int s_back = 0;       /* the one the next frame is written into */
 /* The buffer after `i`, in hand-over order. Buffer i was last handed over
@@ -272,7 +252,6 @@ esp_err_t gfx_init(void) {
   }
 
   s_mix = heap_caps_aligned_calloc(64, 1, CANVAS_BYTES, MALLOC_CAP_SPIRAM);
-  s_layer = heap_caps_aligned_calloc(64, 1, CANVAS_BYTES, MALLOC_CAP_SPIRAM);
   s_canvas = heap_caps_aligned_calloc(64, 1, CANVAS_BYTES, MALLOC_CAP_SPIRAM);
   s_from = heap_caps_aligned_calloc(64, 1, PANEL_BYTES, MALLOC_CAP_SPIRAM);
   s_to = heap_caps_aligned_calloc(64, 1, PANEL_BYTES, MALLOC_CAP_SPIRAM);
@@ -302,9 +281,9 @@ esp_err_t gfx_init(void) {
  * 16 ms, the drawing halves with it, and the strips still gain 4 percent, so
  * they are not here. The clock lives in sdkconfig.defaults, with the numbers.
  *
- * Every present is timed (s_present_us), and a move reports its frames,
- * presenting time and drawing time to the log ring (ui.c, anim_report), so
- * the next change to this path is measured the same way.
+ * A move reports its frames, drawing, writing out and waiting time to the
+ * log ring (ui.c, anim_report), so the next change to this path is measured
+ * the same way.
  */
 
 /**
@@ -486,7 +465,6 @@ void gfx_present(void) {
   s_frames++;
   const int64_t dt = esp_timer_get_time() - t0;
   s_last_ms = (uint32_t)(dt / 1000);
-  s_present_us += (uint64_t)dt;
 }
 
 void gfx_render_canvas(gfx_draw_fn draw, void *ctx) {
@@ -581,6 +559,11 @@ static bool on_srm_done(ppa_client_handle_t client, ppa_event_data_t *event, voi
  * into its place in the framebuffer. Non-blocking: the caller waits on
  * s_srm_done before reusing the tile or handing over the frame.
  */
+/* A tile's completion waited for in vain: the engine may still give for it
+ * after its frame has gone. The next frame drops those gives before its
+ * first tile, so a late one is never counted as that frame's. */
+static bool s_tile_lost;
+
 static esp_err_t rotate_tile_async(const uint16_t *tile, int w, int h, int tx, int ty, void *fb) {
   ppa_srm_oper_config_t cfg = {
       .in =
@@ -658,7 +641,18 @@ void gfx_render(gfx_draw_fn draw, void *ctx) {
   uint16_t *fb = s_fb[s_back]; /* free: see fb_next() */
   int pending = 0; /* tiles on the engine, oldest first */
   int which = 0;
+  /* A tile timed out this frame: the rest goes out by CPU from one buffer,
+   * and the buffers still on the engine are not drawn into again. */
+  bool lost = false;
+  if (s_tile_lost) {
+    while (xSemaphoreTake(s_srm_done, 0) == pdTRUE) {
+    }
+    s_tile_lost = false;
+  }
 
+  /* Two clock reads a tile: each tile's write-out ends where the next tile's
+   * drawing starts. */
+  int64_t d0 = esp_timer_get_time();
   for (int ty = 0; ty < UI_H; ty += TILE_H) {
     const int h = UI_H - ty < TILE_H ? UI_H - ty : TILE_H;
     for (int tx = 0; tx < UI_W; tx += TILE_W) {
@@ -668,31 +662,39 @@ void gfx_render(gfx_draw_fn draw, void *ctx) {
        * that read was waited for before the next tile was submitted: at most
        * TILE_INFLIGHT are ever on the engine. */
       s_target = (gfx_target_t){tile, tx, ty, w, h, w};
-      const int64_t d0 = esp_timer_get_time();
       draw(ctx);
       const int64_t d1 = esp_timer_get_time();
       s_draw_us += (uint64_t)(d1 - d0);
 
-      if (pending == TILE_INFLIGHT) {
-        if (xSemaphoreTake(s_srm_done, pdMS_TO_TICKS(50)) != pdTRUE) {
-          ESP_LOGE(TAG, "tile rotate did not complete in 50 ms");
+      if (!lost && pending == TILE_INFLIGHT) {
+        if (xSemaphoreTake(s_srm_done, pdMS_TO_TICKS(50)) == pdTRUE) {
+          pending--;
+        } else {
+          /* The oldest tile is still on the engine. Its buffer comes round
+           * again two tiles from now, so stop submitting and stop rotating
+           * buffers: this one is not on the engine and is reused to the end. */
+          ESP_LOGE(TAG, "tile rotate did not complete in 50 ms; rest of the frame by CPU");
+          lost = true;
+          s_tile_lost = true;
         }
-        pending--;
       }
-      if (s_srm_done != NULL && rotate_tile_async(tile, w, h, tx, ty, fb) == ESP_OK) {
+      if (!lost && s_srm_done != NULL && rotate_tile_async(tile, w, h, tx, ty, fb) == ESP_OK) {
         pending++;
       } else {
         transpose_tile(tile, w, h, tx, ty, fb);
       }
-      s_xpose_us += (uint64_t)(esp_timer_get_time() - d1);
-      which = which + 1 < TILE_BUFS ? which + 1 : 0;
+      d0 = esp_timer_get_time();
+      s_xpose_us += (uint64_t)(d0 - d1);
+      if (!lost) which = which + 1 < TILE_BUFS ? which + 1 : 0;
     }
   }
-  if (pending > 0) {
+  if (pending > 0 && !lost) {
     const int64_t w0 = esp_timer_get_time();
     for (; pending > 0; pending--) {
       if (xSemaphoreTake(s_srm_done, pdMS_TO_TICKS(50)) != pdTRUE) {
         ESP_LOGE(TAG, "last tile rotate did not complete in 50 ms");
+        s_tile_lost = true;
+        break;
       }
     }
     s_xpose_us += (uint64_t)(esp_timer_get_time() - w0);
@@ -705,10 +707,7 @@ void gfx_render(gfx_draw_fn draw, void *ctx) {
   s_frames++;
   const int64_t dt = esp_timer_get_time() - t0;
   s_last_ms = (uint32_t)(dt / 1000);
-  s_present_us += (uint64_t)dt;
 }
-
-uint64_t gfx_present_us_total(void) { return s_present_us; }
 
 void gfx_snapshot(void) {
   if (!s_ready) return;
@@ -769,11 +768,10 @@ void gfx_slide_show(int o, int b, bool from_right) {
   s_frames++;
   const int64_t dt = esp_timer_get_time() - t0;
   s_last_ms = (uint32_t)(dt / 1000);
-  s_present_us += (uint64_t)dt;
 }
 
 /**
- * Keep the frame that has just been drawn, and hand pieces of it back.
+ * The stash: a whole frame kept for a transition.
  *
  * This is what lets a transition be DRAWN rather than composited. A
  * compositor can only move two finished frames around each other, and that is
@@ -786,11 +784,6 @@ void gfx_slide_show(int o, int b, bool from_right) {
  * destination that has arrived. The renderer keeps the one thing it is good
  * at - holding a whole frame - and the drawing stays where the drawing is.
  */
-void gfx_stash(void) {
-  if (!s_ready || s_mix == NULL) return;
-  memcpy(s_mix, s_canvas, CANVAS_BYTES);
-}
-
 void gfx_render_stash(gfx_draw_fn draw, void *ctx) {
   if (!s_ready || s_mix == NULL || draw == NULL) return;
   s_pass++;
@@ -799,45 +792,6 @@ void gfx_render_stash(gfx_draw_fn draw, void *ctx) {
   s_target = (gfx_target_t){s_canvas, 0, 0, UI_W, UI_H, UI_W};
 }
 const uint16_t *gfx_stash_px(void) { return s_mix; }
-
-
-/* One blit, from whichever retained buffer into the current target, with
- * both ends clipped: the source to the canvas, the destination to the
- * target's window. */
-static void layer_blit(const uint16_t *src, int dx, int dy, int sx, int sy, int w, int h) {
-  const gfx_target_t *t = &s_target;
-  if (sx < 0) { w += sx; dx -= sx; sx = 0; }
-  if (sy < 0) { h += sy; dy -= sy; sy = 0; }
-  if (dx < t->x0) { const int d = t->x0 - dx; w -= d; sx += d; dx = t->x0; }
-  if (dy < t->y0) { const int d = t->y0 - dy; h -= d; sy += d; dy = t->y0; }
-  if (dx + w > t->x0 + t->w) w = t->x0 + t->w - dx;
-  if (sx + w > UI_W) w = UI_W - sx;
-  if (dy + h > t->y0 + t->h) h = t->y0 + t->h - dy;
-  if (sy + h > UI_H) h = UI_H - sy;
-  if (w <= 0 || h <= 0) return;
-  for (int r = 0; r < h; r++) {
-    memcpy(t->px + (size_t)(dy - t->y0 + r) * t->stride + (dx - t->x0),
-           src + (size_t)(sy + r) * UI_W + sx, (size_t)w * sizeof(uint16_t));
-  }
-}
-
-void gfx_layer_keep(void) {
-  if (!s_ready || s_layer == NULL) return;
-  memcpy(s_layer, s_canvas, CANVAS_BYTES);
-}
-
-
-void gfx_layer_blit(int dx, int dy, int sx, int sy, int w, int h) {
-  if (!s_ready || s_layer == NULL) return;
-  canvas_touched();
-  layer_blit(s_layer, dx, dy, sx, sy, w, h);
-}
-
-void gfx_stash_blit(int dx, int dy, int sx, int sy, int w, int h) {
-  if (!s_ready || s_mix == NULL) return;
-  canvas_touched();
-  layer_blit(s_mix, dx, dy, sx, sy, w, h);
-}
 
 
 void gfx_dissolve(int duration_ms) {

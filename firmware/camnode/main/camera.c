@@ -767,13 +767,12 @@ static uint32_t s_fetch_discards;
 uint32_t camsensor_fetch_discards(void) { return s_fetch_discards; }
 
 /*
- * How long before the deadline the wait stops blocking in the driver and
- * watches the queue instead: one frame period at the slowest size, with
- * margin. See camsensor_capture_by().
+ * How long before the deadline a preview wait stops blocking in the driver
+ * and watches the queue instead. See camsensor_capture_by().
  */
 #define FRAME_WATCH_MS 200
 
-camera_fb_t *camsensor_capture_by(int64_t deadline_us, uint32_t *duration_ms,
+camera_fb_t *camsensor_capture_by(int64_t deadline_us, bool watch_queue, uint32_t *duration_ms,
                                   camsensor_timing_t *timing) {
   const int64_t start = esp_timer_get_time();
   camera_fb_t *fb = NULL;
@@ -791,8 +790,14 @@ camera_fb_t *camsensor_capture_by(int64_t deadline_us, uint32_t *duration_ms,
    * and the capture handler needs to know which. So the last FRAME_WATCH_MS
    * before the deadline go to the queue: a frame seen queued there and then
    * not handed over is a discard, as it always was.
+   *
+   * A photograph watches the whole wait (watch_queue). Its slice is 450 ms,
+   * and a dark frame period passes 200 ms (#274), so cut frames landed only
+   * in the blocking part, were never counted, and the capture ended
+   * HARDWARE_ERROR instead of going coarser. The watch costs at most one
+   * tick of latency per frame.
    */
-  if (!esp_camera_available_frames()) {
+  if (!watch_queue && !esp_camera_available_frames()) {
     const int64_t block_ms = (deadline_us - start) / 1000 - FRAME_WATCH_MS;
     if (block_ms >= 10) fb = fetch_within_ms(block_ms);
   }

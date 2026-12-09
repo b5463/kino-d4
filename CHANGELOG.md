@@ -6,6 +6,50 @@ KINO has no published release yet. Changes intended for the first release collec
 
 ### Changed
 
+- **Second pass on the API, worker, kdp, Twin and Roll web (#283).** Fixes to
+  the audit fixes above, same versions. API: only the roll page and the PIN
+  route count slug misses, so guest tabs reconnecting after a slug change no
+  longer lock a venue's address out for an hour. PIN failures and in-flight
+  checks are counted apart, so a crowd typing the right PIN is never refused;
+  the release cannot drive a counter below zero. The PIN request limit is
+  120/min per address across rolls. Host event streams have their own cap of
+  20 per address. The server warns at startup when `TRUST_PROXY` is false in
+  production. Worker: a failed export attempt writes its error onto the job
+  row while it waits for a retry. kdp: the partial-frame quiet limit is a
+  client option, 250 ms on serial and 2000 ms on Twin transports. Twin: a
+  built Twin reads no provisioning token from the environment; registering
+  needs `vite dev`. Roll web: the event stream stops reconnecting once the
+  roll answers not found. CI: the version check falls back to HEAD~1 when
+  the pushed `before` commit is not in the clone. Tests: api 386, kdp 97,
+  roll-web 237, Twin 149.
+
+- **Firmware 0.4.76: device UI defects, second audit pass, `ui.c` split (#283).**
+  Screen: a touch that lands on nothing and slides onto a control no longer
+  fires it. The undo box on the menu is 52 px tall (was 47). SEND TO ROLL
+  and calibration say "Card busy. Try again" when the card is writing a
+  capture, not "Could not send" or "Not measured". The gallery no longer
+  paints a focus surround after a shutter press. The finder and calibration
+  tasks copy the reference-lens setting instead of reading a shared slot. A
+  PPA tile that times out is rotated by CPU and late completions are
+  drained. A failed 768 KB stash allocation no longer crashes the first SHOOT
+  open. 768 KB of unused PSRAM layer buffer and about 400 lines of
+  unreachable round-corner and SDF icon code are removed. Drawing: scrim
+  tables are built only when used, QR modules are clipped to the tile and
+  merged into runs, text stops at the tile edge, menu rows outside the clip
+  are skipped, and the replay walks a short list of opaque covers. All 534
+  host-preview frames are byte-identical. `ui.c` is 130 lines over 31
+  `ui_*.inc.c` parts in one translation unit. Body: REBOOT and FACTORY_RESET
+  answer BUSY for a capture only while its stage is under 30 s old; REBOOT
+  `{"force":true}` skips the refusal. A node update chunk that times out is
+  sent once more. A look whose rename fails twice stays on the card as
+  `<id>.tmp`. The boot sweep reads META.TMP into PSRAM. The bench capture
+  fails a node reply with no CRC, as the product path does. The upload queue
+  parks one job on 403 `DEVICE_NOT_CAPTURE_OWNER` and keeps running (a card
+  moved between two cameras on one roll). Nodes: a photograph watches the
+  frame queue for its whole fetch slice, so a dark scene whose frames arrive
+  cut steps the quality coarser and answers FRAME_DISCARDED instead of
+  HARDWARE_ERROR. Host tests: pure 7093, roll-queue 1551.
+
 - **Studio 0.10.5, Twin 0.1.1: audit fixes, CI handshake, lazy pages (#283).**
   A Twin connection allows 2 s per HELLO attempt, so a Twin busy drawing its
   start screen no longer fails the handshake; this was the red

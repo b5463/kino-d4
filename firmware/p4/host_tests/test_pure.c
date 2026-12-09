@@ -1673,6 +1673,19 @@ static void test_maint_deadline(void) {
   CHECK((int64_t)PURE_FW_IDLE_MS < (int64_t)PURE_MAINT_HOLD_MS, "the session idle is not shorter than the hold");
 }
 
+static void test_restart_refused(void) {
+  const int64_t t0 = S_US(1000);
+  const int64_t hold = (int64_t)PURE_RESTART_STAGE_HOLD_MS * 1000;
+  CHECK(PURE_RESTART_STAGE_HOLD_MS == 30000, "the hold is %d ms, not 30 s", PURE_RESTART_STAGE_HOLD_MS);
+  CHECK(!pure_restart_refused(false, t0, t0, false), "refused with no capture running");
+  CHECK(pure_restart_refused(true, t0, t0, false), "not refused as the stage starts");
+  CHECK(pure_restart_refused(true, t0, t0 + hold - 1, false), "not refused a microsecond inside the hold");
+  CHECK(!pure_restart_refused(true, t0, t0 + hold, false), "still refused at 30 s: a hung capture blocks REBOOT");
+  CHECK(!pure_restart_refused(true, t0, t0 + S_US(3600), false), "still refused an hour on");
+  CHECK(!pure_restart_refused(true, t0, t0, true), "force refused");
+  CHECK(pure_restart_refused(true, t0 + S_US(5), t0, false), "a stage time ahead of now not counted as fresh");
+}
+
 /* ------------------------------------------------------------------ */
 /* pure_screen_page, pure_screen_tap_ok (#246)                          */
 /* ------------------------------------------------------------------ */
@@ -1772,6 +1785,7 @@ int main(void) {
   test_still();
   test_fw_session();
   test_maint_deadline();
+  test_restart_refused();
   test_screen_page();
   test_screen_tap();
 

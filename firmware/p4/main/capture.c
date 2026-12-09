@@ -270,6 +270,9 @@ static int s_thumb_cam = -1;
 static capture_report_t s_last;
 static char s_device_id[20] = "kino-d4";
 static volatile capture_stage_t s_stage = CAPTURE_IDLE;
+/* When s_stage last moved into TRIGGERING, READING or WRITING. Written before
+ * the stage, so a reader that sees the new stage sees its time. */
+static volatile int64_t s_stage_us;
 /* Guards s_last, and the writes of s_stage that go with it. The report is a
  * large struct copied in by the capture task and out by the UI and KDP tasks;
  * a copy that interleaves with a write is a report that never existed. */
@@ -1577,6 +1580,7 @@ esp_err_t capture_fire(const char *source, capture_report_t *out) {
   esp_err_t committed = ESP_FAIL;
 
   last_lock(); /* against publish_busy() deciding the stage is free */
+  s_stage_us = esp_timer_get_time();
   s_stage = CAPTURE_TRIGGERING;
   last_unlock();
   s_asked_mask = 0;
@@ -1776,8 +1780,10 @@ esp_err_t capture_fire(const char *source, capture_report_t *out) {
   /* Every worker sets its bit exactly once per capture, including on every
    * failure path, so this cannot hang on a camera that misbehaves — only on
    * one whose own timeouts have not expired yet, which they always do. */
+  s_stage_us = esp_timer_get_time();
   s_stage = CAPTURE_READING;
   xEventGroupWaitBits(s_done, ask, pdFALSE, pdTRUE, portMAX_DELAY);
+  s_stage_us = esp_timer_get_time();
   s_stage = CAPTURE_WRITING;
   klog("P4", "all frames in at +%lld us", (long long)(esp_timer_get_time() - r.request_us));
   /*
@@ -2116,6 +2122,8 @@ uint32_t capture_asked_cams(void) { return s_asked_mask; }
 uint32_t capture_frames_in(void) { return s_frames_in; }
 
 capture_stage_t capture_stage(void) { return s_stage; }
+
+int64_t capture_stage_since_us(void) { return s_stage_us; }
 
 void capture_ack(void) {
   if (s_stage == CAPTURE_DONE) s_stage = CAPTURE_IDLE;

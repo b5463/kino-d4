@@ -159,7 +159,7 @@ void node_handle_capture(uint32_t seq, cJSON *req) {
       if (slice_end_us > budget_end_us) slice_end_us = budget_end_us;
     }
     const uint32_t discards_at = camsensor_fetch_discards();
-    fb = camsensor_capture_by(slice_end_us, &duration_ms, &timing);
+    fb = camsensor_capture_by(slice_end_us, !preview, &duration_ms, &timing);
     if (fb != NULL || preview || esp_timer_get_time() >= budget_end_us) break;
     if (camsensor_fetch_discards() != discards_at && s_quality_step < QUALITY_STEP_MAX) {
       s_quality_step += QUALITY_STEP_OVERFLOW;
@@ -182,7 +182,7 @@ void node_handle_capture(uint32_t seq, cJSON *req) {
   if (preview && fb != NULL && fb->len > NL_PREVIEW_MAX_BYTES) {
     ESP_LOGI(TAG, "preview frame is %u B, the photograph's size; taking the next", (unsigned)fb->len);
     camsensor_release(fb);
-    fb = camsensor_capture_by(budget_end_us, &duration_ms, &timing);
+    fb = camsensor_capture_by(budget_end_us, false, &duration_ms, &timing);
   }
   /*
    * A photograph must be armed AFTER the command that asked for it, and encoded
@@ -286,7 +286,7 @@ void node_handle_capture(uint32_t seq, cJSON *req) {
        * labelled frameFresh:false, which is what the note below promises. */
       if (budget_end_us - esp_timer_get_time() < FRESHNESS_RETRY_MIN_US) break;
       camsensor_release(fb);
-      fb = camsensor_capture_by(budget_end_us, &duration_ms, &timing);
+      fb = camsensor_capture_by(budget_end_us, !preview, &duration_ms, &timing);
       freshness_retries++;
     }
     /*

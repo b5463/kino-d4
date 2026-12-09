@@ -67,7 +67,7 @@ datasheet rather than being filled in.
 
 ## Current capture behavior
 
-`camsensor_capture()` (`firmware/camnode/main/camera.c:120`) is a bare `esp_camera_fb_get()` wrapped
+`camsensor_capture()` (`firmware/camnode/main/camera.c:120`; now `camsensor_capture_by()`, bounded by the capture's deadline) was a bare `esp_camera_fb_get()` wrapped
 in an `esp_timer` measurement. `esp_camera_fb_get()`
 (`driver/esp_camera.c:389`) does no capture work of its own — it calls `cam_take(FB_GET_TIMEOUT)`
 and then stamps width/height/format onto whatever frame comes back.
@@ -120,7 +120,7 @@ Traced through `driver/cam_hal.c`:
 With `fb_count = 1` there is exactly one frame buffer, so buffer availability is a hard gate:
 
 1. `NL_CMD_CAPTURE` arrives. `handle_capture()` (`node_server.c:180-184`) releases any held frame,
-   then calls `camsensor_capture()`.
+   then calls `camsensor_capture()` (now `camsensor_capture_by()`).
 2. `esp_camera_fb_get()` blocks; `cam_task` starts a frame at the next VSYNC; EOF queues it;
    `cam_take` returns it. **This frame is fresh** — its exposure began after the command.
 3. The P4 reads the frame out over UART, then sends `NL_CMD_RELEASE`. `handle_release()`
@@ -140,7 +140,7 @@ queue-overwrite behaviour when `frame_cnt > 1` (`cam_hal.c:609`, which only spec
 **This is a capture-correctness defect, not merely a synchronization one**, and it is independent of
 the wigglegram question: a single-camera KINO would photograph the wrong instant too.
 
-**How to detect it on the bench (M1, no code change needed):** `camsensor_capture()` already
+**How to detect it on the bench (M1, no code change needed):** `camsensor_capture_by()` already
 measures the wall time around `esp_camera_fb_get()` and the node reports it as `durationMs`. A fresh
 frame costs roughly one frame period; a stale frame returns in ~0 ms. **A `durationMs` near zero on
 captures 2..N is the signature.** M0 adds the telemetry that makes this visible without inference
@@ -980,7 +980,7 @@ const int64_t must_start_after = MAX(camsensor_encoding_changed_us(), cmd_us);
 for (int retry = 0; retry < 3 && fb != NULL &&
                     timing.frame_start_us <= must_start_after; retry++) {
   camsensor_release(fb);
-  fb = camsensor_capture(&duration_ms, &timing);
+  fb = camsensor_capture_by(budget_end_us, !preview, &duration_ms, &timing);
 }
 ```
 

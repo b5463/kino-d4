@@ -22,18 +22,16 @@
  */
 #define NL_PREVIEW_MAX_BYTES (32 * 1024)
 
-// Default camera-link baud. Escalation to 1.5/2/3 Mbaud is bench work driven
-// through KDP SET_LINK_BAUD/LINK_BENCH (milestone 3), not a compile default.
 /*
- * 921600. Halving it to 460800 was tried and is not kept.
+ * The rate a node powers on at and both ends fall back to: 921600. The body
+ * drives the link to NL_BAUD_PREFERRED (5 Mbaud) once it has found its nodes.
  *
- * The RX FIFO is 128 bytes, which is 1.39 ms of tolerance at this rate, and
- * overruns do happen: the driver resets the FIFO on one, so the frame in
- * flight is lost and the read times out. 460800 doubles the tolerance and did
- * cut overruns from 4-10 per capture to 1-4, but it did not eliminate them and
- * it doubles every transfer on all four cameras. Since a lost chunk is
- * recovered by a retry either way, the faster line with retries beats the
- * slower line without them.
+ * The overrun margin is set by the RX full threshold, not the FIFO size: both
+ * ends interrupt at 32 of 128 bytes, about 1 ms at this rate. At the IDF
+ * default of 120 it was 87 us (HARDWARE_VALIDATION.md, 0.4.28, #158). An
+ * overrun resets the FIFO, the frame in flight is lost and the read times
+ * out. 460800 was tried before that fix and is not kept: it cut overruns
+ * without ending them and doubled every transfer.
  */
 #define NL_DEFAULT_BAUD 921600
 

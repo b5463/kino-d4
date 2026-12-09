@@ -236,7 +236,6 @@ void gfx_dissolve(int duration_ms) {
 /* Drawing passes begun; see gfx_pass_id(). Declared here because the stash
  * render below is the first pass-counting stub in the file. */
 static uint32_t s_pass;
-void gfx_stash(void) { memcpy(g_blend, g_canvas, (size_t)UI_W * UI_H * sizeof(uint16_t)); }
 /* The slide, as the device composes it: the snapshot leaving, the stash
  * arriving, one frame per call. Composed into the canvas, which the move's
  * last frame redraws anyway. */
@@ -288,52 +287,11 @@ void gfx_render(gfx_draw_fn draw, void *ctx) {
  * whenever anything is drawn. Never 0. */
 uint32_t gfx_canvas_gen(void) { return s_pass + 1; }
 
-void gfx_stash_blit(int dx, int dy, int sx, int sy, int w, int h) {
-  if (dx < 0) { w += dx; sx -= dx; dx = 0; }
-  if (dy < 0) { h += dy; sy -= dy; dy = 0; }
-  if (sx < 0) { w += sx; dx -= sx; sx = 0; }
-  if (sy < 0) { h += sy; dy -= sy; sy = 0; }
-  if (dx + w > UI_W) w = UI_W - dx;
-  if (sx + w > UI_W) w = UI_W - sx;
-  if (dy + h > UI_H) h = UI_H - dy;
-  if (sy + h > UI_H) h = UI_H - sy;
-  if (w <= 0 || h <= 0) return;
-  for (int r = 0; r < h; r++) {
-    memcpy(g_canvas + (size_t)(dy + r) * UI_W + dx, g_blend + (size_t)(sy + r) * UI_W + sx,
-           (size_t)w * sizeof(uint16_t));
-  }
-}
-
-/* The retained layer, same as the device's. Its own buffer: the blend buffer
- * is the stash and a transition uses both at once. */
-static uint16_t g_layer_buf[UI_W * UI_H];
-void gfx_layer_keep(void) {
-  memcpy(g_layer_buf, g_canvas, (size_t)UI_W * UI_H * sizeof(uint16_t));
-}
-void gfx_layer_blit(int dx, int dy, int sx, int sy, int w, int h) {
-  if (dx < 0) { w += dx; sx -= dx; dx = 0; }
-  if (dy < 0) { h += dy; sy -= dy; dy = 0; }
-  if (sx < 0) { w += sx; dx -= sx; sx = 0; }
-  if (sy < 0) { h += sy; dy -= sy; sy = 0; }
-  if (dx + w > UI_W) w = UI_W - dx;
-  if (sx + w > UI_W) w = UI_W - sx;
-  if (dy + h > UI_H) h = UI_H - dy;
-  if (sy + h > UI_H) h = UI_H - sy;
-  if (w <= 0 || h <= 0) return;
-  for (int r = 0; r < h; r++) {
-    memcpy(g_canvas + (size_t)(dy + r) * UI_W + dx, g_layer_buf + (size_t)(sy + r) * UI_W + sx,
-           (size_t)w * sizeof(uint16_t));
-  }
-}
-
 
 void gfx_stats(uint32_t *f, uint32_t *ms) {
   if (f) *f = s_frames_presented;
   if (ms) *ms = s_last_present_ms;
 }
-/* The Twin presents in zero virtual time; a move's report attributes it all
- * to drawing, which is the honest reading of a harness with no panel. */
-uint64_t gfx_present_us_total(void) { return 0; }
 void gfx_pass_split(uint64_t *d, uint64_t *x, uint64_t *v) {
   if (d) *d = 0;
   if (x) *x = 0;

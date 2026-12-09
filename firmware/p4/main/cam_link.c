@@ -94,12 +94,12 @@ _Static_assert(NL_CHUNK_MAX + KDP_HEADER_LEN + KDP_CRC_LEN <= LINK_DECODE_BUF,
  * -O2. 8000 ms was exactly the two fb_gets with nothing left for the reply,
  * so a node doing precisely what it was asked to do timed out here.
  *
- * That arithmetic predated the node's freshness retry. node_server.c
- * handle_capture() will discard a frame armed before its own command and
+ * That arithmetic predated the node's freshness retry. node_capture.c
+ * node_handle_capture() will discard a frame armed before its own command and
  * fetch again, so "two fb_gets" was never the node's worst case once that
  * landed: at 4000 ms each, five of them is 20 s against this 12 s. The node
  * now bounds the whole sequence on ITS side with a wall-clock deadline
- * (node_server.c, CAPTURE_BUDGET_MS 3000) rather than a retry count, so its
+ * (node_capture.c, CAPTURE_BUDGET_MS 3000) rather than a retry count, so its
  * worst answer is that plus the CRC and the reply - inside the product path's
  * NODE_CAPTURE_TIMEOUT_MS 4000 (capture.c) and well inside this.
  *

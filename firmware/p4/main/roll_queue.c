@@ -75,8 +75,15 @@ rq_disposition_t rq_classify_response(int status, const char *code) {
   if (status >= 200 && status < 300) return RQ_DISP_OK;
 
   switch (status) {
+    case 403:
+      /* DEVICE_NOT_CAPTURE_OWNER names one capture another camera created,
+       * e.g. a card moved between two cameras on the same roll. Only that
+       * job is wrong; the rest of the queue still uploads. */
+      if (code != NULL && strcmp(code, "DEVICE_NOT_CAPTURE_OWNER") == 0) return RQ_DISP_PARK;
+      /* DEVICE_NOT_IN_ROLL, or scope refused: halt, as 401 does. */
+      return RQ_DISP_HALT;
+
     case 401: /* bad or revoked device token */
-    case 403: /* DEVICE_NOT_IN_ROLL, or scope refused */
       /* Fails every job identically. Halting keeps the queue intact and
        * actionable instead of walking it into FAILED one job at a time. */
       return RQ_DISP_HALT;

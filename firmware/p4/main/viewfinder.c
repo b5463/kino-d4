@@ -793,10 +793,12 @@ static void camera_task(void *arg) {
           now - s_last_bank_cycle_us > (int64_t)VF_CYCLE_HOLDOFF_MS * 1000) {
         /* This task has already dropped s_pumping, so viewfinder_hold() reads
          * the finder as idle. The cycle takes the rail off for 1.5 s and the
-         * UART drivers with it: under the capture lock, so a press, a node
-         * update or a bench in that time is refused as busy instead of running
-         * against a dark bank. Busy now, or held since the pump: leave the
-         * timers alone and ask again on the next failed pump. */
+         * UART drivers with it: under the capture lock, so a press or a bench
+         * in that time is refused as busy instead of running against a dark
+         * bank. A node update does not take the capture lock; it holds the
+         * finder, and vf_may_run() is what keeps the cycle off it. Busy now,
+         * or held since the pump: leave the timers alone and ask again on the
+         * next failed pump. */
         if (capture_lock(0)) {
           if (vf_may_run()) {
             s_last_bank_cycle_us = now;

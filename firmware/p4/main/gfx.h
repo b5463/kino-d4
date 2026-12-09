@@ -95,8 +95,8 @@ uint32_t gfx_measure_draw_us(gfx_draw_fn draw, void *ctx);
 
 /**
  * Draw a frame into the landscape canvas in PSRAM and leave it there, so a
- * transition can keep it (gfx_stash, gfx_layer_keep, gfx_snapshot, the push
- * and the dissolve all read the canvas). Nothing reaches the panel.
+ * transition can keep it (gfx_snapshot and the dissolve read the canvas).
+ * Nothing reaches the panel.
  */
 void gfx_render_canvas(gfx_draw_fn draw, void *ctx);
 
@@ -130,37 +130,12 @@ void gfx_dissolve(int duration_ms);
 void gfx_slide_prepare(void);
 void gfx_slide_show(int o, int b, bool from_right);
 
-/**
- * Keep the frame just drawn, and hand pieces of it back.
- *
- * For a transition that has to be DRAWN rather than composited: stash the
- * destination, draw each frame of the move yourself with the real fonts, and
- * blit in the part of the destination that has arrived. gfx_stash_blit()
- * copies from the stash into the canvas and clips both ends.
- */
-void gfx_stash(void);
-void gfx_stash_blit(int dx, int dy, int sx, int sy, int w, int h);
 /** Draw a frame straight into the stash, and read it back: for a move whose
  *  card is a screen too costly to draw every frame (the finder's four live
  *  panes, a page of thumbnails), drawn once here and blitted from here. */
 void gfx_render_stash(gfx_draw_fn draw, void *ctx);
+/* NULL when the stash's PSRAM was refused at init. */
 const uint16_t *gfx_stash_px(void);
-
-/**
- * A second retained layer, for the parts of a move that only translate.
- *
- * The stash holds where a transition is GOING. This holds a picture that is
- * simply being carried around: draw it once with gfx_layer_keep(), then blit
- * the pieces each frame instead of drawing them again.
- *
- * It is the one idea this renderer takes from a scene graph, and it is worth
- * taking because of what it does to the frame's cost CURVE. A move that
- * redraws its contents costs whatever those contents happen to cost at that
- * phase; a move that blits them costs the same on every frame. Even frames
- * are what the eye reads as smooth - more than fast ones.
- */
-void gfx_layer_keep(void);
-void gfx_layer_blit(int dx, int dy, int sx, int sy, int w, int h);
 
 /**
  * The canvas's generation: it goes up whenever something may have drawn into
@@ -177,9 +152,6 @@ uint32_t gfx_canvas_gen(void);
 
 /** Frames presented and the time they took, for bandwidth checks. */
 void gfx_stats(uint32_t *frames, uint32_t *last_ms);
-
-/** Microseconds spent presenting (rotate plus hand-over) since boot. */
-uint64_t gfx_present_us_total(void);
 
 /** Microseconds spent drawing, writing tiles out, and waiting for the panel's
  *  refresh end, since boot. */

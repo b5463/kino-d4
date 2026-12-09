@@ -1131,6 +1131,22 @@ int64_t pure_maint_deadline(int64_t now_us);
 /** True when maintenance is held and `now_us` has reached its deadline. */
 bool pure_maint_expired(bool active, int64_t deadline_us, int64_t now_us);
 
+/*
+ * REBOOT and FACTORY_RESET are refused BUSY while a photograph is between its
+ * trigger and its META.JSON, but only for this long after the stage was
+ * entered. Each node has 4 s and the card write a few seconds, so a stage
+ * older than 30 s is a hang, and refusing forever left a power cycle as the
+ * only way out.
+ */
+#define PURE_RESTART_STAGE_HOLD_MS 30000
+
+/**
+ * True when a restart must be refused for the capture: `capturing` is a
+ * TRIGGERING/READING/WRITING stage entered at `stage_us`. `force` (REBOOT
+ * {"force":true}) never refuses. A stage time in the future counts as fresh.
+ */
+bool pure_restart_refused(bool capturing, int64_t stage_us, int64_t now_us, bool force);
+
 /* ------------------------------------------------------------------ */
 /* The screen over KDP (#246)                                          */
 /* ------------------------------------------------------------------ */

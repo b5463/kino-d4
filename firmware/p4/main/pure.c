@@ -891,6 +891,11 @@ bool pure_maint_expired(bool active, int64_t deadline_us, int64_t now_us) {
   return active && now_us >= deadline_us;
 }
 
+bool pure_restart_refused(bool capturing, int64_t stage_us, int64_t now_us, bool force) {
+  if (!capturing || force) return false;
+  return now_us - stage_us < (int64_t)PURE_RESTART_STAGE_HOLD_MS * 1000;
+}
+
 pure_screen_page_t pure_screen_page(uint32_t shot, uint32_t held, uint32_t total, int64_t offset,
                                     int64_t length, uint32_t *start, uint32_t *len) {
   if (start != NULL) *start = 0;

@@ -1622,6 +1622,13 @@ static void test_the_two_409s_differ(void) {
    * UPLOAD_NOT_OPEN on a 500 or a 401 must not change what those mean. */
   CHECK(rq_classify_response(500, "UPLOAD_NOT_OPEN") == RQ_DISP_RETRY, "5xx still retries");
   CHECK(rq_classify_response(401, "UPLOAD_NOT_OPEN") == RQ_DISP_HALT, "401 still halts");
+
+  /* 403 halts the queue unless the code names one capture. */
+  CHECK(rq_classify_response(403, "DEVICE_NOT_IN_ROLL") == RQ_DISP_HALT, "403 not in roll halts");
+  CHECK(rq_classify_response(403, NULL) == RQ_DISP_HALT, "403 with no code halts");
+  CHECK(rq_classify_response(403, "DEVICE_NOT_CAPTURE_OWNER") == RQ_DISP_PARK,
+        "403 another camera's capture parks that job only");
+  CHECK(rq_classify_response(401, "DEVICE_NOT_CAPTURE_OWNER") == RQ_DISP_HALT, "401 still halts");
   CHECK(rq_classify_response(404, "UPLOAD_NOT_OPEN") == RQ_DISP_PARK, "404 still parks");
   CHECK(rq_classify_response(200, "UPLOAD_NOT_OPEN") == RQ_DISP_OK, "200 is still success");
 }

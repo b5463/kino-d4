@@ -344,6 +344,17 @@ esp_err_t fw_update_chunk(uint32_t session_id, uint32_t offset, const uint8_t *d
       char code[24] = "";
       err = camlink_fw_chunk_ch((int)s.target - 1, offset + (uint32_t)at, data + at, n, code,
                                 sizeof code);
+      /* A timeout is usually a lost ACK. The node acknowledges the same chunk
+       * sent again without writing it twice (node_fw.c), so one resend at the
+       * same offset; a refusal is final. One only: the host allows 8 s a
+       * chunk and each try can take 4. */
+      if (err == ESP_ERR_TIMEOUT) {
+        klog(TAG_P4, "cam%d fw chunk at %lu timed out; sending it again", (int)s.target,
+             (unsigned long)(offset + (uint32_t)at));
+        code[0] = '\0';
+        err = camlink_fw_chunk_ch((int)s.target - 1, offset + (uint32_t)at, data + at, n, code,
+                                  sizeof code);
+      }
       if (err != ESP_OK) {
         set_error(s.target, code[0] ? code : "The camera node stopped answering");
         drop_session();

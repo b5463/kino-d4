@@ -1083,8 +1083,9 @@ esp_err_t storage_capture_commit(storage_capture_t *c, const char *meta_json) {
    * parsing. A power cut in the middle of a write in place left a truncated
    * META.JSON that passed that test. The rename is one directory-entry
    * update, so the marker either exists whole or not at all; a leftover
-   * META.TMP is an interrupted commit, which the boot sweep already removes
-   * along with the folder, and storage_capture_delete() unlinks it by name.
+   * META.TMP is an interrupted commit. The boot sweep renames it to META.JSON
+   * when it parses whole (meta_tmp_recover) and removes the folder when it
+   * does not; storage_capture_delete() unlinks it by name.
    */
   char tmp[80], path[80];
   snprintf(tmp, sizeof tmp, "%s/META.TMP", c->dir);
@@ -1278,7 +1279,10 @@ static bool meta_tmp_recover(const char *dir) {
   snprintf(path, sizeof path, "%s/META.JSON", dir);
   FILE *f = fopen(tmp, "rb");
   if (f == NULL) return false;
-  char *buf = malloc(4096);
+  /* PSRAM: a plain malloc of 4 KB lands in internal SRAM here
+   * (SPIRAM_MALLOC_ALWAYSINTERNAL 16384), the pool that runs short. */
+  char *buf = heap_caps_malloc(4096, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  if (buf == NULL) buf = malloc(4096);
   size_t n = 0;
   if (buf != NULL) n = fread(buf, 1, 4096, f);
   fclose(f);

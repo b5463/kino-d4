@@ -426,18 +426,18 @@ export const FIRMWARE_PROFILES: Record<FirmwareProfileId, FirmwareProfile> = {
   },
   'd4-settings-0-4-9': {
     id: 'd4-settings-0-4-9',
-    label: 'CURRENT FIRMWARE 0.4.75 — settings reach the hardware',
+    label: 'CURRENT FIRMWARE 0.4.76 — settings reach the hardware',
     simulatedFuture: false,
     /* This profile covers every release from 0.4.9 up to the current
      * firmware/VERSION (see PROFILE_FOR_VERSION) — one of them (0.4.73) added a KDP
      * command or a capability — so it reports the newest of them, which is
      * what a camera flashed with today's build answers. Bump alongside
      * firmware/VERSION. */
-    p4Fw: '0.4.75',
+    p4Fw: '0.4.76',
     /* The node image is built from the same firmware/VERSION, so a camera
      * node on this body reports the same version — 0.4.9 was the first
      * release where the node has work of its own to do (NL_CMD_SENSOR). */
-    camFw: '0.4.75',
+    camFw: '0.4.76',
     /* Unchanged: one node is jumpered to the bench harness. Per-camera
      * exposure reaches the one sensor that is wired. */
     camsOnline: [true, false, false, false],
@@ -455,8 +455,8 @@ export const FIRMWARE_PROFILES: Record<FirmwareProfileId, FirmwareProfile> = {
      * capabilities it does not have yet (labelled SIMULATED FUTURE wherever
      * they surface), and the version a body reports is the build's. Bump
      * alongside firmware/VERSION. */
-    p4Fw: '0.4.75',
-    camFw: '0.4.75',
+    p4Fw: '0.4.76',
+    camFw: '0.4.76',
     camsOnline: [true, true, true, true],
     capabilities: null,
     maxUartBaud: 5_000_000,
@@ -719,4 +719,7 @@ export const PROFILE_FOR_VERSION: Record<string, FirmwareProfileId> = {
   // BUSY for REBOOT during a capture, BAD_OFFSET for a sound gap: replies
   // the protocol already defines. No new command, same profile.
   '0.4.75': 'd4-settings-0-4-9',
+  // 0.4.76: second audit pass and the ui.c split (#283). REBOOT takes an
+  // optional force flag; replies are ones the protocol already defines.
+  '0.4.76': 'd4-settings-0-4-9',
 };

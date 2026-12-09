@@ -11,7 +11,8 @@
 //   node scripts/check-device-copy.mjs          check both directions, fail on any gap
 //   node scripts/check-device-copy.mjs --list   print every string found, and stop
 //
-// Where a line comes from, in firmware/p4/main/{ui.c,conditions.h}, with
+// Where a line comes from, in firmware/p4/main/{ui.c and its ui_*.inc.c parts,
+// conditions.h}, with
 // comments stripped first so that prose about a string is never taken for one:
 //
 //   - a literal anywhere in the arguments of a drawing or toast call (DRAWS);
@@ -43,7 +44,7 @@
 // list short: if it needs an argument, it is probably copy. A string with no
 // letter in it (a number, a separator, "%d / %d") is a reading, not copy.
 
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
@@ -292,10 +293,16 @@ function shownStrings(src, file) {
   return { out, toasts, fills, counted };
 }
 
+// ui.c is one translation unit #including its parts, ui_*.inc.c (#283).
+const MAIN = 'firmware/p4/main';
 const SOURCES = [
-  'firmware/p4/main/ui.c',
-  'firmware/p4/main/conditions.h',
-  'firmware/p4/main/capture.c',
+  `${MAIN}/ui.c`,
+  ...readdirSync(join(root, MAIN))
+    .filter((f) => /^ui_\w+\.inc\.c$/.test(f))
+    .sort()
+    .map((f) => `${MAIN}/${f}`),
+  `${MAIN}/conditions.h`,
+  `${MAIN}/capture.c`,
 ];
 
 const found = new Set(); // whole lines, toasts included

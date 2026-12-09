@@ -600,14 +600,22 @@ static kdp_module_reply_t handle_upload_recipe(const cJSON *req) {
     if (fclose(f) != 0) ok = false;
   }
   cJSON_free(text);
+  bool renamed = false;
   if (ok) {
     unlink(path); /* FAT rename will not replace */
-    ok = rename(tmp, path) == 0;
+    renamed = rename(tmp, path) == 0;
+    if (!renamed) renamed = rename(tmp, path) == 0;
   }
 
-  if (!ok) {
-    /* A half-written look is not a look. */
-    if (opened) unlink(tmp);
+  if (!renamed) {
+    if (ok) {
+      /* The old look is already unlinked and the tmp is the only copy of the
+       * new one, whole. Kept: nothing sweeps it, and saving the look again
+       * writes over it. */
+      klog("P4", "look %s: rename failed twice; kept as %s", rid, tmp);
+    } else if (opened) {
+      unlink(tmp); /* A half-written look is not a look. */
+    }
     storage_release_if_taken(STORAGE_USER_UI, took);
     return kdp_module_fail("STORAGE_ERROR", "Could not write the look to the card");
   }

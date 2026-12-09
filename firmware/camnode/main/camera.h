@@ -166,11 +166,13 @@ typedef struct {
  *
  * Sleeps in the driver until a frame lands, and watches the queue for the
  * last 200 ms so a frame the driver discarded can be told from no frame at
- * all (camsensor_fetch_discards()). Returns NULL when the deadline passes
+ * all (camsensor_fetch_discards()). With `watch_queue` the whole wait is
+ * watched, one tick a look, so every cut frame is counted: photographs pass
+ * true. Returns NULL when the deadline passes
  * first; the timing fields are still filled, so the reply can say how long
  * it waited.
  */
-camera_fb_t *camsensor_capture_by(int64_t deadline_us, uint32_t *duration_ms,
+camera_fb_t *camsensor_capture_by(int64_t deadline_us, bool watch_queue, uint32_t *duration_ms,
                                   camsensor_timing_t *timing);
 
 /**
