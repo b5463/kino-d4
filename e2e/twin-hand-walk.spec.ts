@@ -119,8 +119,8 @@ test('Twin hand walk: the device UI for the hand on the shutter', async ({ page 
   await reach('menu after boot', isMenu, 15_000);
   await sleep(900);
   // A fresh body shows its first-start note once, and its scrim hides the
-  // card; GOT IT is the top row of the note.
-  if (!(await isMenu())) await tap(400, 255);
+  // card; GOT IT is the note's one row (0.4.77), at y 296.
+  if (!(await isMenu())) await tap(400, 296);
 
   await step('SHOOT from the plate', () => tap(400, 96), isShoot);
   // MODE, the decisions group's outer end (x 564..651); the TIMER panel beyond
