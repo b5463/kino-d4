@@ -164,6 +164,6 @@ After circuit changes, regenerate the schematic, XML netlist, ERC and PDF. After
 
 A passing checker does not validate power, thermal behaviour or physical fit.
 
-Implementation stays in [issue #232](https://github.com/b5463/kino-d4/issues/232) and [ECN-0007](../../changes/ECN-0007-four-xiao-carrier-proposal.md), design package 0.1.8. The system power documents (`docs/audit/POWER_MODEL.md`, `docs/audit/HARDWARE_CONTRACT.md`) still describe the d4-v1 power path (SW6106 bank, 3 A harness); they change if this carrier is adopted.
+Implementation stays in [issue #232](https://github.com/b5463/kino-d4/issues/232) and [ECN-0007](../../changes/ECN-0007-four-xiao-carrier-proposal.md), design package 0.1.8. The system power documents (`docs/reference/POWER_MODEL.md`, `docs/reference/HARDWARE_CONTRACT.md`) still describe the d4-v1 power path (SW6106 bank, 3 A harness); they change if this carrier is adopted.
 
 The supplied ODD JOBS symbol and its traced contour remain reserved artwork, separate from CERN-OHL-S-2.0 hardware source. Stock KiCad footprints use the library electronic-design exception. Vendor design files are consulted, not redistributed. [Sources](SOURCES.md) records provenance. [A0.1 review](history/A0.1-REVIEW-do-not-order.md) is kept as historical rejection evidence.

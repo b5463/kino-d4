@@ -46,7 +46,7 @@ Three separate quantities, never conflated: `gpioTriggerSkewUs` (shared-edge dis
 
 ## Power contract
 
-≤3 A continuous at the battery (harness/connector limit, `SELLER_SPEC`), ~6 A short transient only, 3 A fast fuse, charge 0.6 A preferred / 1.5 A max, SW6106 18 W class with a known light-load shutdown risk. Detail and divergences: `docs/audit/POWER_MODEL.md`.
+≤3 A continuous at the battery (harness/connector limit, `SELLER_SPEC`), ~6 A short transient only, 3 A fast fuse, charge 0.6 A preferred / 1.5 A max, SW6106 18 W class with a known light-load shutdown risk. Detail and divergences: `docs/reference/POWER_MODEL.md`.
 
 ## Serial contract
 

@@ -21,10 +21,10 @@ Firmware and hardware versions are in [`../versions.json`](../versions.json) and
 | Order the carrier board | [`pcb/kino-d4-dev-carrier/outputs/fab-d1/`](pcb/kino-d4-dev-carrier/outputs/fab-d1/): Gerbers, drill file, `BOM-D1-JLC.csv`, `CPL-D1-JLC.csv`, `FAB-NOTES.txt`. Order settings and the checks to do first are under "Ordering" and "Checks before ordering" in the [board README](pcb/kino-d4-dev-carrier/README.md) |
 | Hand-fit the parts the assembler does not place | `BOM-D1-HANDFIT.csv` in the same folder |
 | Check the board fits before paying for it | [`pcb/kino-d4-dev-carrier/outputs/fit-prints/`](pcb/kino-d4-dev-carrier/outputs/fit-prints/): 1:1 printable models of the board and its plate |
-| Print the body | [`cad/KINO_CARRIER_BODY/print/`](cad/KINO_CARRIER_BODY/print/). Print the test pieces in `coupons/` first. Material, orientation and settings are under "Print plan" in the [body README](cad/KINO_CARRIER_BODY/README.md) |
+| Print the body | [`cad/KINO_CARRIER_BODY/print/`](cad/KINO_CARRIER_BODY/print/). Print the test pieces in `coupons/` first. Material, orientation and settings are under "Print plan" in the [body README](cad/KINO_CARRIER_BODY/README.md). Do not print `final/print/`: that is the soldered build, which needs a castellated carrier that does not exist yet |
 | Assemble the stack | "Assembly" in the [body README](cad/KINO_CARRIER_BODY/README.md); board bring-up order under "Bring-up" in the [board README](pcb/kino-d4-dev-carrier/README.md) |
 | Flash a new unit | "Flashing and test" in the [board README](pcb/kino-d4-dev-carrier/README.md) |
-| Record a test | [`TESTING.md`](TESTING.md) is the acceptance sheet. Bench evidence so far is in [`../firmware/HARDWARE_VALIDATION.md`](../firmware/HARDWARE_VALIDATION.md) |
+| Record a test | [`TESTING.md`](TESTING.md) is the acceptance sheet for the D4-V1 concept; the D1 stack has none yet (see below). Bench evidence so far is in [`../firmware/HARDWARE_VALIDATION.md`](../firmware/HARDWARE_VALIDATION.md) |
 | See what changed and why | [`CHANGELOG.md`](CHANGELOG.md) by design-package version; one notice per change in [`changes/`](changes/README.md) |
 
 ## Status of every board and body
@@ -43,7 +43,7 @@ Firmware and hardware versions are in [`../versions.json`](../versions.json) and
 | Name | Meaning |
 |---|---|
 | D4-V1 | The physical revision: one P4 module, four XIAO nodes. Named in [`REVISION`](REVISION) |
-| A0.1, A0.2 | Stages of the full-feature carrier board |
+| A0.1, A0.2 | Stages of the full-feature carrier board. Its files write the stage as `A02` (`A02-RELEASE.md`, `fab-a02`): that is board stage A0.2, not body part A02 |
 | D1 | The dev carrier board |
 | A01, A02, A03 | Body parts that make the enclosure: shell, face, rear frame |
 | B01, B02, B03 | Small body parts: lens cover, shutter button, head comb |

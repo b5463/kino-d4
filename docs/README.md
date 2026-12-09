@@ -23,7 +23,7 @@ Start with the question you need answered. The repository contains working contr
 | Which license applies to a path? | [Root license map](../LICENSE) and [`REUSE.toml`](../REUSE.toml) |
 | How do I report a vulnerability? | [Security policy](../SECURITY.md) |
 | What must camera firmware implement? | [Firmware contract](../firmware-contract/README.md) |
-| How is the D4 firmware built and what exists? | [Firmware tree](../firmware/README.md) and [start plan](../firmware/docs/history/FIRMWARE_START_PLAN.md) |
+| How is the D4 firmware built and what exists? | [Firmware tree](../firmware/README.md) |
 | What does the camera say on its own screen, and when? | [Device copy](DEVICE_COPY.md) |
 | How is the camera's own screen laid out, coloured and animated, and how is a change to it checked? | [On-device UI spec](../firmware/UI_DIRECTION.md) |
 | How do Studio, Twin and the firmware work as one system? | [Integration audit](audit/STUDIO_TWIN_FIRMWARE_INTEGRATION_AUDIT.md), [device integration](STUDIO_DEVICE_INTEGRATION.md), [acceptance tests](STUDIO_TWIN_ACCEPTANCE_TESTS.md) |
@@ -42,8 +42,9 @@ Start with the question you need answered. The repository contains working contr
 | How should the digital twin behave? | [Twin simulator spec](specs/twin/KINO_TWIN_SIMULATOR_SPEC.md) |
 | Which product voice and UI rules apply to Studio? | [Product register](../PRODUCT.md) |
 | What remains out of line with the Studio specification? | [Studio spec audit](audit/STUDIO_SPEC_AUDIT.md) |
-| How compliant is the system with the master hardware/software spec? | [Master audit](audit/AUDIT.md) and the per-domain documents in [`docs/audit/`](audit/) |
-| What must be measured on the physical D4? | [Hardware validation plan](audit/HARDWARE_VALIDATION_PLAN.md) |
+| How compliant is the system with the master hardware/software spec? | [Master audit](audit/AUDIT.md) and the other dated audits in [`docs/audit/`](audit/) |
+| How do KDP, power, calibration, the camera and photo pipelines, Roll, Studio and Twin work, in one page each? | [`docs/reference/`](reference/): [KDP protocol](reference/KDP_PROTOCOL.md), [power model](reference/POWER_MODEL.md), [hardware contract](reference/HARDWARE_CONTRACT.md), [camera pipeline](reference/CAMERA_PIPELINE.md), [photo pipeline](reference/PHOTO_PIPELINE.md), [calibration](reference/CALIBRATION.md), [Studio spec](reference/STUDIO_SPEC.md), [Twin spec](reference/TWIN_SPEC.md), [test plan](reference/TEST_PLAN.md) |
+| What must be measured on the physical D4? | [Hardware validation plan](reference/HARDWARE_VALIDATION_PLAN.md) |
 
 ## Authority order
 
