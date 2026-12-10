@@ -78,6 +78,19 @@ describe('the active page', () => {
     expect(html).toContain('End Roll');
   });
 
+  it('labels the guest link, and offers the host link only when this session has it', () => {
+    const guestOnly = render({});
+    expect(guestOnly).toContain('Copy guest link');
+    expect(guestOnly).not.toContain('Copy host link');
+    expect(guestOnly).not.toContain('The host link controls');
+    expect(guestOnly).not.toContain('>Copy link<');
+
+    const both = render({ hostUrl: 'https://kino.roll/host/secret' });
+    expect(both).toContain('Copy guest link');
+    expect(both).toContain('Copy host link');
+    expect(both).toContain('The host link controls this Roll');
+  });
+
   it('shows the PIN and downloads only when this session set them', () => {
     const html = render({ pin: '4471', downloadsOn: true });
     expect(html).toContain('Guest PIN 4471');
@@ -149,10 +162,14 @@ describe('Roll setup', () => {
       }),
     );
     expect(html).toContain('Set up Roll.');
-    expect(html).toContain('Setup code. You get it from whoever runs your Roll server.');
+    expect(html).toContain('Setup code. It is the PROVISIONING_TOKEN of the Roll server at kino.acronym.sk');
+    expect(html).toContain('A KINO that came set up for Roll does not need it.');
+    expect(html).toContain('No Roll server? Roll needs one.');
+    expect(html).toContain('docs/roll/HOST_GUIDE.md');
     expect(html).toContain('Add Wi-Fi');
     expect(html).toContain('Roll server: kino.acronym.sk.');
-    expect(html).not.toMatch(/provisioning|token|bearer|register|apiBase/i);
+    // The setup code is named for what it is on the server; nothing else from the wire shows.
+    expect(html).not.toMatch(/bearer|register|apiBase|deviceToken/i);
     // Nothing to send yet: the button waits for the code.
     expect(html).toMatch(/<button type="submit"[^>]*disabled=""[^>]*>Set up Roll<\/button>/);
   });

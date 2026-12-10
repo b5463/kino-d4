@@ -32,6 +32,13 @@ export interface NetworkStatus {
   rssi: number | null;
   since: number | null;
   internet: boolean;
+  /**
+   * Why the radio is where it is, beyond the Studio interface (firmware
+   * kdp_net.c, net_reason_name): `NONE`, `AUTH_FAILED` (the saved password was
+   * refused), `NETWORK_NOT_FOUND`, `ASSOC_FAILED`, `DHCP_TIMEOUT`, … Absent on
+   * the simulated camera and on older firmware.
+   */
+  reason?: string;
 }
 
 /**

@@ -15,6 +15,21 @@ KINO has no published release yet. Changes intended for the first release collec
   PROBLEM; CAM IDLE is LENSES OFF AFTER. Screen code only: capture is
   unchanged. Checked on the panel: the ATTACHED LIGHT SHOOT button at
   (726, 223) took 4 of 4 sets.
+- **Studio: the simple shell says what happened and what to do (#283).**
+  A shot with a lens missing says "Saved with 3 of 4 lenses. Take it
+  again."; a second one in a row says to restart KINO. Short sets are marked
+  "3 of 4 lenses" and Save offers what is there. A lens-down row has a
+  Restart KINO button. Stopping an update keeps it on offer. Roll setup says
+  the setup code is the server's PROVISIONING_TOKEN. Copy guest link and Copy
+  host link are two buttons. Unsupported browsers are told to use Chrome or
+  Edge; folder import finds photos when the card itself is picked. A crash
+  shows one sentence and Reload. A wrong Wi-Fi password says so.
+- **Tests and onboarding (#283).** Test suites wait on device events and
+  queue state, not wall-clock sleeps. The firmware CI guard covers every
+  host_tests Makefile. Onboarding docs: the firmware host-test count is
+  right, the rules modules and the reference-device files are mapped,
+  `.nvmrc` is added, and a root `npm test` without Python skips KINO Print's
+  Python suite outside CI.
 - **Firmware 0.4.79: the first shot after power-on gets all four lenses;
   ATTACHED LIGHT puts a SHOOT button on the finder (#283).**
   A shot taken in the first seconds after power-on fired before the body had

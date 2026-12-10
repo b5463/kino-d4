@@ -38,7 +38,10 @@ describe('No KINO copy for every connection state', () => {
     expect(connectCopy('error', 'hardware', 'KINO disconnected unexpectedly', true, null).sentence).toBe('KINO was unplugged.');
     expect(connectCopy('error', null, 'Handshake failed: timed out', true, null).sentence).toBe("KINO isn't answering.");
     expect(connectCopy('recovery', null, null, true, null).sentence).toBe("KINO didn't come back after restarting.");
-    expect(connectCopy('disconnected', null, null, false, null).body).toContain('Chrome or Edge');
+    const unsupported = connectCopy('disconnected', null, null, false, null);
+    expect(unsupported.sentence).toBe('Use Chrome or Edge on a computer.');
+    expect(unsupported.sentence).not.toContain('Plug in');
+    expect(unsupported.button).toBeNull();
   });
 
   it('says which side needs updating on a compatibility fault', () => {
@@ -61,7 +64,9 @@ describe('attention', () => {
   it('names the lens by position and says KINO still shoots', () => {
     const cams = [1, 2, 3, 4].map((n) => ({ id: `cam${n}`, online: n !== 2, state: 'ready' })) as AttentionInput['cameras'];
     const rows = attentionRows({ ...NONE, cameras: cams });
-    expect(rows.map((r) => r.sentence)).toContain("The centre-left lens isn't answering. KINO shoots with three.");
+    const row = rows.find((r) => r.id === 'lens-down');
+    expect(row?.sentence).toBe("The centre-left lens isn't answering. Photos get three frames until you restart KINO.");
+    expect(row?.action).toEqual({ label: 'Restart KINO', target: 'restart' });
   });
 
   it('puts one row on the line itself and several behind See what', () => {

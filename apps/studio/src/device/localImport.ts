@@ -190,21 +190,37 @@ async function readCaptureDir(dir: FileSystemDirectoryHandle): Promise<LocalCapt
   return parseLocalCapture(dir.name, files, metaJson);
 }
 
-/**
- * The picked folder is either one capture or a folder of them — the tether
- * target holds one subfolder per capture. Loose JPEGs at the top level decide
- * which it is.
- */
-export async function readImportRoot(dir: FileSystemDirectoryHandle): Promise<LocalCapture[]> {
+/** How deep below the picked folder captures are looked for: the card root holds them at KINO/CAPTURES/<id>. */
+const IMPORT_DEPTH = 3;
+
+/** Capture folders (a folder with JPEGs in it) at or below `dir`, at most `depth` levels down. */
+async function findCaptureDirs(dir: FileSystemDirectoryHandle, depth: number): Promise<FileSystemDirectoryHandle[]> {
   const subdirs: FileSystemDirectoryHandle[] = [];
   let loose = false;
   for await (const [name, handle] of dir.entries()) {
     if (handle.kind === 'directory') subdirs.push(handle as FileSystemDirectoryHandle);
     else if (JPEG_NAME.test(name)) loose = true;
   }
-  if (loose || subdirs.length === 0) return [await readCaptureDir(dir)];
+  if (loose) return [dir];
+  if (depth === 0) return [];
+  const found: FileSystemDirectoryHandle[] = [];
+  for (const sub of subdirs) found.push(...(await findCaptureDirs(sub, depth - 1)));
+  return found;
+}
+
+/**
+ * The picked folder is one capture, a folder of them (the tether target holds
+ * one subfolder per capture), or a whole card (KINO/CAPTURES/<id>). Loose
+ * JPEGs decide what a folder is; folders below are searched a few levels down.
+ * A folder with nothing in it comes back as one empty capture, so the caller
+ * can say so.
+ */
+export async function readImportRoot(dir: FileSystemDirectoryHandle): Promise<LocalCapture[]> {
+  const dirs = await findCaptureDirs(dir, IMPORT_DEPTH);
+  if (dirs.length === 0) return [await readCaptureDir(dir)];
+  if (dirs.length === 1 && dirs[0] === dir) return [await readCaptureDir(dir)];
   const found: LocalCapture[] = [];
-  for (const sub of subdirs) {
+  for (const sub of dirs) {
     const capture = await readCaptureDir(sub);
     if (capture.frames.length > 0) found.push(capture);
   }

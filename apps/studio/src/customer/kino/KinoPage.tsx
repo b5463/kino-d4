@@ -10,7 +10,8 @@ import { MatchLenses } from './MatchLenses';
 import { UpdateFlow } from './UpdateFlow';
 import { WifiSettings } from './WifiSettings';
 
-export type KinoView = 'settings' | 'wifi' | 'update' | 'match';
+/** `restart`: the settings list, scrolled to Maintenance where Restart is. */
+export type KinoView = 'settings' | 'wifi' | 'update' | 'match' | 'restart';
 
 /**
  * KINO: a quiet list in four groups. Camera, Connection, Maintenance, About.
@@ -22,7 +23,11 @@ export function KinoPage({ view, nonce, onView }: { view: KinoView; nonce: numbe
   const hasNetwork = supports(state, 'network');
 
   useEffect(() => {
-    if (view === 'wifi') document.getElementById('c-wifi')?.scrollIntoView({ block: 'start' });
+    const anchor = view === 'wifi' ? 'c-wifi' : view === 'restart' ? 'c-maintenance' : null;
+    if (!anchor) return;
+    // A frame later: the shell scrolls to the top on every page change, after this effect.
+    const raf = requestAnimationFrame(() => document.getElementById(anchor)?.scrollIntoView({ block: 'start' }));
+    return () => cancelAnimationFrame(raf);
   }, [view, nonce]);
 
   if (view === 'update') return <UpdateFlow onDone={() => onView('settings')} onBack={() => onView('settings')} />;

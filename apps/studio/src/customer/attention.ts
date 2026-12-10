@@ -8,7 +8,7 @@ import type { NetworkStatus, RollView } from '../roll/rollTypes';
 import { LENS_POSITIONS } from './physical/fieldBody';
 import { shotsLeft } from './copy';
 
-export type AttentionTarget = 'photos' | 'wifi' | 'update' | 'match';
+export type AttentionTarget = 'photos' | 'wifi' | 'update' | 'match' | 'restart';
 
 export interface AttentionRow {
   id: string;
@@ -60,15 +60,19 @@ export function attentionRows(input: AttentionInput): AttentionRow[] {
   if (down.length === 1) {
     const i = cameras.indexOf(down[0]!);
     const name = (LENS_POSITIONS[i] ?? 'left').toLowerCase();
-    rows.push({ id: 'lens-down', sentence: `The ${name} lens isn't answering. KINO shoots with three.`, action: null });
+    rows.push({
+      id: 'lens-down',
+      sentence: `The ${name} lens isn't answering. Photos get three frames until you restart KINO.`,
+      action: { label: 'Restart KINO', target: 'restart' },
+    });
   } else if (down.length > 1 && down.length < cameras.length) {
     rows.push({
       id: 'lenses-down',
-      sentence: `${down.length === 2 ? 'Two' : 'Three'} lenses aren't answering. Photos will be missing frames.`,
-      action: null,
+      sentence: `${down.length === 2 ? 'Two' : 'Three'} lenses aren't answering. Photos will be missing frames until you restart KINO.`,
+      action: { label: 'Restart KINO', target: 'restart' },
     });
   } else if (cameras.length > 0 && down.length === cameras.length) {
-    rows.push({ id: 'lenses-down', sentence: "None of the lenses are answering. Restart KINO.", action: null });
+    rows.push({ id: 'lenses-down', sentence: 'None of the lenses are answering. Restart KINO.', action: { label: 'Restart KINO', target: 'restart' } });
   }
 
   if (input.updateVersion) {

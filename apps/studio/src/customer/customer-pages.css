@@ -159,6 +159,16 @@
   background: var(--accent);
 }
 
+.c-tile-lenses {
+  position: absolute;
+  left: 10px;
+  top: 8px;
+  padding: 1px 6px;
+  font-size: 13px;
+  color: var(--ink);
+  background: var(--paper);
+}
+
 .c-tile-time {
   position: absolute;
   left: 10px;

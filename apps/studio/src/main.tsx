@@ -60,7 +60,7 @@ if (typeof document !== 'undefined' && document.getElementById('root')) {
     // panel does not take the shell; this one catches anything above that.
     createRoot(document.getElementById('root')!).render(
       <StrictMode>
-        <ErrorBoundary what="KINO Studio">
+        <ErrorBoundary what="KINO Studio" simple={chooseShell(window.location.pathname, window.location.search, storedShell()) === 'customer'}>
           <Shell />
         </ErrorBoundary>
       </StrictMode>,

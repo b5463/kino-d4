@@ -77,7 +77,9 @@ export function Maintenance({ onUpdate, onMatch }: { onUpdate: () => void; onMat
 
   return (
     <>
-      <h2 className="is-maintenance">Maintenance</h2>
+      <h2 id="c-maintenance" className="is-maintenance">
+        Maintenance
+      </h2>
       <SettingRow
         label="Update"
         action={available ? 'Update KINO' : updateCheck === 'failed' ? 'Check again' : undefined}

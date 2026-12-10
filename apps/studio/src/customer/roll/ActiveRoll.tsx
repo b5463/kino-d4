@@ -37,7 +37,7 @@ export function ActiveRoll({
   onEnd: () => Promise<void>;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<'guest' | 'host' | null>(null);
   const [confirm, setConfirm] = useState(false);
   const count = queue?.uploaded ?? 0;
   const [settling, setSettling] = useState(false);
@@ -66,7 +66,12 @@ export function ActiveRoll({
   }, [guestUrl]);
 
   const detail = uploadDetail(queue, network);
-  const link = hostUrl ?? guestUrl;
+  const copy = (which: 'guest' | 'host', url: string) => {
+    void navigator.clipboard
+      .writeText(url)
+      .then(() => setCopied(which))
+      .catch(() => setCopied(null));
+  };
 
   return (
     <section className="c-active" aria-label="Roll">
@@ -108,19 +113,17 @@ export function ActiveRoll({
               {downloadsOn !== null ? ` · Downloads ${downloadsOn ? 'on' : 'off'}` : ''}
             </p>
           ) : null}
-          <p>
-            <button
-              type="button"
-              onClick={() => {
-                void navigator.clipboard
-                  .writeText(link)
-                  .then(() => setCopied(true))
-                  .catch(() => setCopied(false));
-              }}
-            >
-              {copied ? 'Copied' : 'Copy link'}
+          <p className="c-pair" style={{ gap: 24 }}>
+            <button type="button" onClick={() => copy('guest', guestUrl)}>
+              {copied === 'guest' ? 'Guest link copied' : 'Copy guest link'}
             </button>
+            {hostUrl ? (
+              <button type="button" onClick={() => copy('host', hostUrl)}>
+                {copied === 'host' ? 'Host link copied' : 'Copy host link'}
+              </button>
+            ) : null}
           </p>
+          {hostUrl ? <p>The host link controls this Roll: it hides, deletes and downloads photos. Keep it, and do not share it.</p> : null}
         </div>
         <div className="c-active-end">
           <button type="button" className="c-button c-button--outline" disabled={busy} onClick={() => setConfirm(true)}>

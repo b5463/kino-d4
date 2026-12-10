@@ -99,6 +99,15 @@ export function setupWifiLine(network: NetworkStatus | null): string {
 }
 
 /** The host part of a Roll server address, for the one line that names it. */
+/** What the setup code is and where its owner finds it. `server`: the address Studio will send it to. */
+export function setupCodeHelp(server: string): string {
+  return `It is the PROVISIONING_TOKEN of the Roll server at ${server}, set in that server's environment by you or whoever hosts it. A KINO that came set up for Roll does not need it. Studio sends it once and does not keep it.`;
+}
+
+/** For an owner with no Roll server at all. There is no docs address in the app, so the guide is named. */
+export const NO_ROLL_SERVER_LINE =
+  'No Roll server? Roll needs one. The host guide, docs/roll/HOST_GUIDE.md in the KINO repository, says what the server needs under "For whoever runs the server".';
+
 export function serverName(url: string): string {
   try {
     return new URL(url).host || url;

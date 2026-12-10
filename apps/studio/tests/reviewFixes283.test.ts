@@ -244,7 +244,8 @@ describe('8. a port something else holds', () => {
     expect({ phase, fault }).toEqual({ phase: 'error', fault: 'port-busy' });
     expect(connectionStrip(phase, fault).label).toBe('PORT IN USE');
     const notice = connectionNotice(phase, fault, error);
-    expect(notice?.body).toBe("Something else is using KINO's port. Close other Studio tabs and any serial monitor, then connect again.");
+    expect(notice?.body).toBe("Another program or browser tab is using KINO's USB port. Close it, then connect again.");
+    expect(notice?.body).not.toMatch(/serial monitor/i);
     expect(notice?.body).not.toMatch(/cable/i);
     expect(connectCopy(phase, fault, error, true, null)).toMatchObject({ sentence: PORT_IN_USE_SENTENCE, body: PORT_IN_USE_ACTION });
   });

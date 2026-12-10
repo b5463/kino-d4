@@ -14,7 +14,7 @@ import { localFrames, useAlignedFrames } from '../shoot/useAlignedFrames';
 import type { LocalSource, RawFrame } from '../shoot/useAlignedFrames';
 import { feelForFps, useWiggleStep } from '../shoot/useWiggleStep';
 import { clock } from '../copy';
-import { canSendToRoll, dayLabel, deleteQuestion, kindWord, pinAfterClick, pinHint, pinNote, saveOptions } from './photoGroups';
+import { canSendToRoll, dayLabel, deleteQuestion, kindWord, lensesLine, pinAfterClick, pinHint, pinNote, saveOptions } from './photoGroups';
 import type { PhotoLike, SaveFormat } from './photoGroups';
 
 export type PhotoChange = 'favourite' | 'unfavourite' | 'deleted';
@@ -208,9 +208,12 @@ export function PhotoView({
   };
 
   const looks = (summary.recipeIds ?? []).map((id) => recipeName(state, id));
+  // A set with a lens missing says so; it is never passed off as four.
+  const short = lensesLine(frames ? present.length : null);
   const metaLine = [
     summary.ts !== null ? `${dayLabel(summary.ts)} ${clock(summary.ts)}` : null,
     kindWord(summary.kind),
+    short,
     summary.kind === 'wiggle' ? looks[0] : null,
     summary.kind === 'wiggle' ? feelForFps(fps) : null,
   ]
@@ -265,7 +268,7 @@ export function PhotoView({
           )}
         </div>
         <div className="c-photo-actions">
-          {raw ? <Overflow trigger="Save" quiet={false} items={saveOptions(summary.kind, mp4Ok).map((o) => ({ label: o.label, onSelect: () => void save(o.id) }))} /> : null}
+          {raw ? <Overflow trigger="Save" quiet={false} items={saveOptions(summary.kind, mp4Ok, raw.length).map((o) => ({ label: o.label, onSelect: () => void save(o.id) }))} /> : null}
           {showSend ? (
             <button type="button" className="c-word" disabled={sent} onClick={() => void sendToRoll()}>
               {sent ? 'Sent to the Roll' : 'Send to Roll'}

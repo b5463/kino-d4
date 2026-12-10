@@ -36,11 +36,15 @@ export function NoKino({
   recognised,
   reduced,
   onOpenFolder,
+  folderNote = null,
 }: {
   /** The camera's name during the recognition beat, else null. */
   recognised: string | null;
   reduced: boolean;
-  onOpenFolder: () => void;
+  /** Null in a browser with no folder picker: the button would do nothing there, so it is not shown. */
+  onOpenFolder: (() => void) | null;
+  /** What the last folder pick found, when it found nothing to show. */
+  folderNote?: string | null;
 }) {
   const phase = useConnectionStore((s) => s.phase);
   const fault = useConnectionStore((s) => s.fault);
@@ -132,9 +136,12 @@ export function NoKino({
       <footer className="c-nokino-foot">
         <span>Studio {APP_VERSION}</span>
         <span className="c-nokino-foot-actions">
-          <button type="button" onClick={onOpenFolder}>
-            Open photos from a card or folder.
-          </button>
+          {onOpenFolder ? (
+            <button type="button" onClick={onOpenFolder}>
+              Open photos from a card or folder.
+            </button>
+          ) : null}
+          {folderNote ? <span role="status">{folderNote}</span> : null}
           <button type="button" className="c-nokino-dev" title="Opens the full Studio: every setting, bench and diagnostic." onClick={() => setDeveloperShell(true)}>
             Developer mode
           </button>

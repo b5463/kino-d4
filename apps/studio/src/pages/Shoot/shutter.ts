@@ -13,6 +13,8 @@ export interface ShotOutcome {
   ok: boolean;
   /** What happened, and what to do when it did not work. */
   line: string;
+  /** Frames stored when KINO reported the shot partial; absent for a full set. */
+  partialFrames?: number | null;
 }
 
 /** Why SHOOT cannot be pressed now, or null. `holder` is the link claim's label. */
@@ -47,7 +49,10 @@ export async function takePhoto(
     return { ok: false, line: shootBlockedReason(held ?? 'Another operation', true) ?? '' };
   }
   try {
-    return { ok: true, line: savedLine(await dev.captureNow()) };
+    const result = await dev.captureNow();
+    const outcome: ShotOutcome = { ok: true, line: savedLine(result) };
+    if (result.status === 'partial') outcome.partialFrames = result.frameCount ?? null;
+    return outcome;
   } catch (err) {
     return { ok: false, line: `KINO did not take the photo: ${err instanceof Error ? err.message : String(err)}` };
   } finally {

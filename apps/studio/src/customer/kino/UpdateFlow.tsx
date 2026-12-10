@@ -3,7 +3,7 @@ import { useConnectionStore } from '../../state/connectionStore';
 import { useDeviceStore } from '../../state/deviceStore';
 import { setUpdateState, useUpdateStore } from '../../state/updateStore';
 import { abortUpdate, retryTarget, startUpdate } from '../../firmware/updater';
-import { dismissUpdate, packageFor, useUpdateCheckStore } from './useUpdateCheck';
+import { closeUpdate, dismissUpdate, packageFor, useUpdateCheckStore } from './useUpdateCheck';
 import { noteLines, updateView } from './updatePhase';
 
 const DONE_HOLD_MS = 3000;
@@ -24,15 +24,14 @@ export function UpdateFlow({ onDone, onBack }: { onDone: () => void; onBack?: ()
   const running = update.running || update.halted || update.finished || downloading;
   const view = updateView({ targets: update.targets, phase, halted: update.halted, finished: update.finished, downloading });
 
-  const finish = () => {
-    setUpdateState({ targets: [], finished: false, halted: false, fatalError: null, pkg: null });
-    useUpdateCheckStore.setState({ available: null });
+  const finish = (installed = true) => {
+    closeUpdate(installed);
     onDone();
   };
 
   useEffect(() => {
     if (!update.finished) return;
-    const t = setTimeout(finish, DONE_HOLD_MS);
+    const t = setTimeout(() => finish(true), DONE_HOLD_MS);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [update.finished]);
@@ -74,7 +73,7 @@ export function UpdateFlow({ onDone, onBack }: { onDone: () => void; onBack?: ()
               className="c-link"
               onClick={() => {
                 void abortUpdate();
-                finish();
+                finish(false);
               }}
             >
               Stop for now
@@ -84,7 +83,7 @@ export function UpdateFlow({ onDone, onBack }: { onDone: () => void; onBack?: ()
         {view.stage === 'stopped' ? <p className="c-flow-note">Nothing more is written until you try again. Keep KINO plugged in.</p> : null}
         {view.stage === 'done' ? (
           <div className="c-flow-actions">
-            <button type="button" className="c-button" onClick={finish}>
+            <button type="button" className="c-button" onClick={() => finish(true)}>
               Back to Shoot
             </button>
           </div>

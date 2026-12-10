@@ -5,7 +5,7 @@ import { HttpRollServerClient, INSECURE_SERVER_MESSAGE, INSECURE_SERVER_URL, SER
 import { DEFAULT_ROLL_SERVER_URL, RollServerError, setRollServerClient } from '../../roll/RollServerClient';
 import { registerRollDevice } from '../../roll/rollOps';
 import type { NetworkStatus } from '../../roll/rollTypes';
-import { rollFailure, serverName, setupWifiLine } from './rollCopy';
+import { NO_ROLL_SERVER_LINE, rollFailure, serverName, setupCodeHelp, setupWifiLine } from './rollCopy';
 
 /**
  * Roll setup, once per camera: Wi-Fi, then the setup code. The code is the
@@ -99,7 +99,7 @@ export function RollSetup({
           <span className="c-step-n">{hasNetwork ? 2 : 1}</span>
           <span className="c-roll-form" style={{ marginTop: 0 }}>
             <label>
-              <span className="c-field-label">Setup code. You get it from whoever runs your Roll server. It is used once and Studio does not keep it.</span>
+              <span className="c-field-label">Setup code. {setupCodeHelp(serverName(url))}</span>
               <input className="c-field" type="password" value={code} autoComplete="off" spellCheck={false} disabled={busy} onChange={(e) => setCode(e.target.value)} />
             </label>
             {editUrl ? (
@@ -115,6 +115,7 @@ export function RollSetup({
                 </button>
               </span>
             )}
+            <span className="c-13 c-grey">{NO_ROLL_SERVER_LINE}</span>
           </span>
         </li>
       </ol>

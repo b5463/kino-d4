@@ -1,6 +1,15 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { getDevice } from '../../app/session';
 import { SHUTTER_OWNER, takePhoto } from '../../pages/Shoot/shutter';
+import type { ShotOutcome } from '../../pages/Shoot/shutter';
+import { partialShotLine } from '../copy';
+
+/** The customer's sentence for a shot. The inspector line the developer shell shows never appears here. */
+export function takePhotoNote(shot: ShotOutcome, partialBefore: boolean): string {
+  if (!shot.ok) return "KINO didn't take the photo. Try again.";
+  if (shot.partialFrames !== undefined) return partialShotLine(shot.partialFrames, partialBefore);
+  return shot.line;
+}
 
 /**
  * The shutter, from the computer. The result beside the camera updates on
@@ -9,6 +18,8 @@ import { SHUTTER_OWNER, takePhoto } from '../../pages/Shoot/shutter';
 export function TakePhoto({ readOnly }: { readOnly: boolean }) {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  // The last shot from here came back short: a second one in a row says restart.
+  const lastPartial = useRef(false);
 
   const shoot = async () => {
     const dev = getDevice();
@@ -17,7 +28,8 @@ export function TakePhoto({ readOnly }: { readOnly: boolean }) {
     setNote(null);
     try {
       const shot = await takePhoto(dev, SHUTTER_OWNER, 'Taking a photo');
-      setNote(shot.ok ? shot.line : "KINO didn't take the photo. Try again.");
+      setNote(takePhotoNote(shot, lastPartial.current));
+      if (shot.ok) lastPartial.current = shot.partialFrames !== undefined;
     } finally {
       setBusy(false);
     }

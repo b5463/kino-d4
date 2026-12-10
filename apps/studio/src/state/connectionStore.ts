@@ -29,8 +29,8 @@ export type ConnectionFault = 'protocol-mismatch' | 'hardware' | 'port-busy';
  * second Studio tab, a serial monitor, an IDE. Sending the owner to the
  * cable for that was wrong advice.
  */
-export const PORT_IN_USE_SENTENCE = "Something else is using KINO's port.";
-export const PORT_IN_USE_ACTION = 'Close other Studio tabs and any serial monitor, then connect again.';
+export const PORT_IN_USE_SENTENCE = "Another program or browser tab is using KINO's USB port.";
+export const PORT_IN_USE_ACTION = 'Close it, then connect again.';
 
 interface ConnectionState {
   phase: ConnectionPhase;

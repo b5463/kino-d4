@@ -25,7 +25,16 @@ interface Props {
   resetKey?: string | number;
   /** Extra affordance under the message, e.g. a way back to Overview. */
   action?: ReactNode;
+  /**
+   * The simple shell: its own page style, one plain sentence and Reload. No
+   * error text and no console pointer; the stack still goes to the console.
+   */
+  simple?: boolean;
 }
+
+/** The simple shell's words when it breaks. */
+export const SIMPLE_CRASH_SENTENCE = 'Studio stopped working.';
+export const SIMPLE_CRASH_ACTION = 'Nothing was written to KINO. Reload the page to start again.';
 
 interface State {
   error: Error | null;
@@ -56,6 +65,25 @@ export class ErrorBoundary extends Component<Props, State> {
   render() {
     const { error } = this.state;
     if (error === null) return this.props.children;
+    if (this.props.simple) {
+      return (
+        <div className="customer">
+          <div className="c-page">
+            <main className="c-main">
+              <section className="c-flow" role="alert">
+                <h1 className="c-40">{SIMPLE_CRASH_SENTENCE}</h1>
+                <p className="c-flow-note">{SIMPLE_CRASH_ACTION}</p>
+                <div className="c-flow-actions">
+                  <button type="button" className="c-button" onClick={() => window.location.reload()}>
+                    Reload
+                  </button>
+                </div>
+              </section>
+            </main>
+          </div>
+        </div>
+      );
+    }
     return (
       <div className="notice notice--err" role="alert" style={{ alignItems: 'flex-start' }}>
         <span>

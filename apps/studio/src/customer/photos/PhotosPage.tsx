@@ -8,7 +8,7 @@ import { useDeviceStore } from '../../state/deviceStore';
 import { framesByLens, localFrames } from '../shoot/useAlignedFrames';
 import { PhotoTile } from './PhotoTile';
 import { PhotoView } from './PhotoView';
-import { arrivalsLine, filterPhotos, groupByDay, PHOTO_FILTERS } from './photoGroups';
+import { arrivalsLine, cardReadLine, filterPhotos, groupByDay, PHOTO_FILTERS, TETHER_FAILED_LINE } from './photoGroups';
 import type { PhotoFilter } from './photoGroups';
 import { usePhotoIndex } from './usePhotoIndex';
 
@@ -101,7 +101,7 @@ function CardPhotos() {
           {tether.enabled ? `Saving new photos to ${tether.target}` : 'Save new photos to this computer'}
         </button>
       </div>
-      {tether.lastError ? <p className="c-photos-new c-grey">A photo didn't save to this computer. {tether.lastError}</p> : null}
+      {tether.lastError ? <p className="c-photos-new c-grey">{TETHER_FAILED_LINE}</p> : null}
       {index.pending.length > 0 ? (
         <p className="c-photos-new">
           <button type="button" onClick={index.reveal}>
@@ -109,7 +109,7 @@ function CardPhotos() {
           </button>
         </p>
       ) : null}
-      {index.error ? <p className="c-photos-empty">KINO couldn't read the card. {index.error}</p> : null}
+      {index.error ? <p className="c-photos-empty">{cardReadLine(index.error)}</p> : null}
       {index.photos && visible.length === 0 ? (
         <p className="c-photos-empty">{filter === 'favorites' ? 'No favourites yet.' : 'No photos on the card yet. Press the shutter to take one.'}</p>
       ) : null}

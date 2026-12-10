@@ -5,10 +5,10 @@ import './customer.css';
 import './customer-shoot.css';
 import './customer-pages.css';
 import { useConnectionStore } from '../state/connectionStore';
-import { useDeviceFields } from '../state/deviceStore';
+import { useDeviceFields, usePollStore } from '../state/deviceStore';
 import { useUpdateStore } from '../state/updateStore';
 import { useReducedMotion } from '../hooks/useReducedMotion';
-import { pickLocalCaptures } from '../device/localImport';
+import { localImportSupported, pickLocalCaptures } from '../device/localImport';
 import type { LocalCapture } from '../device/localImport';
 import { BottomNav } from './BottomNav';
 import type { CustomerPage } from './BottomNav';
@@ -23,7 +23,7 @@ import { UpdateFlow } from './kino/UpdateFlow';
 import { useUpdateCheck, useUpdateCheckStore } from './kino/useUpdateCheck';
 import { attentionRows } from './attention';
 import type { AttentionTarget } from './attention';
-import { cameraName, statusSentence } from './copy';
+import { cameraName, FOLDER_FAILED_NOTE, folderOpenNote, statusSentence } from './copy';
 import { useBusyLabel } from './useReadOnly';
 import { useSerialWatch } from './useSerialWatch';
 
@@ -41,6 +41,8 @@ export function CustomerApp() {
   const { info, config } = state;
   const reduced = useReducedMotion();
   const busyLabel = useBusyLabel();
+  // Reads nobody answered in a row: the first one (3 s) is said at once.
+  const unanswered = usePollStore((s) => s.poll.unanswered);
   const update = useUpdateStore();
   const available = useUpdateCheckStore((s) => (s.dismissed ? null : s.available));
   const [page, setPage] = useState<CustomerPage>('shoot');
@@ -48,6 +50,7 @@ export function CustomerApp() {
   const [recognised, setRecognised] = useState<string | null>(null);
   const [inverted, setInverted] = useState(false);
   const [local, setLocal] = useState<LocalCapture[] | null>(null);
+  const [folderNote, setFolderNote] = useState<string | null>(null);
   const wasInSession = useRef(false);
 
   useSerialWatch();
@@ -89,17 +92,21 @@ export function CustomerApp() {
       if (target === 'photos') setPage('photos');
       else if (target === 'wifi') openKino('wifi');
       else if (target === 'update') openKino('update');
+      else if (target === 'restart') openKino('restart');
       else openKino('match');
     },
     [openKino],
   );
 
   const openFolder = async () => {
+    setFolderNote(null);
     try {
       const captures = await pickLocalCaptures();
-      if (captures && captures.length > 0) setLocal(captures);
+      const shown = captures?.filter((c) => c.frames.length > 0) ?? [];
+      if (shown.length > 0) setLocal(shown);
+      setFolderNote(folderOpenNote(captures));
     } catch {
-      // No folder picker in this browser: the sentence on the page is all there is.
+      setFolderNote(FOLDER_FAILED_NOTE);
     }
   };
 
@@ -116,7 +123,12 @@ export function CustomerApp() {
   if (!inSession || recognised) {
     return (
       <div className="customer">
-        <NoKino recognised={recognised} reduced={reduced} onOpenFolder={() => void openFolder()} />
+        <NoKino
+          recognised={recognised}
+          reduced={reduced}
+          onOpenFolder={localImportSupported() ? () => void openFolder() : null}
+          folderNote={folderNote}
+        />
       </div>
     );
   }
@@ -149,7 +161,7 @@ export function CustomerApp() {
   return (
     <div className={`customer${inverted ? ' is-inverted' : ''}`}>
       <div className="c-page">
-        <StatusLine sentence={statusSentence(phase, busyLabel)} rows={rows} onAction={onAttention} />
+        <StatusLine sentence={statusSentence(phase, busyLabel, unanswered)} rows={rows} onAction={onAttention} />
         <main className="c-main">
           {page === 'shoot' ? (
             <ShootPage onOpenPhotos={() => setPage('photos')} />

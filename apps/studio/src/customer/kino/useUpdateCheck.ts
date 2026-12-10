@@ -8,6 +8,7 @@ import { buildDemoPackage } from '../../firmware/demoPackage';
 import { compareVersions } from '../../firmware/manifest';
 import type { FwPackage } from '../../firmware/manifest';
 import { useDeviceStore } from '../../state/deviceStore';
+import { setUpdateState } from '../../state/updateStore';
 
 interface UpdateCheckState {
   /** Serial the check ran for; the check runs once per camera. */
@@ -41,6 +42,16 @@ export function newerRelease(releases: CatalogRelease[], info: DeviceInfo): Cata
 
 export function dismissUpdate(): void {
   useUpdateCheckStore.setState({ dismissed: true });
+}
+
+/**
+ * Leave the update flow. `installed`: KINO now runs the release, so nothing
+ * is offered any more. A halted update ("Stop for now") keeps the release
+ * offered: the check runs once per camera and would never find it again.
+ */
+export function closeUpdate(installed: boolean): void {
+  setUpdateState({ targets: [], finished: false, halted: false, fatalError: null, pkg: null });
+  if (installed) useUpdateCheckStore.setState({ available: null });
 }
 
 /**

@@ -1,3 +1,4 @@
+import { create } from 'zustand';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CaptureSummary } from '@kino/kdp';
 import { getDevice, onCaptureEvent } from '../../app/session';
@@ -8,6 +9,17 @@ import { mergeArrivals } from './photoGroups';
 
 /** How many index rows Studio reads in one visit. Nobody scrolls to card 7,412. */
 export const INDEX_CAP = 5000;
+
+/**
+ * Frames stored, by capture id, for every shot KINO reported short since
+ * Studio opened. The card index carries no frame count, so this is how a
+ * tile is marked before its frames are read.
+ */
+export const usePartialShots = create<Record<string, number>>(() => ({}));
+
+onCaptureEvent((e) => {
+  if (e.status === 'partial' && typeof e.frameCount === 'number') usePartialShots.setState({ [e.id]: e.frameCount });
+});
 
 export interface PhotoIndex {
   /** The list on screen. Null before the first read. */
