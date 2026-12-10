@@ -6,6 +6,15 @@ KINO has no published release yet. Changes intended for the first release collec
 
 ### Changed
 
+- **Firmware 0.4.80: the device screens speak plainly (#283).**
+  CONNECTION shows RADIO, WI-FI and SIGNAL as STRONG, OK or WEAK; an
+  unreadable card says Unreadable. VIEW swaps 1 LENS and 4 LENSES; LIVE is
+  bench-only (`shoot.finder=live`). TIMER 10 S is a filled panel, ruled off
+  from the mode. On the menu and GALLERY a toast takes the readings line
+  instead of covering a row or a photo. The SHOOT plate no longer says
+  PROBLEM; CAM IDLE is LENSES OFF AFTER. Screen code only: capture is
+  unchanged. Checked on the panel: the ATTACHED LIGHT SHOOT button at
+  (726, 223) took 4 of 4 sets.
 - **Firmware 0.4.79: the first shot after power-on gets all four lenses;
   ATTACHED LIGHT puts a SHOOT button on the finder (#283).**
   A shot taken in the first seconds after power-on fired before the body had

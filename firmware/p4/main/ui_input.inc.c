@@ -176,10 +176,10 @@ static void activate(int item) {
         break;
       }
       if (item == SH_IT_VIEW) {
-        /* The next view, and no toast: the button's own words change. The
+        /* The other view, and no toast: the button's own words change. The
          * last measurement is dropped so a stale box is not drawn on a view
          * that has not measured yet. */
-        cfg_set_str("shoot.finder", FINDER_WORDS[(finder_view() + 1) % 3]);
+        cfg_set_str("shoot.finder", FINDER_WORDS[finder_next(finder_view())]);
         s_fm.valid = false;
         break;
       }

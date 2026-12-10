@@ -118,7 +118,7 @@ static void draw_shoot(void) {
 
   /* The view, beside MENU: its words are the view a tap goes to. */
   btn_text(sh_view_x(), SH_VIEW_Y, SH_VIEW_W, SH_VIEW_H,
-           s_pressed == SH_IT_VIEW ? CTL_DOWN : CTL_REST, K_GROUND, FINDER_NAMES[(fv + 1) % 3], ICON_N);
+           s_pressed == SH_IT_VIEW ? CTL_DOWN : CTL_REST, K_GROUND, FINDER_NAMES[finder_next(fv)], ICON_N);
 
   /* ATTACHED LIGHT on: the shutter on the glass, for a light that covers the
    * key. Off: nothing here is drawn and nothing is hit. */
@@ -257,14 +257,18 @@ static void draw_shoot(void) {
   }
   if (foc(SCR_SHOOT, SH_IT_LOOK)) focus_inset(set_x0, SH_PN_Y, set_x1 - set_x0, SH_PN_H, K_INK);
   {
-    /* The timer. Monochrome at rest: K_INK when the next press waits ten
-     * seconds, quiet when it does not. Never a bare OFF: the flash panel,
-     * two along past MODE, can say OFF too. */
+    /* The timer. Its own control, so a 2 px ink rule stands in the gap
+     * between it and the decisions it is not part of: WIGGLE TIMER OFF read
+     * as one phrase. On is a K_SEL fill, the colour of every setting that is
+     * on; off is the page with quiet words. A state told by the ink's tone
+     * alone was the only one on the glass. Never a bare OFF: the flash
+     * panel, two along past MODE, can say OFF too. */
     const bool tm_down = s_pressed == SH_IT_TIMER;
-    round_rect(tm_x, SH_PN_Y, w_tm, SH_PN_H, UI_R, tm_down ? K_ON : K_GROUND);
+    fill(s_right_hand ? tm_x - SH_PN_GAP : tm_x + w_tm, SH_PN_Y, SH_PN_GAP, SH_PN_H, K_INK);
+    round_rect(tm_x, SH_PN_Y, w_tm, SH_PN_H, UI_R, tm_down ? K_ON : s_timer_on ? K_SEL : K_GROUND);
     text(K_TYPE_CAPTION, tm_x + SH_PN_PAD, SH_PN_Y + (SH_PN_H - K_TYPE_CAPTION->line_h) / 2,
          s_timer_on ? "TIMER 10 S" : "TIMER OFF",
-         tm_down ? K_ON_INK : s_timer_on ? K_INK : K_INK_QUIET);
+         tm_down ? K_ON_INK : s_timer_on ? K_SEL_INK : K_INK_QUIET);
     if (foc(SCR_SHOOT, SH_IT_TIMER)) focus_inset(tm_x, SH_PN_Y, w_tm, SH_PN_H, K_INK);
   }
   /*

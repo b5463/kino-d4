@@ -165,14 +165,15 @@ static bool cams_starting(void) {
  * view: the four lenses played as the photograph screen would play them,
  * corrected by the live measurement, with the numbers - the camera finding
  * and correcting the wiggle, watched in real time. The VIEW button beside
- * MENU, in the hand's corner, cycles them, the bench view last; the config
- * keeps the choice.
+ * MENU, in the hand's corner, swaps ONE and FOUR; LIVE is reached only
+ * through the config, and VIEW leaves it. The config keeps the choice.
  */
 typedef enum { FINDER_ONE = 0, FINDER_FOUR, FINDER_LIVE } finder_view_t;
 static const char *const FINDER_WORDS[3] = {"one", "four", "live"};
 /* What the VIEW button says, by the view a tap goes to: the action, not the
- * view that is up. The glass already shows which one is up. */
-static const char *const FINDER_NAMES[3] = {"SHOW 1", "SHOW 4", "SHOW LIVE"};
+ * view that is up. The glass already shows which one is up. Two words: LIVE
+ * is the bench view, set over KDP (shoot.finder=live) and never by a tap. */
+static const char *const FINDER_NAMES[2] = {"SHOW 1", "SHOW 4"};
 static finder_view_t finder_view(void) {
   const char *const v = config_str("shoot.finder", "one");
   for (int i = 0; i < 3; i++) {
@@ -180,6 +181,9 @@ static finder_view_t finder_view(void) {
   }
   return FINDER_ONE;
 }
+/* Where a tap on VIEW goes: 1 LENS and 4 LENSES swap, and LIVE leaves for
+ * 1 LENS, the view it is a variant of. */
+static finder_view_t finder_next(finder_view_t fv) { return fv == FINDER_ONE ? FINDER_FOUR : FINDER_ONE; }
 /* The aiming lens, which the one view shows and every measurement is
  * against; defined with the photograph screen's measurement below. */
 static int match_ref(void);

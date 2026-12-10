@@ -366,7 +366,7 @@ static const struct {
     {"DIM AFTER", SECS_15, DIM_S, 3, DSP_IT_DIM, 0, 0},
     {"SLEEP AFTER", SECS_60, SLEEP_S, 3, DSP_IT_SLEEP, 1, 0},
     {"AFTER SHOT", SHOT_NAMES, SHOT_S, 5, DSP_IT_SHOT, 2, 0},
-    {"CAM IDLE", IDLE_NAMES, IDLE_S, 3, DSP_IT_IDLE, 3, 1},
+    {"LENSES OFF AFTER", IDLE_NAMES, IDLE_S, 3, DSP_IT_IDLE, 3, 1},
     {"ATTACHED LIGHT", LIGHT_NAMES, LIGHT_V, 2, DSP_IT_LIGHT, 3, 2},
 };
 
@@ -672,8 +672,8 @@ static void draw_sound(void) {
   if (!audio_ready()) {
     /* Named as hardware, not as a setting. "Muted" would read as something a
      * user did and can undo from this screen, and it is not. */
-    text(K_TYPE_BODY_L, PAGE_M, ny, "No audio output on this body", K_INK);
-    text(K_TYPE_BODY, PAGE_M, ny + 30,
+    text(K_TYPE_BODY_L, SN_VOL_X, ny, "No audio output on this body", K_INK);
+    text(K_TYPE_BODY, SN_VOL_X, ny + 30,
          "The settings above are stored, and nothing plays until the amplifier starts.",
          K_INK_QUIET);
     return;
@@ -686,9 +686,8 @@ static void draw_sound(void) {
   } else {
     snprintf(line, sizeof line, "%d built-in sounds. No clips on the card.", SND_BUILTINS);
   }
-  /* On the page rule. The notes on this screen, CONNECTION and STORAGE sat
-   * at a literal 24 while every card starts at PAGE_M, which put a second
-   * left edge 8 px inside the first down the whole lower half of the panel. */
-  text(K_TYPE_BODY, PAGE_M, ny, line, K_INK_QUIET);
-  text(K_TYPE_BODY, PAGE_M, ny + 20, "Upload your own in Studio over USB-C.", K_INK_QUIET);
+  /* On the rows' type edge, with VOLUME and the band: the page has one left
+   * edge. At PAGE_M they were 18 px left of every word above them. */
+  text(K_TYPE_BODY, SN_VOL_X, ny, line, K_INK_QUIET);
+  text(K_TYPE_BODY, SN_VOL_X, ny + 20, "Upload your own in Studio over USB-C.", K_INK_QUIET);
 }

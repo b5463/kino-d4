@@ -64,19 +64,25 @@ static void draw_connection(void) {
 
   const net_status_t net = *net_status();
 
-  /* Radio: is the part there at all. */
-  const char *radio = net.radio_fitted ? "ESP32-C6" : "None";
-
-  /* Link: can this firmware reach it. The distinction the old screen lost. */
-  const char *link;
-  switch (net.state) {
-    case NET_C6_NOT_ROUTED: link = "Not routed"; break;
-    case NET_C6_ABSENT: link = "No response"; break;
-    case NET_C6_BOOTING: link = "Starting"; break;
-    case NET_C6_LINK_READY: link = "Ready"; break;
-    case NET_ERROR: link = "Error"; break;
-    default: link = "Ready"; break; /* anything past LINK_READY implies it */
+  /* Radio: whether it is there and works, in one word a person can act on.
+   * The chip's name and "Not routed" went to the log and KDP: the person
+   * holding the camera cannot route anything. */
+  const char *radio;
+  if (!net.radio_fitted) radio = "None";
+  else {
+    switch (net.state) {
+      case NET_C6_NOT_ROUTED: radio = "Not working"; break;
+      case NET_C6_ABSENT: radio = "Not answering"; break;
+      case NET_C6_BOOTING: radio = "Starting"; break;
+      case NET_ERROR: radio = "Not working"; break;
+      default: radio = "Ready"; break; /* LINK_READY and anything past it */
+    }
   }
+
+  /* Signal: three words, not dBm. -60 and better is a strong link, under
+   * -72 a weak one. Only on a network. */
+  const char *signal = "-";
+  if (net.state == NET_IP_READY) signal = net.rssi >= -60 ? "STRONG" : net.rssi >= -72 ? "OK" : "WEAK";
 
   /* Wi-Fi: the SSID and signal when there is one, and otherwise a state a
    * user can act on. Association without an address says "Getting address"
@@ -85,10 +91,9 @@ static void draw_connection(void) {
   char wifi[64];
   switch (net.state) {
     case NET_IP_READY:
-      /* The channel goes on this row rather than getting one of its own: it is
-       * a property of the association, and net_status_t has carried it since
-       * the transport work without anything ever drawing it. */
-      snprintf(wifi, sizeof wifi, "%s  ch %d  %d dBm", net.ssid, net.channel, net.rssi);
+      /* The network's name. Channel and dBm stay in KDP: SIGNAL says how
+       * good the link is in words. */
+      snprintf(wifi, sizeof wifi, "%s", net.ssid);
       break;
     case NET_WIFI_ASSOCIATED:
     case NET_IP_WAIT:
@@ -132,8 +137,8 @@ static void draw_connection(void) {
     bool enabled;
   } ROWS[] = {
       {"Radio", radio, net.radio_fitted},
-      {"Link", link, net.radio_routed},
       {"Wi-Fi", wifi, net.radio_routed},
+      {"Signal", signal, net.state == NET_IP_READY},
       {"Address", addr, net.ip[0] != '\0'},
       {"Saved networks", saved, true},
       /* KDP traffic in the last 5 s, so the row names the talker, not the
@@ -159,11 +164,11 @@ static void draw_connection(void) {
   if (!net.radio_fitted) {
     text(K_TYPE_BODY, PAGE_M, y, "No radio on this body. Photos leave over USB-C.", K_INK_QUIET);
   } else if (!net.radio_routed) {
-    text(K_TYPE_BODY, PAGE_M, y, "Radio fitted, no route to it yet. Photos leave over USB-C.", K_INK_QUIET);
+    text(K_TYPE_BODY, PAGE_M, y, "The radio is not working. Photos leave over USB-C.", K_INK_QUIET);
   } else if (net.state != NET_IP_READY) {
     text(K_TYPE_BODY, PAGE_M, y, "Set up Wi-Fi in Studio over USB-C.", K_INK_QUIET);
   } else {
-    text(K_TYPE_BODY, PAGE_M, y, "Captures upload to the active roll.", K_INK_QUIET);
+    text(K_TYPE_BODY, PAGE_M, y, "Photos go to the roll you joined.", K_INK_QUIET);
   }
 
   /* The zone the clock prints with. SNTP gives UTC and nothing else, and a
@@ -218,6 +223,11 @@ static void draw_connection(void) {
 /* The action rows, from the readings' baseline down. Draw and hit test both
  * read this. */
 #define ST_ACT_Y(i) ST_ACT_Y_AT(LIST_Y, i)
+/* One edge for the page: the facts, the gauge and the lines under it start
+ * where the two rows' words do, LIST_X + INSET_TEXT, and end as far in on
+ * the right. They were at the page margin, 18 px left of the rows. */
+#define ST_X (LIST_X + INSET_TEXT)
+#define ST_W (LIST_W - 2 * INSET_TEXT)
 _Static_assert(ST_ACT_Y_AT(LIST_TOP_DEFAULT, ST_IT_COUNT - 1) + ROW_H - ROW_GAP <= UI_H - PAGE_M,
                "the STORAGE action rows run off the page");
 
@@ -285,16 +295,19 @@ static void draw_storage(void) {
   const bool wiping = busy[0] != '\0';
 
   draw_list_frame();
-  fact_row(LIST_X, LIST_W, LIST_Y, ST_FACT_H, "Card", sd.mounted ? capb : "None", true, false);
+  /* A card in the slot that did not mount is not "None": the chip over it
+   * says CARD UNREADABLE. */
+  fact_row(ST_X, ST_W, LIST_Y, ST_FACT_H, "Card",
+           sd.mounted ? capb : sd.present ? "Unreadable" : "None", true, false);
   /* Low space is said where the number is, not discovered at a failed
    * shutter. 512 MB is about 650 four-camera captures at the bench median of
    * 0.77 MB per capture; below it the row appends LOW. */
   char freerow[40];
   const bool low = sd.mounted && sd.free_bytes < (512ull << 20);
   snprintf(freerow, sizeof freerow, "%s%s", sd.mounted ? freeb : "-", low ? "  LOW" : "");
-  fact_row(LIST_X, LIST_W, LIST_Y + ST_FACT_H, ST_FACT_H, "Free space", freerow, true, false);
+  fact_row(ST_X, ST_W, LIST_Y + ST_FACT_H, ST_FACT_H, "Free space", freerow, true, false);
   /* No count without a card: the index can still hold the last card's. */
-  fact_row(LIST_X, LIST_W, LIST_Y + 2 * ST_FACT_H, ST_FACT_H, "Photos",
+  fact_row(ST_X, ST_W, LIST_Y + 2 * ST_FACT_H, ST_FACT_H, "Photos",
            !sd.mounted ? "-" : wiping ? busy : cnt, sd.mounted, true);
   /* Both destructive rows are live only with a card mounted, and neither is
    * live while the other is running: a FORMAT pressed into a running wipe
@@ -339,7 +352,7 @@ static void draw_storage(void) {
      * slot and a pulled card both read not present, and storage.c sets an
      * error for both, so presence is asked first: "take the card out" under
      * "No card in the slot" would name a card that is not there. */
-    text(K_TYPE_BODY_L, PAGE_M, by, sd.present ? "The card cannot be read" : "No card in the slot",
+    text(K_TYPE_BODY_L, ST_X, by, sd.present ? "The card cannot be read" : "No card in the slot",
          K_INK);
     char detail[80];
     if (!sd.present) {
@@ -358,14 +371,14 @@ static void draw_storage(void) {
        * attempt count stays in the log and the KDP status. */
       snprintf(detail, sizeof detail, "Take the card out and put it back.");
     }
-    text(K_TYPE_BODY, PAGE_M, by + 30, detail, K_INK_QUIET);
+    text(K_TYPE_BODY, ST_X, by + 30, detail, K_INK_QUIET);
     return;
   }
 
   /* The gauge. A track and a fill, both with the product's corner on them.
    * The fill is ink, like every reading; it turns red under 5 % free, where
    * the card is the next thing that will stop a photograph. */
-  const int bx = PAGE_M, bw = UI_W - 2 * PAGE_M, bh = ST_GAUGE_H;
+  const int bx = ST_X, bw = ST_W, bh = ST_GAUGE_H;
   const uint64_t total_b = sd.capacity_bytes;
   const uint64_t used = total_b > sd.free_bytes ? total_b - sd.free_bytes : 0;
   fill(bx, by, bw, bh, K_GROUND);
@@ -386,10 +399,15 @@ static void draw_storage(void) {
   snprintf(line, sizeof line, "%s used", usedb);
   text(K_TYPE_BODY, bx, by + bh + ST_READ_GAP, line, K_INK_QUIET);
   /* The write test is the only thing here that says the card can be WRITTEN
-   * to, which is the property a capture depends on and free space is not. */
-  snprintf(line, sizeof line, "%s, write test %s", sd.filesystem != NULL ? sd.filesystem : "-",
-           sd.write_test != NULL ? sd.write_test : "none");
-  text_right(K_TYPE_BODY, bx + bw, by + bh + ST_READ_GAP, line, K_INK_QUIET);
+   * to, which is the property a capture depends on and free space is not.
+   * Said as what it means; the file system and the test's own word go to
+   * KDP. */
+  const char *const wt = sd.write_test != NULL ? sd.write_test : "none";
+  text_right(K_TYPE_BODY, bx + bw, by + bh + ST_READ_GAP,
+             strcmp(wt, "pass") == 0   ? "Saves photos fine"
+             : strcmp(wt, "fail") == 0 ? "Failed a write. Change it"
+                                       : "Not checked yet",
+             K_INK_QUIET);
 }
 
 /* --- About -------------------------------------------------------- */
@@ -505,7 +523,7 @@ static void draw_about(void) {
     human_bytes(capb, sizeof capb, sd.capacity_bytes);
     snprintf(card, sizeof card, "%s free of %s", freeb, capb);
   } else {
-    snprintf(card, sizeof card, "%s", sd.present ? "Not mounted" : "None");
+    snprintf(card, sizeof card, "%s", sd.present ? "Unreadable" : "None");
   }
   about_uptime(up, sizeof up);
   snprintf(proto, sizeof proto, "KDP %d", KDP_PROTOCOL_VERSION);

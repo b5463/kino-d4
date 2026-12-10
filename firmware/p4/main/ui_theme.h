@@ -108,6 +108,7 @@
   X(K_PRESS_INK, K_PRESS, 45, "a pressed control's label")                              \
   X(K_ACCENT_INK, K_ACCENT, 45, "TAP TO OPEN and the status line on the SHOOT card")    \
   X(K_ACCENT_INK, K_ACCENT_DOWN, 45, "the SHOOT card's words, pressed")                 \
+  X(K_ACCENT, K_ACCENT_INK, 45, "a toast on the SHOOT plate's status line")             \
   X(K_GROUND, K_FAULT, 45, "the lens hint, a destructive press, DELETE pressed")        \
   /* edges and marks, 3:1 */                                                            \
   X(K_EDGE, K_GROUND, 30, "a control's edge on a screen")                               \

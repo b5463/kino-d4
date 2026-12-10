@@ -224,6 +224,19 @@ static char s_head_first[32]; /* "%d / %d": two ints and a separator, 25 at most
 static char s_head_last[32];
 
 
+/*
+ * Whether a toast stands in this screen's readings. The menu and GALLERY are
+ * targets bezel to bezel and picture to picture: there is no place on either
+ * that is neither a control nor a reading. So the toast takes the line of
+ * readings, which yields while it is up - the plate's status line on the
+ * menu, the header's readings and chip on GALLERY - and covers nothing.
+ * Defined with the toast: toast_expired() is in ui_feedback_toast.inc.c.
+ */
+static bool toast_expired(void);
+static bool toast_owns_readings(screen_t s) {
+  return s_screen == s && (s == SCR_MENU || s == SCR_GALLERY) && s_toast[0] != '\0' && !toast_expired();
+}
+
 static void draw_header(screen_t s) {
   fill(0, 0, UI_W, HEAD_H, K_FACE);
 
@@ -250,6 +263,12 @@ static void draw_header(screen_t s) {
     /* At 1. Twice the face is 62 px of capital in a 60 px bar: the glass
      * cut the tops, and that read as a fault, not as a decision (#280). */
     text(K_TYPE_TITLE, cap_x + 2, HD_CAP_Y + (HD_CAP_H - K_TYPE_TITLE->line_h) / 2, name, K_TITLE);
+  }
+  /* A toast up on GALLERY stands where the readings are: no chip, so no
+   * chip target, until it goes. */
+  if (toast_owns_readings(s)) {
+    s_chip_x0 = s_chip_x1 = 0;
+    return;
   }
   chrome_state(
       cap_x + 2 + (name != NULL ? text_w(K_TYPE_TITLE, name) : 0) + BAR_GROUP_GAP,

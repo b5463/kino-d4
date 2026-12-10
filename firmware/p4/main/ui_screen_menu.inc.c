@@ -174,9 +174,16 @@ static void menu_words(int i, int x, int y, int w, int h, uint16_t ink, bool wit
      * so a fault and an instruction were in identical voices. */
     /* As a word, not a dot: "WARN  THE DATE IS NOT SET". The dot was the
      * severity in colour alone, and yellow on this card measured 1.3:1. */
+    /* No PROBLEM on the plate. The shade is one of four start colours and
+     * one of them is red: PROBLEM over red on an ordinary start read as an
+     * alarm in two voices, and the title already says what is wrong. CHECK
+     * and NOTE stay, because they say a condition is milder than its title
+     * sounds. STATUS keeps all three words. */
     const cond_t *worst = conditions_at(0);
     int tx = lx;
-    if (worst != NULL) {
+    /* A toast up on the menu stands on this line (toast_owns_readings()). */
+    const bool yield = toast_owns_readings(SCR_MENU);
+    if (worst != NULL && worst->sev != COND_FAULT && !yield) {
       const char *sw = sev_word(worst->sev);
       text(K_TYPE_CAPTION, tx, y + 12, sw, ink);
       tx += text_w(K_TYPE_CAPTION, sw) + 14;
@@ -184,7 +191,8 @@ static void menu_words(int i, int x, int y, int w, int h, uint16_t ink, bool wit
     /* Over two lines, both on the title's own left edge, and cut only on the
      * second. A condition title is written for a full-width row and the card
      * is half the panel: on one line LENSES ARE NOT ANSWERING lost its verb. */
-    text_two_lines(K_TYPE_CAPTION, tx, y + 12, rx - MZ_MARK_BOX - MZ_PAD - tx, K_TYPE_CAPTION->line_h + 2, line, ink);
+    if (!yield)
+      text_two_lines(K_TYPE_CAPTION, tx, y + 12, rx - MZ_MARK_BOX - MZ_PAD - tx, K_TYPE_CAPTION->line_h + 2, line, ink);
 
     /* The four, large, in the card's upper middle: the card is the panel's
      * full height now and the mark is the one thing on it that can carry

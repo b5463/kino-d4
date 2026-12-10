@@ -1678,7 +1678,7 @@ static int g_ppm_n;
  * reviewer approves, the way the golden hashes are (make check). CI checks
  * the files on disk against `preview --ppms`, which is twice this.
  */
-#define PPMS_PER_HAND 286
+#define PPMS_PER_HAND 285
 /* Set when the capture landing under the review move is not in the shade
  * when it should be (scenes(), capture_review_stash). Fails the run. */
 static bool g_land_failed;
@@ -4098,19 +4098,9 @@ static void scenes(void) {
   s_focus[SCR_MENU] = 0;
   SHOT(SCR_MENU, "menu");
 
-  /*
-   * The focus ring, which no screenshot has ever contained.
-   *
-   * s_focus_shown is false until a physical key is used, and this harness has
-   * never set it - so "menu_settings_focus" was a picture of the menu with
-   * nothing focused, and every dotted rectangle in the firmware was unreviewed
-   * on every screen. It is set for the shots that are about focus and cleared
-   * again afterwards, so the plain shots stay plain.
-   */
-  s_focus_shown = true;
-  s_focus[SCR_MENU] = 4;
-  SHOT(SCR_MENU, "menu_settings_focus");
-  s_focus_shown = false;
+  /* No menu focus scene. Focus is not a state on this body: nothing moves it
+   * (UI_FOCUS_VISIBLE is 0 until BTN_FN has a pin), the menu draws no ring,
+   * and "menu_settings_focus" was the menu pixel for pixel. */
 
   /* The card's four-mark with three cameras answering: CAM3's cell is an
    * outline. The snapshot is refilled by hand, because cams_refresh() keeps
@@ -4251,6 +4241,10 @@ static void scenes(void) {
     s_fm.have = (uint8_t)(0xF & ~(1u << s_fm.ref)); /* the other three matched */
     g_finder = "live";
     SHOT(SCR_SHOOT, "shoot_view_live");
+    /* VIEW swaps 1 LENS and 4 LENSES; LIVE is config-only and VIEW leaves it. */
+    review_expect(finder_next(FINDER_ONE) == FINDER_FOUR && finder_next(FINDER_FOUR) == FINDER_ONE &&
+                      finder_next(FINDER_LIVE) == FINDER_ONE,
+                  "VIEW steps into LIVE, or does not leave it");
     g_finder = "one";
     s_fm.at_us = esp_timer_get_time();
     SHOT(SCR_SHOOT, "shoot_depth_good");
@@ -5360,32 +5354,36 @@ static void scenes(void) {
   }
 
   /* ---- a toast, which every screen can raise ---- */
-  /* On the menu it sits at the right end of the POWER row, the one row end
-   * with no reading. It lay over the plate's status line, which is what a
-   * card toast is about, and before that across the SETTINGS row's label. */
+  /* On the menu it stands in the plate's status line, which yields while it
+   * is up. Every other place on the menu is a row: it sat on the POWER row's
+   * right half, and before that across the SETTINGS row's label. */
   s_screen = SCR_MENU;
   toast("Card ready, 4571 left");
   scan_conditions();
   draw_screen();
   shot("toast");
   {
-    int tx, ty, tw, th;
+    int tx, ty, tw, th, mx, my;
     toast_rect(&tx, &ty, &tw, &th);
-    review_expect(ty >= MZ_ROW_Y(5) && ty + th <= MZ_ROW_Y(5) + MZ_ROW_H, "the menu's toast is not inside the POWER row");
+    card_mark_at(0, 0, UI_W, &mx, &my);
+    review_expect(ty >= 0 && ty + th <= MZ_CARD_H && tx >= 0 && tx + tw <= mx - GRID,
+                  "the menu's toast is not in the plate's status line");
+    review_expect(toast_owns_readings(SCR_MENU), "the plate's status line did not yield to the toast");
   }
-  /* The longest line a toast may carry: it still clears the row's own word. */
+  /* The longest line a toast may carry: it still clears the plate's four-mark. */
   toast("Card taken out. Photos cannot be saved");
   draw_screen();
   shot("toast_menu_long");
   {
-    int tx, ty, tw, th;
+    int tx, ty, tw, th, mx, my;
     toast_rect(&tx, &ty, &tw, &th);
-    review_expect(tx >= MZ_PAD + 40 + text_w(K_TYPE_TITLE, "POWER") + GRID, "the menu's longest toast reaches the POWER row's word");
+    card_mark_at(0, 0, UI_W, &mx, &my);
+    review_expect(tx + tw <= mx - GRID, "the menu's longest toast reaches the plate's four-mark");
   }
 
-  /* On the gallery it lies over the lower tiles' pictures, clear of the
-   * facts strips under them: at the foot it covered a tile's four-mark and
-   * its mode. */
+  /* On the gallery it stands in the header's readings, against the page
+   * pair: over the lower tiles it lay on a picture. Its undo target stays
+   * 52 px tall inside the band. */
   s_screen = SCR_GALLERY;
   toast("Card busy. Try again");
   scan_conditions();
@@ -5394,7 +5392,16 @@ static void scenes(void) {
   {
     int tx, ty, tw, th;
     toast_rect(&tx, &ty, &tw, &th);
-    review_expect(ty + th <= G_Y0 + G_PITCH + G_TILE_H - G_STRIP, "the gallery's toast covers a tile's facts strip");
+    review_expect(ty >= 0 && ty + th <= HEAD_H - 2, "the gallery's toast leaves the header band");
+    review_expect(tx + tw <= head_state_right(SCR_GALLERY) && tx >= hd_plate_x(SCR_GALLERY) + 2 + text_w(K_TYPE_TITLE, SCREEN_NAME[SCR_GALLERY]),
+                  "the gallery's toast reaches the page pair or the title");
+    review_expect(th + 16 >= BTN_SQ && ty - 8 >= 0, "the gallery's undo target is under 52 px");
+    review_expect(s_chip_x0 == s_chip_x1, "the header chip stayed a target under the gallery's toast");
+    /* The longest line still fits between the title and the pair. */
+    toast("Card taken out. Photos cannot be saved");
+    toast_rect(&tx, &ty, &tw, &th);
+    review_expect(tw >= text_w(K_TYPE_CAPTION, s_toast) + 2 * 4, "the gallery's longest toast is cut");
+    toast("Card busy. Try again");
   }
 
   /* ---- an update, mid-way (#242) ----

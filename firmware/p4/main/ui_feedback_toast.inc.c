@@ -8,20 +8,29 @@ static bool toast_expired(void) {
 }
 
 static void toast_rect(int *ox, int *oy, int *ow, int *oh) {
-  const int w = text_w(K_TYPE_CAPTION, s_toast) + 40, h = 36;
+  int w = text_w(K_TYPE_CAPTION, s_toast) + 40;
+  const int h = 36;
   int y = UI_H - 14 - h;
   if (s_screen == SCR_SHOOT) y = SH_BAR_Y - h - 10;
   int x = (UI_W - w) / 2;
   if (s_screen == SCR_MENU) {
-    /* At the right end of the POWER row, which carries no reading. It lay
-     * over the plate's status line, the line most menu toasts are about. */
-    y = MZ_ROW_Y(5) + (MZ_ROW_H - h) / 2;
-    x = UI_W - MZ_PAD - w;
+    /* In the plate's status line, which yields while it is up
+     * (toast_owns_readings()): its words on the line's own left edge, GRID
+     * of chip each side. Every other place on the menu is a row someone
+     * aims at; the POWER row's right half was one. */
+    w = text_w(K_TYPE_CAPTION, s_toast) + 2 * GRID;
+    x = MZ_PAD - GRID;
+    y = 12 - (h - K_TYPE_CAPTION->line_h) / 2;
   }
   if (s_screen == SCR_GALLERY) {
-    /* Over the lower tiles' pictures, GRID above their facts strips: at the
-     * foot it covered the four-mark and the mode of the tile under it. */
-    y = G_Y0 + G_PITCH + G_TILE_H - G_STRIP - GRID - h;
+    /* In the header's readings, which yield while it is up: against the
+     * page pair, never over a tile's picture or the title. */
+    const char *const name = SCREEN_NAME[SCR_GALLERY];
+    const int lo = hd_plate_x(SCR_GALLERY) + 2 + (name != NULL ? text_w(K_TYPE_TITLE, name) : 0) + GRID;
+    const int hi = head_state_right(SCR_GALLERY);
+    if (w > hi - lo) w = hi - lo;
+    x = hi - w;
+    y = (HEAD_H - 2 - h) / 2;
   }
   if (s_screen == SCR_PHOTO) {
     x = ph_well_x() + (PH_W - w) / 2;
@@ -54,9 +63,13 @@ static void draw_toast(void) {
    */
   int x, y, w, h;
   toast_rect(&x, &y, &w, &h);
-  /* #280: the inverted chip, square. */
-  fill(x, y, w, h, K_ON);
-  text_mid(K_TYPE_CAPTION, x + w / 2, y + (h - K_TYPE_CAPTION->line_h) / 2, s_toast, K_ON_INK);
+  /* #280: the inverted chip, square. On the menu it inverts the plate it
+   * sits on: the plate's ink as the chip, the shade as its words, so it reads
+   * on all four shades (the cream one is K_ON itself). */
+  const bool plate = s_screen == SCR_MENU;
+  fill(x, y, w, h, plate ? K_ACCENT_INK : K_ON);
+  text_mid(K_TYPE_CAPTION, x + w / 2, y + (h - K_TYPE_CAPTION->line_h) / 2, s_toast,
+           plate ? K_ACCENT : K_ON_INK);
 }
 
 
