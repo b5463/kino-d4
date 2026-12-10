@@ -6,6 +6,20 @@ KINO has no published release yet. Changes intended for the first release collec
 
 ### Changed
 
+- **Firmware 0.4.81: a dark shot with the finder running gets all four
+  lenses again (#283).** A lens whose frames came too large to arrive whole
+  answered FRAME_DISCARDED on every press: with the finder running each shot
+  changes size, so its first frame is too early and the retry is the fetch
+  that counts, and the retry waited out the 3 s budget in one call without
+  ever taking the quality a step coarser. The step lives in node RAM, so a
+  body reset that cuts the camera rail (esptool flash, panic) starts every
+  lens at 0 and the failure held until a shot with the finder off moved it.
+  The retry now fetches in 450 ms slices and goes coarser like the first
+  fetch, and the freshness bound is taken again after a step. Step and bound
+  rules moved to `node_photo_rules.c` with host tests. Node and body images
+  0.4.81. Bench on KD4-D121BC in a dark room, finder on, nodes power-cycled:
+  0.4.80 took 7 of 15 sets 4 of 4 (one lens failed 5 in a row); 0.4.81 took
+  22 of 22, and 10 of 10 after a REBOOT.
 - **Firmware 0.4.80: the device screens speak plainly (#283).**
   CONNECTION shows RADIO, WI-FI and SIGNAL as STRONG, OK or WEAK; an
   unreadable card says Unreadable. VIEW swaps 1 LENS and 4 LENSES; LIVE is

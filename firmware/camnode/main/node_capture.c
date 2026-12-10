@@ -9,14 +9,15 @@
 #include "kdp/crc32.h"
 #include "node_internal.h"
 #include "node_link/node_link.h"
+#include "node_photo_rules.h"
 #include "node_server.h"
 
 static const char *TAG = "node_capture";
 
-/* A photograph must start this long after the last encoding change: one
- * frame period at the slowest photograph size, with margin. See the
- * freshness gate in node_handle_capture(). */
-#define ENCODE_SETTLE_US 130000
+/* A photograph must start ENCODE_SETTLE_US after the last encoding change:
+ * one frame period at the slowest photograph size, with margin. The number is
+ * NPH_ENCODE_SETTLE_US in node_photo_rules.h. See the freshness gate in
+ * node_handle_capture(). */
 
 /*
  * Everything one CAPTURE may spend chasing a fresh frame, including the first
@@ -45,23 +46,51 @@ static const char *TAG = "node_capture";
 
 /*
  * How much coarser than asked a photograph is taken, in the sensor's quality
- * units (larger is coarser), and the steps it moves in. 0 until a scene's
- * frames grow towards the size that stops arriving; see node_handle_capture()
- * (#274).
- *
- * The sizes: on the bench (2026-12-08, 2048x1536, sensor quality 10, a dim
- * room) the largest frame that ever arrived was 636,645 B, with a 1 MiB
- * buffer, and captures failed while frames sat at 580 to 636 KB. A lit room
- * gives about 350 KB. So a photograph over 512 KB is one noisy frame away
- * from not arriving, and 384 KB is back in ordinary territory.
+ * units (larger is coarser). 0 until a scene's frames grow towards the size
+ * that stops arriving; the sizes and steps are in node_photo_rules.h (#274).
+ * RAM only: a node that powers up (a body reset cuts the camera rail) starts
+ * at 0 again, so the fallback below has to work inside one press.
  */
-#define PHOTO_BYTES_HIGH (512u * 1024u)
-#define PHOTO_BYTES_LOW (384u * 1024u)
 #define PHOTO_FETCH_SLICE_US 450000 /* four frame periods at 2048x1536 */
-#define QUALITY_STEP_NEAR 2
-#define QUALITY_STEP_OVERFLOW 6
-#define QUALITY_STEP_MAX 20
 static int s_quality_step;
+
+/*
+ * One photograph fetch inside the budget, in slices of a few frame periods,
+ * not in one wait to the end of the budget (#274). When a slice ends with
+ * frames queued and none whole, the scene's frames are too large to arrive,
+ * and the answer is to go coarser now and fetch again while the press can
+ * still be saved. The caller's freshness gate waits out the frame the quality
+ * write lands on.
+ *
+ * Every photograph fetch goes through here, the freshness retries included.
+ * Until 0.4.81 only the first fetch did: a retry waited to the end of the
+ * budget in one call. With the finder running every photograph changes size,
+ * so its first frame always fails the freshness gate and the retry is the
+ * fetch that matters. In a dark scene its frames had no end marker, the retry
+ * sat out the budget, and the node answered FRAME_DISCARDED without ever
+ * stepping the quality: every press failed the same way until a capture with
+ * the finder off moved the step (bench 2026-12-10, 1/4 and 2/4 eight times
+ * in a row after a body reset had power-cycled the nodes).
+ */
+static camera_fb_t *fetch_photo(int64_t budget_end_us, uint32_t *duration_ms,
+                                camsensor_timing_t *timing) {
+  for (;;) {
+    int64_t slice_end_us = esp_timer_get_time() + PHOTO_FETCH_SLICE_US;
+    if (slice_end_us > budget_end_us) slice_end_us = budget_end_us;
+    const uint32_t discards_at = camsensor_fetch_discards();
+    camera_fb_t *fb = camsensor_capture_by(slice_end_us, true, duration_ms, timing);
+    if (fb != NULL || esp_timer_get_time() >= budget_end_us) return fb;
+    if (camsensor_fetch_discards() != discards_at) {
+      const int step = nph_step_after_cut(s_quality_step);
+      if (step != s_quality_step) {
+        s_quality_step = step;
+        camsensor_set_quality_coarser(s_quality_step);
+        ESP_LOGW(TAG, "no whole frame in %d ms: this photograph is %d coarser",
+                 (int)(PHOTO_FETCH_SLICE_US / 1000), s_quality_step);
+      }
+    }
+  }
+}
 
 void node_handle_capture(uint32_t seq, cJSON *req) {
   if (!camsensor_detected()) {
@@ -142,33 +171,10 @@ void node_handle_capture(uint32_t seq, cJSON *req) {
   node_sync_snapshot(&sync_seq, &sync_edge_us, &sync_raw, NULL);
   const int64_t cmd_us = esp_timer_get_time();
   const uint32_t discards_before = camsensor_fetch_discards();
-  /*
-   * A photograph is fetched in slices of a few frame periods, not in one
-   * wait to the end of the budget (#274). When a slice ends with frames
-   * queued and none whole, the scene's frames are too large to arrive, and
-   * the answer is to go coarser now and fetch again while the press can
-   * still be saved - not to refuse it and be ready for the next one. The
-   * freshness loop below already waits out the frame the quality write
-   * lands on.
-   */
-  camera_fb_t *fb = NULL;
-  for (;;) {
-    int64_t slice_end_us = budget_end_us;
-    if (!preview) {
-      slice_end_us = esp_timer_get_time() + PHOTO_FETCH_SLICE_US;
-      if (slice_end_us > budget_end_us) slice_end_us = budget_end_us;
-    }
-    const uint32_t discards_at = camsensor_fetch_discards();
-    fb = camsensor_capture_by(slice_end_us, !preview, &duration_ms, &timing);
-    if (fb != NULL || preview || esp_timer_get_time() >= budget_end_us) break;
-    if (camsensor_fetch_discards() != discards_at && s_quality_step < QUALITY_STEP_MAX) {
-      s_quality_step += QUALITY_STEP_OVERFLOW;
-      if (s_quality_step > QUALITY_STEP_MAX) s_quality_step = QUALITY_STEP_MAX;
-      camsensor_set_quality_coarser(s_quality_step);
-      ESP_LOGW(TAG, "no whole frame in %d ms: this photograph is %d coarser",
-               (int)(PHOTO_FETCH_SLICE_US / 1000), s_quality_step);
-    }
-  }
+  /* A photograph is fetched in slices with the quality fallback (fetch_photo);
+   * a preview takes whatever comes inside the budget. */
+  camera_fb_t *fb = preview ? camsensor_capture_by(budget_end_us, false, &duration_ms, &timing)
+                            : fetch_photo(budget_end_us, &duration_ms, &timing);
   /* Whether the sensor gave a whole frame at all. The fetches below only run
    * on one, so this is the last place the answer can change to yes. */
   const bool had_frame = fb != NULL;
@@ -244,12 +250,11 @@ void node_handle_capture(uint32_t seq, cJSON *req) {
      * the capture changed size or quality (every capture with the finder
      * running, none without it), and at most one extra frame period.
      */
-    const int64_t encoding_us = camsensor_encoding_changed_us();
-    /* A loop lock or release lands on the next frame the same way (#263). */
-    const int64_t loop_us = camsensor_loop_changed_us();
-    const int64_t changed_us = loop_us > encoding_us ? loop_us : encoding_us;
-    const int64_t settled_us = changed_us + ENCODE_SETTLE_US;
-    const int64_t must_start_after = settled_us > cmd_us ? settled_us : cmd_us;
+    /* A loop lock or release lands on the next frame the same way (#263).
+     * Asked again after every fetch: a quality step taken inside fetch_photo()
+     * is an encoding change, and the frame it landed on is not a photograph. */
+    int64_t must_start_after = nph_must_start_after(cmd_us, camsensor_encoding_changed_us(),
+                                                    camsensor_loop_changed_us());
     /*
      * Bounded by the CLOCK, not only by a retry count.
      *
@@ -286,8 +291,10 @@ void node_handle_capture(uint32_t seq, cJSON *req) {
        * labelled frameFresh:false, which is what the note below promises. */
       if (budget_end_us - esp_timer_get_time() < FRESHNESS_RETRY_MIN_US) break;
       camsensor_release(fb);
-      fb = camsensor_capture_by(budget_end_us, !preview, &duration_ms, &timing);
+      fb = fetch_photo(budget_end_us, &duration_ms, &timing);
       freshness_retries++;
+      must_start_after = nph_must_start_after(cmd_us, camsensor_encoding_changed_us(),
+                                              camsensor_loop_changed_us());
     }
     /*
      * Whether the guarantee actually held, SAID OUT LOUD.
@@ -359,13 +366,12 @@ void node_handle_capture(uint32_t seq, cJSON *req) {
    * why); the step itself is only in this node's log.
    */
   if (!preview) {
-    if (fb->len > PHOTO_BYTES_HIGH) {
-      s_quality_step += QUALITY_STEP_NEAR;
-      if (s_quality_step > QUALITY_STEP_MAX) s_quality_step = QUALITY_STEP_MAX;
-      camsensor_set_quality_coarser(s_quality_step);
-      ESP_LOGW(TAG, "photograph %u B: the next is %d coarser", (unsigned)fb->len, s_quality_step);
-    } else if (fb->len < PHOTO_BYTES_LOW && s_quality_step > 0) {
-      s_quality_step--;
+    const int step = nph_step_after_photo(s_quality_step, (uint32_t)fb->len);
+    if (step != s_quality_step) {
+      if (step > s_quality_step) {
+        ESP_LOGW(TAG, "photograph %u B: the next is %d coarser", (unsigned)fb->len, step);
+      }
+      s_quality_step = step;
       camsensor_set_quality_coarser(s_quality_step);
     }
   }

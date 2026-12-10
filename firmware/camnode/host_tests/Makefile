@@ -8,14 +8,20 @@ MAIN = ../main
 
 FW_SRC = $(MAIN)/node_fw_rules.c test_node_fw_rules.c
 
+PHOTO_SRC = $(MAIN)/node_photo_rules.c test_node_photo_rules.c
+
 test_node_fw_rules: $(FW_SRC) $(MAIN)/node_fw_rules.h
 	$(CC) $(CFLAGS) -I$(MAIN) $(FW_SRC) -o $@
 
+test_node_photo_rules: $(PHOTO_SRC) $(MAIN)/node_photo_rules.h
+	$(CC) $(CFLAGS) -I$(MAIN) $(PHOTO_SRC) -o $@
+
 .PHONY: test test-all clean
-test: test_node_fw_rules
+test: test_node_fw_rules test_node_photo_rules
 	./test_node_fw_rules
+	./test_node_photo_rules
 
 test-all: test
 
 clean:
-	rm -f test_node_fw_rules
+	rm -f test_node_fw_rules test_node_photo_rules

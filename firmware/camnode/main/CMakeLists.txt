@@ -1,6 +1,6 @@
 idf_component_register(
   SRCS "main.c" "camera.c" "node_server.c" "node_sync.c" "node_capture.c" "node_fw.c" "node_fw_rules.c"
-       "node_baud.c"
+       "node_baud.c" "node_photo_rules.c"
   INCLUDE_DIRS "."
   REQUIRES kdp_core node_link esp32-camera json nvs_flash esp_driver_uart esp_driver_tsens esp_timer
            app_update esp_partition mbedtls # firmware update over the link (node_fw.c)
