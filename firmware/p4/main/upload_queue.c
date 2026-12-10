@@ -32,6 +32,7 @@
 #include "roll_http.h"
 #include "storage.h"
 #include "taskmon.h"
+#include "upload_rules.h"
 #include "upload_store.h"
 
 static const char *TAG = "upqueue";
@@ -191,6 +192,9 @@ static void list_drop(int idx) {
   s_added_seq[idx] = s_added_seq[s_count];
   memset(&s_jobs[s_count], 0, sizeof s_jobs[s_count]);
   s_added_seq[s_count] = 0;
+  /* The tail job moved into the hole. If the worker was on it, follow it, or
+   * s_active names an empty slot and status reports no upload in flight. */
+  if (s_active == s_count) s_active = idx;
 }
 
 /** Parked jobs currently in the RAM list. Lock held. */
@@ -215,12 +219,8 @@ static int count_parked(void) {
  */
 static int trim_parked(void) {
   int dropped = 0;
-  for (int over = count_parked() - PARKED_IN_RAM_MAX; over > 0; over--) {
-    int victim = -1;
-    for (int i = 0; i < s_count; i++) {
-      if (s_jobs[i].state != RQ_FAILED || i == s_active) continue;
-      if (victim < 0 || s_added_seq[i] < s_added_seq[victim]) victim = i;
-    }
+  for (;;) {
+    const int victim = uq_trim_victim(s_jobs, s_added_seq, s_count, s_active, PARKED_IN_RAM_MAX);
     if (victim < 0) break;
     ESP_LOGI(TAG, "parked %.8s dropped from the list; still on the card",
              s_jobs[victim].uuid);
@@ -259,7 +259,9 @@ static bool queue_scan(uint32_t *admitted) {
   if (s_parked_off_list == 0) s_revive_parked = false;
   unlock();
   if (!card_take()) {
+    lock();
     s_rescan = true;
+    unlock();
     return false;
   }
 
@@ -450,8 +452,7 @@ static bool queue_scan(uint32_t *admitted) {
      * counted, so without this they waited for the ten-minute probe (bench
      * 2026-09-05: 101 parked, first upload at +10 min). If the server is not
      * known to be down, welcome them back now; the next pass adopts them. */
-    if (parked_off > 0 && !s_revive_parked && s_server_state != UPLOAD_SERVER_UNREACHABLE &&
-        !s_boot_revived) {
+    if (uq_boot_revive(parked_off, s_revive_parked, (uq_server_t)s_server_state, s_boot_revived)) {
       s_boot_revived = true;
       s_revive_parked = true;
       s_rescan = true;
@@ -516,27 +517,6 @@ static int relocate_job(int idx, const char *uuid) {
 }
 
 /*
- * The queue's backoff with +-25 % of noise on it.
- *
- * rq_backoff_ms() stays deterministic: it is the contract's curve, it mirrors
- * backoffMs() in apps/twin/src/roll/bridge.ts, and the host tests assert it
- * exactly. The jitter belongs here, at the one place that already has a clock
- * and an entropy source.
- *
- * Without it, four cameras that lost the same access point at the same moment
- * retry on the same millisecond and go on doing so for as long as it is down —
- * the AP sees four clients associating at once, every time, which is the shape
- * that gets a burst dropped rather than served.
- */
-static uint32_t jittered_backoff(uint32_t attempts) {
-  const uint32_t base = rq_backoff_ms(attempts);
-  if (base < 4u) return base;
-  /* The hardware RNG. This wants spread, not secrecy. */
-  const uint32_t span = base / 2u; /* the whole -25 %..+25 % window */
-  return base - base / 4u + esp_random() % (span + 1u);
-}
-
-/*
  * The server is back, or the network is: every job parked for a run of
  * network failures goes back in play. Lock held by the caller. Parked
  * captures the window trimmed are on the card; the flag tells the next pass
@@ -562,12 +542,11 @@ static void revive_transient_locked(const char *why) {
 
 /* What the step's HTTP result says about the server. Lock held. */
 static void note_server_locked(const roll_step_result_t *res) {
-  if (res->card_yielded) return; /* the card refused; the server was never asked */
-  const upload_server_state_t was = s_server_state;
-  s_server_state = res->status > 0 ? UPLOAD_SERVER_REACHABLE : UPLOAD_SERVER_UNREACHABLE;
-  if (s_server_state == UPLOAD_SERVER_REACHABLE && was != UPLOAD_SERVER_REACHABLE) {
-    revive_transient_locked("server answered");
-  }
+  /* A step the card refused never asked the server. */
+  bool came_back = false;
+  s_server_state = (upload_server_state_t)uq_server_after(
+      (uq_server_t)s_server_state, res->status, res->card_yielded, &came_back);
+  if (came_back) revive_transient_locked("server answered");
 }
 
 /*
@@ -579,7 +558,7 @@ static void note_server_locked(const roll_step_result_t *res) {
  */
 static bool maybe_probe_parked(void) {
   const int64_t now = now_ms();
-  if (s_last_probe_ms != 0 && now - s_last_probe_ms < PARKED_PROBE_MS) return false;
+  if (!uq_probe_due(s_last_probe_ms, now, PARKED_PROBE_MS)) return false;
   bool did = false;
   lock();
   for (int i = 0; i < s_count; i++) {
@@ -671,10 +650,8 @@ static bool run_one_step(void) {
      * closed upload session is a network failure, and neither has anything to
      * wait for. A re-init that waited out a backoff would be most of what the
      * change was meant to remove. */
-    const bool now_again = disp == RQ_DISP_REREAD || disp == RQ_DISP_REINIT;
-    job->next_attempt_ms = now_again      ? now_ms()
-                           : disp == RQ_DISP_YIELD ? now_ms() + CARD_WAIT_MS
-                                                   : now_ms() + jittered_backoff(job->attempts);
+    job->next_attempt_ms =
+        now_ms() + uq_retry_delay_ms(disp, job->attempts, CARD_WAIT_MS, esp_random());
   }
   if (disp == RQ_DISP_HALT) s_halted = true;
   if (res.detail[0] != '\0') rq_redact(s_last_error, sizeof s_last_error, res.detail);
@@ -729,19 +706,21 @@ static bool run_one_step(void) {
        * record could not be written is how one reached 20 attempts against a
        * budget of 12 (Gate F bench, 2026-08-30). The record catches up at the
        * next successful write or at boot reconciliation. */
-      if (back_at >= 0 && snapshot.state != RQ_FAILED && snapshot.state != RQ_COMPLETE) {
+      uint32_t wait_ms = 0;
+      if (back_at >= 0 && uq_persist_failed(snapshot.state, busy, CARD_WAIT_MS, &wait_ms)) {
         s_jobs[back_at].state = RQ_RETRY_WAIT;
-        s_jobs[back_at].next_attempt_ms = now_ms() + (busy ? CARD_WAIT_MS : RQ_BACKOFF_CAP_MS);
+        s_jobs[back_at].next_attempt_ms = now_ms() + wait_ms;
       }
-      unlock();
+      /* Under the lock: upload_queue_status() copies s_last_error under it. */
       if (busy) {
         /* Same constant the steps use, so the three places that describe
          * this one condition cannot drift apart again. */
         rq_redact(s_last_error, sizeof s_last_error, ROLL_HTTP_CARD_YIELD_DETAIL);
       } else {
         rq_redact(s_last_error, sizeof s_last_error, "UPLOAD.JSON write failed");
-        ESP_LOGW(TAG, "could not persist %.8s; backing off", snapshot.uuid);
       }
+      unlock();
+      if (!busy) ESP_LOGW(TAG, "could not persist %.8s; backing off", snapshot.uuid);
       return true;
     }
   }
@@ -865,7 +844,9 @@ static void worker_task(void *arg) {
     net_link_status(&st, now_ms());
     bool ready = net_link_can_upload(&st);
     if (ready != s_net_ready) {
+      lock();
       s_net_ready = ready;
+      unlock();
       ESP_LOGI(TAG, "transport %s (%s)", ready ? "up" : "down", net_state_name(st.state));
       klog("P4", "upload transport %s: %s", ready ? "up" : "down", net_state_name(st.state));
     }
@@ -943,10 +924,9 @@ static void on_capture_done(const capture_report_t *r) {
    * `frames` was just written from (meta.c walks r->cam the same way). Not a
    * count: a set with camera 2 dark is [1,3,4], and the job has to say so. */
   uint8_t slots[RQ_MAX_FRAMES];
-  int n = 0;
-  for (int i = 0; i < CAPTURE_CAMS && n < RQ_MAX_FRAMES; i++) {
-    if (r->cam[i].ok) slots[n++] = (uint8_t)(i + 1);
-  }
+  bool ok[CAPTURE_CAMS];
+  for (int i = 0; i < CAPTURE_CAMS; i++) ok[i] = r->cam[i].ok;
+  const int n = uq_stored_slots(ok, CAPTURE_CAMS, slots, RQ_MAX_FRAMES);
   const esp_err_t err = upload_queue_enqueue_slots(r->uuid, r->roll_id, slots, n, thumb);
   if (err == ESP_ERR_NO_MEM) {
     /* Not memory: the record is on the card and the RAM window is full of
@@ -973,7 +953,7 @@ esp_err_t upload_queue_start(void) {
   (void)queue_scan(&admitted);
 
   /* Priority 2, below ui (4) and the capture workers (5), deliberately. Gate F
-   * in firmware/FIRMWARE_ROADMAP.md asks for capture timing and CRC error rates
+   * in firmware/docs/history/FIRMWARE_ROADMAP.md asks for capture timing and CRC error rates
    * unchanged with the radio active; the cheapest way to hold that is for this
    * task never to be the one the scheduler picks over a frame. */
   /*
@@ -1016,12 +996,23 @@ esp_err_t upload_queue_enqueue(const char *capture_uuid, bool thumb_present) {
    * UPLOAD_ENQUEUE is a host asking about an existing photograph, and the
    * photograph already says which Roll it was taken on, or that it was taken
    * on none, and which cameras it holds. */
-  char roll_id[RQ_CAPTURE_ID_LEN];
-  if (!upload_store_meta_roll_id(capture_uuid, roll_id, sizeof roll_id)) {
-    return ESP_ERR_INVALID_STATE;
+  /* Two META.JSON reads, from the KDP task or the UI task, which hold
+   * nothing: under the card lock like every other read in this file. Without
+   * it a read against a card a capture was writing failed and was reported
+   * as "not taken on a Roll". Released before enqueue_slots, which takes the
+   * card itself and the lock is not recursive. */
+  bool took = false;
+  if (!storage_acquire_unless_held(STORAGE_USER_UPLOAD, CARD_WAIT_MS, &took)) {
+    return ESP_ERR_TIMEOUT;
   }
+  char roll_id[RQ_CAPTURE_ID_LEN];
+  const bool have_roll = upload_store_meta_roll_id(capture_uuid, roll_id, sizeof roll_id);
   uint8_t slots[RQ_MAX_FRAMES];
-  const int n = upload_store_meta_frames(capture_uuid, STORAGE_CAPTURE_FRAMES, slots, RQ_MAX_FRAMES);
+  const int n = have_roll ? upload_store_meta_frames(capture_uuid, STORAGE_CAPTURE_FRAMES, slots,
+                                                     RQ_MAX_FRAMES)
+                          : 0;
+  storage_release_if_taken(STORAGE_USER_UPLOAD, took);
+  if (!have_roll) return ESP_ERR_INVALID_STATE;
   if (n < 0) return ESP_ERR_INVALID_RESPONSE;
   return upload_queue_enqueue_slots(capture_uuid, roll_id, slots, n, thumb_present);
 }
@@ -1115,6 +1106,33 @@ void upload_queue_forget(const char *capture_uuid) {
   unlock();
 }
 
+int upload_queue_card_cleared(void) {
+  int dropped = 0;
+  lock();
+  /* Downwards: list_drop() fills the hole from the tail, and every slot above
+   * `i` is already either gone or the active job, which s_active follows. */
+  for (int i = s_count - 1; i >= 0; i--) {
+    dropped++;
+    if (rq_forget_action(true, i == s_active) == RQ_FORGET_AFTER_STEP) {
+      s_forget_active = true;
+    } else {
+      list_drop(i);
+    }
+  }
+  s_parked_off_list = 0;
+  s_cap_hit = false;
+  s_revive_parked = false;
+  s_last_error[0] = '\0';
+  s_burst_done = 0;
+  /* The window's position was a position on the old card. */
+  rq_scan_init(&s_scan);
+  s_rescan = true;
+  unlock();
+  if (dropped > 0) klog("P4", "upload: card cleared, %d job(s) dropped", dropped);
+  wake();
+  return dropped;
+}
+
 void upload_queue_status(upload_queue_report_t *out) {
   if (out == NULL) return;
   memset(out, 0, sizeof *out);
@@ -1187,10 +1205,12 @@ int upload_queue_retry_all(void) {
   }
   s_halted = false;
   s_last_error[0] = '\0';
-  /* The parked captures this list had to drop are still on the card, and the
-   * retry the user just pressed is meant for them too. Reviving the ones in
-   * RAM frees the parked slots, so a pass over the card brings the rest back
-   * in. The worker runs it when it next comes up empty. */
+  /* The parked captures this list had to drop are still on the card. The
+   * pass this asks for brings back only those parked by retries running out
+   * (rq_park_is_transient); one parked by a PARK or by re-reads running out
+   * stays parked on the card, unlike the same job in RAM, which the loop
+   * above revives whatever parked it. The worker runs the pass when it next
+   * comes up empty. */
   if (s_parked_off_list > 0) {
     s_revive_parked = true;
     s_rescan = true;

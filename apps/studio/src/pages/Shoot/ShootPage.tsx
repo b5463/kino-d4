@@ -4,7 +4,7 @@ import { Icon } from '../../components/Icon';
 import { Button } from '../../components/Button';
 import { ApplyBar } from '../../components/ApplyBar';
 import { SegField, SelectField, SliderField } from '../../components/fields';
-import { useDeviceStore, supports } from '../../state/deviceStore';
+import { useDeviceStore, supports, useDeviceFields } from '../../state/deviceStore';
 import { claimDevice, releaseDevice, useBlockedBy } from '../../state/deviceBusy';
 import { FocusPanel } from './FocusPanel';
 import { Unsupported } from '../../components/Unsupported';
@@ -17,6 +17,9 @@ import type { BuiltinSoundId } from '../../utils/soundFx';
 import { playBuiltin, playWav } from '../../utils/soundFx';
 import { readSound } from '../../device/sounds';
 import { CustomSoundsPanel } from './CustomSoundsPanel';
+import { useConnectionStore } from '../../state/connectionStore';
+import { SHUTTER_OWNER, shootBlockedReason, takePhoto } from './shutter';
+import type { ShotOutcome } from './shutter';
 
 // Live viewfinder. The P4 already receives the preview stream for its own
 // display; Studio polls single frames over USB. Rate is UART-bound, not
@@ -61,6 +64,31 @@ function ViewfinderPanel({ defaultCam }: { defaultCam: CamId }) {
   const imgRef = useRef<HTMLImageElement>(null);
   const urlRef = useRef<string | null>(null);
   const blocked = useBlockedBy(VIEWFINDER_OWNER);
+  const connected = useConnectionStore((s) => s.phase === 'connected');
+  const [shooting, setShooting] = useState(false);
+  const [shot, setShot] = useState<ShotOutcome | null>(null);
+  // Set while SHOOT runs under the viewfinder's own claim: the preview loop
+  // idles so the capture has the link, and `frameRef` is the frame to let
+  // finish first.
+  const shootingRef = useRef(false);
+  const frameRef = useRef<Promise<unknown> | null>(null);
+  // The shutter's own claim is not somebody else holding the link.
+  const shootBlocked = shootBlockedReason(blocked === 'SHOOT' ? null : blocked, connected);
+
+  const shoot = async () => {
+    const dev = getDevice();
+    if (!dev || shooting || shootBlocked) return;
+    setShooting(true);
+    setShot(null);
+    shootingRef.current = true;
+    try {
+      await frameRef.current?.catch(() => {});
+      setShot(await takePhoto(dev, running ? VIEWFINDER_OWNER : SHUTTER_OWNER));
+    } finally {
+      shootingRef.current = false;
+      setShooting(false);
+    }
+  };
 
   // A bench started while the preview was running wins: it claimed the link,
   // so the loop stops rather than interleaving with it.
@@ -80,9 +108,19 @@ function ViewfinderPanel({ defaultCam }: { defaultCam: CamId }) {
     void (async () => {
       while (alive) {
         const dev = getDevice();
-        if (!dev) break;
+        if (!dev) {
+          // The link went away (reboot, reconnect): say stopped, not a frozen frame.
+          setRunning(false);
+          break;
+        }
+        if (shootingRef.current) {
+          await new Promise((r) => setTimeout(r, 180));
+          continue;
+        }
         try {
-          const bytes = await dev.previewFrame(cam);
+          const frame = dev.previewFrame(cam);
+          frameRef.current = frame;
+          const bytes = await frame;
           if (!alive) break;
           const url = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: 'image/jpeg' }));
           if (urlRef.current) URL.revokeObjectURL(urlRef.current);
@@ -154,6 +192,16 @@ function ViewfinderPanel({ defaultCam }: { defaultCam: CamId }) {
           >
             {running ? 'STOP' : 'START'}
           </Button>
+          <Button
+            variant="primary"
+            size="sm"
+            busy={shooting}
+            disabled={shootBlocked !== null}
+            title={shootBlocked ?? 'Take a photo now'}
+            onClick={() => void shoot()}
+          >
+            SHOOT
+          </Button>
           <span className="vf-bar-group">
             <span className="microlabel">PREVIEW FROM</span>
             <span className="seg" role="group" aria-label="Preview camera for this window">
@@ -164,11 +212,22 @@ function ViewfinderPanel({ defaultCam }: { defaultCam: CamId }) {
               ))}
             </span>
           </span>
-          <span className="microlabel vf-bar-rate">{running ? `~${fpsActual} FPS · UART LIMITED` : '320×240 PREVIEW'}</span>
+          <span className="microlabel vf-bar-rate">
+            {running && fpsActual > 0
+              ? `PREVIEW, ABOUT ${fpsActual} FRAMES A SECOND. PHOTOS ARE FULL SIZE.`
+              : 'PREVIEW, ABOUT 3 FRAMES A SECOND. PHOTOS ARE FULL SIZE.'}
+          </span>
         </div>
       </div>
+      <p className="dim vf-note">Or press the shutter on KINO.</p>
+      {shootBlocked ? <p className="dim vf-note">SHOOT is off: {shootBlocked}</p> : null}
+      {shot ? (
+        <p className={shot.ok ? 'notice notice--ok' : 'notice notice--err'} role="status" style={{ marginTop: 8, marginBottom: 0 }}>
+          {shot.line}
+        </p>
+      ) : null}
       <p className="dim vf-note">
-        This window only. The camera's own screen keeps using BODY VIEWFINDER below.
+        The preview is this window only. The camera's own screen keeps using BODY VIEWFINDER below.
       </p>
       {err ? <p className="notice notice--err" style={{ marginTop: 8, marginBottom: 0 }}>{err}</p> : null}
     </section>
@@ -178,7 +237,7 @@ function ViewfinderPanel({ defaultCam }: { defaultCam: CamId }) {
 // General shooting behavior — mode, flash policy, viewfinder, sounds and
 // review. Wiggle- and Quad-specific settings live on their own pages.
 export function ShootPage() {
-  const state = useDeviceStore();
+  const state = useDeviceFields('info', 'config', 'storage', 'modes', 'sounds', 'firmwareLabel', 'capabilities', 'capabilitiesState');
   const config = state.config;
   const storage = state.storage;
   const { draft, dirty, changes, changedFields, patch, discard, rebase } = useDraft<ShootConfig>(config?.shoot ?? null, {

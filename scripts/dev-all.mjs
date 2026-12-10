@@ -4,9 +4,9 @@
 // (they are shared state — stop them with docker compose when you mean it).
 //
 //   npm run dev:all             api :3000, worker, roll-web :5173,
-//                               twin :5174, studio :5175
+//                               studio :5175
 //   npm run dev:all -- --daemon also start the firmware build daemon :5177
-//   npm run dev:all -- --only api,twin
+//   npm run dev:all -- --only api,studio
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
@@ -22,7 +22,6 @@ const SERVERS = [
   { name: 'api', color: 36, argv: [tsx, 'src/dev.ts'], cwd: join(root, 'apps', 'api') },
   { name: 'worker', color: 33, argv: [tsx, 'src/dev.ts'], cwd: join(root, 'apps', 'worker') },
   { name: 'roll-web', color: 35, argv: [vite], cwd: join(root, 'apps', 'roll-web') },
-  { name: 'twin', color: 32, argv: [vite], cwd: join(root, 'apps', 'twin') },
   { name: 'studio', color: 34, argv: [vite], cwd: join(root, 'apps', 'studio') },
 ];
 if (process.argv.includes('--daemon')) {

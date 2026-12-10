@@ -48,9 +48,9 @@ static const char *TAG = "uvc-preview";
  * 210 frames in console mode. The first figure here was 160 KB, five times
  * what the default mode needs, and internal RAM is the budget that matters:
  * USB DMA streams out of this buffer so it cannot live in PSRAM, and bulk
- * transfer mode failed to boot for want of internal memory. 96 KB still
- * covers a host requesting one of the larger descriptor sizes while handing
- * that budget 64 KB back.
+ * transfer mode failed to boot for want of internal memory. 96 KB is three
+ * times the largest frame measured, at the largest size the descriptor
+ * offers (VGA), and hands that budget 64 KB back.
  */
 #define UVC_BUFFER_SIZE (96 * 1024)
 
@@ -101,10 +101,9 @@ static void tune_sensor(sensor_t *s);
 static framesize_t framesize_for(int width, int height) {
   if (width <= 320) return FRAMESIZE_QVGA;
   if (width <= 480) return FRAMESIZE_HVGA;
-  if (width <= 640) return FRAMESIZE_VGA;
-  if (width <= 800) return FRAMESIZE_SVGA;
-  if (height <= 720) return FRAMESIZE_HD;
-  return FRAMESIZE_FHD;
+  /* 640x480 is the largest size in the descriptor (sdkconfig.defaults). */
+  (void)height;
+  return FRAMESIZE_VGA;
 }
 
 /* Host opened the stream. It picks from the descriptors, so honour what it
@@ -262,13 +261,16 @@ static void tune_sensor(sensor_t *s) {
    *   tuned, awb_gain on           G +6.6%   artifact  0/40   0/40
    *   tuned, awb_gain off          G +8.9%   artifact 30/40
    *
-   * awb_gain is not what casts this sensor green — turning it off made the
-   * cast worse and coincided with the artifact returning. It stays on. The
-   * cast arrived with the tuning as a whole, and the untuned near-neutral
+   * The cast arrived with the tuning as a whole, and the untuned near-neutral
    * baseline says the sensor's own balance is fine, so the suspect is the
-   * saturation lift below amplifying a small bias into a visible one. */
+   * saturation lift below amplifying a small bias into a visible one.
+   *
+   * set_awb_gain() is not called. In the OV3660 driver it only re-applies
+   * set_wb_mode() from the status field, which the next line sets outright,
+   * so the two awb_gain rows above differ by something else. camnode dropped
+   * the call after it turned one node green beside two untouched ones
+   * (camera.c, 2026-12-01). */
   TUNE(set_whitebal, 1);
-  TUNE(set_awb_gain, 1);
   TUNE(set_wb_mode, 0); /* auto, not one of the presets */
 
   /* Exposure. aec2 is the DSP-assisted metering; without it a scene with a
@@ -284,9 +286,16 @@ static void tune_sensor(sensor_t *s) {
    * wrong: AEC compensated for the missing gain by lengthening exposure,
    * which cost both brightness and frame rate — 9.3 fps against a
    * configured 15, and a picture too dark to judge. 16x costs noise, and
-   * noise you can see through beats darkness you cannot. */
+   * noise you can see through beats darkness you cannot.
+   *
+   * On the OV3660 the driver writes this argument straight into 0x3A18/0x3A19,
+   * a ceiling in 1/16 steps, so the enum GAINCEILING_16X (3) asked for 0.19x
+   * and the AGC could add no gain at all: the #156 defect camnode's camera.c
+   * documents. Both figures above were taken that way, at 1/16x and 3/16x.
+   * 16x on this part is 16 * 16. Other parts take the enum. */
   TUNE(set_gain_ctrl, 1);
-  TUNE(set_gainceiling, GAINCEILING_16X);
+  TUNE(set_gainceiling,
+       s->id.PID == OV3660_PID ? (gainceiling_t)(16 * 16) : GAINCEILING_16X);
 
   /* Corrections. bpc/wpc map out dead and hot pixels — those are the single
    * pixels that read as static. raw_gma is the gamma curve and the main
@@ -370,7 +379,11 @@ static void log_sensor_identity(void) {
 static int jtag_vprintf(const char *fmt, va_list args) {
   char line[256];
   int n = vsnprintf(line, sizeof line, fmt, args);
-  if (n > 0) usb_serial_jtag_write_bytes(line, n > (int)sizeof line ? (int)sizeof line : n, portMAX_DELAY);
+  /* vsnprintf returns the untruncated length: clamp to what is in `line`,
+   * without its NUL. A bounded wait, because with no host on the port a
+   * forever one stops every task that logs. */
+  if (n >= (int)sizeof line) n = (int)sizeof line - 1;
+  if (n > 0) usb_serial_jtag_write_bytes(line, (size_t)n, pdMS_TO_TICKS(50));
   return n;
 }
 

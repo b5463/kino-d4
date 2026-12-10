@@ -277,7 +277,20 @@ esp_err_t roll_state_apply_credential_to(esp_err_t (*sink)(const char *device_id
 
 /** Drop the credential and keep the membership. For the case where the server
  * has answered 401: the token is dead, and keeping it only produces more
- * 401s. */
+ * 401s. The recorded origin goes with it. */
 esp_err_t roll_state_clear_credential(void);
+
+/** True once roll_state_init() has opened NVS. Before that no credential can
+ *  be read or written. */
+bool roll_state_ready(void);
+
+/**
+ * The origin the stored token was issued for (pure_api_origin form), kept in
+ * NVS beside it. False when none is recorded: a token stored before 0.4.77,
+ * or one roll_state_set_credential() has just replaced. roll_http.c is the
+ * only reader and writer; the rule is in roll_http.h.
+ */
+bool roll_state_credential_origin(char *out, size_t cap);
+esp_err_t roll_state_set_credential_origin(const char *origin);
 
 #endif /* P4_ROLL_STATE_H */

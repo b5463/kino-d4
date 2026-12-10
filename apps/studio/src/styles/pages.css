@@ -64,18 +64,6 @@
   gap: 10px;
 }
 
-.connect-twin {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-}
-
-.connect-twin-hint {
-  font-size: var(--fs-sm);
-  color: var(--text-mut);
-}
-
 .connect-status {
   margin-top: 14px;
   min-height: 18px;
@@ -1021,14 +1009,29 @@
 
 /* The preview is the whole point of the look editor, and it used to sit
    ~200px above the first slider — you dragged GRAIN with the result off
-   screen. From 1400px the editor column is wide enough to put them side by
-   side, which is the width most benches actually run. */
-@media (min-width: 1400px) {
+   screen. Side by side once the Looks layout itself is 1160px wide.
+
+   Keyed on the layout's width, not the window's: a 1440px window with the
+   inspector open leaves a 1016px workspace, and the old 1400px window rule
+   laid out 1141px of content in it (EXPORT JSON cut, DUPLICATE off screen).
+   The container is .recipes-layout and not .workspace because containment
+   re-anchors position: fixed, and every dialog overlay is rendered inside
+   the workspace. Nothing fixed lives inside .recipes-layout. */
+.recipes-layout {
+  container: looks / inline-size;
+}
+
+@container looks (min-width: 1160px) {
   .looks-editor {
     display: grid;
-    grid-template-columns: minmax(380px, 420px) 1fr;
+    /* minmax(0, …): a long look name wraps the panel head instead of
+       pushing the grid wider than its column. */
+    grid-template-columns: minmax(380px, 420px) minmax(0, 1fr);
     gap: var(--pad);
     align-items: start;
+  }
+  .looks-editor > .panel > .panel-head {
+    flex-wrap: wrap;
   }
   /* The preview panel is the first child; it stays put while the controls
      under it scroll. */
@@ -1041,11 +1044,16 @@
   }
 }
 
-/* Wide layouts: use the width instead of stretching a two-column design. */
-@media (min-width: 1800px) {
+@container looks (min-width: 1500px) {
   .looks-editor {
-    grid-template-columns: 460px 1fr;
+    grid-template-columns: 460px minmax(0, 1fr);
   }
+}
+
+/* Wide layouts: use the width instead of stretching a two-column design.
+   What is left on the window width here either sizes against the viewport
+   (dialogs, vh heights) or cannot overflow (auto-fill grid, list width). */
+@media (min-width: 1800px) {
   .gallery-grid {
     grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
   }

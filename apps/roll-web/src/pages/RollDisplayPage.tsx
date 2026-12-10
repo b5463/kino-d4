@@ -15,6 +15,7 @@ import { ScanQr } from '../components/ScanQr';
 import { WigglePlayer } from '../components/WigglePlayer';
 import { useRollEvents } from '../hooks/useRollEvents';
 import { useRollFeed } from '../hooks/useRollFeed';
+import { DISPLAY_POOL } from '../captures';
 import { NoRollPage } from './NotFoundPage';
 import { PinGate } from './PinGate';
 
@@ -26,7 +27,7 @@ export interface RollDisplayPageProps {
 export const DISPLAY_CYCLE_MS = 8_000;
 
 /** The display rotates through this many of the newest captures. */
-const CYCLE_POOL = 12;
+const CYCLE_POOL = DISPLAY_POOL;
 
 /**
  * `/r/:slug/display` — the roll on a TV or projector at the party.
@@ -229,7 +230,7 @@ export function RollDisplayPage({ slug }: RollDisplayPageProps) {
             : (apiFailureMessage(failure) ?? 'Cannot reach the roll. Check the connection.')}
         </p>
       ) : (
-        <div className="display-hero" aria-label="Latest captures">{media}</div>
+        <div className="display-hero" aria-label="Latest photos">{media}</div>
       )}
       <span className="display-title">{roll?.title ?? slug}</span>
       {showQr ? <ScanQr slug={slug} /> : null}

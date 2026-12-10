@@ -1,21 +1,23 @@
 import { useCallback, useEffect, useState } from 'react';
 import { KinoUnsupportedError } from '@kino/kdp';
 import { getDevice, isSimulated } from '../../app/session';
-import { supports, supportsRollUpload, useDeviceStore } from '../../state/deviceStore';
+import { supports, supportsRollUpload, useDeviceFields } from '../../state/deviceStore';
 import { putRollLinks, rememberCreatedRoll, rollLinksFor, useRollLinks } from '../../state/rollLinks';
 import { getRollServerClient, StubRollServerClient } from '../../roll/RollServerClient';
 import { startRoll } from '../../roll/rollOps';
 import type { NetworkStatus, RollView, UploadQueueReport } from '../../roll/rollTypes';
 import { dayName } from '../copy';
 import { ActiveRoll } from './ActiveRoll';
-import { joinCodeReady, normaliseJoinCode } from './rollCopy';
+import { RollSetup } from './RollSetup';
+import { joinCodeReady, normaliseJoinCode, rollFailure } from './rollCopy';
+import type { RollFailureAction } from './rollCopy';
 
 const POLL_MS = 4000;
 
 /** What this session knows about a Roll it started that the camera does not report. */
 const started = new Map<string, { pin: string | null; downloadsOn: boolean }>();
 
-type Form = 'none' | 'start' | 'join';
+type Form = 'none' | 'start' | 'join' | 'setup';
 
 /**
  * Roll. No Roll, starting or joining, active. The camera is the truth for
@@ -23,7 +25,7 @@ type Form = 'none' | 'start' | 'join';
  * uploads move on their own.
  */
 export function RollPage({ onSetupWifi, onInverted }: { onSetupWifi: () => void; onInverted: (inverted: boolean) => void }) {
-  const state = useDeviceStore();
+  const state = useDeviceFields('info', 'config', 'network', 'roll', 'capabilities', 'capabilitiesState');
   const supported = supportsRollUpload(state);
   const hasNetwork = supports(state, 'network');
   const hasRoll = supports(state, 'roll');
@@ -33,6 +35,7 @@ export function RollPage({ onSetupWifi, onInverted }: { onSetupWifi: () => void;
   const [form, setForm] = useState<Form>('none');
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  const [noteAction, setNoteAction] = useState<RollFailureAction>(null);
   const linkMap = useRollLinks((s) => s.byRollId);
 
   const refresh = useCallback(async () => {
@@ -89,11 +92,13 @@ export function RollPage({ onSetupWifi, onInverted }: { onSetupWifi: () => void;
     if (!dev) return;
     setBusy(true);
     setNote(null);
+    setNoteAction(null);
     try {
       await work(dev);
     } catch (err) {
-      const text = err instanceof Error ? err.message : String(err);
-      setNote(/server|fetch|network|not configured|reach/i.test(text) ? "KINO Roll can't be reached right now. Try again in a minute." : "KINO didn't do that. Try again.");
+      const failure = rollFailure(err);
+      setNote(failure.text);
+      setNoteAction(failure.action);
     } finally {
       setBusy(false);
       await refresh();
@@ -103,7 +108,13 @@ export function RollPage({ onSetupWifi, onInverted }: { onSetupWifi: () => void;
   const server = getRollServerClient();
   // Guest PIN and downloads are the server's to keep; a camera on its own has neither.
   const serverReal = !(server instanceof StubRollServerClient);
-  const allowDeviceOnly = isSimulated() && !serverReal;
+  // Set up once, the camera holds its own credential and makes the Roll
+  // itself over Wi-Fi (ROLL_CREATE), so Studio needs no setup code again.
+  // Studio only publishes the Roll in the session that ran the setup, which
+  // is also the only time it can attach a guest PIN.
+  const registered = state.config?.roll?.credentials?.hasDeviceToken === true;
+  const allowDeviceOnly = !serverReal && (isSimulated() || registered);
+  const needsSetup = !serverReal && !registered && !isSimulated();
 
   const start = (title: string, pin: string, downloadsOn: boolean) =>
     withDevice(async (dev) => {
@@ -142,6 +153,51 @@ export function RollPage({ onSetupWifi, onInverted }: { onSetupWifi: () => void;
   }
 
   const noWifi = hasNetwork && network !== null && network.state !== 'connected';
+  const open = (next: Form) => {
+    setNote(null);
+    setNoteAction(null);
+    setForm(next);
+  };
+  // What a failure's button does: Wi-Fi lives on the KINO page, setup is here.
+  const noteButton =
+    noteAction === 'wifi' ? (
+      <button type="button" className="c-word" onClick={onSetupWifi}>
+        Add Wi-Fi
+      </button>
+    ) : noteAction === 'setup' ? (
+      <button type="button" className="c-word" onClick={() => open('setup')}>
+        Set up Roll
+      </button>
+    ) : null;
+  const noteLine = note ? (
+    <p className="c-roll-note" role="alert">
+      {note} {noteButton}
+    </p>
+  ) : null;
+
+  if (state.info && (form === 'setup' || (needsSetup && form !== 'join'))) {
+    return (
+      <section className="c-roll" aria-label="Roll">
+        <RollSetup
+          info={state.info}
+          network={network}
+          hasNetwork={hasNetwork}
+          again={registered}
+          onSetupWifi={onSetupWifi}
+          onDone={() => open('start')}
+          onCancel={form === 'setup' ? () => open('none') : null}
+        />
+        {needsSetup ? (
+          <p className="c-roll-note">
+            Joining someone else's Roll needs Wi-Fi and their code.{' '}
+            <button type="button" className="c-word" onClick={() => open('join')}>
+              Join a Roll
+            </button>
+          </p>
+        ) : null}
+      </section>
+    );
+  }
 
   return (
     <section className="c-roll" aria-label="Roll">
@@ -151,27 +207,44 @@ export function RollPage({ onSetupWifi, onInverted }: { onSetupWifi: () => void;
           <p className="c-quiet" style={{ marginTop: 12 }}>
             A Roll is a shared album for one event. Guests scan a code and the photos arrive there.
           </p>
-          {note ? <p className="c-roll-note">{note}</p> : null}
+          {noteLine}
           <div className="c-roll-actions">
-            <button type="button" className="c-button" onClick={() => setForm('start')}>
+            <button type="button" className="c-button" onClick={() => open('start')}>
               Start a Roll
             </button>
-            <button type="button" className="c-button c-button--outline" onClick={() => setForm('join')}>
+            <button type="button" className="c-button c-button--outline" onClick={() => open('join')}>
               Join a Roll
             </button>
           </div>
-          {noWifi ? <p className="c-roll-note">KINO has no Wi-Fi yet. You can start a Roll now and add Wi-Fi when you're at the venue.</p> : null}
+          {noWifi ? (
+            <p className="c-roll-note">
+              {registered && !serverReal
+                ? 'KINO is not on Wi-Fi, and it needs Wi-Fi to start or join a Roll.'
+                : "KINO has no Wi-Fi yet. You can start a Roll now and add Wi-Fi when you're at the venue."}{' '}
+              <button type="button" className="c-word" onClick={onSetupWifi}>
+                Add Wi-Fi
+              </button>
+            </p>
+          ) : null}
+          {registered && !serverReal && !isSimulated() ? (
+            <p className="c-roll-note">
+              A Roll started now has no guest PIN. For a PIN, set up Roll again with the setup code first.{' '}
+              <button type="button" className="c-word" onClick={() => open('setup')}>
+                Set up Roll again
+              </button>
+            </p>
+          ) : null}
         </>
       ) : form === 'start' ? (
-        <StartForm busy={busy} note={note} withPin={serverReal} onStart={start} onCancel={() => setForm('none')} />
+        <StartForm busy={busy} note={noteLine} withPin={serverReal} onStart={start} onCancel={() => open('none')} />
       ) : (
-        <JoinForm busy={busy} note={note} onJoin={join} onCancel={() => setForm('none')} />
+        <JoinForm busy={busy} note={noteLine} onJoin={join} onCancel={() => open(needsSetup ? 'setup' : 'none')} />
       )}
     </section>
   );
 }
 
-function StartForm({ busy, note, withPin, onStart, onCancel }: { busy: boolean; note: string | null; withPin: boolean; onStart: (title: string, pin: string, downloadsOn: boolean) => Promise<void>; onCancel: () => void }) {
+function StartForm({ busy, note, withPin, onStart, onCancel }: { busy: boolean; note: React.ReactNode; withPin: boolean; onStart: (title: string, pin: string, downloadsOn: boolean) => Promise<void>; onCancel: () => void }) {
   const [title, setTitle] = useState(dayName());
   const [pin, setPin] = useState('');
   const [downloads, setDownloads] = useState(true);
@@ -211,7 +284,7 @@ function StartForm({ busy, note, withPin, onStart, onCancel }: { busy: boolean; 
           </>
         ) : null}
       </div>
-      {note ? <p className="c-roll-note">{note}</p> : null}
+      {note}
       {busy ? <p className="c-roll-note">Setting up the Roll…</p> : null}
       <div className="c-roll-actions">
         <button type="submit" className="c-button" disabled={busy || !title.trim() || pinShort}>
@@ -225,7 +298,7 @@ function StartForm({ busy, note, withPin, onStart, onCancel }: { busy: boolean; 
   );
 }
 
-function JoinForm({ busy, note, onJoin, onCancel }: { busy: boolean; note: string | null; onJoin: (code: string) => Promise<void>; onCancel: () => void }) {
+function JoinForm({ busy, note, onJoin, onCancel }: { busy: boolean; note: React.ReactNode; onJoin: (code: string) => Promise<void>; onCancel: () => void }) {
   const [code, setCode] = useState('');
   const ready = joinCodeReady(code);
   return (
@@ -242,7 +315,7 @@ function JoinForm({ busy, note, onJoin, onCancel }: { busy: boolean; note: strin
           <input className="c-field c-roll-code-field" value={code} maxLength={48} autoComplete="off" spellCheck={false} disabled={busy} onChange={(e) => setCode(normaliseJoinCode(e.target.value))} />
         </label>
       </div>
-      {note ? <p className="c-roll-note">{note}</p> : null}
+      {note}
       <div className="c-roll-actions">
         <button type="submit" className="c-button" disabled={busy || !ready}>
           Join

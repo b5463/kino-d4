@@ -2,8 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import type { ComponentType } from 'react';
 import { Button } from '../../components/Button';
 import { Led } from '../../components/Led';
-import { useDeviceStore, recipeName, supports } from '../../state/deviceStore';
+import { useDeviceStore, usePollStore, recipeName, supports, useDeviceFields } from '../../state/deviceStore';
 import type { DeviceState } from '../../state/deviceStore';
+import { useConnectionStore } from '../../state/connectionStore';
+import type { ConnectionPhase } from '../../state/connectionStore';
 import { SkewVerdict } from '../Calibration/SkewBench';
 import { getDevice, onSelfTestEvent } from '../../app/session';
 import { onUi } from '../../state/uiBus';
@@ -33,8 +35,11 @@ export const SELF_TEST_TIMEOUT_MS = 60_000;
 /** The positions, left to right, in the operator's words. */
 const CAM_POSITION = ['Left', 'Centre-left', 'Centre-right', 'Right'] as const;
 
+/** What the ready bar reads from the device store. */
+type ReadinessFields = Pick<DeviceState, 'cameras' | 'storage' | 'power'>;
+
 /** The ready bar's verdict: what is wrong, and how badly. */
-export function readiness(state: DeviceState): { issues: string[]; severity: 'ok' | 'warn' | 'err' } {
+export function readiness(state: ReadinessFields): { issues: string[]; severity: 'ok' | 'warn' | 'err' } {
   const { cameras, storage, power } = state;
   const issues: string[] = [];
   for (const cam of cameras) {
@@ -50,18 +55,44 @@ export function readiness(state: DeviceState): { issues: string[]; severity: 'ok
   return { issues, severity };
 }
 
-function StatusSection() {
-  const state = useDeviceStore();
-  if (!state.info) return null;
+export interface StatusBar {
+  severity: 'ok' | 'warn' | 'err';
+  headline: string;
+  /** One line beside the headline, when there is no issue list. */
+  note: string | null;
+  issues: string[];
+}
+
+/**
+ * What the STATUS bar says. The stored camera state is only a verdict while
+ * the camera is answering and nothing is being written to it: during an
+ * update or a restart, or after a read timed out, READY / NOTHING TO FIX was
+ * the last good poll talking.
+ */
+export function statusBar(state: ReadinessFields, phase: ConnectionPhase, unanswered: number): StatusBar {
+  if (phase === 'updating') return { severity: 'warn', headline: 'UPDATING', note: 'KEEP USB CONNECTED', issues: [] };
+  if (phase === 'reconnecting') return { severity: 'warn', headline: 'KINO IS RESTARTING', note: 'RECONNECTS ON ITS OWN', issues: [] };
+  if (unanswered > 0) return { severity: 'warn', headline: 'KINO NOT ANSWERING', note: 'CHECKING…', issues: [] };
   const { issues, severity } = readiness(state);
+  return severity === 'ok'
+    ? { severity, headline: 'KINO IS READY', note: 'NOTHING TO FIX', issues }
+    : { severity, headline: 'NEEDS ATTENTION', note: null, issues };
+}
+
+function StatusSection() {
+  const state = useDeviceFields('info', 'cameras', 'storage', 'power');
+  const phase = useConnectionStore((s) => s.phase);
+  const unanswered = usePollStore((s) => s.poll.unanswered);
+  if (!state.info) return null;
+  const { issues, severity, headline, note } = statusBar(state, phase, unanswered);
   return (
     <div className={`readybar readybar--${severity}`} role="status">
       <span className="readybar-state">
-        <Led state={severity === 'ok' ? 'ok' : severity === 'warn' ? 'warn' : 'err'} label="" />
-        {severity === 'ok' ? 'KINO IS READY' : 'NEEDS ATTENTION'}
+        <Led state={severity} label="" />
+        {headline}
       </span>
-      {severity === 'ok' ? (
-        <span className="readybar-issues">NOTHING TO FIX</span>
+      {note !== null ? (
+        <span className="readybar-issues">{note}</span>
       ) : (
         <ul className="readybar-list">
           {issues.map((issue) => (
@@ -74,7 +105,7 @@ function StatusSection() {
 }
 
 function NextShotSection() {
-  const state = useDeviceStore();
+  const state = useDeviceFields('info', 'config', 'factoryRecipes', 'customRecipes');
   const { info, config } = state;
   if (!info) return null;
   return (
@@ -89,7 +120,7 @@ function NextShotSection() {
 }
 
 function CamerasSection() {
-  const state = useDeviceStore();
+  const state = useDeviceFields('info', 'cameras', 'stats');
   const [camTestBusy, setCamTestBusy] = useState<string | null>(null);
   const [camTestResults, setCamTestResults] = useState<Record<string, string>>({});
 
@@ -153,7 +184,7 @@ function CamerasSection() {
 }
 
 function SupplySection() {
-  const state = useDeviceStore();
+  const state = useDeviceFields('info', 'power', 'storage', 'network', 'roll', 'capabilities', 'capabilitiesState');
   const { info, power, storage, capabilities, network, roll } = state;
   if (!info) return null;
   const supply = supplyRows({

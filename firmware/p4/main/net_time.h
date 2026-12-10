@@ -30,10 +30,16 @@ void net_time_start(void);
 /** An address has arrived. Kick a sync, or restart one after a reconnect. */
 void net_time_sync_now(void);
 
+/** Stop SNTP once it has answered. The answer arrives on lwIP's own thread,
+ * which cannot stop the client it is running inside; a task calls this at
+ * about 1 Hz (the c6link supervisor). Returns at once when nothing is owed. */
+void net_time_poll(void);
+
 #else /* !KINO_RADIO */
 
 static inline void net_time_start(void) {}
 static inline void net_time_sync_now(void) {}
+static inline void net_time_poll(void) {}
 
 #endif /* KINO_RADIO */
 

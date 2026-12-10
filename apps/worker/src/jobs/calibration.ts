@@ -17,7 +17,7 @@ import type { CaptureRow } from './capture';
  * mechanical state the old capture may not have had.
  */
 
-/** Alignment bounds, from docs/audit/CALIBRATION.md: offsets are clamped to
+/** Alignment bounds, from docs/reference/CALIBRATION.md: offsets are clamped to
  * ±20 px / ±2° everywhere they are edited, so anything the wire delivers
  * outside that is clamped back rather than trusted. */
 const MAX_OFFSET_PX = 20;

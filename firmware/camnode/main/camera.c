@@ -351,10 +351,17 @@ esp_err_t camsensor_lock_loop(const camsensor_loop_t *in) {
   ok &= wr(s, 0x3403, in->awb_g & 0xff);
   ok &= wr(s, 0x3404, (in->awb_b >> 8) & 0x0f);
   ok &= wr(s, 0x3405, in->awb_b & 0xff);
+  if (!ok) {
+    /* Half a lock is manual exposure on a mix of old and new values. Back to
+     * automatic, which also stamps the change so the next photograph waits a
+     * frame for it. */
+    ESP_LOGW(TAG, "loop lock: a register write did not answer; loops back to automatic");
+    (void)camsensor_unlock_loop();
+    return ESP_FAIL;
+  }
   s_loop_locked = true;
   s_loop_changed_us = esp_timer_get_time();
-  if (!ok) ESP_LOGW(TAG, "loop lock: a register write did not answer");
-  return ok ? ESP_OK : ESP_FAIL;
+  return ESP_OK;
 }
 
 esp_err_t camsensor_unlock_loop(void) {
@@ -419,14 +426,17 @@ static esp_err_t apply_quality(void) {
   int quality = s_quality_asked + (s_framesize > FRAMESIZE_VGA ? s_quality_coarser : 0);
   if (quality < 5) quality = 5;
   if (quality > 63) quality = 63;
-  s_applied.has_quality = true;
-  s_applied.quality = s_quality_asked;
   /* Already there: writing it again is a register transaction the viewfinder
    * would pay on every frame for no change in the picture. */
-  if (quality == s_quality) return ESP_OK;
-  if (sensor->set_quality(sensor, quality) != 0) return ESP_FAIL;
-  s_encode_changed_us = esp_timer_get_time();
-  s_quality = quality;
+  if (quality != s_quality) {
+    if (sensor->set_quality(sensor, quality) != 0) return ESP_FAIL;
+    s_encode_changed_us = esp_timer_get_time();
+    s_quality = quality;
+  }
+  /* Recorded once the register holds it, not before: a refused write leaves
+   * the last applied value standing, which is the rule s_applied states. */
+  s_applied.has_quality = true;
+  s_applied.quality = s_quality_asked;
   return ESP_OK;
 }
 
@@ -533,13 +543,10 @@ static int gainceiling_raw_for_sensor(int pid, int factor, int *snapped) {
   return (int)(GAINCEILING_2X + best);
 }
 
-esp_err_t camsensor_apply(const camsensor_settings_t *in, camsensor_settings_t *applied) {
+esp_err_t camsensor_apply(const camsensor_settings_t *in) {
   sensor_t *sensor = esp_camera_sensor_get();
   if (sensor == NULL) return ESP_ERR_INVALID_STATE;
-  if (in == NULL) {
-    if (applied != NULL) *applied = s_applied;
-    return ESP_OK;
-  }
+  if (in == NULL) return ESP_ERR_INVALID_ARG;
 
   /* Each knob: clamp, write, and only then record. A setter that returns
    * non-zero leaves the previous last-applied value in place - the sensor did
@@ -592,7 +599,6 @@ esp_err_t camsensor_apply(const camsensor_settings_t *in, camsensor_settings_t *
     }
   }
 
-  if (applied != NULL) *applied = s_applied;
   return ESP_OK;
 }
 
@@ -760,45 +766,55 @@ static uint32_t s_fetch_discards;
 
 uint32_t camsensor_fetch_discards(void) { return s_fetch_discards; }
 
-size_t camsensor_frame_capacity(void) { return (size_t)CONFIG_CAMERA_JPEG_MODE_FRAME_SIZE; }
+/*
+ * How long before the deadline a preview wait stops blocking in the driver
+ * and watches the queue instead. See camsensor_capture_by().
+ */
+#define FRAME_WATCH_MS 200
 
-camera_fb_t *camsensor_capture(uint32_t *duration_ms, camsensor_timing_t *timing) {
-  /* The driver's own ceiling, for the callers that have no deadline of their
-   * own. A capture always has one - see camsensor_capture_by(). */
-  return camsensor_capture_by(esp_timer_get_time() + 4000 * 1000, duration_ms, timing);
-}
-
-camera_fb_t *camsensor_capture_by(int64_t deadline_us, uint32_t *duration_ms,
+camera_fb_t *camsensor_capture_by(int64_t deadline_us, bool watch_queue, uint32_t *duration_ms,
                                   camsensor_timing_t *timing) {
   const int64_t start = esp_timer_get_time();
+  camera_fb_t *fb = NULL;
   /*
-   * Wait for a frame to be queued rather than inside the fetch.
+   * Block in the driver while nothing is queued.
    *
-   * esp_camera_available_frames() is the same question camsensor_discard_queued
-   * asks. Once it is true the fetch returns at once, so the only waiting
-   * happens here, where the deadline can be seen. 5 ms steps: the sensor's
-   * frame period is about 112 ms, so this costs at most a couple of percent of
-   * one and never misses a frame by more than that.
+   * This was a poll of esp_camera_available_frames() with vTaskDelay(
+   * pdMS_TO_TICKS(5)) between looks, and at CONFIG_FREERTOS_HZ=100 that is
+   * zero ticks: the poll never slept, and a sensor with no frame coming held
+   * a core at priority 10 for the whole capture budget. cam_take() sleeps on
+   * the frame queue and returns as the frame lands.
+   *
+   * It cannot have the whole wait. Its NULL does not say whether frames came
+   * and were cut (it keeps those and waits on, #274) or none came at all,
+   * and the capture handler needs to know which. So the last FRAME_WATCH_MS
+   * before the deadline go to the queue: a frame seen queued there and then
+   * not handed over is a discard, as it always was.
+   *
+   * A photograph watches the whole wait (watch_queue). Its slice is 450 ms,
+   * and a dark frame period passes 200 ms (#274), so cut frames landed only
+   * in the blocking part, were never counted, and the capture ended
+   * HARDWARE_ERROR instead of going coarser. The watch costs at most one
+   * tick of latency per frame.
    */
-  while (!esp_camera_available_frames()) {
-    if (esp_timer_get_time() >= deadline_us) {
-      const int64_t gave_up = esp_timer_get_time();
-      if (duration_ms != NULL) *duration_ms = (uint32_t)((gave_up - start) / 1000);
-      if (timing != NULL) {
-        timing->duration_ms = (uint32_t)((gave_up - start) / 1000);
-        timing->fb_get_start_us = start;
-        timing->fb_get_end_us = gave_up;
-        timing->fb_get_us = gave_up - start;
-        timing->frame_start_us = 0;
-      }
-      return NULL;
-    }
-    vTaskDelay(pdMS_TO_TICKS(5));
+  if (!watch_queue && !esp_camera_available_frames()) {
+    const int64_t block_ms = (deadline_us - start) / 1000 - FRAME_WATCH_MS;
+    if (block_ms >= 10) fb = fetch_within_ms(block_ms);
   }
-  camera_fb_t *fb = fetch_within_ms((deadline_us - esp_timer_get_time()) / 1000);
-  /* A frame was queued and the driver handed nothing back: it threw the
-   * frame away inside the fetch. See camsensor_fetch_discards(). */
-  if (fb == NULL) s_fetch_discards++;
+  if (fb == NULL) {
+    /* One tick a look: a real sleep, 10 ms on this build. */
+    bool queued = esp_camera_available_frames();
+    while (!queued && esp_timer_get_time() < deadline_us) {
+      vTaskDelay(1);
+      queued = esp_camera_available_frames();
+    }
+    if (queued) {
+      fb = fetch_within_ms((deadline_us - esp_timer_get_time()) / 1000);
+      /* A frame was queued and the driver handed nothing back: it threw the
+       * frame away inside the fetch. See camsensor_fetch_discards(). */
+      if (fb == NULL) s_fetch_discards++;
+    }
+  }
   const int64_t end = esp_timer_get_time();
   if (duration_ms != NULL) *duration_ms = (uint32_t)((end - start) / 1000);
   if (timing != NULL) {

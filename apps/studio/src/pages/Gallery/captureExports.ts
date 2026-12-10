@@ -7,7 +7,6 @@ import type { CaptureInfo } from '@kino/kdp';
 import { buildZip } from '../../utils/zip';
 import { encodeGif } from '../../utils/gif';
 import type { GifFrame } from '../../utils/gif';
-import { encodeWiggleMp4 } from '../../utils/mp4';
 import { buildAlignedFrames } from '../../utils/wiggleRender';
 import type { CamOffset } from '../../utils/wiggleRender';
 import { bounceSequence } from '../../utils/bounce';
@@ -18,14 +17,7 @@ export { bounceSequence } from '../../utils/bounce';
 
 export type FrameSource = HTMLImageElement | HTMLCanvasElement;
 
-export function saveBlob(name: string, blob: Blob) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 5000);
-}
+export { downloadBlob as saveBlob, savedLine } from '../../utils/download';
 
 export async function loadFrameImages(frames: CaptureFrame[]): Promise<HTMLImageElement[]> {
   return Promise.all(
@@ -70,7 +62,9 @@ export function buildGifBytes(sources: FrameSource[], fps: number): Uint8Array {
   return encodeGif(w, h, gifFrames);
 }
 
-export function buildMp4Bytes(sources: FrameSource[], fps: number): Promise<Uint8Array> {
+export async function buildMp4Bytes(sources: FrameSource[], fps: number): Promise<Uint8Array> {
+  // The encoder and mp4-muxer load on the first MP4 save, not at startup.
+  const { encodeWiggleMp4 } = await import('../../utils/mp4');
   return encodeWiggleMp4(sources, fps);
 }
 

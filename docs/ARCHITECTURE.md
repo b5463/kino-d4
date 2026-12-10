@@ -27,7 +27,6 @@ flowchart TB
     API --> Redis[("Redis events")]
     API --> S3[("S3 originals + derivatives")]
     API -->|SSE| Roll["KINO Roll clients"]
-    Twin["KINO Twin"] -.->|"virtual transport, same KDP"| Studio
 ```
 
 ## Local device path
@@ -41,11 +40,11 @@ Studio page
   → device service
   → KinoProtocolClient
   → Transport
-  → SerialTransport or simulator transport
+  → SerialTransport (MockTransport in tests)
   → KDP frame
 ```
 
-This seam keeps the future Twin honest. A simulated device must obey the same framing, sequence IDs, timeouts, jobs, and capabilities as physical hardware.
+This seam holds the test device to the protocol. `MockKinoDevice` must obey the same framing, sequence IDs, timeouts, jobs, and capabilities as physical hardware.
 
 ## Shared package ownership
 
@@ -103,7 +102,7 @@ apps/
   studio/              React device workbench
   worker/              BullMQ media workers: derivatives, recaps, exports, purge
   roll-web/            public Roll guest PWA and host dashboard
-  twin/                KINO Twin 3D assembly, simulation, and measurement
+  prusa-print-98/      KINO Print (`@kino/print`): Electron app that streams G-code to an MK3S
 packages/
   kdp/                 protocol implementation
   schemas/             portable document schemas
@@ -111,19 +110,20 @@ packages/
   design-system/       shared tokens and accessible primitives
   media/               wiggle frame sequencing shared by web and worker
   hardware-profiles/   versioned D4 geometry, nets, GPIO map
-  simulator-engine/    boot, capture choreography, power/thermal models, replay
-  three-assets/        parametric 3D component builders
+  simulator-engine/    bus and battery power model (Studio's power-load bench)
 firmware/              ESP-IDF firmware: P4 main controller, XIAO camera node, portable KDP C core
 firmware-contract/     firmware-facing contract
 infra/                 dev/staging/production compose, backup and drill scripts
-kino_dev_spec_pack/    product specifications
-kino_twin_spec/        digital-twin specification and source data
-docs/                  maintained guides, audits, historical plans
-archive/               retained recovery material
+docs/specs/platform/   product specifications
+docs/specs/twin/       component manifest and dimension source notes
+docs/                  maintained guides, reference pages, audits, historical plans
+hardware/              boards, printed bodies, BOM, change notices: start at hardware/README.md
+scripts/               gates (check-*.mjs), bench tools (kino-*.mjs), dev and release helpers
+tools/                 one-off generators for firmware headers: brand marks and fonts baked to C arrays (mkbitmap, mkmask, mklogo, mkfont, subset-font)
 ```
 
 ## Current implementation line
 
-The main branch contains Studio, the full Roll backend and workers, the public Roll client, KINO Twin, shared contracts, production/staging infrastructure with tested backup and restore, and broad tests. All of it runs against the simulated device. The D4-V1 firmware now also lives here (`firmware/`): the P4 and camera-node applications build clean in CI and implement the Milestone 1B single-camera surface, but nothing has run on physical hardware — `firmware/HARDWARE_VALIDATION.md` records what the bench has actually proven (currently nothing), and measured hardware dimensions remain outstanding. Hardware-gated acceptance items are marked as such where they appear.
+What runs today, on the simulator and on the bench camera, is in the [README build status](../README.md#build-status). What the bench has measured is in [`firmware/HARDWARE_VALIDATION.md`](../firmware/HARDWARE_VALIDATION.md). Hardware-gated acceptance items are marked as such where they appear.
 
 For exact protocol authority, start at [the firmware contract](../firmware-contract/README.md). For the hardware boundary, read [the hardware reference](HARDWARE.md).

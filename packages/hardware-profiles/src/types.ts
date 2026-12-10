@@ -70,6 +70,8 @@ export const instanceDef = z.object({
 });
 export type InstanceDef = z.infer<typeof instanceDef>;
 
+const powerLoad = z.object({ amps: z.number(), tag: z.enum(PROVENANCE_TAGS), note: z.string().optional() });
+
 export const powerProfile = z.object({
   battery: z.object({
     nominalV: z.number(),
@@ -85,7 +87,19 @@ export const powerProfile = z.object({
     /** Converter power class in watts (SW6106: 18 W). Optional — older profiles predate it. */
     classW: z.object({ value: z.number(), tag: z.enum(PROVENANCE_TAGS) }).optional(),
   }),
-  loads: z.record(z.object({ amps: z.number(), tag: z.enum(PROVENANCE_TAGS), note: z.string().optional() })),
+  // The power model reads these seven by name; a pack missing one must fail
+  // here, not at the first power sample. Extra loads stay allowed.
+  loads: z
+    .object({
+      p4Display: powerLoad,
+      camIdle: powerLoad,
+      camActive: powerLoad,
+      wifiTx: powerLoad,
+      flash350: powerLoad,
+      flash500: powerLoad,
+      flash650: powerLoad,
+    })
+    .catchall(powerLoad),
   fuse: z.object({ ratingA: z.number(), type: z.literal('fast') }),
 });
 export type PowerProfile = z.infer<typeof powerProfile>;
@@ -93,7 +107,7 @@ export type PowerProfile = z.infer<typeof powerProfile>;
 /**
  * A selectable non-production power pack (audit #63). `experimental` is a
  * literal `true` so a "production alternate" is unrepresentable — the only
- * production pack is the top-level `power` block. The Twin never defaults to
+ * production pack is the top-level `power` block. Nothing defaults to
  * one of these; a client must select it by id.
  */
 export const alternatePowerEntry = z.object({
@@ -161,7 +175,7 @@ export const hardwareProfile = defineSchema({
   }).superRefine((doc, ctx) => {
     // Referential integrity (audit #146, TW-2): a net naming a dropped
     // instance, or an instance naming a dropped component, used to survive
-    // parsing and crash at render time in whichever Twin call site touched it
+    // parsing and crash at render time in whichever call site touched it
     // first. An edited profile must fail HERE, at load, with the id named.
     const componentIds = new Set(doc.components.map((c) => c.id));
     const instanceIds = new Set(doc.instances.map((i) => i.id));

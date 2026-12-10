@@ -116,7 +116,7 @@ typedef struct {
    * than these additions omits them.
    *
    * These exist for the stale-frame question in
-   * firmware/SYNC_FEASIBILITY.md. With fb_count=1 the driver captures one
+   * firmware/docs/history/SYNC_FEASIBILITY.md. With fb_count=1 the driver captures one
    * frame after a release and then stalls, so a later capture can return that
    * already-queued frame instantly: a photograph of the moment after the
    * PREVIOUS readout rather than of the shutter.
@@ -244,6 +244,30 @@ void camlink_note_retry_ch(int cam);
  */
 esp_err_t camlink_release_held_ch(int cam, uint32_t timeout_ms);
 
+/* What a node holds, asked after a CAPTURE whose reply never decoded. */
+typedef struct {
+  bool held;          /* the node has a frame in its buffer */
+  uint32_t frame_id;  /* that frame's id */
+  uint32_t size;      /* and its length in bytes */
+  bool has_seq;       /* the node named the CAPTURE that made it (0.4.79 node) */
+  uint32_t frame_seq; /* that CAPTURE's seq */
+  uint32_t want_seq;  /* the seq of the last CAPTURE this body sent */
+  char crc32[12];     /* the node's CRC-32 of the frame, "" when not reported */
+  bool frame_fresh;   /* the node's freshness verdict for the frame */
+} camlink_held_t;
+
+/**
+ * Ask the node which frame it holds (NL_CMD_STATUS frameId, frameSize,
+ * frameSeq, frameCrc, frameFresh), up to `attempts` times.
+ *
+ * A CAPTURE reply is about 400 bytes and travels once. When the body's UART
+ * drops bytes out of it, the node has still exposed and still holds the
+ * frame. STATUS repeats what the reply carried and names the CAPTURE seq that
+ * made the frame, so the caller can refuse any other frame (a finder frame
+ * whose own reply was lost, or one from before a node restart).
+ */
+esp_err_t camlink_held_frame_ch(int cam, uint32_t timeout_ms, int attempts, camlink_held_t *out);
+
 esp_err_t camlink_init(void);
 
 /*
@@ -311,6 +335,14 @@ void camlink_bank_on(void);
  */
 void camlink_set_wanted_baud(uint32_t baud);
 uint32_t camlink_wanted_baud(void);
+
+/**
+ * True once, after boot, the link rate is settled and every channel has been
+ * greeted at least once (main.c cam_probe_task). Before that a camera that is
+ * fitted and fine can still read offline, and a shot would leave it out.
+ */
+bool camlink_boot_ready(void);
+void camlink_set_boot_ready(void);
 esp_err_t camlink_recover_ch(int cam);
 
 /** What the channel is running at now. 0 for an invalid cam. */
@@ -396,17 +428,10 @@ esp_err_t camlink_fw_abort_ch(int cam);
 
 void camlink_get_info(camlink_info_t *out);
 void camlink_get_stats(camlink_stats_t *out);
-void camlink_reset_stats(void);
 
 /** Ping the node and refresh identity. Marks the node online/offline. */
 esp_err_t camlink_hello(void);
-/** Round-trip a STATUS request; refreshes state. Cheap link-health probe. */
-esp_err_t camlink_ping(uint32_t *rtt_ms);
 esp_err_t camlink_capture(const char *resolution, int jpeg_quality,
                           camlink_capture_result_t *out);
-/** Reads up to `want` bytes at `offset`; short reads past EOF are normal. */
-esp_err_t camlink_read(uint32_t frame_id, uint32_t offset, uint8_t *buf, size_t want,
-                       size_t *got);
-esp_err_t camlink_release(uint32_t frame_id);
 
 #endif

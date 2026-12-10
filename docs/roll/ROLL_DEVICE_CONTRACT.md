@@ -2,7 +2,7 @@
 
 What physical D4 firmware implements to upload captures directly to KINO Roll. Implemented and proven on hardware since firmware 0.4.4 (first photographs on a real backend) and 0.4.36 (automatic drain of 166 captures after an outage); the reference implementation is `firmware/p4/main/upload_queue.c`, `roll_api.c`, `roll_queue.c`. The paragraph that stood here until 2026-09-05 described the 0.1.0 firmware with no network stack; that firmware is history.
 
-Until that milestone, the Twin development bridge (`apps/twin/src/roll/bridge.ts`) implements this exact contract in the browser, against the real API. The `infra/scripts/test-uploader.ts` and `infra/scripts/party-sim.ts` scripts implement it from Node. All three exist so the firmware team inherits a proven wire contract, not a design document.
+The `infra/scripts/test-uploader.ts` and `infra/scripts/party-sim.ts` scripts implement this contract from Node, against the real API. They exist so the firmware team inherits a proven wire contract, not a design document.
 
 Normative sources, in order: `apps/api/src/routes/device-captures.ts`, `device-rolls.ts`, `studio-devices.ts`; `packages/schemas/src/media.ts` (`kino.capture`, `ASSET_ROLES`, `CAPTURE_STATUSES`).
 
@@ -84,11 +84,12 @@ Every row is verified against both sides: the status and code are as `apps/api/s
 | Response | Where it comes from | Device action |
 |---|---|---|
 | 401 / 403 `DEVICE_NOT_IN_ROLL` | any device call | **Halt the queue** and surface it on the display. Credentials or association are wrong; retrying cannot help, and every other job would fail identically. Jobs keep the state they had. |
-| 400 `INVALID_CAPTURE`, `INVALID_PART_NUMBER`, `EMPTY_PART`, `NO_PARTS` | capture create, part PUT, upload complete | **Park.** A malformed request produces the same answer every time. |
+| 403 `DEVICE_NOT_CAPTURE_OWNER` | asset init, part PUT, upload complete | **Park** that job; the queue keeps running. The capture was created by another camera, for example a card moved between two cameras on the same roll. Halts the whole queue on firmware before 0.4.76. |
+| 400 `INVALID_CAPTURE`, `INVALID_PART_NUMBER`, `EMPTY_PART`, `NO_PARTS`, `FRAME_INDEX_OUT_OF_RANGE` | capture create, asset init, part PUT, upload complete | **Park.** A malformed request produces the same answer every time. `FRAME_INDEX_OUT_OF_RANGE`: a frame index past the capture's frame count. |
 | 404 `CAPTURE_NOT_FOUND` / `UPLOAD_NOT_FOUND` | any call addressed by id | **Park.** The server-side object is gone. |
 | 409 `UPLOAD_IN_PROGRESS` | asset init | **Retry** init after backoff. Another init for the same asset is in flight; the retry finds its session and resumes it. |
 | 409 `UPLOAD_NOT_OPEN` | part PUT, upload complete | **Re-init the asset**, at once and without backoff. The session is `complete`, `aborted`, or its storage-side multipart was swept after 24 hours; repeating the step gets the same 409 forever, so the camera goes back to `init`. A session that was genuinely finished answers the re-init with `alreadyComplete` and the step succeeds immediately; a swept one is re-opened by the server against the same session row. Bounded by `RQ_MAX_REREADS` (2), then the job parks. Until firmware 0.4.51 this was classified as a plain retry, so the job burned all 12 attempts on a dead upload id before parking. Asset init never emits this code — the only 409 it can answer is `UPLOAD_IN_PROGRESS` (`apps/api/src/routes/device-captures.ts`), and the two need opposite cures. |
-| 409 `ROLL_CLOSED` | capture create, asset init | **Retry** after backoff, then park after 12 attempts. This is honest but not efficient — a closed roll does not reopen on its own — and it stays a retry deliberately: the camera cannot tell a roll the host closed from one the host is about to reopen, and parking every queued job on the first 409 would need an operator to retry each of them by hand. The roll is no longer `live`. Uploads to it do not resume by themselves; the host has to reopen the roll. |
+| 409 `ROLL_CLOSED` | capture create, asset init | **Retry** after backoff, then park after 12 attempts. This is correct but not efficient — a closed roll does not reopen on its own — and it stays a retry deliberately: the camera cannot tell a roll the host closed from one the host is about to reopen, and parking every queued job on the first 409 would need an operator to retry each of them by hand. The roll is no longer `live`. Uploads to it do not resume by themselves; the host has to reopen the roll. |
 | 413 `PART_TOO_LARGE` | part PUT | **Park.** The part exceeded `partSize` (5 MiB). Fastify's `bodyLimit` rejects it before the handler in most cases; the handler's own check answers the same status and code if the two numbers ever drift. |
 | 413 `UPLOAD_TOO_LARGE` | part PUT | **Park.** The parts so far exceed the `bytes` declared at init. The message carries both numbers, because a camera correcting its own bookkeeping needs to know which of the two was wrong. |
 | 415 `EXPECTED_OCTET_STREAM` | part PUT | **Park.** The part body did not arrive as `application/octet-stream`, so the server never got a buffer. This is a firmware bug in the request, not a fault of the file, and it will not clear on a retry. |
@@ -102,4 +103,4 @@ A parked job is not a lost photograph. The original is on the SD card, the job s
 
 ## Acceptance for the firmware milestone
 
-The physical firmware replaces the Twin bridge in `docs/roll/ROLL_GUEST_ACCEPTANCE_TESTS.md` without any Roll or API change, and passes the outage drill: two captures taken while the server is down appear exactly once each after it returns.
+The physical firmware is the camera in `docs/roll/ROLL_GUEST_ACCEPTANCE_TESTS.md` without any Roll or API change, and passes the outage drill: two captures taken while the server is down appear exactly once each after it returns.

@@ -14,21 +14,31 @@ import { useConnectionStore } from '../state/connectionStore';
 import { supports, supportsRollUpload, useDeviceStore } from '../state/deviceStore';
 import { usePrefs, setDensity, setDeveloperMode } from '../state/prefs';
 import { emitUi } from '../state/uiBus';
+import { setDeveloperShell, wantsService } from './shell';
 import { useNavRequest } from '../state/navRequest';
 import { blockedBy } from '../state/deviceBusy';
 import { useDraftStore } from '../state/draftStore';
 import { connectSerial, disconnect, rebootAndReconnect, refreshAll } from './session';
+import { useSerialWatch } from '../customer/useSerialWatch';
 import { ShootPage } from '../pages/Shoot/ShootPage';
 import { WigglePage } from '../pages/Wiggle/WigglePage';
 import { QuadPage } from '../pages/Quad/QuadPage';
-import { LooksPage } from '../pages/Looks/LooksPage';
-import { CalibrationPage } from '../pages/Calibration/CalibrationPage';
-import { GalleryPage } from '../pages/Gallery/GalleryPage';
 import { RollPage } from '../pages/Roll/RollPage';
 import { DevicePage } from '../pages/Device/DevicePage';
-import { UpdatesPage } from '../pages/Updates/UpdatesPage';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { APP_VERSION } from './version';
+
+/**
+ * Sections nobody needs before the first photograph: the gallery and its
+ * exporters, the look editor, calibration and the firmware updater. Loaded
+ * when opened, under the same Suspense as the developer sections.
+ */
+const GalleryPage = lazy(() => import('../pages/Gallery/GalleryPage').then((m) => ({ default: m.GalleryPage })));
+const LooksPage = lazy(() => import('../pages/Looks/LooksPage').then((m) => ({ default: m.LooksPage })));
+const CalibrationPage = lazy(() =>
+  import('../pages/Calibration/CalibrationPage').then((m) => ({ default: m.CalibrationPage })),
+);
+const UpdatesPage = lazy(() => import('../pages/Updates/UpdatesPage').then((m) => ({ default: m.UpdatesPage })));
 
 /**
  * Developer-only sections, split out of the first load.
@@ -100,6 +110,10 @@ export function App() {
   const dirtyDrafts = useDraftStore((s) => s.dirty);
   const workRef = useRef<HTMLElement>(null);
   const syncRef = useRef<() => void>(() => {});
+
+  // A granted port that reappears after HARDWARE ERROR or RECOVERY is
+  // reconnected without a click, the same as in the customer shell.
+  useSerialWatch();
 
   // A readout in one section linking to the section that measured it. The
   // target page reads the `tab` out of the same request.
@@ -230,7 +244,14 @@ export function App() {
   const gear: MenuCommand[] = [
     { label: 'Compact Density', checked: density === 'compact', action: () => setDensity('compact') },
     { label: 'Comfortable Density', checked: density === 'comfortable', action: () => setDensity('comfortable') },
+    // The bench pages inside this shell. Not the switch that opened this
+    // shell: that one is Simple View, below.
     { label: 'Developer Mode', separatorAbove: true, checked: developerMode, action: () => setDeveloperMode(!developerMode) },
+    // Back to the shell a plain visit opens. A page load; Service has its
+    // own way back in the band, so the item is left out there.
+    ...(wantsService(window.location.pathname, window.location.search)
+      ? []
+      : [{ label: 'Simple View', separatorAbove: true, action: () => setDeveloperShell(false) }]),
     { label: 'About KINO Studio…', separatorAbove: true, action: () => setAboutOpen(true) },
   ];
 

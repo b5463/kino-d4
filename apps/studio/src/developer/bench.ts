@@ -1,6 +1,6 @@
 // The hardware worksheet (issue #93): every task that needs physical
 // hardware, in one place, so the software backlog can close. Stage
-// checklists mirror firmware/BENCH_M1B.md; measurement tasks derive from
+// checklists mirror firmware/docs/history/BENCH_M1B.md; measurement tasks derive from
 // the hardware-profile DATA (a recorded measurement removes its own row);
 // acceptance items carry the issue that tracks them. Checks persist
 // locally, one record per build, exportable like the bring-up record.
@@ -30,7 +30,7 @@ function jp1Pin(fn: string, profile: HardwareProfile = D4_V1): string {
   return `${slot.gpio} (JP1 pin ${slot.pin})`;
 }
 
-/** firmware/BENCH_M1B.md stages A–E, one row per numbered step. */
+/** firmware/docs/history/BENCH_M1B.md stages A–E, one row per numbered step. */
 export const BENCH_STAGES: BenchStage[] = [
   {
     title: 'A — P4 ONLY',
@@ -96,11 +96,9 @@ export interface AcceptanceItem extends BenchItem {
 /** Hardware-gated acceptance work beyond the M1B bench run. */
 export const ACCEPTANCE_ITEMS: AcceptanceItem[] = [
   { id: 'hw-validation', text: 'HARDWARE_VALIDATION.md updated from GET_HW_VALIDATION after every stage', issue: 66 },
-  { id: 'walk-46', text: 'Studio+Twin §46 acceptance walk performed by a human', issue: 72 },
   { id: 'gpio-lock', text: 'GPIO map validated on the delivered board and locked (Bring-Up wiring record → board_d4v1.h + profile gpio)', issue: 2 },
   { id: 'power-records', text: 'USB-C bus power, UART, and timing results measured and recorded', issue: 4 },
-  { id: 'geometry', text: 'Provisional geometry replaced with measured components (Twin PARTS measured overrides → d4-v1.json)', issue: 1 },
-  { id: 'twin-measured', text: 'Twin rebuilt from measured D4-V1 geometry, shells re-enter clearance checking', issue: 11 },
+  { id: 'geometry', text: 'Provisional geometry replaced with measured components (measured values → d4-v1.json)', issue: 1 },
   { id: 'recovery-proof', text: 'Recovery paths (ROM loader, reboot, factory reset) proven on real hardware', issue: 6 },
   { id: 'kdp-decisions', text: 'KDP decisions that need physical firmware resolved and recorded in the contract', issue: 5 },
   { id: 'full-bringup', text: 'Complete four-node D4-V1 bring-up sequence (Milestone 2)', issue: 3 },
@@ -155,9 +153,7 @@ export function measurementTasks(profile: HardwareProfile = D4_V1): MeasurementT
         id: `dims-${component.id}`,
         task: `Measure ${component.name} (${component.id}) dimensions`,
         current: `${source.kind} ${fmt(source.sizeMm)} mm${source.note ? ` — ${source.note}` : ''}`,
-        // The Twin's PARTS tree opens MEASURE ACTUAL PART on a component;
-        // SAVE MEASUREMENT stores the measured override.
-        recordIn: 'Twin PARTS → MEASURE ACTUAL PART (measured override), then d4-v1.json',
+        recordIn: 'd4-v1.json component sources (kind MEASURED)',
       });
     }
   }

@@ -5,6 +5,7 @@ import { Button } from '../../components/Button';
 import { useConnectionStore } from '../../state/connectionStore';
 import { supports, supportsRollUpload, useDeviceStore } from '../../state/deviceStore';
 import { getDevice, onCaptureEvent } from '../../app/session';
+import { readCardIndex, singleFlight } from '../../device/cardIndex';
 import { getThumbUrl, dropThumb } from '../../device/media';
 import { useTetherStore, startTether, stopTether } from '../../device/tether';
 import type { CaptureSummary } from '@kino/kdp';
@@ -71,29 +72,18 @@ export function GalleryPage() {
    * `merge` keeps it in place: entries still on the card are refreshed,
    * deleted ones drop out, and arrivals go to the SHOW row.
    */
-  const load = useCallback(async (mode: 'replace' | 'merge', listLimit = listLimitRef.current) => {
+  const walk = useCallback(async ({ mode, listLimit }: { mode: 'replace' | 'merge'; listLimit: number }) => {
     const dev = getDevice();
     if (!dev) return;
     setError(null);
     setIndexBusy(true);
     try {
-      // Paginated: the wire contract never assumes the whole card fits in
-      // one response. Studio pulls pages until the card is covered.
-      const all: CaptureSummary[] = [];
-      let cursor: number | null = 0;
-      let reported: number | null = null;
       // The device declares its own MEDIA_LIST ceiling in `limits`; asking for
       // 100 rows regardless was asking a camera that caps at 50 for a page it
       // is entitled to truncate. Read at call time so `load` keeps its stable
       // identity — it is the dependency of the effect that runs it.
       const limit = galleryPageRequest(useDeviceStore.getState().limits);
-      while (cursor !== null && alive.current) {
-        const chunk = await dev.mediaList({ cursor, limit });
-        if (reported === null) reported = chunk.total;
-        all.push(...chunk.items);
-        cursor = chunk.hasMore ? chunk.nextCursor : null;
-        if (all.length >= listLimit) break;
-      }
+      const { items: all, total: reported } = await readCardIndex(dev, { limit, cap: listLimit, alive: () => alive.current });
       if (!alive.current) return;
       setTotal(reported ?? all.length);
       const shown = capturesRef.current;
@@ -113,6 +103,15 @@ export function GalleryPage() {
       if (alive.current) setIndexBusy(false);
     }
   }, []);
+  // One walk at a time on the link. Calls during a walk fold into one more
+  // after it: a replace outranks a merge, the newest list limit stands.
+  const load = useMemo(() => {
+    const run = singleFlight(walk, (queued, next) => ({
+      mode: queued.mode === 'replace' || next.mode === 'replace' ? ('replace' as const) : ('merge' as const),
+      listLimit: next.listLimit,
+    }));
+    return (mode: 'replace' | 'merge', listLimit = listLimitRef.current) => run({ mode, listLimit });
+  }, [walk]);
 
   useEffect(() => {
     alive.current = true;
@@ -171,7 +170,10 @@ export function GalleryPage() {
       .split(',')
       .filter((id) => !thumbsRef.current[id] && !thumbErrorsRef.current[id] && !inFlight.current.has(id));
     if (need.length === 0) return;
-    need.forEach((id) => inFlight.current.add(id));
+    // The same Set for the life of the page; named here so the cleanup
+    // releases ids from the set this run added them to.
+    const flights = inFlight.current;
+    need.forEach((id) => flights.add(id));
     setThumbBusy((n) => n + need.length);
     const queue = [...need];
     // Paging away used to leave both workers running: they kept pulling
@@ -206,11 +208,10 @@ export function GalleryPage() {
       // Whatever is left in the queue was never started, so no `finally` will
       // ever clear it. Release the ids so this page can be asked for again.
       const abandoned = queue.length;
-      for (const id of queue) inFlight.current.delete(id);
+      for (const id of queue) flights.delete(id);
       queue.length = 0;
       if (abandoned > 0 && alive.current) setThumbBusy((n) => Math.max(0, n - abandoned));
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pageKey, retryTick]);
 
   if (phase !== 'connected' && phase !== 'maintenance') {

@@ -17,7 +17,7 @@ switch on the body with no pin, no route and no stated purpose. It has been
 carried on every revision as a row reading `GPIO_TBD` and nothing has ever
 said what it would switch.
 
-Meanwhile the product decided what it is. `firmware/D4_INTERACTION.md` settles
+Meanwhile the product decided what it is. `firmware/docs/history/D4_INTERACTION.md` settles
 that this camera is passed between guests at a party — strangers, one-handed,
 in a dark room, with no manual — and that the interface therefore splits in
 two: a guest half of four screens that can change nothing, and the owner's

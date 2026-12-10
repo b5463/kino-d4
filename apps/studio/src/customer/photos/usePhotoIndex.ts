@@ -1,12 +1,25 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { create } from 'zustand';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CaptureSummary } from '@kino/kdp';
 import { getDevice, onCaptureEvent } from '../../app/session';
+import { readCardIndex, singleFlight } from '../../device/cardIndex';
 import { useDeviceStore } from '../../state/deviceStore';
 import { galleryPageRequest } from '../../utils/limits';
 import { mergeArrivals } from './photoGroups';
 
 /** How many index rows Studio reads in one visit. Nobody scrolls to card 7,412. */
 export const INDEX_CAP = 5000;
+
+/**
+ * Frames stored, by capture id, for every shot KINO reported short since
+ * Studio opened. The card index carries no frame count, so this is how a
+ * tile is marked before its frames are read.
+ */
+export const usePartialShots = create<Record<string, number>>(() => ({}));
+
+onCaptureEvent((e) => {
+  if (e.status === 'partial' && typeof e.frameCount === 'number') usePartialShots.setState({ [e.id]: e.frameCount });
+});
 
 export interface PhotoIndex {
   /** The list on screen. Null before the first read. */
@@ -31,18 +44,12 @@ export function usePhotoIndex(): PhotoIndex {
   const shownRef = useRef<CaptureSummary[] | null>(null);
   shownRef.current = photos;
 
-  const load = useCallback(async (mode: 'replace' | 'merge') => {
+  const walk = useCallback(async (mode: 'replace' | 'merge') => {
     const dev = getDevice();
     if (!dev) return;
     try {
-      const all: CaptureSummary[] = [];
-      let cursor: number | null = 0;
       const limit = galleryPageRequest(useDeviceStore.getState().limits);
-      while (cursor !== null && alive.current && all.length < INDEX_CAP) {
-        const chunk = await dev.mediaList({ cursor, limit });
-        all.push(...chunk.items);
-        cursor = chunk.hasMore ? chunk.nextCursor : null;
-      }
+      const { items: all } = await readCardIndex(dev, { limit, cap: INDEX_CAP, alive: () => alive.current });
       if (!alive.current) return;
       setError(null);
       const shown = shownRef.current;
@@ -58,6 +65,8 @@ export function usePhotoIndex(): PhotoIndex {
       if (alive.current) setError(err instanceof Error ? err.message : String(err));
     }
   }, []);
+  // One walk at a time on the link; a burst of captures folds into one more.
+  const load = useMemo(() => singleFlight(walk, (a, b) => (a === 'replace' || b === 'replace' ? 'replace' : 'merge')), [walk]);
 
   useEffect(() => {
     alive.current = true;

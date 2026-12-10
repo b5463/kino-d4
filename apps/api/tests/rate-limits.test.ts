@@ -15,8 +15,11 @@ import { auditEvents, devices, rolls } from '../src/db/schema';
 
 const suffix = randomBytes(2).readUInt16BE(0);
 const ip = (offset: number): string => `10.${(suffix >> 8) & 255}.${suffix & 255}.${offset}`;
+// tests/setup-env.ts raises HOST_CREATE_PER_MINUTE for the suites that create
+// rolls in loops. This one runs the shipped limit.
+const { HOST_CREATE_PER_MINUTE: _raised, ...shipped } = loadConfig();
 const app: FastifyInstance = buildServer({
-  ...loadConfig(),
+  ...shipped,
   TRUST_PROXY: true,
   LOG_LEVEL: 'silent',
 });
@@ -35,7 +38,7 @@ beforeAll(async () => app.ready(), 60_000);
 afterAll(async () => app.close(), 60_000);
 
 describe('shared production rate limits', () => {
-  it('limits PIN attempts per address AND roll, not per address alone', async () => {
+  it('limits PIN attempts per address alone, so a fresh slug buys no fresh budget', async () => {
     // Sixty a minute, not five: behind the relay a whole venue is one address,
     // and a crowd typing the right PIN at the doors must not 429 itself.
     await exhaust(
@@ -48,15 +51,21 @@ describe('shared production rate limits', () => {
       RATE_LIMITS.pinAttempt.max,
     );
 
-    // The same address against a DIFFERENT roll still has its full budget: the
-    // key carries the slug, so one roll cannot spend another's.
+    // A DIFFERENT slug from the same address is refused too. Keyed per slug,
+    // each guess at a new slug got a fresh bucket, and the route's
+    // 404 / 400 / 401 was an unmetered slug oracle (audit finding 2).
     const other = await app.inject({
       method: 'POST',
       url: '/api/rolls/RATE02/pin',
       headers: { 'x-forwarded-for': ip(1) },
       payload: { pin: '0000' },
     });
-    expect(other.statusCode).not.toBe(429);
+    expect(other.statusCode).toBe(429);
+    await app.redis.del(
+      guestMissKey(ip(1), 'RATE01'),
+      guestSweepKey(ip(1)),
+      guestMissIndexKey(ip(1)),
+    );
   });
 
   it('limits public guest reads to 300 requests per minute and IP', async () => {
@@ -127,15 +136,44 @@ describe('shared production rate limits', () => {
   it('leaves every other budget where it was', () => {
     expect(RATE_LIMITS.guestRead.max).toBe(300);
     expect(RATE_LIMITS.assetContent.max).toBe(3_000);
-    expect(RATE_LIMITS.pinAttempt.max).toBe(60);
+    expect(RATE_LIMITS.pinAttempt.max).toBe(120);
     expect(RATE_LIMITS.registration.max).toBe(10);
     expect(RATE_LIMITS.deviceJoin.max).toBe(30);
-    expect(RATE_LIMITS.hostCreate.max).toBe(60);
+    expect(RATE_LIMITS.hostCreate.max).toBe(6);
     expect(RATE_LIMITS.deviceCreate.max).toBe(60);
     expect(RATE_LIMITS.deviceRead.max).toBe(120);
     expect(RATE_LIMITS.hostClear.max).toBe(5);
     for (const limit of Object.values(RATE_LIMITS)) {
       expect(limit.timeWindow).toBe('1 minute');
+    }
+  });
+
+  it('limits anonymous roll creation to 6 a minute per address', async () => {
+    const created: string[] = [];
+    const create = async (from: string) => {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/host/rolls',
+        headers: { 'x-forwarded-for': from },
+        payload: { title: `Create limit ${suffix}` },
+      });
+      if (res.statusCode === 201) created.push(res.json<{ rollId: string }>().rollId);
+      return res;
+    };
+    try {
+      for (let n = 1; n <= RATE_LIMITS.hostCreate.max; n += 1) {
+        expect((await create(ip(13))).statusCode, `creation ${n}`).toBe(201);
+      }
+      const limited = await create(ip(13));
+      expect(limited.statusCode).toBe(429);
+      expect(limited.headers['retry-after']).toBeDefined();
+      // Another address has its own six.
+      expect((await create(ip(14))).statusCode).toBe(201);
+    } finally {
+      for (const rollId of created) {
+        await app.db.delete(auditEvents).where(eq(auditEvents.rollId, rollId));
+        await app.db.delete(rolls).where(eq(rolls.id, rollId));
+      }
     }
   });
 

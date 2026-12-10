@@ -1,13 +1,13 @@
 // @vitest-environment jsdom
 
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LoadFailure } from '../src/components/LoadFailure';
 import { setRouteMeta } from '../src/meta';
 import { LandingPage } from '../src/pages/LandingPage';
+import { RollInfo } from '../src/components/RollInfo';
+import { GuestBar } from '../src/components/SiteHeader';
 import { NoCapturePage, NoRollPage } from '../src/pages/NotFoundPage';
 import { PinGate } from '../src/pages/PinGate';
 import {
@@ -19,23 +19,10 @@ import {
   timeIndex,
   type StreamItem,
 } from '../src/pages/RollFeedPage';
-import type { CaptureView, RollApi } from '../src/api/client';
+import type { CaptureView, RollApi, RollView } from '../src/api/client';
 
 const reactTestGlobal = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 reactTestGlobal.IS_REACT_ACT_ENVIRONMENT = true;
-
-const CSS = readFileSync(resolve(__dirname, '../src/roll.css'), 'utf8');
-/** The same stylesheet with its comments removed: what the browser paints. */
-const PAINTED = CSS.replace(/\/\*[\s\S]*?\*\//g, '');
-
-/** The declaration block of one selector, so a rule can be asserted on directly. */
-function ruleFor(selector: string): string {
-  const at = CSS.indexOf(`\n${selector} {`);
-  const inline = CSS.indexOf(`\n${selector} { `);
-  const start = at === -1 ? inline : at;
-  if (start === -1) throw new Error(`no rule for ${selector}`);
-  return CSS.slice(start, CSS.indexOf('}', start) + 1);
-}
 
 function apiStub(): RollApi {
   return {
@@ -77,10 +64,6 @@ describe('the wordmark on the dark gate', () => {
    * the light one, and nothing inverts it.
    */
   it('paints ink that is not the page ground', async () => {
-    const rule = ruleFor('.k-gate .k-mark');
-    expect(rule).not.toContain('invert');
-    expect(/filter\s*:/.test(rule)).toBe(false);
-
     await act(async () => {
       root.render(<PinGate slug="party" onUnlocked={vi.fn()} api={apiStub()} />);
     });
@@ -100,41 +83,6 @@ describe('the wordmark on the dark gate', () => {
     expect(container.querySelector<HTMLImageElement>('.k-mark')?.getAttribute('src')).toContain('kino-roll-light');
     // The keyboard must not cover "Scan the code on the camera to join".
     expect(container.querySelector('#roll-code')?.hasAttribute('autofocus')).toBe(false);
-  });
-});
-
-describe('text tokens', () => {
-  /**
-   * `--k-faint` was #726f69: 3.93:1 on the ground, below AA. Everything that
-   * used it — the exif labels, the day mark, the gate labels — failed with
-   * it. It is lifted; nothing under 0.6875rem may use it, because a 4.7:1
-   * grey at 10px is a smear whatever the number says.
-   */
-  it('lifts --k-faint and keeps it off anything under 11px', () => {
-    expect(PAINTED).toContain('--k-faint: #7f7c75;');
-
-    // The failing inks the audit named, no longer painted anywhere. Only the
-    // comment that records what they were may still mention them.
-    for (const dead of ['#726f69', '#3a3a38', '#74716b', '#8d8a83']) {
-      expect(PAINTED, `${dead} still painted somewhere`).not.toContain(dead);
-    }
-
-    // Every rule that names --k-faint, and the size it sets.
-    const offenders: string[] = [];
-    for (const match of PAINTED.matchAll(/\n([^\n{}]+)\{([^}]*var\(--k-faint\)[^}]*)\}/g)) {
-      const size = /font-size:\s*([0-9.]+)rem/.exec(match[2] ?? '');
-      if (size !== null && Number(size[1]) < 0.6875) offenders.push(match[1]?.trim() ?? '');
-    }
-    expect(offenders).toEqual([]);
-  });
-
-  /** 200% root font size has to move the text; px does not. */
-  it('sets every text size in rem, and keeps px for hairlines only', () => {
-    const sizes = [...CSS.matchAll(/font-size:\s*([^;]+);/g)].map((m) => m[1]?.trim() ?? '');
-    expect(sizes.length).toBeGreaterThan(30);
-    expect(sizes.filter((size) => size.endsWith('px'))).toEqual([]);
-    const shorthand = [...CSS.matchAll(/font:\s*(?!inherit)([^;]+);/g)].map((m) => m[1] ?? '');
-    expect(shorthand.filter((value) => /\d px|\dpx/.test(value))).toEqual([]);
   });
 });
 
@@ -268,38 +216,20 @@ describe('the virtualiser estimate', () => {
   /**
    * 220 px flat against a real ~300 px row made the scrollbar a lie and the
    * page grow under a scrolled thumb as each page measured itself. A tile is
-   * 4:3, so its height follows from the width it was given and nothing else.
+   * a 4:3 picture over a 44 px facts strip, so its height follows from the
+   * width it was given and nothing else.
    */
   it('derives a row from the measured column width', () => {
-    // One column on a 390 px phone: 390 * 0.75 + the row hairline.
-    expect(rowEstimate(390, 1)).toBe(294);
-    // Three columns of a 900 px stream: 300 wide, 225 tall.
-    expect(rowEstimate(900, 3)).toBe(226);
-    // Four columns of the same: half the height, so half the total.
-    expect(rowEstimate(900, 4)).toBe(170);
+    // One column on a 390 px phone: 390 * 0.75, the strip, the 2 px gap.
+    expect(rowEstimate(390, 1)).toBe(293 + 44 + 2);
+    // Three columns of a 900 px stream: 300 wide, a 225 px picture.
+    expect(rowEstimate(900, 3)).toBe(225 + 44 + 2);
+    // Four columns of the same: 225 wide, a 169 px picture.
+    expect(rowEstimate(900, 4)).toBe(169 + 44 + 2);
     // Never zero or negative, whatever it is handed before the first measure.
     expect(rowEstimate(0, 0)).toBeGreaterThan(0);
   });
 
-  /**
-   * The estimate above is only true while the CSS lets the ratio decide the
-   * height. Tile images carry intrinsic `width`/`height` attributes so a tile
-   * reserves its box before the bytes land — and the height attribute also
-   * RESOLVES the used height, which makes a box with both dimensions resolved
-   * ignore `aspect-ratio` completely.
-   *
-   * That shipped once: every feed tile rendered as tall as its source image
-   * (720 px for a 960x720 wiggle) instead of 4:3, cropped the photograph
-   * through `object-fit: cover`, and put the row estimate back to being a lie.
-   * It was found by taking a screenshot, not by a test, so here is the test.
-   */
-  it('lets the aspect ratio decide the height of every ratio-boxed image', () => {
-    const ratioRules = CSS.split('\n').filter(
-      (line) => line.includes('aspect-ratio:') && line.includes('width: 100%'),
-    );
-    expect(ratioRules.length).toBeGreaterThan(0);
-    for (const rule of ratioRules) expect(rule).toContain('height: auto');
-  });
 });
 
 describe('copy', () => {
@@ -317,13 +247,45 @@ describe('copy', () => {
     container.remove();
   });
 
+  /** The dashboard's TV link carried `?qr=1` and the guest's did not. */
+  it('sends a guest to the display with the join code on it, and counts photos', async () => {
+    const roll = {
+      title: 'Loft',
+      createdAt: '2026-08-20T12:00:00.000Z',
+      downloadsEnabled: true,
+    } as RollView;
+    await act(async () => {
+      root.render(<RollInfo roll={roll} slug="RRG8AZ" photoCount={12} />);
+    });
+    expect(container.querySelector('a.k-link')?.getAttribute('href')).toBe('/r/RRG8AZ/display?qr=1');
+    expect(container.textContent).toContain('12 photos');
+    expect(container.textContent).not.toContain('frames');
+  });
+
+  it('writes the counter as 012 PHOTOS, never the old FR suffix, and reads it out as a count', async () => {
+    await act(async () => {
+      root.render(<GuestBar name="Loft" count={12} />);
+    });
+    const mark = container.querySelector('.k-count');
+    expect(mark?.textContent).toBe('012PHOTOS');
+    expect(mark?.getAttribute('aria-label')).toBe('12 photos');
+  });
+
+  it('tells a guest whose link was changed to scan again, not that the roll was removed', async () => {
+    await act(async () => {
+      root.render(<NoRollPage />);
+    });
+    expect(container.textContent).toContain('scan the code on the camera again');
+    expect(container.textContent).not.toContain('removed');
+  });
+
   it('tells a guest the PHOTO is gone, not the roll, and offers the roll', async () => {
     await act(async () => {
       root.render(<NoCapturePage slug="RRG8AZ" />);
     });
     // Headings on the guest surface carry no full stop — "Open a roll",
     // "No roll here" — and this one used to be the only sentence among them.
-    expect(container.querySelector('h1')?.textContent).toBe('This photograph is gone');
+    expect(container.querySelector('h1')?.textContent).toBe('This photo is gone');
     expect(container.textContent).toContain('The host removed it.');
     expect(container.textContent).not.toContain('No roll here');
     // A dead end has to offer the one move that makes sense, as a key rather

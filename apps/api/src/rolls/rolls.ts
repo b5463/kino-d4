@@ -1,9 +1,9 @@
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import type { ApiConfig } from '../config';
 import type { KinoDatabase } from '../plugins/db';
 import type { PublicRollRow } from '../auth/plugins';
-import { newToken } from '../auth/tokens';
+import { hashToken, newToken } from '../auth/tokens';
 import { hashPin } from '../auth/pins';
 import { newId } from '../ids';
 import { auditEvents, devices, rollDevices, rolls } from '../db/schema';
@@ -122,6 +122,10 @@ export type AuditAction =
   | 'roll.slug-regenerated'
   | 'roll.exported'
   | 'roll.cleared'
+  | 'roll.host-link-reissued'
+  | 'roll.camera-removed'
+  | 'roll.camera-allowed'
+  | 'roll.camera-access-reset'
   | 'capture.hidden'
   | 'capture.unhidden'
   | 'capture.deleted'
@@ -337,6 +341,49 @@ export async function regenerateSlug(
   });
 }
 
+/**
+ * Replaces a roll's host token. The old token stops opening the roll in the
+ * same statement that stores the new hash; nothing keeps the old one.
+ *
+ * The swap is one conditional UPDATE: it lands only while the stored hash is
+ * still the hash of the token the caller presented. Two reissues from one old
+ * link race on that row; Postgres re-checks the WHERE for the second after the
+ * first commits, finds a different hash, and writes nothing. The loser gets
+ * `'stale'` (the route answers 409) and never holds a token that is not live.
+ * `null` means the roll is gone.
+ */
+export async function reissueHostToken(
+  app: FastifyInstance,
+  rollId: string,
+  presentedToken: string,
+): Promise<{ hostToken: string; hostUrl: string } | 'stale' | null> {
+  const { token, hash } = newToken('hrt');
+  const outcome = await app.db.transaction(async (tx) => {
+    const swapped = await tx
+      .update(rolls)
+      .set({ hostTokenHash: hash })
+      .where(and(eq(rolls.id, rollId), eq(rolls.hostTokenHash, hashToken(presentedToken))))
+      .returning({ id: rolls.id });
+    if (swapped.length === 0) {
+      const [exists] = await tx
+        .select({ id: rolls.id })
+        .from(rolls)
+        .where(eq(rolls.id, rollId))
+        .limit(1);
+      return exists === undefined ? 'gone' : 'stale';
+    }
+    // No target: the old hash is a dead credential, and it still has no
+    // business in a table people read.
+    await tx
+      .insert(auditEvents)
+      .values(auditRows([{ rollId, actor: 'host', action: 'roll.host-link-reissued' }]));
+    return 'replaced';
+  });
+  if (outcome === 'gone') return null;
+  if (outcome === 'stale') return 'stale';
+  return { hostToken: token, hostUrl: hostUrlFor(app.config, token) };
+}
+
 /* ------------------------------------------------------------------ views -- */
 
 /**
@@ -379,6 +426,14 @@ export interface RollCamera {
    * light on a camera nobody has asked.
    */
   uploadPaused: boolean | null;
+  /**
+   * The server's operator revoked the camera's token and it has not registered
+   * again. Nothing from it uploads, to any roll, until it is registered in
+   * Studio. A host cannot set or clear this.
+   */
+  tokenRevoked: boolean;
+  /** The host removed the camera from this roll. Other rolls are unaffected. */
+  removed: boolean;
 }
 
 export interface HostRollView {
@@ -430,8 +485,10 @@ export interface HostRollView {
  * the silent cameras above the one that spoke a second ago.
  */
 export async function readRollCameras(db: KinoDatabase, rollId: string): Promise<RollCamera[]> {
-  return db
+  const rows = await db
     .select({
+      tokenRevokedAt: devices.tokenRevokedAt,
+      removedAt: rollDevices.removedAt,
       deviceId: devices.id,
       serial: devices.serial,
       lastSeenAt: rollDevices.lastSeenAt,
@@ -446,6 +503,11 @@ export async function readRollCameras(db: KinoDatabase, rollId: string): Promise
     .innerJoin(devices, eq(devices.id, rollDevices.deviceId))
     .where(eq(rollDevices.rollId, rollId))
     .orderBy(sql`${rollDevices.lastSeenAt} desc nulls last`, devices.serial);
+  return rows.map(({ tokenRevokedAt, removedAt, ...camera }) => ({
+    ...camera,
+    tokenRevoked: tokenRevokedAt !== null,
+    removed: removedAt !== null,
+  }));
 }
 
 /**
@@ -520,3 +582,83 @@ export function guestRollView(roll: PublicRollRow, photoCount: number): GuestRol
   };
 }
 
+
+/* ---------------------------------------------------------------- cameras -- */
+
+/**
+ * Removes a camera from this roll, or allows it again.
+ *
+ * Per roll, and only per roll. The mark is `roll_devices.removed_at`; the
+ * device's token is not touched, so the camera keeps working on every other
+ * roll it is on. One host must not be able to stop a camera for another host.
+ *
+ * "On this roll" is the same OR `requireDeviceRoll` enforces: the camera made
+ * the roll, or it has a `roll_devices` row. A device id that is on neither is
+ * `'not-on-roll'`, whether or not it exists, so the route cannot be used to
+ * test device ids. A camera that created the roll may have no row yet, so
+ * removal writes one.
+ *
+ * `changed` is false when the camera was already in the state asked for; no
+ * audit row is written then.
+ */
+export async function setRollCameraRemoved(
+  db: KinoDatabase,
+  rollId: string,
+  deviceId: string,
+  removed: boolean,
+): Promise<'not-on-roll' | { changed: boolean }> {
+  return db.transaction(async (tx) => {
+    const [member] = await tx
+      .select({ id: devices.id })
+      .from(devices)
+      .innerJoin(rolls, eq(rolls.id, rollId))
+      .leftJoin(
+        rollDevices,
+        and(eq(rollDevices.rollId, rollId), eq(rollDevices.deviceId, devices.id)),
+      )
+      .where(
+        and(
+          eq(devices.id, deviceId),
+          sql`(${rolls.createdByDeviceId} = ${devices.id} or ${rollDevices.deviceId} is not null)`,
+        ),
+      )
+      .limit(1);
+    if (member === undefined) return 'not-on-roll';
+
+    const changed = removed
+      ? await tx
+          .insert(rollDevices)
+          .values({ rollId, deviceId, removedAt: new Date() })
+          .onConflictDoUpdate({
+            target: [rollDevices.rollId, rollDevices.deviceId],
+            set: { removedAt: new Date() },
+            setWhere: isNull(rollDevices.removedAt),
+          })
+          .returning({ deviceId: rollDevices.deviceId })
+      : await tx
+          .update(rollDevices)
+          .set({ removedAt: null })
+          .where(
+            and(
+              eq(rollDevices.rollId, rollId),
+              eq(rollDevices.deviceId, deviceId),
+              isNotNull(rollDevices.removedAt),
+            ),
+          )
+          .returning({ deviceId: rollDevices.deviceId });
+
+    if (changed.length > 0) {
+      await tx.insert(auditEvents).values(
+        auditRows([
+          {
+            rollId,
+            actor: 'host',
+            action: removed ? 'roll.camera-removed' : 'roll.camera-allowed',
+            target: deviceId,
+          },
+        ]),
+      );
+    }
+    return { changed: changed.length > 0 };
+  });
+}

@@ -1,0 +1,1 @@
+ALTER TABLE "roll_devices" ADD COLUMN "removed_at" timestamp with time zone;

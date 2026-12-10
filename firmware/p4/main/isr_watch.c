@@ -18,9 +18,21 @@
 typedef struct {
   int64_t at_us;
   uint32_t gap_us;
-  TaskHandle_t core0;
-  TaskHandle_t core1;
+  /* Names, not handles. A handle read back later can be a freed TCB: the
+   * audio, update, self-test and soak tasks all end in vTaskDelete(NULL). */
+  char core0[16];
+  char core1[16];
 } slot_t;
+
+/* The name of the task on `core` now, copied while the task still exists. */
+static void name_now(char *dst, size_t cap, int core) {
+  const TaskHandle_t h = xTaskGetCurrentTaskHandleForCore(core);
+  const char *name = h != NULL ? pcTaskGetName(h) : NULL;
+  if (name == NULL) name = "?";
+  size_t i = 0;
+  for (; i + 1 < cap && name[i] != '\0'; i++) dst[i] = name[i];
+  dst[i] = '\0';
+}
 
 static gptimer_handle_t s_timer;
 static portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
@@ -51,8 +63,8 @@ static bool on_alarm(gptimer_handle_t timer, const gptimer_alarm_event_data_t *e
     slot_t *s = &s_slot[s_count++];
     s->at_us = now;
     s->gap_us = (uint32_t)gap;
-    s->core0 = xTaskGetCurrentTaskHandleForCore(0);
-    s->core1 = xTaskGetCurrentTaskHandleForCore(1);
+    name_now(s->core0, sizeof s->core0, 0);
+    name_now(s->core1, sizeof s->core1, 1);
   } else {
     s_dropped++;
   }
@@ -110,13 +122,8 @@ int isr_watch_take(isr_watch_gap_t *out, int cap, uint32_t *dropped) {
   for (int i = 0; i < n; i++) {
     out[i].at_us = local[i].at_us;
     out[i].gap_us = local[i].gap_us;
-    /* Resolved here, in task context, from handles the ISR stored: every task
-     * this firmware creates lives for the boot, so a stale handle is not a
-     * concern this side of a reboot. */
-    const char *n0 = local[i].core0 != NULL ? pcTaskGetName(local[i].core0) : "?";
-    const char *n1 = local[i].core1 != NULL ? pcTaskGetName(local[i].core1) : "?";
-    strlcpy(out[i].core0, n0 != NULL ? n0 : "?", sizeof out[i].core0);
-    strlcpy(out[i].core1, n1 != NULL ? n1 : "?", sizeof out[i].core1);
+    strlcpy(out[i].core0, local[i].core0, sizeof out[i].core0);
+    strlcpy(out[i].core1, local[i].core1, sizeof out[i].core1);
   }
   return n;
 }

@@ -16,6 +16,7 @@
 #include "esp_timer.h"
 #include "kdp/protocol.h"
 #include "klog.h"
+#include "pure.h"
 #include "storage.h"
 #include "wav_probe.h"
 
@@ -218,7 +219,9 @@ static void read_sidecar(sound_t *s) {
   const cJSON *jdur = cJSON_GetObjectItem(doc, "durationMs");
   if (cJSON_IsString(jname) && jname->valuestring)
     snprintf(s->name, sizeof s->name, "%s", jname->valuestring);
-  if (cJSON_IsNumber(jdur) && jdur->valuedouble > 0) s->duration_ms = (uint32_t)jdur->valuedouble;
+  /* Off the card: clamped before the cast. */
+  if (cJSON_IsNumber(jdur) && jdur->valuedouble > 0)
+    s->duration_ms = (uint32_t)pure_num_i64(jdur->valuedouble, 0, UINT32_MAX);
   cJSON_Delete(doc);
 }
 
@@ -498,7 +501,7 @@ static kdp_module_reply_t handle_begin(const cJSON *req) {
   snprintf(s_session.name, sizeof s_session.name, "%s", name != NULL ? name : id);
   s_session.size_bytes = (uint32_t)size;
   s_session.duration_ms = (cJSON_IsNumber(jdur) && jdur->valuedouble > 0)
-                              ? (uint32_t)jdur->valuedouble
+                              ? (uint32_t)pure_num_i64(jdur->valuedouble, 0, UINT32_MAX)
                               : 0;
   s_session.last_ms = now_ms();
 
@@ -537,6 +540,17 @@ static kdp_module_reply_t handle_chunk(const uint8_t *payload, size_t payload_le
   const size_t len = payload_len - 8;
 
   if (session_id != s_session.id) return kdp_module_fail("BAD_SESSION", "Stale sound upload session");
+
+  /* No holes. `received` is the highest byte written, so one chunk at the
+   * tail used to satisfy SOUND_END with nothing before it. A chunk may start
+   * at or before what is already in - a resend - but not past it. The
+   * session stays open: the host sends what it skipped. */
+  if (offset > s_session.received) {
+    char msg[KDP_MODULE_MSG_LEN];
+    snprintf(msg, sizeof msg, "Chunk at %u leaves a gap; next expected at %u", (unsigned)offset,
+             (unsigned)s_session.received);
+    return kdp_module_fail("BAD_OFFSET", msg);
+  }
 
   if (!storage_acquire(STORAGE_USER_UI, CARD_WAIT_MS)) return busy_card();
   /* Past what SOUND_BEGIN announced. The session dies with it: a host that has

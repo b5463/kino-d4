@@ -1,5 +1,6 @@
 #include "capture.h"
 #include "cam_sched.h"
+#include "capture_rules.h"
 
 #include <stdarg.h>
 #include <stdio.h>
@@ -54,88 +55,14 @@ static const char *TAG = "capture";
  * 380-520 ms for that; four seconds is generous enough that a timeout means
  * something is wrong rather than merely slow. */
 #define NODE_CAPTURE_TIMEOUT_MS 4000
+/* How long the first shot after power-on waits for the boot camera sweep. */
+#define BOOT_READY_WAIT_MS 8000
 
-/*
- * One chunk is 8192 B, about 89 ms of line time at 921600 baud, so this is
- * 2.8 times the cost of the thing it waits for.
- *
- * ("Eleven times" was written when this was 1000 ms and never re-derived as
- * the value came down through 400 to 250.)
- *
- * It was 4000 ms, sized on a bench run where a chunk read arrived 8075 bytes
- * of 8192 at 1528 ms and roughly every chunk needed a retry. That run has been
- * superseded: the compositor was blacking out the link ISR, and once that was
- * fixed the losses went away with it. A chunk now either arrives or is gone,
- * so a long budget only makes a doomed frame take longer to admit it - and the
- * budget is spent four times over, once per camera, on every failing capture.
- *
- * 400 ms, not 1000, since the four-camera transport bench (2026-09-02). With
- * all four channels streaming at once the RX FIFO loses the tail of a chunk
- * near the 8192-byte boundary - the historical offset-8192 loss, back under
- * concurrency: 107 of 112 READ timeouts held ~8.0-8.1 KB of the 8192 with
- * disc 0B, i.e. the node sent the chunk and the last ~120 bytes were dropped.
- * Those bytes are already gone, so the read only ever waits out the whole
- * timeout and the retry (same offset, uart flushed, node still holds the
- * frame) gets them. A chunk that does arrive does so in ~120 ms even under
- * four-way load, so 400 ms is >3x the healthy time and a lost tail now costs
- * 400 ms to retry instead of 1000 - the difference between cam2's 458 KB
- * frame finishing inside the budget and being abandoned at 98%.
- *
- * 250 since #158: a lost tail is never coming, so this timeout IS the price
- * of every retry, and the healthy chunk under four-way load measures ~120 ms
- * (latencyMaxMs 122 in CAMERA_LINK_STATS). Twice that is still a real
- * margin for a slow node; three times was paying for nothing. */
-#define CHUNK_READ_TIMEOUT_MS 250
-
-/* Attempts after the first. Two: measured captures now need zero, so this is
- * for a genuine glitch, and three attempts at CHUNK_READ_TIMEOUT_MS bounds a
- * bad chunk at 750 ms - the _Static_assert below is what holds that against
- * the frame budget. (This said "three attempts at 1000 ms bounds a bad chunk
- * at 3 s"; the timeout is 250, so the real bound is 750 ms.) */
-#define CHUNK_RETRIES 2
-
-/*
- * Total budget for one frame's transfer, and it exists for the screen.
- *
- * capture_fire holds the viewfinder for its whole duration - correctly, since
- * the node has one frame and the finder would invalidate the one being read.
- * But per-chunk retries have no collective bound: 30 chunks that each take a
- * 1000 ms timeout and two retries is 90 s, and every second of it is a
- * frozen preview and a frozen shutter. A capture that has spent this long is
- * not going to succeed; failing lets the finder and the UI have the machine
- * back, which matters more than the last attempt.
- *
- * 8 s is what a frame costs plus room to be unlucky. A 241 KB frame - the
- * largest this firmware asks for, QXGA at quality 95 - is 30 chunks, about
- * 2.7 s of line time at 921600 baud, so this is roughly 3x a full-size
- * transfer and about 15x a 50 KB one.
- *
- * It was 25 s, chosen from a run where captures took 18-35 s because roughly a
- * fifth of chunk requests lost bytes to a UART overrun; 15 s was tried then and
- * cut off captures that would have completed. That run was superseded by the
- * fix for the compositor blacking out the link ISR, which is what was causing
- * the losses. The comment there said this budget should come down once the
- * bytes stopped being lost, and it has.
- *
- * 12 s, not 8, since the four-camera transport bench (2026-09-02). 8 s was
- * sized for a single 241 KB frame; four cameras streaming at once share the
- * P4's CPU and memory bus, so one frame's own transfer runs ~4x slower in
- * wall-clock, and cam2's real scene made 458 KB frames whose healthy transfer
- * alone was ~7 s. With the tail-loss retries above that tipped three of
- * twenty sets past 8 s and cost cam2 its frame at 96-99%. 12 s is the largest
- * frame's ~7 s under four-way load plus room for a realistic run of the
- * now-cheap (400 ms) retries. A genuinely dead chunk still fails fast on
- * CHUNK_RETRIES, not on this backstop, so a doomed frame is not what waits
- * out the extra seconds. */
-#define XFER_BUDGET_MS 12000
-
-/* One bad chunk must never dominate a frame's budget: its whole worst case
- * (first try plus every retry, each bounded by the read timeout) has to stay a
- * small fraction of the per-frame budget, or a handful of bad chunks on the
- * largest frame blows it - which is exactly what the four-camera bench found
- * when the pairing was 1000 ms x 3 against 8000 ms. */
-_Static_assert((CHUNK_RETRIES + 1) * CHUNK_READ_TIMEOUT_MS <= XFER_BUDGET_MS / 4,
-               "a single chunk's retries must stay well inside the frame budget");
+/* The chunk timeout, its retries, the frame budget and the largest frame a
+ * node is believed about are capture_rules.h's, with their reasons. */
+#define CHUNK_READ_TIMEOUT_MS CR_CHUNK_READ_TIMEOUT_MS
+#define CHUNK_RETRIES CR_CHUNK_RETRIES
+#define XFER_BUDGET_MS CR_XFER_BUDGET_MS
 
 /*
  * Longest the flash is allowed to stay on.
@@ -172,12 +99,6 @@ _Static_assert(FLASH_MAX_MS >= NODE_CAPTURE_TIMEOUT_MS,
 #define CAM_BANK_SETTLE_MS 900
 
 #define ALL_CAMS_MASK ((1u << CAPTURE_CAMS) - 1u)
-
-/* The largest frame a node is believed about. QXGA at quality 95 measured
- * 241 KB and a busy real scene 458 KB; 1 MiB is twice that, and a node that
- * claims more is describing a buffer it does not have (the S3 carries 8 MB of
- * PSRAM, most of it the sensor's own frame buffers). */
-#define CAPTURE_MAX_JPEG (1024u * 1024u)
 
 /* ---------------------------------------------------------------- */
 /* module state                                                     */
@@ -270,6 +191,21 @@ static int s_thumb_cam = -1;
 static capture_report_t s_last;
 static char s_device_id[20] = "kino-d4";
 static volatile capture_stage_t s_stage = CAPTURE_IDLE;
+/* When s_stage last moved into TRIGGERING, READING or WRITING. Written before
+ * the stage, so a reader that sees the new stage sees its time. */
+static volatile int64_t s_stage_us;
+/* Guards s_last, and the writes of s_stage that go with it. The report is a
+ * large struct copied in by the capture task and out by the UI and KDP tasks;
+ * a copy that interleaves with a write is a report that never existed. */
+static SemaphoreHandle_t s_last_lock;
+
+static void last_lock(void) {
+  if (s_last_lock != NULL) xSemaphoreTake(s_last_lock, portMAX_DELAY);
+}
+
+static void last_unlock(void) {
+  if (s_last_lock != NULL) xSemaphoreGive(s_last_lock);
+}
 /* Which cameras this capture asked, and which have staged a frame so far -
  * two aligned words a UI may read from another task while the shutter is
  * open. Set once per frame by its worker, cleared at the next trigger; no
@@ -366,9 +302,16 @@ static void gpio_setup(void) {
 #endif
 }
 
+/* config_str() returns a slot of a four-slot ring every task shares. What a
+ * capture reads it keeps for seconds, so it takes a copy. */
+static void cfg_str(const char *path, const char *fallback, char *out, size_t cap) {
+  if (config_str_copy(path, out, cap) == 0) snprintf(out, cap, "%s", fallback);
+}
+
 /** Decide whether this shot uses the flash. */
 static bool flash_wanted(const char *mode) {
-  const char *how = config_str("shoot.flashMode", "auto");
+  char how[8];
+  cfg_str("shoot.flashMode", "auto", how, sizeof how);
   if (strcmp(how, "off") == 0) return false;
   if (strcmp(how, "on") == 0) return true;
   /* "auto" has nothing to be automatic about: the D4 V1 has no ambient light
@@ -483,9 +426,8 @@ static void store_frame(int cam, capture_frame_t *f, const uint8_t *jpeg, uint32
    *
    * f->crc keeps its meaning: on a successful write the stored bytes are the
    * transferred bytes, so it is the same 32-bit value the read-back produced.
-   * crc_match is true for the same reason it was before - do_frame returns on a
-   * transfer/node mismatch and never calls this, and a node that reported no
-   * CRC at all counted as a match then too.
+   * crc_match is true because do_frame returns on a transfer/node mismatch
+   * and on a reply with no CRC at all, and never calls this.
    */
   f->crc = transfer_crc;
   f->crc_match = true;
@@ -532,6 +474,34 @@ static void do_frame(worker_t *w) {
 
   if (err == ESP_ERR_TIMEOUT) {
     /*
+     * First ask the node what it holds. The usual cause of this timeout is
+     * not a slow node: the reply left the node and the body's UART dropped
+     * bytes out of it (logged as `disc` on the TIMEOUT line), most often in
+     * the seconds after start-up while the radio comes up. The node exposed
+     * on time and still holds the frame, so STATUS gives back its id, size,
+     * CRC and freshness and names the CAPTURE seq that made it; only a frame
+     * made by THIS capture's request is transferred. What is lost is the
+     * reply's timing fields. Three STATUS attempts of 400 ms: the reply is
+     * small, but it crosses the link that just dropped one.
+     */
+    camlink_held_t held;
+    const esp_err_t asked = camlink_held_frame_ch(cam, 400, 3, &held);
+    if (asked == ESP_OK && cr_adopt_held(held.held, held.size, held.has_seq, held.frame_seq,
+                                         held.want_seq, held.crc32[0] != '\0')) {
+      memset(&cap, 0, sizeof cap);
+      cap.frame_id = held.frame_id;
+      cap.size = held.size;
+      cap.frame_fresh = held.frame_fresh;
+      snprintf(cap.crc32, sizeof cap.crc32, "%s", held.crc32);
+      cap.heap_kb = -1;
+      cap.psram_kb = -1;
+      err = ESP_OK;
+      klog(cam_tag(cam), "capture reply lost, frame %lu (%lu B) recovered from the node",
+           (unsigned long)held.frame_id, (unsigned long)held.size);
+    }
+  }
+  if (err == ESP_ERR_TIMEOUT) {
+    /*
      * Release the frame, even with no id to name it by.
      *
      * This was the one exit of six that issued no camlink_release_ch(): the
@@ -556,15 +526,24 @@ static void do_frame(worker_t *w) {
     return;
   }
   if (err != ESP_OK) {
-    frame_failf(f, "node refused the capture");
+    frame_failf(f, "node refused the capture (%s)", esp_err_to_name(err));
     return;
   }
-  if (cap.size < 4 || cap.size > CAPTURE_MAX_JPEG) {
+  if (!cr_size_plausible(cap.size)) {
     /* Both ends. The size is the node's JSON, and without the upper bound a
      * value near 4 GB wraps the 64-byte rounding below into a tiny staging
      * buffer that the chunk loop then writes past for the rest of the frame. */
     camlink_release_ch(cam, cap.frame_id);
     frame_failf(f, "node reported an implausible %lu B", (unsigned long)cap.size);
+    return;
+  }
+  if (!cr_size_whole_for(cap.size, s_resolution)) {
+    /* A scan the sensor closed early: the top rows under a valid header and
+     * EOI, 7-8 KB at 2048x1536, stored as a good photograph until 0.4.82. A
+     * lost lens says what happened; a grey frame in a 4/4 set does not. */
+    camlink_release_ch(cam, cap.frame_id);
+    frame_failf(f, "node sent %lu B, too few for a whole %s frame", (unsigned long)cap.size,
+                s_resolution);
     return;
   }
   f->node_ms = cap.duration_ms;
@@ -602,7 +581,7 @@ static void do_frame(worker_t *w) {
 
   /*
    * The stale-frame signature, flagged the moment it appears rather than left
-   * for someone to notice in a table. firmware/SYNC_FEASIBILITY.md predicts
+   * for someone to notice in a table. firmware/docs/history/SYNC_FEASIBILITY.md predicts
    * that with fb_count=1 a capture after a release returns an ALREADY QUEUED
    * frame instantly - a photograph of the moment after the previous readout.
    *
@@ -632,7 +611,7 @@ static void do_frame(worker_t *w) {
    * correct only when the setting has not changed is a defect waiting for the
    * setting to change. Paired with heap_caps_free below and at `finish`.
    */
-  const size_t staged = ((size_t)cap.size + 63u) & ~(size_t)63u;
+  const size_t staged = cr_staged_size(cap.size);
   w->jpeg = heap_caps_aligned_alloc(64, staged, MALLOC_CAP_SPIRAM);
   if (w->jpeg == NULL) {
     camlink_release_ch(cam, cap.frame_id);
@@ -644,7 +623,7 @@ static void do_frame(worker_t *w) {
   uint32_t crc = kdp_crc32_begin();
   uint32_t offset = 0;
   while (offset < cap.size) {
-    if (ms_since(t_xfer) > XFER_BUDGET_MS) {
+    if (cr_xfer_over_budget(ms_since(t_xfer))) {
       klog(cam_tag(cam), "transfer gave up at %lu of %lu B after %ums",
            (unsigned long)offset, (unsigned long)cap.size, (unsigned)ms_since(t_xfer));
       frame_fail_codef(f, "TRANSFER_TIMEOUT", "transfer over budget at %lu%% of %lu B",
@@ -655,8 +634,7 @@ static void do_frame(worker_t *w) {
       camlink_release_ch(cam, cap.frame_id);
       return;
     }
-    size_t want = cap.size - offset;
-    if (want > NL_CHUNK_MAX) want = NL_CHUNK_MAX;
+    const size_t want = cr_chunk_want(cap.size, offset, NL_CHUNK_MAX);
     size_t got = 0;
     const int64_t t_chunk = esp_timer_get_time();
     /*
@@ -684,7 +662,7 @@ static void do_frame(worker_t *w) {
       got = 0;
       rerr = camlink_read_ch(cam, cap.frame_id, offset, w->jpeg + offset, want,
                              CHUNK_READ_TIMEOUT_MS, &got);
-      if (rerr == ESP_OK && got > 0) break;
+      if (cr_chunk_ok(rerr == ESP_OK, got)) break;
       /* Counted on every failed attempt, including the last one. It used to be
        * incremented only when another attempt was going to follow, so the case
        * that matters most - a chunk that failed all three ways and killed the
@@ -696,12 +674,12 @@ static void do_frame(worker_t *w) {
        * CameraLinkStats.retries published 0 and GET_RUNTIME_STATS made a link
        * needing two retries a frame look identical to a clean one. */
       camlink_note_retry_ch(cam);
-      if (attempt < CHUNK_RETRIES) {
+      if (cr_chunk_retry(attempt)) {
         klog(cam_tag(cam), "chunk at %lu failed (%s), retry %d of %d",
              (unsigned long)offset, esp_err_to_name(rerr), attempt + 1, CHUNK_RETRIES);
       }
     }
-    if (rerr != ESP_OK || got == 0) {
+    if (!cr_chunk_ok(rerr == ESP_OK, got)) {
       /* Where it stopped separates a dead link from a slow one. */
       klog(cam_tag(cam), "chunk FAILED at offset %lu want %u after %d attempts, %ums",
            (unsigned long)offset, (unsigned)want, CHUNK_RETRIES + 1,
@@ -724,49 +702,22 @@ static void do_frame(worker_t *w) {
   const uint32_t transfer_crc = kdp_crc32_final(crc);
   char transfer_hex[12];
   snprintf(transfer_hex, sizeof transfer_hex, "%08lx", (unsigned long)transfer_crc);
-  if (cap.crc32[0] != '\0' && strcmp(transfer_hex, cap.crc32) != 0) {
-    frame_fail_codef(f, "TRANSFER_CRC_MISMATCH", "link corrupted the frame (%s vs %s)",
-                     transfer_hex, cap.crc32);
-    heap_caps_free(w->jpeg);
-    w->jpeg = NULL;
-    return;
-  }
-  if (w->jpeg[0] != 0xFF || w->jpeg[1] != 0xD8) {
-    frame_fail_codef(f, "JPEG_INVALID", "not a JPEG — no SOI marker");
-    heap_caps_free(w->jpeg);
-    w->jpeg = NULL;
-    return;
-  }
-  /*
-   * EOI as well as SOI, because SOI is the marker a truncation KEEPS.
-   *
-   * A frame cut off at 90% still starts FFD8; what it loses is the FFD9 at the
-   * end. Nobody checked for it - not the node (which CRC'd whatever the driver
-   * gave it) and not here - so a partially encoded frame reached the card with
-   * a matching checksum on both ends. The node now validates before it CRCs;
-   * this is the P4's half, and it also catches a transfer that ended early
-   * with a CRC the node never reported.
-   *
-   * Searched over the last 64 bytes rather than pinned to the final two: the
-   * sensor's DMA writes in bursts and drivers pad the tail, so the strict test
-   * rejects good frames.
-   */
-  {
-    const size_t back = cap.size < 64u ? cap.size : 64u;
-    bool eoi = false;
-    for (size_t i = cap.size - back; i + 1 < cap.size; i++) {
-      if (w->jpeg[i] == 0xFF && w->jpeg[i + 1] == 0xD9) {
-        eoi = true;
-        break;
-      }
-    }
-    if (!eoi) {
+  /* CRC against the node's own, then SOI and EOI: cr_frame_accept, with the
+   * reason for each in capture_rules.h. */
+  const cr_frame_t verdict = cr_frame_accept(w->jpeg, cap.size, transfer_crc, cap.crc32);
+  if (verdict != CR_FRAME_OK) {
+    if (verdict == CR_FRAME_CRC) {
+      frame_fail_codef(f, "TRANSFER_CRC_MISMATCH", "link corrupted the frame (%s vs %s)",
+                       transfer_hex, cap.crc32[0] != '\0' ? cap.crc32 : "no node CRC");
+    } else if (verdict == CR_FRAME_NO_SOI) {
+      frame_fail_codef(f, "JPEG_INVALID", "not a JPEG — no SOI marker");
+    } else {
       frame_fail_codef(f, "JPEG_INVALID", "truncated JPEG — no EOI in the last %u B",
-                       (unsigned)back);
-      heap_caps_free(w->jpeg);
-      w->jpeg = NULL;
-      return;
+                       (unsigned)(cap.size < CR_EOI_WINDOW ? cap.size : CR_EOI_WINDOW));
     }
+    heap_caps_free(w->jpeg);
+    w->jpeg = NULL;
+    return;
   }
   f->bytes = cap.size;
 
@@ -787,7 +738,9 @@ static void do_frame(worker_t *w) {
   w->jpeg_bytes = cap.size;
   w->transfer_crc = transfer_crc;
   w->store_pending = true;
-  s_frames_in |= 1u << w->cam;
+  /* Four workers at one priority set bits in this word; a plain |= can lose
+   * one, and that lens's cell never shows its frame as in. */
+  __atomic_fetch_or(&s_frames_in, 1u << w->cam, __ATOMIC_RELAXED);
 }
 
 static void worker_task(void *arg) {
@@ -1437,6 +1390,18 @@ esp_err_t capture_fire(const char *source, capture_report_t *out) {
    * a node mid-update cannot take a picture, and the P4's own update is
    * erasing and writing the flash this would log to. BUSY to the host. */
   if (fw_update_busy()) return ESP_ERR_INVALID_STATE;
+  /*
+   * The first shot after power-on waits for the cameras, up to
+   * BOOT_READY_WAIT_MS. Until the boot sweep has set the link rate and
+   * greeted every channel, a fitted camera can still read offline, and the
+   * shot was saved with three lenses (or a lens refused, caught mid-switch).
+   * Measured 2026-12-10 on KD4-D121BC, shots 4.5 s after a restart. Waited
+   * before capture_lock(), because the sweep cannot probe while a capture is
+   * admitted. After that wait the shot goes ahead with what answers.
+   */
+  for (int waited = 0; !camlink_boot_ready() && waited < BOOT_READY_WAIT_MS; waited += 50) {
+    vTaskDelay(pdMS_TO_TICKS(50));
+  }
   if (!capture_lock(0)) return ESP_ERR_INVALID_STATE;
   /* Admitted. Photography wins from here; a probe already on a wire gets its
    * one bounded transaction and the capture starts the instant it returns. */
@@ -1495,7 +1460,7 @@ esp_err_t capture_fire(const char *source, capture_report_t *out) {
    * viewfinder_hold() also waits for a pump already in flight, which setting
    * the run flag alone does not.
    */
-  const bool vf_was_running = viewfinder_hold(VF_HOLD_MS);
+  (void)viewfinder_hold(VF_HOLD_MS);
 
   const int64_t t_start = esp_timer_get_time();
   capture_report_t r;
@@ -1515,7 +1480,7 @@ esp_err_t capture_fire(const char *source, capture_report_t *out) {
   snprintf(r.source, sizeof r.source, "%s", source != NULL ? source : "unknown");
   r.status = "failed";
   r.clock_source = clock_source_str();
-  snprintf(r.mode, sizeof r.mode, "%s", config_str("mode", "wiggle"));
+  cfg_str("mode", "wiggle", r.mode, sizeof r.mode);
   /* The looks in force, snapshotted now like roll_id below: MEDIA_LIST reads
    * META's recipeIds, and until 0.4.9 nothing wrote them, so every photograph
    * listed as recipe-less whatever look took it. Quad keeps one entry per
@@ -1542,8 +1507,7 @@ esp_err_t capture_fire(const char *source, capture_report_t *out) {
    * the pixels of every other path - a 72-241 KB frame instead of a 50-150 KB
    * one, on a link that costs about 89 ms per 8192-byte chunk - and nothing in
    * the report said why the capture had got slower. */
-  snprintf(r.resolution, sizeof r.resolution, "%s",
-           config_str("wiggle.resolution", "1600x1200"));
+  cfg_str("wiggle.resolution", "1600x1200", r.resolution, sizeof r.resolution);
   clock_iso8601(r.captured_at, sizeof r.captured_at);
   r.captured_at_ms = clock_now_ms();
 
@@ -1553,14 +1517,16 @@ esp_err_t capture_fire(const char *source, capture_report_t *out) {
   uint32_t ask = 0;
   storage_capture_t store;
   bool folder_open = false;
+  bool loops_released = false;
   bool flash = false;
-  int32_t first = 0, last = 0;
-  bool have_span = false;
   cJSON *meta = NULL;
   char *text = NULL;
   esp_err_t committed = ESP_FAIL;
 
+  last_lock(); /* against publish_busy() deciding the stage is free */
+  s_stage_us = esp_timer_get_time();
   s_stage = CAPTURE_TRIGGERING;
+  last_unlock();
   s_asked_mask = 0;
   s_frames_in = 0;
   gpio_setup();
@@ -1612,7 +1578,7 @@ esp_err_t capture_fire(const char *source, capture_report_t *out) {
         if (r.online > 0) r.online--;
       }
     }
-    ask &= s_workers_ready;
+    ask = cr_ask_mask(ask, s_workers_ready);
   }
 
   if (ask == 0) {
@@ -1685,22 +1651,10 @@ esp_err_t capture_fire(const char *source, capture_report_t *out) {
    * with, when it is online, and otherwise the lowest camera that is. The
    * fallback is what makes a bench unit with only CAM1 fitted produce
    * thumbnails at all - the default preview camera is cam2. */
-  s_thumb_cam = -1;
   {
-    const char *want = config_str("shoot.viewfinder", "cam2");
-    const int wanted = (want[0] == 'c' && want[1] == 'a' && want[2] == 'm')
-                           ? want[3] - '1'
-                           : -1;
-    if (wanted >= 0 && wanted < CAPTURE_CAMS && (ask & (1u << wanted))) {
-      s_thumb_cam = wanted;
-    } else {
-      for (int i = 0; i < CAPTURE_CAMS; i++) {
-        if (ask & (1u << i)) {
-          s_thumb_cam = i;
-          break;
-        }
-      }
-    }
+    char want[8];
+    cfg_str("shoot.viewfinder", "cam2", want, sizeof want);
+    s_thumb_cam = cr_thumb_cam(want, ask, CAPTURE_CAMS);
   }
 
   /*
@@ -1758,8 +1712,10 @@ esp_err_t capture_fire(const char *source, capture_report_t *out) {
   /* Every worker sets its bit exactly once per capture, including on every
    * failure path, so this cannot hang on a camera that misbehaves — only on
    * one whose own timeouts have not expired yet, which they always do. */
+  s_stage_us = esp_timer_get_time();
   s_stage = CAPTURE_READING;
   xEventGroupWaitBits(s_done, ask, pdFALSE, pdTRUE, portMAX_DELAY);
+  s_stage_us = esp_timer_get_time();
   s_stage = CAPTURE_WRITING;
   klog("P4", "all frames in at +%lld us", (long long)(esp_timer_get_time() - r.request_us));
   /*
@@ -1821,7 +1777,8 @@ esp_err_t capture_fire(const char *source, capture_report_t *out) {
    * hwv_mark_validated writes NVS, and an ESP-IDF flash write runs
    * spi_flash_disable_interrupts_caches_and_other_cpu(): every link UART
    * interrupt on both cores is off for 0.5-0.8 ms on a page write and 30-45 ms
-   * on a sector erase. The RX FIFO is 128 bytes - 1.39 ms at 921600 baud - and
+   * on a sector erase. The link ISR has 96 bytes of RX FIFO in hand - 1.04 ms
+   * at 921600 baud, 0.19 ms at 5 Mbaud (cam_link.c channel_install) - and
    * RTS/CTS are not wired, so a mark fired from cam1's worker eats bytes out of
    * cam2's in-flight chunk. Each item only ever writes once per device, but on
    * a four-camera rig that one write lands inside a sibling's transfer. Nothing
@@ -1843,46 +1800,39 @@ esp_err_t capture_fire(const char *source, capture_report_t *out) {
     if (i == 0) hwv_mark_validated(HWV_CAM1_CAPTURE, "capture stored, transfer CRC matched");
   }
 
-  for (int i = 0; i < CAPTURE_CAMS; i++) {
-    if ((ask & (1u << i)) == 0) continue;
-    const int32_t at = r.cam[i].fire_us;
-    if (!have_span) {
-      first = last = at;
-      have_span = true;
-    } else {
-      if (at < first) first = at;
-      if (at > last) last = at;
+  {
+    int32_t fire[CAPTURE_CAMS];
+    for (int i = 0; i < CAPTURE_CAMS; i++) {
+      fire[i] = r.cam[i].fire_us;
+      if ((ask & (1u << i)) != 0 && r.cam[i].ok) {
+        r.stored++;
+        r.bytes += r.cam[i].bytes;
+      }
     }
-    if (r.cam[i].ok) {
-      r.stored++;
-      r.bytes += r.cam[i].bytes;
-    }
+    r.spread_us = cr_fire_spread(fire, ask, CAPTURE_CAMS);
   }
-  r.spread_us = have_span ? (uint32_t)(last - first) : 0;
 
-  if (r.stored == 0) {
+  /* The partial-capture rule: any stored frame keeps the photograph. */
+  const cr_shot_t outcome = cr_shot_outcome(r.stored, r.online);
+  if (outcome == CR_SHOT_FAILED) {
     /* Name the first camera that actually failed, not cam1 - on a bench unit
      * with one camera fitted, cam1's "no link" is the least informative
      * message available and hides the real one. */
     const char *why = "No frame was stored";
-    /*
-     * The code the first real failure NAMES, not CAPTURE_FAILED for all of
-     * them. firmware-contract/commands.md:519-520 defines TRANSFER_TIMEOUT,
-     * TRANSFER_CRC_MISMATCH, JPEG_INVALID and SD_WRITE_FAILED, and this
-     * collapsed all four - plus a card fault - into one string, so Studio
-     * could not tell a dead cable from a full card.
-     *
-     * CAPTURE_FAILED remains the answer when no frame carried a specific
-     * code: an offline camera, a node that refused, no room to stage. That is
-     * what it means.
-     */
+    /* The code that failure names (TRANSFER_TIMEOUT, TRANSFER_CRC_MISMATCH,
+     * JPEG_INVALID, SD_WRITE_FAILED), so a host can tell a dead cable from a
+     * full card. CAPTURE_FAILED when no frame carried one: an offline lens, a
+     * node that refused, no room to stage. */
     const char *code = "CAPTURE_FAILED";
+    bool tried[CAPTURE_CAMS], reason[CAPTURE_CAMS];
     for (int i = 0; i < CAPTURE_CAMS; i++) {
-      if (r.cam[i].attempted && r.cam[i].err[0] != '\0') {
-        why = r.cam[i].err;
-        if (r.cam[i].fail_code != NULL) code = r.cam[i].fail_code;
-        break;
-      }
+      tried[i] = r.cam[i].attempted;
+      reason[i] = r.cam[i].err[0] != '\0';
+    }
+    const int culprit = cr_failure_cam(tried, reason, CAPTURE_CAMS);
+    if (culprit >= 0) {
+      why = r.cam[culprit].err;
+      if (r.cam[culprit].fail_code != NULL) code = r.cam[culprit].fail_code;
     }
     fail(&r, code, why);
     goto finish;
@@ -1894,8 +1844,8 @@ esp_err_t capture_fire(const char *source, capture_report_t *out) {
    * thumb_write is a full-resolution hardware JPEG decode plus a PPA scale, and
    * the esp_cache_msync calls around those run over multi-megabyte PSRAM
    * buffers - cache maintenance that blocks interrupts in bursts. Run inside a
-   * worker it did that while up to three siblings were mid-chunk, against 1.39
-   * ms of FIFO slack, and it also held back that worker's done bit so every
+   * worker it did that while up to three siblings were mid-chunk, against 96
+   * bytes of FIFO slack (cam_link.c), and it also held back that worker's done bit so every
    * other camera waited for a picture none of them needed.
    *
    * The buffer is the thumbnail camera's staging frame, which its worker left
@@ -1923,9 +1873,10 @@ esp_err_t capture_fire(const char *source, capture_report_t *out) {
   /* The loops go back to the nodes' own control once every frame is on the
    * card: four short round trips, outside the window the trigger timed. */
   if (r.loop_locked != 0) unlock_loops(r.loop_locked);
+  loops_released = true;
 
   r.ok = true;
-  r.status = r.stored == r.online ? "complete" : "partial";
+  r.status = cr_shot_status(outcome);
   r.total_ms = ms_since(t_start);
   storage_lock_stats(&r.lock_yields, &r.lock_timeouts);
   for (int i = 0; i < CAPTURE_CAMS; i++) {
@@ -1975,6 +1926,10 @@ esp_err_t capture_fire(const char *source, capture_report_t *out) {
 
 finish:
   flash_set(0);
+  /* A press that stored no frame jumps here past the unlock above. Without
+   * this its lenses kept AEC/AGC/AWB frozen, and the next press copied the
+   * stale meter values to all four. */
+  if (!loops_released && r.loop_locked != 0) unlock_loops(r.loop_locked);
   /* The thumbnail camera's worker leaves its staged frame allocated for the
    * thumb_write above; every other worker path already freed its own and left
    * NULL. One sweep here so no goto - SD_FULL, CAPTURE_FAILED, a META.JSON
@@ -1996,8 +1951,10 @@ finish:
   }
   s_active = NULL;
   s_store = NULL;
+  last_lock();
   s_last = r;
   s_stage = CAPTURE_DONE;
+  last_unlock();
   if (out != NULL) *out = r;
   for (int i = 0; i < s_listeners; i++) s_on_done[i](&r);
   /* Hold the tiles on the shot just taken before live resumes, the way a
@@ -2008,7 +1965,7 @@ finish:
    * freezing the panes for 450 ms after each attempt made a failing capture
    * path look like a failing screen. */
   if (r.ok) viewfinder_review(450);
-  viewfinder_release(vf_was_running);
+  viewfinder_release();
   if (card_held) storage_release(STORAGE_USER_CAPTURE);
   capture_unlock();
   return r.ok ? ESP_OK : ESP_FAIL;
@@ -2037,14 +1994,23 @@ static void publish_busy(const char *source) {
   memset(&r, 0, sizeof r);
   r.request_us = esp_timer_get_time();
   snprintf(r.source, sizeof r.source, "%s", source != NULL ? source : "unknown");
-  snprintf(r.mode, sizeof r.mode, "%s", config_str("mode", "wiggle"));
+  cfg_str("mode", "wiggle", r.mode, sizeof r.mode);
   r.clock_source = clock_source_str();
   clock_iso8601(r.captured_at, sizeof r.captured_at);
   r.captured_at_ms = clock_now_ms();
   fail(&r, "BUSY", "Camera busy. Press again.");
   klog("P4", "press dropped: %s", r.err_msg);
-  s_last = r;
-  s_stage = CAPTURE_DONE;
+  /* Only over a stage nobody owns. A host-fired capture in flight owns the
+   * stage and publishes its own report when it ends, which is also what ends
+   * the UI's wait; writing DONE over it showed a finished press mid-capture. */
+  last_lock();
+  const bool free_stage = s_stage == CAPTURE_IDLE || s_stage == CAPTURE_DONE;
+  if (free_stage) {
+    s_last = r;
+    s_stage = CAPTURE_DONE;
+  }
+  last_unlock();
+  if (!free_stage) return;
   /* The listeners run on this task, the same as after a real capture. Both of
    * them - the gallery rescan and the upload enqueue - ignore a report that is
    * not ok, so this publishes the state without inventing any work. */
@@ -2083,6 +2049,8 @@ uint32_t capture_frames_in(void) { return s_frames_in; }
 
 capture_stage_t capture_stage(void) { return s_stage; }
 
+int64_t capture_stage_since_us(void) { return s_stage_us; }
+
 void capture_ack(void) {
   if (s_stage == CAPTURE_DONE) s_stage = CAPTURE_IDLE;
 }
@@ -2107,7 +2075,10 @@ bool capture_busy(void) {
 }
 
 void capture_last(capture_report_t *out) {
-  if (out != NULL) *out = s_last;
+  if (out == NULL) return;
+  last_lock();
+  *out = s_last;
+  last_unlock();
 }
 
 uint32_t capture_count(void) { return s_count; }
@@ -2142,11 +2113,13 @@ esp_err_t capture_init(const char *device_id) {
   s_sched_lock = xSemaphoreCreateMutex();
   s_probe_clear = xSemaphoreCreateBinary(); /* starts taken: nothing to wake yet */
   s_card = xSemaphoreCreateMutex();
+  s_last_lock = xSemaphoreCreateMutex();
   s_exposed = xEventGroupCreate();
   s_done = xEventGroupCreate();
   s_requests = xQueueCreate(1, 16);
   if (s_lock == NULL || s_card == NULL || s_exposed == NULL || s_done == NULL ||
-      s_requests == NULL || s_sched_lock == NULL || s_probe_clear == NULL) {
+      s_requests == NULL || s_sched_lock == NULL || s_probe_clear == NULL ||
+      s_last_lock == NULL) {
     return ESP_ERR_NO_MEM;
   }
   memset(&s_last, 0, sizeof s_last);
@@ -2174,7 +2147,7 @@ esp_err_t capture_init(const char *device_id) {
      * Right-size all four after M1 / Gate A, from four live channels. Do not
      * trim this on a channel count of one. */
     /* Priority 5. Raising these to 8 was tried on 2026-08-29 on the theory
-     * that the worker was being preempted for longer than the 1.39 ms the RX
+     * that the worker was being preempted for longer than the RX
      * FIFO tolerates, and it changed nothing - 0/5 either way - so the
      * difference between this path and CAMERA_TEST is not scheduling. */
     /*
@@ -2185,7 +2158,7 @@ esp_err_t capture_init(const char *device_id) {
      * mid-chunk - by design, so the card works during the transfers - and the
      * SD driver's cache writeback of that buffer runs in a critical section:
      * interrupts off on the running core for a millisecond or more, against
-     * 1.39 ms of RX FIFO. camlink_init() runs from app_main on CPU0, so an
+     * 96 bytes of RX FIFO (cam_link.c). camlink_init() runs from app_main on CPU0, so an
      * unpinned worker landing there took the tail off its siblings' chunks:
      * the 0.4.25 bench log shows READ timeouts holding 8055-8168 of ~8210 B
      * with nothing discarded, clustered at late offsets right where the first

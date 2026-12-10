@@ -332,7 +332,7 @@ function Invoke-Psql {
 #>
 function Get-ObjectCount {
   param([string]$RollId)
-  $script = 'mc alias set src http://object-storage:9000 "$S3_ACCESS_KEY" "$S3_SECRET_KEY" >/dev/null 2>&1; ' +
+  $script = 'mc alias set src http://object-storage:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null 2>&1; ' +
     'mc ls --recursive src/"$S3_BUCKET"/rolls/' + $RollId + '/ 2>/dev/null | wc -l'
   $out = & docker compose --env-file $envFile -f $composeFile run --rm --no-deps `
     --entrypoint /bin/sh createbucket -c $script
@@ -491,7 +491,12 @@ switch ($Action) {
     $content = [System.IO.File]::ReadAllText($exampleFile)
     # Each distinct placeholder gets one fresh secret used everywhere it
     # appears, keeping DATABASE_URL/REDIS_URL consistent with the passwords.
-    $tokens = [regex]::Matches($content, 'change-me[a-z0-9-]*') | ForEach-Object { $_.Value } | Sort-Object -Unique
+    # Longest first. The example's first comment line says a bare `change-me`,
+    # which sorts ahead of every real placeholder; replacing it first rewrote
+    # the prefix of all the others, so every generated secret was the same 64
+    # hex characters plus its public suffix (`<hex>-long-postgres-secret`).
+    $tokens = [regex]::Matches($content, 'change-me[a-z0-9-]*') | ForEach-Object { $_.Value } | Sort-Object -Unique |
+      Sort-Object -Property Length -Descending
     foreach ($token in $tokens) {
       $content = $content.Replace($token, (New-Secret))
     }

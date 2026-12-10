@@ -35,6 +35,7 @@
 #include "nvs.h"
 #include "nvs_flash.h"
 #include "power.h"
+#include "roll_http.h"
 #include "roll_state.h"
 #include "safe_mode.h"
 #include "storage.h"
@@ -297,6 +298,12 @@ static void cam_probe_task(void *arg) {
         klog(tag, "node offline — stopped answering");
       }
       was_online[cam] = online;
+    }
+    /* The first full sweep after the rate is settled: from here every fitted
+     * camera has answered once, and a shot asks all of them (capture_fire). */
+    if (!deferred && baud_settled && !camlink_boot_ready()) {
+      camlink_set_boot_ready();
+      klog("P4", "cameras ready: %d answering", online_count);
     }
     if (deferred) {
       /* A capture has the cameras. Come back when it is likely done: one
@@ -589,10 +596,9 @@ void app_main(void) {
     ui_set_launch_index(boots);
     esp_err_t ui_err = ui_start();
     if (ui_err != ESP_OK) ESP_LOGE(TAG, "ui unavailable: %s", esp_err_to_name(ui_err));
-    /* This far - KDP answering, the panel drawing - is what a good image
-     * looks like. With rollback armed, saying so is what keeps the bootloader
-     * from returning to the previous slot on the next reset. */
-    if (ui_err == ESP_OK) fw_update_mark_healthy();
+    /* ui_start() returning means the task exists, not that a frame was
+     * drawn. A new image is confirmed later, from the KDP loop: see
+     * confirm_poll() in fw_update.c. */
   }
 
   /*
@@ -668,6 +674,8 @@ void app_main(void) {
              esp_err_to_name(rs_err));
   }
   if (rs_err == ESP_OK) kdp_server_import_roll_credential();
+  /* The token goes to the server that issued it only (roll_http.h). */
+  if (rs_err == ESP_OK) roll_http_credential_boot();
 
   /* The radio, in the build that has one. In the default build this is an
    * inline `return ESP_ERR_NOT_SUPPORTED` and no pin is driven — the reason is

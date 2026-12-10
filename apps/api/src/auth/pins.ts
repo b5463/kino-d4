@@ -39,7 +39,15 @@ function derive(pin: string, salt: Buffer, keyBytes: number): Promise<Buffer> {
 
 export async function hashPin(pin: string): Promise<string> {
   const salt = randomBytes(SALT_BYTES);
-  const key = await derive(pin, salt, KEY_BYTES);
+  // Same slots as `verifyPin`: roll creation is unauthenticated, and a hash is
+  // the same 16 MiB on the same libuv pool as a verification.
+  await acquireVerifier();
+  let key: Buffer;
+  try {
+    key = await derive(pin, salt, KEY_BYTES);
+  } finally {
+    releaseVerifier();
+  }
   return [
     FORMAT,
     PARAMS.N,

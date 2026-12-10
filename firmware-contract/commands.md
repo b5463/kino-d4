@@ -304,6 +304,11 @@ not exposure alignment.** See [Timing](#timing).
   device). `schemaVersion` absent is tolerated.
 - Studio always sends `SET_CONFIG` then `SAVE_CONFIG`. A `SET_CONFIG` that is never saved must not
   survive a reboot.
+- The Roll device token is bound to the origin (scheme, host, port) of the API base it was issued
+  for and is sent nowhere else. A `SET_CONFIG` or `RESET_CONFIG` that moves `network.apiBase` to
+  another origin erases the stored device credential (`hasDeviceToken` reads `false`), saved or
+  not, unless the same patch carries a new `roll.credentials` pair; the camera must be registered
+  again for the new server (firmware 0.4.77).
 
 `KinoConfig` has five sections — `mode`, `wiggle`, `quad`, `shoot`, `body` — fully typed in
 `types.ts`. Not reproduced here; the interfaces are the contract.
@@ -671,10 +676,16 @@ fresh deadline. In maintenance the shutter and `CAMERA_CAPTURE` (`BUSY`) are ref
 no new step. It ends on `EXIT_MAINTENANCE`, on a restart, or by itself 600 s after the last
 `ENTER_MAINTENANCE` or `FW_*` command. `EXIT_MAINTENANCE` while out is `{ "ok": true }`. See
 [README D15](README.md#d15--targetid-gained-c6-and-fw_query-is-implemented-without-the-rest-of-fw_).
-| `REBOOT` | `0x52` | → `{}` ← **mock** `{ "ok": true }`, **then** reboot. Answer first, reboot after |
+| `REBOOT` | `0x52` | → `{ "force"?: true }` ← **mock** `{ "ok": true }`, **then** reboot. Answer first, reboot after |
 | `FACTORY_RESET` | `0x53` | → `{}` ← `{ "ok": true }`, then the body erases its settings (as `RESET_CONFIG`, keeping the device identity), its saved networks and its Roll membership with the device credential, clears the crash counter and reboots. Photographs on the card are not touched. Same door as the POWER screen's FACTORY RESET. Timeout 6 s |
 
 Both reboots produce a new `sessionId` — see [Session change](#session-change).
+
+D4-V1: `REBOOT` and `FACTORY_RESET` answer `BUSY` while a photograph is between its trigger and its
+`META.JSON` (stage TRIGGERING, READING or WRITING) and while a firmware image is being written. From
+firmware 0.4.76 the capture refusal holds only for 30 s after the stage was entered: an older stage is
+a hung capture and the restart goes ahead. `REBOOT` with `"force": true` skips the capture refusal only. Since 0.4.78 `REBOOT` and `FACTORY_RESET` also answer `BUSY` during a firmware update or maintenance, and `force` does not lift that.
+`FACTORY_RESET` has no `force`.
 
 ### Firmware — 0x60–0x66
 
@@ -682,8 +693,8 @@ Both reboots produce a new `sessionId` — see [Session change](#session-change)
 
 | Cmd | Value | Payload |
 |---|---:|---|
-| `FW_QUERY` | `0x60` | → `{}` ← **typed** `FwQueryResponse` = `{ "targets": { "p4": { "version", "state" }, "cam1": {...} } }` |
-| `FW_BEGIN` | `0x61` | → **typed** `FwBeginRequest` ← **typed** `FwBeginResponse` = `{ "sessionId": 101, "chunkSize": 8192 }`. Timeout 8 s |
+| `FW_QUERY` | `0x60` | → `{}` ← **typed** `FwQueryResponse` = `{ "targets": { "p4": { "version", "state" }, "cam1": {...} } }`. Since 0.4.78 the reply carries `"signed": true` on a build that requires a signature (no released build does) |
+| `FW_BEGIN` | `0x61` | → **typed** `FwBeginRequest` ← **typed** `FwBeginResponse` = `{ "sessionId": 101, "chunkSize": 8192 }`. Timeout 8 s. Since 0.4.78 the request may carry `"signature"` (hex Ed25519 over the image hash, docs/RELEASE_TRUST.md); a build that requires one answers `SIGNATURE_REQUIRED` or `SIGNATURE_INVALID` |
 | `FW_CHUNK` | `0x62` | → **BINARY**, 8-byte `sessionId`/`offset` header + data ← **inline** `{ "ok": true, "received": 8192 }`. Timeout 8 s |
 | `FW_END` | `0x63` | → `{}` ← **typed** `FwEndResponse` = `{ "ok": true, "verified": true }`. Timeout 15 s |
 | `FW_ABORT` | `0x64` | → `{}` ← **mock** `{ "ok": true }` |
@@ -1003,10 +1014,14 @@ number called "trigger skew" hides the only one that affects the photograph.
 | Metric | What it measures | Magnitude |
 |---|---|---|
 | **GPIO distribution skew** | When the shared SYNC edge reaches each XIAO | tens–hundreds of µs |
-| **VSYNC phase skew** | Where each free-running OV3660 sits in its own frame cycle when the trigger arrives | up to a full frame interval (~33 ms) |
+| **VSYNC phase skew** | Where each free-running OV3660 sits in its own frame cycle when the trigger arrives | up to a full frame interval (112.4 ms on D4-V1 at 1600 × 1200; ~33 ms on the reference device) |
 | **Effective exposure skew** | When the scene was really recorded, including rolling-shutter row timing | what the wigglegram actually shows |
 
-A 100 µs GPIO spread can still mean 10–30 ms between actual images. **A tight GPIO trigger is not
+On D4-V1 a sub-millisecond command spread sits beside tens of milliseconds between frames: the P4's
+`dispatchSpreadUs` measured 161 µs median, 443 µs max, while frame-start spread measured 46.6 ms
+median, 109.7 ms max, and 20.8 ms median with whole-frame slips removed (unit KD4-D121BC, 0.4.30,
+2026-09-03; `firmware/HARDWARE_VALIDATION.md`, "Synchronization targets"). Exposure skew is not
+measured. **A tight GPIO trigger is not
 proof of tight exposure on a free-running rolling shutter** (04§14).
 
 `CAMERA_CAPTURE {action:"timing-test"}` returns **typed** `TimingResult`:

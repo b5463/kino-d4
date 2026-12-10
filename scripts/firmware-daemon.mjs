@@ -26,13 +26,13 @@ const IDF_IMAGE = 'espressif/idf:v5.5.1';
 // Which WSL distro runs the host tests on Windows. Unset = the default
 // distro; set KINO_FWD_WSL_DISTRO to pin one (issue #90).
 const WSL_DISTRO = process.env.KINO_FWD_WSL_DISTRO;
-// GET_DEVICE_INFO.hardware — the strings devices actually report. The P4
-// firmware answers "kino-v1" (firmware/p4/main/kdp_server.c, GET_DEVICE_INFO)
-// and KINO Twin answers "D4-V1" (packages/simulator-engine TwinSimulator
-// DEFAULT_IDENTITY). Studio compares case-insensitively against this list, so
-// a package must name both or it is BLOCKED at the compatibility gate on one
-// of them (issue #90 pinned a bare "V1", which matched neither).
-const DEVICE_HARDWARE = ['kino-v1', 'D4-V1'];
+// Every spelling of this board a device reports. The P4 answers "V1" to
+// GET_DEVICE_INFO (KDP_HARDWARE_REV, firmware/p4/main/kdp_server.h) and
+// "kino-v1" to GET_CAPABILITIES; the reference device answers "D4-V1". Studio folds the
+// three together (canonicalHardwareId); the catalog route in apps/api
+// compares the string as given, so a manifest names all three.
+// scripts/release.mjs carries the same list: change both.
+const DEVICE_HARDWARE = ['V1', 'kino-v1', 'D4-V1'];
 
 const TARGETS = {
   p4: { dir: 'firmware/p4', bin: 'kino-p4.bin', chip: 'esp32p4', manifestTarget: 'main' },

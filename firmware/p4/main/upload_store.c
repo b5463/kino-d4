@@ -16,6 +16,7 @@
 #include <unistd.h>
 
 #include "cJSON.h"
+#include "pure.h"
 
 void upload_store_path(const char *uuid, const char *name, char *out, size_t cap) {
   snprintf(out, cap, UPLOAD_STORE_DIR "/%s/%s", uuid, name);
@@ -139,7 +140,10 @@ bool upload_store_decode(const char *text, size_t len, const char *uuid, rq_job_
 
   const cJSON *ver = cJSON_GetObjectItem(j, "formatVersion");
   const cJSON *state = cJSON_GetObjectItem(j, "state");
-  const int st = cJSON_IsNumber(state) ? (int)state->valuedouble : -1;
+  /* The record is a file on the card; every number goes through a clamp
+   * before its cast. */
+  const int st =
+      cJSON_IsNumber(state) ? (int)pure_num_i64(state->valuedouble, -1, RQ_FAILED + 1) : -1;
   /* A HIGHER formatVersion is invalid, not "read it anyway" — the header says
    * why. An out-of-range state is the same class of answer: rq_next_step()
    * switches on it, so a number outside the enum has no defined next step. */
@@ -158,12 +162,10 @@ bool upload_store_decode(const char *text, size_t len, const char *uuid, rq_job_
   copy_str(j, "rollId", job->roll_id, sizeof job->roll_id);
   copy_str(j, "lastError", job->last_error, sizeof job->last_error);
 
-  job->frame_count = (int)read_num(j, "frameCount");
-  if (job->frame_count < 0) job->frame_count = 0;
-  if (job->frame_count > RQ_MAX_FRAMES) job->frame_count = RQ_MAX_FRAMES;
-  job->attempts = (uint32_t)read_num(j, "attempts");
-  job->reread_attempts = (uint32_t)read_num(j, "rereadAttempts");
-  job->next_attempt_ms = (int64_t)read_num(j, "nextAttemptMs");
+  job->frame_count = (int)pure_num_i64(read_num(j, "frameCount"), 0, RQ_MAX_FRAMES);
+  job->attempts = (uint32_t)pure_num_i64(read_num(j, "attempts"), 0, UINT32_MAX);
+  job->reread_attempts = (uint32_t)pure_num_i64(read_num(j, "rereadAttempts"), 0, UINT32_MAX);
+  job->next_attempt_ms = pure_num_i64(read_num(j, "nextAttemptMs"), INT64_MIN, INT64_MAX);
   job->thumb_present = cJSON_IsTrue(cJSON_GetObjectItem(j, "thumbPresent"));
   job->thumb_done = cJSON_IsTrue(cJSON_GetObjectItem(j, "thumbDone"));
 
@@ -274,7 +276,9 @@ int upload_store_meta_frames_from_text(const char *text, size_t len, int max_slo
    * whose count and list disagree is not trusted either way. */
   if (err == 0) {
     const cJSON *fc = cJSON_GetObjectItem(doc, "frameCount");
-    if (!cJSON_IsNumber(fc) || (int)fc->valuedouble != n) err = UPLOAD_META_FRAMES_COUNT;
+    if (!cJSON_IsNumber(fc) || pure_num_i64(fc->valuedouble, -1, INT32_MAX) != n) {
+      err = UPLOAD_META_FRAMES_COUNT;
+    }
   }
 
   cJSON_Delete(doc);
@@ -308,7 +312,12 @@ int upload_store_meta_frames(const char *uuid, int max_slot, uint8_t *slots, int
    * reader states for itself - it landed there and not here, so a META that
    * exactly filled the buffer was parsed from a truncated tail. */
   char *buf = cJSON_malloc(META_READ_MAX);
-  if (buf == NULL) return UPLOAD_META_FRAMES_MALFORMED;
+  if (buf == NULL) {
+    /* The stream is open. This runs once per folder in a 512-folder scan, and
+     * a low-memory stretch that leaked each one ran FatFs out of files. */
+    fclose(f);
+    return UPLOAD_META_FRAMES_MALFORMED;
+  }
   const size_t n = fread(buf, 1, META_READ_MAX, f);
   const int io_err = ferror(f);
   fclose(f);
@@ -364,10 +373,9 @@ bool upload_store_save(const rq_job_t *job) {
    * gives — META.JSON with no UPLOAD.JSON reconciles as ENQUEUE, and the server
    * is idempotent on captureUuid, so the cost is one redundant registration. */
   unlink(dst);
-  if (rename(tmp, dst) != 0) {
-    unlink(tmp);
-    return false;
-  }
+  /* One retry, and the temp file stays when both fail: after the unlink it is
+   * the only copy of the record. The next save writes over it. */
+  if (rename(tmp, dst) != 0 && rename(tmp, dst) != 0) return false;
   return true;
 }
 
@@ -449,7 +457,10 @@ upload_meta_roll_t upload_store_meta_roll(const char *uuid, char *out, size_t ca
    * readers had one `static` buffer between them, taken under different
    * locks. cJSON_malloc for the same reason as there. */
   char *buf = cJSON_malloc(META_READ_MAX);
-  if (buf == NULL) return UPLOAD_META_ROLL_UNREADABLE;
+  if (buf == NULL) {
+    fclose(f); /* as in upload_store_meta_frames() */
+    return UPLOAD_META_ROLL_UNREADABLE;
+  }
   const size_t n = fread(buf, 1, META_READ_MAX, f);
   const int io_err = ferror(f);
   fclose(f);

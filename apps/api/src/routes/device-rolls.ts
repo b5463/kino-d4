@@ -1,6 +1,7 @@
 import type { FastifyPluginAsync } from 'fastify';
-import { and, desc, eq, isNotNull, or } from 'drizzle-orm';
+import { and, desc, eq, isNotNull, isNull, or } from 'drizzle-orm';
 import { z } from 'zod';
+import { incrWithTtl } from '../auth/counters';
 import { deviceOf, rollOf } from '../auth/plugins';
 import { createRoll, guestUrlFor } from '../rolls/rolls';
 import { SLUG_PATTERN, normalizeSlug } from '../rolls/slug';
@@ -181,8 +182,7 @@ export const deviceRollRoutes: FastifyPluginAsync = async (app) => {
       .where(eq(rolls.slug, parsed.data.slug))
       .limit(1);
     if (roll === undefined) {
-      const misses = await app.redis.incr(missKey);
-      if (misses === 1) await app.redis.expire(missKey, 60 * 60);
+      const misses = await incrWithTtl(app.redis, missKey, 60 * 60);
       if (misses >= 10) {
         return fail(reply, 429, 'JOIN_LOCKED', 'too many unknown Roll codes; try again later');
       }
@@ -192,11 +192,30 @@ export const deviceRollRoutes: FastifyPluginAsync = async (app) => {
 
     // Idempotent: the composite primary key makes a second join a no-op rather
     // than a duplicate row or a 500.
-    await app.db
+    const [membership] = await app.db
       .insert(rollDevices)
       .values({ rollId: roll.id, deviceId: deviceOf(request).id })
-      .onConflictDoNothing()
-      .execute();
+      // A no-op write on conflict, so the existing row comes back and its
+      // `removed_at` can be read in the same statement.
+      .onConflictDoUpdate({
+        target: [rollDevices.rollId, rollDevices.deviceId],
+        set: { rollId: roll.id },
+      })
+      .returning({ removedAt: rollDevices.removedAt });
+
+    // Removal is sticky. The code is printed on cards and shown on screens;
+    // if it brought a removed camera back, removing one would mean nothing.
+    // Only the host's "allow again" clears the mark. 403 DEVICE_NOT_IN_ROLL is
+    // the answer the camera already treats as "stop, do not retry"
+    // (rq_classify_response, firmware/p4/main/roll_queue.c).
+    if (membership === undefined || membership.removedAt !== null) {
+      return fail(
+        reply,
+        403,
+        'DEVICE_NOT_IN_ROLL',
+        'the host removed this camera from this roll; the host must allow it again',
+      );
+    }
 
     // guestUrl comes from the server — a joiner that invents one from its
     // own origin points guests at the wrong host (issue #86).
@@ -234,6 +253,8 @@ export const deviceRollRoutes: FastifyPluginAsync = async (app) => {
         and(
           eq(rolls.status, OPEN_STATUS),
           or(eq(rolls.createdByDeviceId, deviceId), isNotNull(rollDevices.deviceId)),
+          // Not a roll the host removed this camera from.
+          isNull(rollDevices.removedAt),
         ),
       )
       .orderBy(desc(rolls.createdAt))

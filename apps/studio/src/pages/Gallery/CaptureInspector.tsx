@@ -2,11 +2,11 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Button } from '../../components/Button';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { getDevice } from '../../app/session';
-import { useDeviceStore, recipeName, supportsRollUpload } from '../../state/deviceStore';
+import { useDeviceFields, recipeName, supportsRollUpload } from '../../state/deviceStore';
 import { useModal } from '../../hooks/useModal';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import type { InspectorSummary } from '../../device/localImport';
-import { mp4Supported } from '../../utils/mp4';
+import { mp4Supported } from '../../utils/mp4Support';
 import type { RollView } from '../../roll/rollTypes';
 import { AlignEditor } from './AlignEditor';
 import { CaptureMeta, ImportedFileMeta } from './CaptureMeta';
@@ -34,6 +34,7 @@ import {
   buildMp4Bytes,
   buildZipBytes,
   saveBlob,
+  savedLine,
 } from './captureExports';
 import { bounceSequence } from '../../utils/bounce';
 import { slotIndex, slotLabel, slotTag } from '../../utils/camSlots';
@@ -54,7 +55,7 @@ export function CaptureInspector({
   onClose: () => void;
   onChanged: (change: 'favorite' | 'deleted') => void;
 }) {
-  const deviceState = useDeviceStore();
+  const deviceState = useDeviceFields('config', 'calibration', 'factoryRecipes', 'customRecipes', 'capabilities', 'capabilitiesState');
   const wiggleCfg = deviceState.config?.wiggle;
   const calibration = deviceState.calibration;
   const reducedMotion = useReducedMotion();
@@ -73,6 +74,12 @@ export function CaptureInspector({
   const [favorite, setFavorite] = useState(summary.favorite);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [exporting, setExporting] = useState<string | null>(null);
+  const [saved, setSaved] = useState<string | null>(null);
+  /** Hand a file to the browser and say which one. */
+  const put = (name: string, blob: Blob) => {
+    saveBlob(name, blob);
+    setSaved(savedLine(name));
+  };
   const [alignMode, setAlignMode] = useState(false);
   const [alignDirty, setAlignDirty] = useState(false);
   const [discardOpen, setDiscardOpen] = useState(false);
@@ -154,6 +161,7 @@ export function CaptureInspector({
 
   const runExport = async (tag: string, run: () => Promise<void>) => {
     setExporting(tag);
+    setSaved(null);
     try {
       await run();
     } catch (err) {
@@ -168,20 +176,20 @@ export function CaptureInspector({
   const exportMp4 = () =>
     runExport('mp4', async () => {
       const bytes = await buildMp4Bytes(await sources(), fps);
-      saveBlob(`${summary.id}.mp4`, new Blob([bytes as BlobPart], { type: 'video/mp4' }));
+      put(`${summary.id}.mp4`, new Blob([bytes as BlobPart], { type: 'video/mp4' }));
     });
 
   const exportGif = () =>
     runExport('gif', async () => {
       const gif = buildGifBytes(await sources(), fps);
-      saveBlob(`${summary.id}.gif`, new Blob([gif as BlobPart], { type: 'image/gif' }));
+      put(`${summary.id}.gif`, new Blob([gif as BlobPart], { type: 'image/gif' }));
     });
 
   const exportZip = () => {
     if (!frames || !info) return;
     void runExport('zip', async () => {
       const zip = buildZipBytes(frames, info);
-      saveBlob(`${summary.id}.zip`, new Blob([zip as BlobPart], { type: 'application/zip' }));
+      put(`${summary.id}.zip`, new Blob([zip as BlobPart], { type: 'application/zip' }));
     });
   };
 
@@ -191,7 +199,7 @@ export function CaptureInspector({
       // An imported folder with no META.JSON has no capture time to print.
       const when = summary.ts === null ? '' : `${new Date(summary.ts).toLocaleString()} · `;
       const blob = await buildContactSheet(frames, `${summary.id} · ${when}KINO`);
-      if (blob) saveBlob(`${summary.id}_sheet.jpg`, blob);
+      if (blob) put(`${summary.id}_sheet.jpg`, blob);
     });
 
   /** UPLOAD_ENQUEUE. Failure surfaces on the button, not in this dialog's
@@ -252,7 +260,7 @@ export function CaptureInspector({
           <div className="dialog-head">
             <span id={headId}>
               {alignMode
-                ? `${summary.id} — ALIGN (WRITES DEVICE CALIBRATION)`
+                ? `${summary.id} — LENS ALIGNMENT (ALL PHOTOS)`
                 : `${summary.id} — ${kindLabel}${isLocal ? ' — IMPORTED' : ''}`}
             </span>
             {alignMode ? (
@@ -289,6 +297,7 @@ export function CaptureInspector({
             ) : null}
 
             {error ? <p className="notice notice--err">{error}</p> : null}
+            {saved ? <p className="notice notice--ok" role="status">{saved}</p> : null}
 
             {!frames ? (
               <div className="transferbar" style={{ padding: '30px 10px' }}>
@@ -361,7 +370,7 @@ export function CaptureInspector({
                           title={`Save ${summary.id}_${tag}.jpg`}
                           style={{ padding: '0 4px' }}
                           onClick={() =>
-                            saveBlob(
+                            put(
                               `${summary.id}_${tag}.jpg`,
                               new Blob([f.data as BlobPart], { type: 'image/jpeg' }),
                             )
@@ -450,7 +459,7 @@ export function CaptureInspector({
                             <span className="microlabel">CALIBRATION</span>
                             <Button
                               size="sm"
-                              title="Nudge camera offsets against CAM2 and write them to device calibration"
+                              title="Lens alignment for every future photo, not only this one. Nudges the lens offsets against CAM2 and writes them to KINO's calibration."
                               onClick={() => setAlignMode(true)}
                             >
                               ALIGN

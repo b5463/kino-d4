@@ -1,0 +1,199 @@
+import { useRef, type ReactElement } from 'react';
+import type { AssetRole, CaptureAssetDetail, CaptureDetail as CaptureDetailView, RollApi } from '../api/client';
+import { assetsByRole, fileName } from '../capture/assets';
+import { useFocusTrap } from '../hooks/useFocusTrap';
+
+/**
+ * Hand the file to the system share sheet when the browser can, because a
+ * plain download does not reach Photos on iOS — it lands in Files, if
+ * anywhere. The sheet offers "Save Image"/"Save Video", which is what a
+ * guest actually wants. Anything else falls through to the download link.
+ */
+async function shareFile(url: string, name: string, mime: string): Promise<boolean> {
+  if (typeof navigator.share !== 'function' || typeof navigator.canShare !== 'function') return false;
+  try {
+    // Asked first with an empty file of the same type: `canShare` goes by
+    // the type, and a "no" used to cost the whole download here and then a
+    // second one from the plain link.
+    if (!navigator.canShare({ files: [new File([], name, { type: mime })] })) return false;
+    const body = await fetch(url).then((r) => (r.ok ? r.blob() : null));
+    if (body === null) return false;
+    const file = new File([body], name, { type: mime });
+    if (!navigator.canShare({ files: [file] })) return false;
+    await navigator.share({ files: [file] });
+    return true;
+  } catch (caught) {
+    // A cancelled share is a decision, not a failure.
+    if (caught instanceof DOMException && caught.name === 'AbortError') return true;
+    return false;
+  }
+}
+
+/**
+ * The Save sheet is a modal, so it has to behave like one.
+ *
+ * It carried `role="dialog" aria-modal="true"` and none of what those two
+ * attributes promise: focus stayed on the Save button behind it, Escape did
+ * nothing, and a screen reader or a keyboard walked straight past the sheet
+ * into a page it was covering. All three are the same fix.
+ *
+ * `inert` on the page behind is what makes "the background is not there"
+ * true for the tab order, the pointer AND the accessibility tree at once —
+ * a hand-rolled tab trap only ever covers the first. The sheet is a child
+ * of the article, so the article cannot be the inert element; its two
+ * children that are NOT the sheet are marked instead.
+ *
+ * `useFocusTrap` is that fix; it is shared with the feed's time index.
+ */
+export function SaveSheet({
+  capture,
+  api,
+  originals,
+  requestedRoles,
+  onRequestRender,
+  onShare,
+  onClose,
+}: {
+  capture: CaptureDetailView;
+  api: RollApi;
+  /** The `original-frame` assets, by camera number. */
+  originals: CaptureAssetDetail[];
+  /**
+   * Renders already asked for. Kept by the page, not here: the sheet unmounts
+   * when it closes, and a reopened sheet must still say "Preparing…".
+   */
+  requestedRoles: ReadonlySet<AssetRole>;
+  onRequestRender: (role: AssetRole) => Promise<void>;
+  onShare: () => Promise<void>;
+  onClose: () => void;
+}) {
+  const sheetRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(sheetRef, true, (event) => {
+    event.preventDefault();
+    onClose();
+  });
+
+  /** A save row: download link when the asset exists, render request until then. */
+  const saveAction = (role: AssetRole, label: string, hint: string, lead: ReactElement): ReactElement => {
+    const asset = assetsByRole(capture, role)[0];
+    if (asset !== undefined) {
+      const href = api.assetUrl(asset.assetId, { download: true });
+      return (
+        <a
+          className="action-link"
+          href={href}
+          download
+          onClick={(event) => {
+            event.preventDefault();
+            void shareFile(href, fileName(capture, role, asset.mime), asset.mime).then((shared) => {
+              if (!shared) window.location.href = href;
+              onClose();
+            });
+          }}
+        >
+          {lead}
+          {label}
+          {/* The end of "Preparing…": the row this guest asked for says it is done. */}
+          <span className="k-hint">{requestedRoles.has(role) ? 'Ready. Tap to save' : hint}</span>
+        </a>
+      );
+    }
+    return (
+      <button
+        type="button"
+        className="action-link"
+        disabled={requestedRoles.has(role)}
+        onClick={() => void onRequestRender(role)}
+      >
+        {lead}
+        {label}
+        <span className="k-hint">{requestedRoles.has(role) ? 'Preparing…' : hint}</span>
+      </button>
+    );
+  };
+
+  // SAVE PHOTO is a still, never an animation or a video — a guest tapping
+  // "save photo" on a wiggle wants a picture their camera roll can show.
+  // Never the thumb: a 720 px tile is not a photograph anyone wants to keep.
+  const stillRoles = ['enhanced-still', 'kino-still'];
+  const savablePhoto = stillRoles.flatMap((role) => assetsByRole(capture, role))[0] ?? originals[0];
+  // The leading mark on a row IS the shape you are about to save.
+  const box = (w: number, h: number): ReactElement => (
+    <span className="k-lead" aria-hidden="true"><i style={{ width: w, height: h }} /></span>
+  );
+  const bars = (
+    <span className="k-lead" aria-hidden="true"><b /><b /><b /><b /></span>
+  );
+
+  // ORIGINAL is a still that already exists, so it is a plain link; the rest
+  // may still need building the first time somebody asks for them.
+  const derived: [AssetRole, string, string, ReactElement][] = [
+    ...(capture.mode === 'wiggle'
+      ? ([['wiggle-mp4', 'Wiggle video (MP4)', 'to Photos', bars]] as [AssetRole, string, string, ReactElement][])
+      : []),
+    ['social-9x16', 'Story', '9:16', box(11, 18)],
+    ['social-4x5', 'Post', '4:5', box(14, 18)],
+    ['social-1x1', 'Square', '1:1', box(17, 17)],
+  ];
+
+  const originalHref =
+    savablePhoto === undefined ? null : api.assetUrl(savablePhoto.assetId, { download: true });
+
+  return (
+    <div className="k-sheet" role="dialog" aria-modal="true" aria-label="Save" ref={sheetRef}>
+      <button type="button" className="k-veil" aria-label="Close" onClick={() => onClose()} />
+      <menu className="k-tray">
+        <li><div className="k-grip" aria-hidden="true" /><p className="k-tray-head">Save · goes to your photos</p></li>
+        {originalHref === null || savablePhoto === undefined ? null : (
+          <li>
+            <a
+              className="action-link"
+              href={originalHref}
+              download
+              onClick={(event) => {
+                event.preventDefault();
+                void shareFile(
+                  originalHref,
+                  fileName(capture, 'kino-still', savablePhoto.mime),
+                  savablePhoto.mime,
+                ).then((shared) => {
+                  if (!shared) window.location.href = originalHref;
+                  onClose();
+                });
+              }}
+            >
+              {box(20, 15)}
+              Original
+              <span className="k-hint">{capture.resolution}</span>
+            </a>
+          </li>
+        )}
+        {derived.map(([role, label, hint, lead]) => (
+          <li key={role}>{saveAction(role, label, hint, lead)}</li>
+        ))}
+        <li>
+          <button
+            type="button"
+            className="action-link k-share"
+            aria-label="Share"
+            onClick={() => {
+              void onShare();
+              onClose();
+            }}
+          >
+            <span className="k-lead" aria-hidden="true">
+              <i style={{ width: 15, height: 15, borderStyle: 'dashed' }} />
+            </span>
+            Share a link
+            <span className="k-hint">anyone with the roll</span>
+          </button>
+        </li>
+        <li>
+          <button type="button" className="action-link k-cancel" onClick={() => onClose()}>
+            Cancel
+          </button>
+        </li>
+      </menu>
+    </div>
+  );
+}

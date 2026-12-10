@@ -6,6 +6,448 @@ KINO has no published release yet. Changes intended for the first release collec
 
 ### Changed
 
+- **Studio 0.12.0 and Roll web 0.7.0 take the camera's design (#283).**
+  Blue page, cream ink, acid selection, square 2 px frames, no shadows,
+  gradients or rounded corners, Oxanium caps and Inter, big counts and codes,
+  indexed menu rows. Both copy their tokens from `ui_theme.h` and
+  `ui_palette.h`, and a test in each app fails on drift and re-checks the
+  contrast pairs (lowest text pair 4.74:1). Studio's Shoot page drops the
+  drawn camera: the four lenses are a square strip, still the direction and
+  per-lens controls, beside the last photo. Roll's feed puts a lens strip
+  under each photo. The facefinder error overlay in Studio's dev server is
+  gone.
+- **Repository: KINO Twin removed; unused worker jobs, archive and dead
+  config removed (#283).** Gone: `apps/twin`, `packages/three-assets`,
+  `firmware/p4/twin_ui` (the `kino-ui.wasm` build), `scripts/bake-twin-ui.mjs`,
+  `scripts/bake-twin-body.mjs`, the WebSocket relay `scripts/twin-ws-relay.mjs`
+  (only Twin used it), `e2e/`, `playwright.config.ts`, the `acceptance`
+  workflow and the `twin-ui` job in `firmware.yml`, and the `twin:*`,
+  `test:acceptance` and `lint:e2e` scripts. KDP 0.3.0 drops
+  `BroadcastTransport`, `WebSocketTransport`, `TwinBusTransport`, the Twin wire
+  types and the `twin` transport kind. Studio 0.11.0 connects over Web Serial
+  only; the "connect the simulated camera" button and `?twin=1` / `?twinWs=`
+  are gone, and `tests/mockEndToEnd.test.ts` runs the old Twin end-to-end loop
+  (connect, populate, bench, shoot, gallery, upload queue, a device-side
+  fault) against `MockKinoDevice` over raw KDP bytes. Simulator-engine 0.2.0
+  is the power model alone (`computePower`); the Twin simulator, device
+  server, recorder, replay, thermal model and the `kino.sim-session` schema
+  are gone. Test-fixtures 0.2.0 drops `profileById`. Worker 0.4.0 drops the
+  never-registered recap, AI-enhance and contact-sheet handlers
+  (`src/experimental/`), their tests and the `AI_*` settings in the prod
+  compose and env example; the job names and asset roles stay so stored rows
+  parse. Also removed: `archive/` (the original recovery zip; git keeps it),
+  the Twin docs (firmware model, virtual camera, acceptance tests, Roll
+  integration, Twin spec, simulator spec, scene layout, the Twin integration
+  audit), Studio's unused `@fontsource/ibm-plex-mono`, and root `ws`. The
+  firmware bump recipe has no bake step any more.
+- **Roll web: a party host is told what is happening in plain words (#283).**
+  When the server drops, host and guest pages show "Lost the connection.
+  Trying again." after 3 s and reconnect on their own (1 s backoff doubling
+  to 30 s); the host page re-reads the roll when it is back. A PIN set on the
+  website is digits only, 4 to 64, typed on a number pad like the guests';
+  older letter PINs still open. The photo counter reads "012 PHOTOS" instead
+  of "012 FR". Status lines say what to do; the host guide moves
+  PROVISIONING_TOKEN, revoke and ROLL_RETENTION_DAYS to the operator section.
+- **Firmware 0.4.82: a frame with only its top rows is no longer stored as a
+  photo (#283).** The sensor sometimes closes a 2048x1536 scan after about 16
+  rows under a valid header and EOI: 7-8 KB, the rest of the picture grey.
+  The node checked SOI and EOI only, so the frame went to the card in a 4 of
+  4 set (CAP_002468, 002481, 002482 on 0.4.80; 002488, 002489 on 0.4.81, the
+  first shots after the nodes powered up). A whole 4:2:2 frame with the
+  standard tables needs at least 20 bits per 16 x 8 MCU, 61,440 B at
+  2048x1536 even for a flat picture; the floor is one byte per 80 pixels
+  (39,321 B). Under it the node throws the frame away and takes the next
+  inside the same budget (`shortFrames` in the reply), or answers
+  FRAME_SHORT. The body refuses an undersized frame too, as a lost lens, for
+  a node older than 0.4.82. Rules in `node_photo_rules.c` and
+  `capture_rules.c` with host tests. Bench on KD4-D121BC, dark room, finder
+  on: 20 of 20 sets 4 of 4 after a body reset that powered the nodes up and
+  10 of 10 after a REBOOT; the smallest of the 120 stored frames is 340 KB.
+- **Firmware 0.4.81: a dark shot with the finder running gets all four
+  lenses again (#283).** A lens whose frames came too large to arrive whole
+  answered FRAME_DISCARDED on every press: with the finder running each shot
+  changes size, so its first frame is too early and the retry is the fetch
+  that counts, and the retry waited out the 3 s budget in one call without
+  ever taking the quality a step coarser. The step lives in node RAM, so a
+  body reset that cuts the camera rail (esptool flash, panic) starts every
+  lens at 0 and the failure held until a shot with the finder off moved it.
+  The retry now fetches in 450 ms slices and goes coarser like the first
+  fetch, and the freshness bound is taken again after a step. Step and bound
+  rules moved to `node_photo_rules.c` with host tests. Node and body images
+  0.4.81. Bench on KD4-D121BC in a dark room, finder on, nodes power-cycled:
+  0.4.80 took 7 of 15 sets 4 of 4 (one lens failed 5 in a row); 0.4.81 took
+  22 of 22, and 10 of 10 after a REBOOT.
+- **Firmware 0.4.80: the device screens speak plainly (#283).**
+  CONNECTION shows RADIO, WI-FI and SIGNAL as STRONG, OK or WEAK; an
+  unreadable card says Unreadable. VIEW swaps 1 LENS and 4 LENSES; LIVE is
+  bench-only (`shoot.finder=live`). TIMER 10 S is a filled panel, ruled off
+  from the mode. On the menu and GALLERY a toast takes the readings line
+  instead of covering a row or a photo. The SHOOT plate no longer says
+  PROBLEM; CAM IDLE is LENSES OFF AFTER. Screen code only: capture is
+  unchanged. Checked on the panel: the ATTACHED LIGHT SHOOT button at
+  (726, 223) took 4 of 4 sets.
+- **Studio: the simple shell says what happened and what to do (#283).**
+  A shot with a lens missing says "Saved with 3 of 4 lenses. Take it
+  again."; a second one in a row says to restart KINO. Short sets are marked
+  "3 of 4 lenses" and Save offers what is there. A lens-down row has a
+  Restart KINO button. Stopping an update keeps it on offer. Roll setup says
+  the setup code is the server's PROVISIONING_TOKEN. Copy guest link and Copy
+  host link are two buttons. Unsupported browsers are told to use Chrome or
+  Edge; folder import finds photos when the card itself is picked. A crash
+  shows one sentence and Reload. A wrong Wi-Fi password says so.
+- **Tests and onboarding (#283).** Test suites wait on device events and
+  queue state, not wall-clock sleeps. The firmware CI guard covers every
+  host_tests Makefile. Onboarding docs: the firmware host-test count is
+  right, the rules modules and the reference-device files are mapped,
+  `.nvmrc` is added, and a root `npm test` without Python skips KINO Print's
+  Python suite outside CI.
+- **Firmware 0.4.79: the first shot after power-on gets all four lenses;
+  ATTACHED LIGHT puts a SHOOT button on the finder (#283).**
+  A shot taken in the first seconds after power-on fired before the body had
+  set the link rate and greeted every camera, so the slowest lens was left
+  out (saved as 3 of 3) or refused mid-switch (3 of 4). The first shot now
+  waits for that boot sweep, 8 s at most; the log says `cameras ready: N
+  answering`. Bench on KD4-D121BC: 24 of 24 sets 4 of 4 with the shot 1.5 s
+  and 4.5 s after a restart, against 1 short set in 20 on 0.4.78. Recovery of
+  a lost CAPTURE reply is now bound to the request: the node's STATUS names
+  the CAPTURE seq that made the held frame, with its CRC and freshness
+  (`frameSeq`, `frameCrc`, `frameFresh`), and the body takes only that frame,
+  CRC-checked end to end; STATUS is asked three times at 400 ms. A body that
+  cannot hold 3 Mbaud steps to 2 Mbaud before the 921600 default. A refused
+  capture names its error. DISPLAY gets ATTACHED LIGHT (`shoot.attachedLight`,
+  default off): ON puts a 116 x 116 SHOOT button on the finder under MENU on
+  the shutter hand's side, for a light that covers the key. It fires like the
+  key: timer, refusals, sounds and queueing behind a save. Checked on the
+  panel: one tap at (726, 223) took a 4 of 4 set.
+- **Roll: a host starts, recovers and cleans up a roll without an engineer (#283).**
+  roll-web: new "Start a roll" page at `/host/new` (name, optional PIN) that
+  shows the roll code, the host link once and the camera steps. The host
+  token is no longer kept in the browser: sessions use a signed httpOnly
+  `SameSite=Strict` cookie (`POST/GET/DELETE /api/host/session`), and a token
+  stored by 0.6.0 is traded for it once. Replace host link, Remove camera, a
+  large photo view for hide and delete, "Updated N s ago" with a 15 s
+  re-read, and a ZIP download that streams to disk and resumes a running
+  build. api: a host can replace the host link (two concurrent replaces: one
+  wins, the other gets `409 HOST_LINK_CHANGED`). A host removes a camera from
+  their roll only, and can allow it again: the camera gets `403
+  DEVICE_NOT_IN_ROLL` on that roll, the roll code does not bring it back, and
+  its token and other rolls are untouched. Only Studio revokes a camera's
+  token, by serial; a revoked camera gets `401 INVALID_DEVICE_TOKEN` until it
+  registers again, and under `first-write-wins` it comes back with no roll
+  memberships and detached from the rolls it created. Export hands the browser
+  a 10-minute signed link, bound to the current host link, and reuses a ZIP
+  under 24 h old when nothing changed; the link key is now derived with
+  HKDF-SHA256, so links issued before this deploy stop working (600 s window).
+  A guest asset request needs the roll's access-stamp cookie; a bare asset id
+  gets `403 ACCESS_REVOKED`. Migration 0016 adds `devices.token_revoked_at`;
+  migration 0017 adds `roll_devices.removed_at`.
+  The auth and rate-limit plugins are split into modules. worker: optional
+  `ROLL_RETENTION_DAYS` moves the photos of a closed roll to the trash after
+  N days (off by default); the unused recap, AI-enhance and contact-sheet
+  handlers moved to `experimental/` and are not registered. infra: Caddy
+  access logs redact roll slugs, query strings, Referer and Location; the API
+  and worker use scoped MinIO accounts (`kino-api`, `kino-worker`), which
+  needs `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD`, `WORKER_S3_ACCESS_KEY` and
+  `WORKER_S3_SECRET_KEY` in the production env; the Redis healthcheck and
+  `deploy.ps1 init` secret generation are fixed (deployments made with the
+  old `init` should rotate their secrets).
+- **Studio opens in the simple shell; ESLint runs in CI (#283).**
+  Studio: a plain visit opens the simple shell; the full Studio opens from
+  the Developer mode switch (remembered) or `?dev=1`; Simple View in the gear
+  menu goes back. Roll setup in the simple shell is Wi-Fi, then a setup code,
+  and every Roll failure says what to do. A failed update check offers Check
+  again. Pages read the device store through `useDeviceFields`. The
+  spec-audit sweep is six test files (81 s to 44 s, same 60 tests). Twin: a
+  built Twin registers with Roll using a provisioning token typed at
+  runtime, held in memory and sent only over https or to localhost; its
+  device token goes only to the origin that issued it, and a request to
+  another SERVER origin drops the token and registers again.
+  test-fixtures: MockKinoDevice is split into `src/mock/` modules (4378 to
+  957 lines, no behaviour change); `PROFILE_FOR_VERSION` resolves by range,
+  so a patch firmware bump needs no new row. Repo: ESLint (typescript-eslint
+  recommended plus the React hooks rules) runs in `npm run lint`.
+- **Firmware 0.4.78: a shot no longer loses a lens to the link (#283).**
+  Cause: the body's UART dropped bytes out of a node's reply in the seconds
+  after start-up or wake, while the radio comes up. At 5 Mbaud the receive
+  FIFO leaves 0.19 ms to service it. A 400-byte CAPTURE reply that arrived
+  short was never asked for again, so that lens failed after 4 s and the set
+  was saved as 1, 2 or 3 of 4. Three fixes. The body now asks the node what
+  it holds (STATUS `frameId` / `frameSize`) when a CAPTURE reply does not
+  decode, and transfers that frame; the log line is `capture reply lost,
+  frame N recovered from the node`. A chunk is asked for five times, not
+  three. The link runs at 3 Mbaud again, not 5: a four-lens set costs about
+  half a second more; `body.linkBaud` still takes 4 or 5 Mbaud. Bench, shots
+  4.5 s after a restart on KD4-D121BC with 0.4.77: 5 Mbaud 23 of 24 sets
+  complete, 3 Mbaud 36 of 36 (one chunk retried), 921600 24 of 24.
+  Screen: VIEW sits beside MENU on the shutter hand's side and names what a
+  tap does (SHOW 4, SHOW LIVE, SHOW 1). A toast no longer covers the menu's
+  status line or a gallery tile's facts strip. The four-mark on the SHOOT
+  bar and under gallery tiles is 12 px a cell, up from 8. DISPLAY and SOUND
+  have one frame per band. A selected control is acid on every start and no
+  longer shares the pressed colour. Back from STATUS opened by the header
+  chip returns to the screen the chip was on. The finder stops when the move
+  out of SHOOT starts, not after it.
+  Body: RESTART, FACTORY RESET and KDP `REBOOT` are refused during a firmware
+  update or maintenance (`force` lifts only the capture refusal). FORMAT
+  clears the upload queue's record of the card. A capture commit whose
+  rename fails keeps the temp file, retries twice, then restores. Capture,
+  link, update and upload decisions moved into `capture_rules`, `link_rules`,
+  `fw_rules` and `upload_rules` with host tests (22 suites). `FW_BEGIN`
+  takes a `signature` and `FW_QUERY` reports `signed`; the Ed25519 check
+  (libsodium, `firmware/p4/signing`) is compiled only with an
+  `sdkconfig.signed` defaults file and no build ships with it yet.
+- **Firmware 0.4.77: review fixes on the body, the nodes and the screen (#283).**
+  Body: a new P4 image is confirmed on the first host HELLO, or 45 s after
+  boot once the panel has drawn a frame (45 s alone with no panel), instead
+  of 2 s into boot. The boot sweep deletes a capture folder only when
+  META.JSON and META.TMP are proved absent or META.TMP is proved torn; a read
+  error or low memory keeps the folder and stops the sweep for that boot. A
+  META.JSON rewrite whose rename fails is recovered at once from META.TMP and
+  again on the next read; a failed UPLOAD.JSON rename keeps UPLOAD.TMP. The
+  shutter and a second FW_BEGIN stay refused from a verified P4 update until
+  the restart. The camera bank is not cut on idle during a capture, an update
+  or maintenance; `body.camIdleTimeoutS` below 30 s is treated as 30 s (0 is
+  still never). The Roll device token is bound to the API origin it was
+  issued for: moving `network.apiBase` to another origin erases the
+  credential and the camera must be registered again. A token returned by
+  self-registration is bound to the origin the request was sent to and is
+  discarded if `network.apiBase` moved while it was in flight. The capture path
+  copies config strings instead of holding pointers into the shared ring.
+  Screen: DELETE ALL PHOTOS, FORMAT CARD and FACTORY RESET carry the danger
+  tone and a pressed row fills bezel to bezel. The SOUND picker pair and TIME
+  ZONE -/+ sit at the shutter hand's end as framed pairs; every button pair
+  uses one 8 px gap. The header status chip is a 52 px target that opens
+  STATUS. STATUS shows its action as a framed control under the last
+  condition row. FIRST START and UPDATED are one-button notes. RESTART and
+  FACTORY RESET are refused while a photo is saving: "Wait for the photo to
+  save". The card-full pill and strip use one wording and the pill stays
+  clear of MENU and VIEW. STORAGE with no card shows no photo count and says
+  what FORMAT does. The menu's closing rule is 2 px.
+  Nodes: logs carry per-file tags (`node_fw`, `node_capture`, `node_baud`).
+  Source: `mesh3d.c` and `mesh3d.h` removed; `ui_dl_replay.inc.c` is
+  `ui_displaylist.inc.c`; UI_DIRECTION lists the parts of `ui.c` and
+  documents the SHOOT VIEW button; `D4_INTERACTION.md`, `FIRMWARE_ROADMAP.md`
+  and `SYNC_FEASIBILITY.md` moved to `firmware/docs/history/`. Host preview:
+  278 frames a hand (was 267). Host tests: `test_pure` 7160 checks.
+
+- **Review fixes: Studio (#283).** Same version. A failed update check says
+  so; "up to date" needs an answer from the update server. The Looks editor
+  lays out by its own width: no overflow at 1440 px with the inspector open.
+  The connection strip shows KINO NOT ANSWERING from the first missed poll,
+  the inspector shows UPDATING during a firmware update, and the default
+  shell reconnects a re-plugged camera without a click. `?twinWs=` works in
+  dev builds only and for local hosts only. The Roll server address must be
+  https (http for localhost only) before any token is sent. The Shoot page
+  has a SHOOT button and the customer shell has "Take a photo". A serial
+  port held by another program reads PORT IN USE, not a cable fault. Copy on
+  first connect, Roll, photo export, the pin hint, lens alignment, Device
+  and Updates; FACTORY RESET sits apart and says what it erases. Tests: the
+  updater sequence against the mock device (failed write, unverified
+  FW_END, unchanged version, healthy run). studio 454.
+
+- **Review fixes: API, Roll web, tests and CI (#283).** Same versions.
+  API: wrong PINs are counted per roll and address, 5 per 15 min, so one
+  address can no longer lock a roll's PIN screen for everyone; the roll-wide
+  count is a backstop at 50 per 15 min with a 2-minute lock. Wrong PINs are
+  also counted per roll and IPv6 /48, 15 per 15 min, so one IPv6 site cannot
+  rotate /64s to trip the roll-wide lock; a correct PIN takes its own
+  address's wrong PINs off the roll count. Address-keyed
+  limits key IPv6 clients on their /64. Guest event streams per address go
+  from 200 to 40, and no roll holds more than a quarter of the process cap.
+  Anonymous `POST /api/host/rolls` goes from 60 to 6 a minute per address
+  (`HOST_CREATE_PER_MINUTE` overrides). The rate limiter remembers an unknown
+  bearer token for 30 s. `uploads/keys.ts` is `uploads/idempotencyKeys.ts`.
+  The Twin relay refuses WebSocket connections from non-local Origins.
+  Redis PIN keys changed name; old ones expire on their own.
+  Roll web: host sign-in accepts the whole pasted host link and "Send to
+  myself" shares or copies it; Remove PIN asks first and the PIN field has
+  Show/Hide; the Save sheet says "Ready. Tap to save" when a file is done;
+  close-roll, upload-failure, camera-status, export, PIN and no-roll copy say
+  what happened and what to do; the host panel prints the TV display
+  address. `CaptureDetail.tsx` and `HostDashboard.tsx` are
+  `CaptureDetailView.tsx` and `HostDashboardView.tsx`.
+  Worker: the stale-upload and expired-derivative sweeps take a roll scope,
+  used by a `purge-trash` job that names a roll; the scheduled job still
+  sweeps every roll.
+  Tests: a mutating KDP command is proven not retried on timeout; the
+  decoder's `MAX_PAYLOAD` boundary; the stale-upload reaper's age and status
+  filters; the feed at exactly `limit` captures; the head-refetch cursor. API
+  tests run with a 30 s timeout. api 406, roll-web 240, kdp 104, worker 138.
+  CI: the acceptance walk also runs on `package.json` and lockfile changes;
+  the reproducible-build job compiles twice with the compiler cache off.
+  `scripts/release.mjs` refuses to run under npm 9, which exits 0 when a
+  workspace script fails.
+
+- **Docs, bench script and CI after the reviews (#283).** The host guide,
+  the event-day runbook and Troubleshooting quote the ROLL screen as the
+  camera draws it today. `docs/README.md` lists the release-trust contract,
+  the Roll integration and AI processing references and the 2026-08-14
+  Studio critique, and says an audit is a snapshot of its date.
+  `docs/ARCHITECTURE.md` points at the README for build status and its
+  repository map names `apps/prusa-print-98`, `hardware`, `scripts` and
+  `e2e`. `docs/DEVELOPMENT.md` lists the firmware update, soak and baud-ramp
+  bench tools. `scripts/usb_print.py` takes `PORT FILE.gcode [BAUD]` as
+  arguments; it held one machine's path. CI: a `print-test` job runs the
+  KINO Print suite on a Windows runner; it ran in no job before.
+
+- **Second pass on the API, worker, kdp, Twin and Roll web (#283).** Fixes to
+  the audit fixes above, same versions. API: only the roll page and the PIN
+  route count slug misses against the page limits, so guest tabs reconnecting
+  after a slug change no longer lock a venue's address out for an hour. The
+  other guest routes count unknown slugs into their own limit of 1000 an hour
+  per address. PIN failures and in-flight
+  checks are counted apart, so a crowd typing the right PIN is never refused;
+  the release cannot drive a counter below zero. The PIN request limit is
+  120/min per address across rolls. Host event streams have their own cap of
+  20 per address. The server warns at startup when `TRUST_PROXY` is false in
+  production. Worker: a failed export attempt writes its error onto the job
+  row while it waits for a retry. kdp: the partial-frame quiet limit is a
+  client option, 250 ms on serial and 2000 ms on Twin transports. Twin: a
+  built Twin reads no provisioning token from the environment; registering
+  needs `vite dev`. Roll web: the event stream stops reconnecting once the
+  roll answers not found. CI: the version check falls back to HEAD~1 when
+  the pushed `before` commit is not in the clone. Tests: api 386, kdp 97,
+  roll-web 237, Twin 149.
+
+- **Firmware 0.4.76: device UI defects, second audit pass, `ui.c` split (#283).**
+  Screen: a touch that lands on nothing and slides onto a control no longer
+  fires it. The undo box on the menu is 52 px tall (was 47). SEND TO ROLL
+  and calibration say "Card busy. Try again" when the card is writing a
+  capture, not "Could not send" or "Not measured". The gallery no longer
+  paints a focus surround after a shutter press. The finder and calibration
+  tasks copy the reference-lens setting instead of reading a shared slot. A
+  PPA tile that times out is rotated by CPU and late completions are
+  drained. A failed 768 KB stash allocation no longer crashes the first SHOOT
+  open. 768 KB of unused PSRAM layer buffer and about 400 lines of
+  unreachable round-corner and SDF icon code are removed. Drawing: scrim
+  tables are built only when used, QR modules are clipped to the tile and
+  merged into runs, text stops at the tile edge, menu rows outside the clip
+  are skipped, and the replay walks a short list of opaque covers. All 534
+  host-preview frames are byte-identical. `ui.c` is 130 lines over 31
+  `ui_*.inc.c` parts in one translation unit. Body: REBOOT and FACTORY_RESET
+  answer BUSY for a capture only while its stage is under 30 s old; REBOOT
+  `{"force":true}` skips the refusal. A node update chunk that times out is
+  sent once more. A look whose rename fails twice stays on the card as
+  `<id>.tmp`. The boot sweep reads META.TMP into PSRAM. The bench capture
+  fails a node reply with no CRC, as the product path does. The upload queue
+  parks one job on 403 `DEVICE_NOT_CAPTURE_OWNER` and keeps running (a card
+  moved between two cameras on one roll). Nodes: a photograph watches the
+  frame queue for its whole fetch slice, so a dark scene whose frames arrive
+  cut steps the quality coarser and answers FRAME_DISCARDED instead of
+  HARDWARE_ERROR. Host tests: pure 7093, roll-queue 1551.
+
+- **Studio 0.10.5, Twin 0.1.1: audit fixes, CI handshake, lazy pages (#283).**
+  A Twin connection allows 2 s per HELLO attempt, so a Twin busy drawing its
+  start screen no longer fails the handshake; this was the red
+  twin-acceptance job on CI (reproduced under SwiftShader at 6x CPU
+  throttle). The Twin's 3D view redraws only when something changes, the
+  glass texture uploads at most 30 times a second, and the full screen state
+  is pushed only when it changes. Studio: open dialogs no longer lose focus
+  every 4 s; poll health has its own store and an unchanged poll writes
+  nothing; a connect cancelled while the port was opening closes that port
+  and leaves the newer session alone; one card-index read at a time; aligned
+  wiggle frames no longer leak blob URLs; the viewfinder shows stopped when
+  the link goes away; the photo view returns focus to its tile and Enter pins
+  or unpins the centre. Gallery, Looks, Calibration and Updates load when
+  opened and the MP4 encoder on the first MP4 save: the App chunk drops from
+  208 kB to 124 kB. Twin: the dev provisioning token is no longer in built
+  bundles or source maps; a build reads `VITE_KINO_PROVISIONING_TOKEN`.
+  Downloads keep their object URL for 5 s. 18 dead Studio files removed;
+  `session.ts`, `conformance.ts` and the Twin's `firmwareUi.ts` are split
+  into modules. Tests: Studio 428, Twin 150.
+
+- **API 0.4.0, worker 0.3.0, infra: audit fixes (#283).** Guest, PIN and
+  device rate limits can no longer be dodged by new slugs, minted guest ids or
+  random tokens; host routes and healthz are limited. A camera uploads only to
+  its own captures (403 DEVICE_NOT_CAPTURE_OWNER); a frame index past the
+  capture's frame count gets 400 FRAME_INDEX_OUT_OF_RANGE. SSE streams are
+  capped per IP, roll and process, and close when the PIN or slug changes. The
+  host sees hidden and trashed captures and downloads originals. Lock counters
+  keep their expiry; a PIN attempt is counted before verify. Concurrent upload
+  re-inits and parts no longer corrupt a multipart upload (one API process).
+  Clearing a roll inserts audit rows 2,000 at a time. Capture status is
+  recomputed once per page in one transaction. Guest render returns the ready
+  asset instead of queuing a new job. Worker: export and recap rows go to
+  failed only after the last attempt; purge re-checks a capture under lock and
+  gets past stuck ones; DB statement and idle timeouts of 2 min; default
+  credentials refused outside dev and test; an identical MP4 is not
+  re-encoded; optional scoped MinIO account (WORKER_S3_ACCESS_KEY/SECRET).
+  Migration 0015 adds four purge and reaper indexes. Infra: Caddy trusts the
+  tunnel's forwarded client IP; dev ports bind to 127.0.0.1; the Redis
+  password is kept off the command line. Deploy: run `db:migrate`, recreate
+  Caddy and Redis. Tests: api 380, worker 136.
+
+- **Shared packages: audit fixes (#283).** kdp 0.2.2, test-fixtures 0.1.2,
+  simulator-engine 0.1.1, hardware-profiles 0.1.2, media 0.3.1, three-assets
+  0.1.1. kdp: the client survives a non-JSON event or error reply and a
+  throwing subscriber; frames held behind a false magic are released after
+  250 ms of quiet; Web Serial keeps the port through recoverable line errors;
+  Twin bus transports release their channel or socket on every close path;
+  `StorageBenchRequest` accepts `sizeKB`; `flashBandRisk` no longer reports
+  coverage above 1. The wire types are split by topic under
+  `protocol/types/` behind the same import path. test-fixtures: the reference
+  device checks FW_BEGIN, FW_STATUS and CAMERA_PREVIEW input with the
+  firmware's codes, takes firmware chunks in order only, refuses gaps in sound
+  uploads, finishes an update after the host hangs up, and no longer piles up
+  fired timers; the demo gallery is dated from the device clock; synthesized
+  frames sit in a bounded cache. Mock helpers moved to `src/mock/`.
+  simulator-engine: `TwinSimulator.dispose()` silences its device,
+  `replaySession` returns `cancel()`, `SimRecorder` has `dispose()`.
+  hardware-profiles: a power pack missing a load the power model reads fails
+  validation. media: inherited keys are refused as loop modes, a scale step of
+  1 or less cannot hang face detection, window weights are cached with
+  bit-identical results. three-assets: a component mesh is not loaded for a
+  group with no body. Tests: kdp 96, test-fixtures 203, simulator-engine 49,
+  media 44, hardware-profiles 45, three-assets 26.
+
+- **Firmware 0.4.75: the audit pass on the body and the nodes (#283).**
+  Body: a META.JSON calibration that is huge, infinite or not a number no
+  longer hangs the gallery (the angle loop never ended). A Wi-Fi scan on a
+  connected camera no longer stops uploads until the next reconnect. Radio
+  recovery with no saved network no longer tears the C6 link down every
+  second. A press that stores no frame releases the lenses' locked exposure,
+  gain and white balance. The viewfinder no longer power-cycles the camera
+  bank under a running capture or node update. Gallery tiles read the card
+  under the card lock; Delete All stops cleanly when the card is pulled;
+  wigglegram frames 2 to 4 keep their alignment view. 32-character SSIDs
+  join. A KDP payload that is not JSON gets BAD_REQUEST instead of running on
+  defaults, and a half-received frame is dropped after 0.5 s of silence.
+  Favourite, pivot and look updates write a temp file and rename it; the boot
+  sweep restores a META.TMP that lost its rename. REBOOT and FACTORY_RESET
+  answer BUSY while a capture or firmware update runs. A frame with no node
+  CRC no longer counts as verified; a bench capture that fails read-back is
+  deleted. Numbers from the wire, the card and NVS are clamped before integer
+  conversion; Bearer and Basic credentials are redacted from upload errors.
+  Nodes: CAPTURE sleeps in the camera driver instead of spinning at priority
+  10; the link UART interrupts at 32 of 128 RX FIFO bytes like the body; a
+  partial frame is dropped after 50 ms of silence and on every baud change; a
+  fresh-frame retry keeps a good photograph near the end of the budget
+  (`frameFresh:false`) instead of failing; a failed loop lock returns both
+  loops to automatic; a re-sent FW_CHUNK whose ACK was lost is acknowledged;
+  a failed rollback confirm is retried. `node_server.c` is split into sync,
+  capture, firmware-update and baud files. uvc-preview: the OV3660 gain
+  ceiling is really 16x (the enum ordinal gave 0.19x). Host tests: pure 7085,
+  roll-queue 1547, meta 197, net-report 113 checks; kdp_core 85.
+
+- **Roll web 0.6.1 and KINO Print 1.0.4: audit fixes and split pages (#283).**
+  KINO Print holds the nozzle temperature to whole degrees from 180 to 280 °C
+  in the UI, the Electron handler and the print worker; a bad value shows an
+  error, where before the print silently never started. A double click on
+  Start print no longer starts two workers on one port. Python is found from
+  `KINO_PRINT_PYTHON`, the `py` launcher or PATH, and a missing Python says
+  what to install. Idle port scans run every 10 s, not 3 s. Roll: a failed
+  "load more" stops and waits for "Try again" instead of retrying in a loop;
+  the capture page re-reads the photograph when the tab returns, so one that
+  finished processing while the phone was locked no longer shows
+  "processing"; Save checks that the browser can share the file type before
+  downloading. Roll host: building a ZIP no longer locks the dashboard, and
+  "Stop watching" or leaving the page stops the polling; a failed first load
+  offers "Try again"; a failed Hide or Restore rolls back only that capture.
+  `RollFeedPage` (1238 lines), `HostDashboard` (997) and `CaptureDetail`
+  (787) are split into hooks and components of under 530 lines, with one
+  focus trap and one clock helper. Roll web: 236 tests; KINO Print: 15 Python
+  and 7 Node tests.
+
 - **Studio 0.10.0: the customer Studio, complete (#230).** Studio opens on a
   customer shell under `apps/studio/src/customer/` with four sections, Shoot ·
   Photos · Roll · KINO, as four words on the last line of the page. The front
@@ -1350,7 +1792,7 @@ KINO has no published release yet. Changes intended for the first release collec
 - `packages/test-fixtures/src/firmwareProfiles.ts`: `d4-settings-0-4-9` (0.4.9..0.4.56) uses a new `SETTINGS_0_4_9_COMMANDS` whitelist — 0.4.8's surface plus `SYNC_BENCH` (0x46, dispatched since 0.4.31) and `STORAGE_BENCH` (0x4c, whose handler has been in the tree since firmware/VERSION 0.3.0) — so the profile stops refusing two commands today's dispatcher answers. `PROFILE_FOR_VERSION` gains `0.4.56`. Real profiles no longer state a `syncBench: false` flag the firmware never emits.
 - `@kino/kdp` types: `PowerStatus` gains optional `idleSeconds`/`displayOn`/`cameraBankPowered`; `StorageBenchResult` gains the firmware's additive fields and a `StorageBenchPass` type; `KinoConfig` gains `network?: { apiBase?: string }`.
 - `@kino/schemas` `kino.device-config` mirrors the wire envelope — `config.mode` plus passthrough `wiggle`/`quad`/`shoot`/`body` and optional `roll`/`network` — instead of a top-level `resolution` and string `flash` that matched nothing a camera sends.
-- `firmware-contract/commands.md`: `SET_RECIPE` row carries `cam` and `{ok,id,cam}`; `DELETE_RECIPE`, `SOUND_END`, `NETWORK_LIST`, `NETWORK_STATUS`, `ROLL_CREATE` rows and the `RuntimeStats` example match the firmware; the `CAMERA_TEST` "known drift" note and the `GET_CAPABILITIES` `firmwareMismatch`/`syncBench` notes are updated. README D15's "five targets" clause is retired (the reference device reports six). `docs/studio-spec-audit.md` D-2 records that 02 §30 time sync is met through `HELLO` `hostEpochMs`/`hostUtcOffsetMin` + `clockSource` (D14), no `SET_TIME` needed.
+- `firmware-contract/commands.md`: `SET_RECIPE` row carries `cam` and `{ok,id,cam}`; `DELETE_RECIPE`, `SOUND_END`, `NETWORK_LIST`, `NETWORK_STATUS`, `ROLL_CREATE` rows and the `RuntimeStats` example match the firmware; the `CAMERA_TEST` "known drift" note and the `GET_CAPABILITIES` `firmwareMismatch`/`syncBench` notes are updated. README D15's "five targets" clause is retired (the reference device reports six). `docs/audit/STUDIO_SPEC_AUDIT.md` D-2 records that 02 §30 time sync is met through `HELLO` `hostEpochMs`/`hostUtcOffsetMin` + `clockSource` (D14), no `SET_TIME` needed.
 - **The Twin's cameras sit on the body's lens cells, and the external light is on its stud.** The XIAO envelope was drawn landscape with its lens at the board centre; in the field body the board stands portrait (17.8 across, 21 tall) with the camera 6.95 mm below its centre, so every barrel missed its cell by 7 mm and the virtual sensors photographed from the board centre. The proxy now draws the lens at the instance's optical offset, `sensorPoses()` puts each eye at the lens, and the profile's envelope is the portrait one. The 1/4-20 light stud (measured: 25 mm, 18 mm base) is placed from the CAD datums and carries an external constant light whose envelope is PROVISIONAL until the unit is measured; it is now the flash emitter the virtual sensors see, with a TOP LIGHT mode in STAGE - OFF, FLASH (fires for a capture the device asks a flash for), CONSTANT (on for every preview and capture, the video light that is fitted).
 - `kino.hardware-profile` instances gain an optional `opticalCenterConfidence` (a source kind: OFFICIAL_CAD, MEASURED, ...). Schema version unchanged: absent means what it meant before, PROVISIONAL. Studio's bench worksheet keys "measure the optical centres" on it instead of on the offsets being zero, because the CAD-derived offsets are non-zero and still not a measurement.
 - **KINO Twin is the field body.** The 3D twin used to be a provisional 126 x 80 x 36 acrylic-and-skeleton box with the boards guessed inside it; the released camera body (ECN-0004) is 131 x 90 x 65.5 with two chassis halves, a face shell, a sliding lens cover and a rear door. The CAD generator now writes those six shells assembled (`hardware/cad/KINO_FIELD_BODY/twin/`) and a datum manifest, the Twin loads the shells as Tier A meshes straight from the release folder, and `npm run twin:body:bake` places the P4 module, the four camera stations, the hub board and the shutter switch from the datums into `d4-v1.json` - the profile is derived from the CAD, not typed. Two consequences worth reading twice: camera 1 is now at +X (the CAD puts the shutter at high body-X, the photographer's right, so camera 1 is on the photographer's left), and the battery, fuse, BMS, SW6106, speaker and bulk capacitor are no longer placed - the field body is a USB-C powered fixture with no bay for them; they stay in the BOM and the power model. The LENS view reads camera 2's lens from the profile instead of a constant.
@@ -1366,15 +1808,15 @@ KINO has no published release yet. Changes intended for the first release collec
 
 - **KINO Roll backend: statuses that settle, jobs that end, and a sweeper for the row that pinned a capture in `processing`.** A render enqueued lazily from the guest or host routes now recomputes the capture status (the trap `uploads.ts` warned about and both sites fell into); a worker job whose capture row is gone is dropped with one warning instead of failing to record its own failure five times (the dev log showed exactly this for `render-social-formats`); the gallery still is the lower-median stored frame by camera number, so a sparse capture no longer switches viewpoint; a five-minute sweeper re-submits `queued` processing rows with no live BullMQ job (audit API-14, the "stuck in processing" cause when a submit failed after the row committed); device status and current-roll reads carry a 120/min limit; the guest Roll read gets the same ten-misses-then-lock treatment as device join, so a 29.7-bit slug is not an open oracle; incomplete multipart uploads are expired by MinIO's own stale-upload sweep (24 h / 6 h, pinned in both compose files - the pinned release rejects an abort-only lifecycle rule, verified). worker tests 90 -> 102; api 289 tests, of which five in `uploads.test.ts` fail only while a dev worker is consuming the shared queue.
 
-- **V2 hardware accessibility audit: FSIN is not on the Sense board, PWDN and RESET are strapped through 10 k and reachable only at fine pitch or through an FPC adapter.** Documentation only; nothing driven, written or soldered. From the official Seeed v1.0 expansion schematic: the 24-pin camera connector carries RESET on pin 6 (10 k to 3.3 V) and PWDN on pin 8 (10 k to GND), neither crossing the board-to-board connector, which is the physical reason for `pin_pwdn = -1` / `pin_reset = -1`; no FSIN or STROBE net exists, and pin 1 is the only floating pad a module could carry FSIN on. The OV3660 datasheet gives FSIN register bits (0x3835, 0x3836, 0x3016[2], 0x3019[2]) and no timing semantics; its v1.2 revision removed the frame-synchronisation feature claim. Hardware standby via PWDN is documented to reset counters and keep registers; 3.3 V drive on the 2.8 V-domain pads is inside the VDD-IO + 1 V absolute maximum. Classification PATH F (module-side FSIN routing unknown); next gate ACCESS-1, a 24-pin FPC pass-through adapter on one camera to measure pins 1, 6, 8 idle. `firmware/SYNC_HARDWARE_ACCESS.md` (#165).
+- **V2 hardware accessibility audit: FSIN is not on the Sense board, PWDN and RESET are strapped through 10 k and reachable only at fine pitch or through an FPC adapter.** Documentation only; nothing driven, written or soldered. From the official Seeed v1.0 expansion schematic: the 24-pin camera connector carries RESET on pin 6 (10 k to 3.3 V) and PWDN on pin 8 (10 k to GND), neither crossing the board-to-board connector, which is the physical reason for `pin_pwdn = -1` / `pin_reset = -1`; no FSIN or STROBE net exists, and pin 1 is the only floating pad a module could carry FSIN on. The OV3660 datasheet gives FSIN register bits (0x3835, 0x3836, 0x3016[2], 0x3019[2]) and no timing semantics; its v1.2 revision removed the frame-synchronisation feature claim. Hardware standby via PWDN is documented to reset counters and keep registers; 3.3 V drive on the 2.8 V-domain pads is inside the VDD-IO + 1 V absolute maximum. Classification PATH F (module-side FSIN routing unknown); next gate ACCESS-1, a 24-pin FPC pass-through adapter on one camera to measure pins 1, 6, 8 idle. `firmware/docs/history/SYNC_HARDWARE_ACCESS.md` (#165).
 
-- **V2-A: the sensor restart primitive is NOT PROVEN, and the audit found a better mechanism the project did not know about.** No code changed and nothing was written to any sensor. Against the OV3660 datasheet (PRELIMINARY SPECIFICATION v1.3), `0x3008` is confirmed as SYSTEM CTROL0 with bit 7 software reset and bit 6 software power down, default **0x02** - so standby entry and exit are `0x42` and `0x02`, not `0x40` and `0x00`. Software standby is documented to be cheap and to keep configuration ("all register content is maintained"), but it is **not** documented to reset the frame timing counters, and the datasheet attributes counter reset only to *hardware* standby ("the internal device clock is halted and all internal counters are reset"). Re-phasing is the entire purpose of the primitive, so its central property is unsupported and the register was left alone. The same audit corrects a figure this study had been quoting: a software reset needs **~2 ms** settling per the datasheet, and the >200 ms is the esp32-camera driver's own two 100 ms delays plus a full default-register reload. **The finding that matters: the OV3660 has a dedicated frame-sync input.** Pin E3 `FSIN`, an input out of reset (`0x3016` default 0x22 leaves the FSIN-output bit clear), enabled by `0x3835[0]` with polarity in `0x3835[1]`, and drivable as an output via `0x3016[2]` plus `0x3836`'s output width - so master/slave frame sync between sensors is a documented configuration. That is purpose-built for what V2 needs, it keeps configuration, and it takes the SCCB write out of the critical path: the write becomes setup and the already-proven `SYNC_OUT` edge (1000/1000 accepted) carries the timing. The blocking question is now hardware and not firmware - whether FSIN is routed to the camera module's FPC, which the standard 24-pin DVP set does not normally carry and neither this repository's DVP record nor Seeed's published material resolves. Also measured rather than estimated: SCCB runs at **100 kHz** (`CONFIG_SCCB_CLK_FREQ=100000` in the node's resolved sdkconfig, range allows 400 kHz), a 16-bit-addressed four-byte register write is about **380 us**, and each node drives its own I2C controller so four writes are genuinely parallel rather than serialised through the P4. V2-B not run, as it is gated on V2-A. `firmware/SYNC_FEASIBILITY.md`.
+- **V2-A: the sensor restart primitive is NOT PROVEN, and the audit found a better mechanism the project did not know about.** No code changed and nothing was written to any sensor. Against the OV3660 datasheet (PRELIMINARY SPECIFICATION v1.3), `0x3008` is confirmed as SYSTEM CTROL0 with bit 7 software reset and bit 6 software power down, default **0x02** - so standby entry and exit are `0x42` and `0x02`, not `0x40` and `0x00`. Software standby is documented to be cheap and to keep configuration ("all register content is maintained"), but it is **not** documented to reset the frame timing counters, and the datasheet attributes counter reset only to *hardware* standby ("the internal device clock is halted and all internal counters are reset"). Re-phasing is the entire purpose of the primitive, so its central property is unsupported and the register was left alone. The same audit corrects a figure this study had been quoting: a software reset needs **~2 ms** settling per the datasheet, and the >200 ms is the esp32-camera driver's own two 100 ms delays plus a full default-register reload. **The finding that matters: the OV3660 has a dedicated frame-sync input.** Pin E3 `FSIN`, an input out of reset (`0x3016` default 0x22 leaves the FSIN-output bit clear), enabled by `0x3835[0]` with polarity in `0x3835[1]`, and drivable as an output via `0x3016[2]` plus `0x3836`'s output width - so master/slave frame sync between sensors is a documented configuration. That is purpose-built for what V2 needs, it keeps configuration, and it takes the SCCB write out of the critical path: the write becomes setup and the already-proven `SYNC_OUT` edge (1000/1000 accepted) carries the timing. The blocking question is now hardware and not firmware - whether FSIN is routed to the camera module's FPC, which the standard 24-pin DVP set does not normally carry and neither this repository's DVP record nor Seeed's published material resolves. Also measured rather than estimated: SCCB runs at **100 kHz** (`CONFIG_SCCB_CLK_FREQ=100000` in the node's resolved sdkconfig, range allows 400 kHz), a 16-bit-addressed four-byte register write is about **380 us**, and each node drives its own I2C controller so four writes are genuinely parallel rather than serialised through the P4. V2-B not run, as it is gated on V2-A. `firmware/docs/history/SYNC_FEASIBILITY.md`.
 
-- **The sensors were never drifting: they are rate-locked to 1.6 ppm, and that changes the V2 plan.** No code changed. The 69 us frame-period spread this study has carried since 0.4.30 - and the three-minute phase-decay conclusion built on it - was measured in the finder-live condition, where the returned frame is chosen by preview-pump timing rather than by the sensor's phase. Measuring the sensors against each other instead, as the difference of their `syncToFrameUs` against the one shared edge, over the 0.4.31 finder-idle run of 99 shutters and 17.6 minutes: **relative rate 0.4 to 1.6 ppm**, split halves agreeing within 0.4 ppm, an outlier-proof median-of-pairwise-slopes estimator reproducing least squares to two decimals, and a worst residual of 243 us against a 112,387 us period. A one-time phase alignment therefore holds 2 ms for about 21 minutes and 10 ms for about 1.7 hours, not three minutes. So **phase alignment is a one-shot problem, not a control problem** - which is also why every rejected idea here (phase-aware scheduling, static delays, VTS chasing, a shutter-sampled loop) had the wrong shape: they tracked something that does not move. The V2 recommendation is no longer a shared XCLK: it is to align once on the `SYNC_OUT` edge that is already wired and already proven at 1000/1000, by arming all four nodes and letting each node's existing sync ISR trigger the sensor restart, which replaces four independent UART commands (212 us median, 412 us worst) with an ISR and an SCCB write. Shared XCLK becomes necessary only if relative rate rises materially when warm or if the restart proves non-deterministic; on the XIAO Sense it would also mean contending with a module-internal XCLK net, since the 16 MHz clock is LEDC-generated on GPIO10 inside the module and no XCLK input is exposed. Recorded with the OV3660 controls that actually exist in the pinned driver - `SYSTEM_CTROL0` 0x3008 bit 7 software reset, `set_reg`/`get_reg` exposed so a node needs no fork, and **no hardware reset or power-down line at all** (`pin_reset = -1`, `pin_pwdn = -1`) - and with the standby bit marked as inference pending the datasheet. Also documented: **freshness currently depends on the viewfinder**, because one `discard_queued()` is one frame short of a guarantee and the preview pump supplies the missing drain, so 98% of finder-idle photographs predate their own shutter edge; the fix belongs in the node's capture predicate, not in a new product state. `firmware/SYNC_FEASIBILITY.md`, `firmware/CAM3_SWAP_MATRIX.md`. Nothing in the sync path ships.
+- **The sensors were never drifting: they are rate-locked to 1.6 ppm, and that changes the V2 plan.** No code changed. The 69 us frame-period spread this study has carried since 0.4.30 - and the three-minute phase-decay conclusion built on it - was measured in the finder-live condition, where the returned frame is chosen by preview-pump timing rather than by the sensor's phase. Measuring the sensors against each other instead, as the difference of their `syncToFrameUs` against the one shared edge, over the 0.4.31 finder-idle run of 99 shutters and 17.6 minutes: **relative rate 0.4 to 1.6 ppm**, split halves agreeing within 0.4 ppm, an outlier-proof median-of-pairwise-slopes estimator reproducing least squares to two decimals, and a worst residual of 243 us against a 112,387 us period. A one-time phase alignment therefore holds 2 ms for about 21 minutes and 10 ms for about 1.7 hours, not three minutes. So **phase alignment is a one-shot problem, not a control problem** - which is also why every rejected idea here (phase-aware scheduling, static delays, VTS chasing, a shutter-sampled loop) had the wrong shape: they tracked something that does not move. The V2 recommendation is no longer a shared XCLK: it is to align once on the `SYNC_OUT` edge that is already wired and already proven at 1000/1000, by arming all four nodes and letting each node's existing sync ISR trigger the sensor restart, which replaces four independent UART commands (212 us median, 412 us worst) with an ISR and an SCCB write. Shared XCLK becomes necessary only if relative rate rises materially when warm or if the restart proves non-deterministic; on the XIAO Sense it would also mean contending with a module-internal XCLK net, since the 16 MHz clock is LEDC-generated on GPIO10 inside the module and no XCLK input is exposed. Recorded with the OV3660 controls that actually exist in the pinned driver - `SYSTEM_CTROL0` 0x3008 bit 7 software reset, `set_reg`/`get_reg` exposed so a node needs no fork, and **no hardware reset or power-down line at all** (`pin_reset = -1`, `pin_pwdn = -1`) - and with the standby bit marked as inference pending the datasheet. Also documented: **freshness currently depends on the viewfinder**, because one `discard_queued()` is one frame short of a guarantee and the preview pump supplies the missing drain, so 98% of finder-idle photographs predate their own shutter edge; the fix belongs in the node's capture predicate, not in a new product state. `firmware/docs/history/SYNC_FEASIBILITY.md`, `firmware/docs/history/CAM3_SWAP_MATRIX.md`. Nothing in the sync path ships.
 
-- **CAM3 measured rather than suspected, and it is not a streaming outlier.** 10 minutes of live viewfinder with no captures: about 8,000 preview frames per camera and **zero** shortRead, oversize, noLink, decode, timeout, retry and CRC on all four, cam3 within 1.5% of cam1 on frame count. Then 100 grouped captures: 100 of 100 accepted, 99 sets of four, and cam3 the worst channel but only mildly - 4 shortReads and 8 timeouts against 0-1 and 2-4 - with no CRC error anywhere, no node reset, and every failure recovered by a retry. The lifetime figure that started the hunt (297 against 53-94) is contaminated by a bench error of ours and is withdrawn: opening the four node USB consoles to watch for a dropout reset three nodes, because the XIAO's native USB CDC re-straps on open, and the resulting link storm is in that count. Root cause **not isolated** - separating the P4 UART channel from the XIAO, the module, the ribbon and the connector needs physical swaps one variable at a time, and `firmware/CAM3_SWAP_MATRIX.md` gives the procedure with one command per configuration. `firmware/HARDWARE_VALIDATION.md`.
+- **CAM3 measured rather than suspected, and it is not a streaming outlier.** 10 minutes of live viewfinder with no captures: about 8,000 preview frames per camera and **zero** shortRead, oversize, noLink, decode, timeout, retry and CRC on all four, cam3 within 1.5% of cam1 on frame count. Then 100 grouped captures: 100 of 100 accepted, 99 sets of four, and cam3 the worst channel but only mildly - 4 shortReads and 8 timeouts against 0-1 and 2-4 - with no CRC error anywhere, no node reset, and every failure recovered by a retry. The lifetime figure that started the hunt (297 against 53-94) is contaminated by a bench error of ours and is withdrawn: opening the four node USB consoles to watch for a dropout reset three nodes, because the XIAO's native USB CDC re-straps on open, and the resulting link storm is in that count. Root cause **not isolated** - separating the P4 UART channel from the XIAO, the module, the ribbon and the connector needs physical swaps one variable at a time, and `firmware/docs/history/CAM3_SWAP_MATRIX.md` gives the procedure with one command per configuration. `firmware/HARDWARE_VALIDATION.md`.
 
-- **The viewfinder is the synchronization variable, measured at 100 shutters a side.** No code changed: 0.4.37's sync path is 0.4.31's, on camnode 0.4.31, and this is the run that makes the earlier two comparable. With the finder live, **every one of 397 usable frames started after the shutter's own edge** and the frame-start spread across a set is 42.0 ms median / 102.8 ms p95; with it idle, the command lands in 2.1 ms instead of 17.1 ms but **385 of 393 frames started before the edge** - the driver hands back the buffer it already had, so the photograph predates the shutter - and the spread doubles to 85.9 ms. 0.4.37 finder-live reproduces 0.4.30 finder-live (42.0 against 46.6 ms median, 0% stale in both, 17.1 against 18.6 ms to the command), so the session's queue work did not perturb the sync path and the 0.4.31 figures were a different experiment rather than a regression. Dispatch spread is 212 us median and 412 us max against a 100-400 us target, which is 0.2-0.4% of the 112.4 ms frame period, while sensor phase is 37-91% of it: the dominant term was never the command side. Verdict **SYNC BASELINE MEASURED**, and the `gradeSkew()` exposure bands stay unreachable on free-running OV3660s. `firmware/SYNC_FEASIBILITY.md` now records the architecture as SOFTWARE_DISPATCH_ONLY with the three terms sized, and the design-only conclusion on registers: the four sensors' frame periods differ by 69 us, so any one-time alignment decays by a full period in about three minutes, `VTS` phase-chasing should not be built (its error signal arrives only when the user presses the shutter), and the step that attacks the dominant term is one oscillator feeding four XCLK pins - a V2 hardware decision. Nothing in the sync path ships. `firmware/HARDWARE_VALIDATION.md`.
+- **The viewfinder is the synchronization variable, measured at 100 shutters a side.** No code changed: 0.4.37's sync path is 0.4.31's, on camnode 0.4.31, and this is the run that makes the earlier two comparable. With the finder live, **every one of 397 usable frames started after the shutter's own edge** and the frame-start spread across a set is 42.0 ms median / 102.8 ms p95; with it idle, the command lands in 2.1 ms instead of 17.1 ms but **385 of 393 frames started before the edge** - the driver hands back the buffer it already had, so the photograph predates the shutter - and the spread doubles to 85.9 ms. 0.4.37 finder-live reproduces 0.4.30 finder-live (42.0 against 46.6 ms median, 0% stale in both, 17.1 against 18.6 ms to the command), so the session's queue work did not perturb the sync path and the 0.4.31 figures were a different experiment rather than a regression. Dispatch spread is 212 us median and 412 us max against a 100-400 us target, which is 0.2-0.4% of the 112.4 ms frame period, while sensor phase is 37-91% of it: the dominant term was never the command side. Verdict **SYNC BASELINE MEASURED**, and the `gradeSkew()` exposure bands stay unreachable on free-running OV3660s. `firmware/docs/history/SYNC_FEASIBILITY.md` now records the architecture as SOFTWARE_DISPATCH_ONLY with the three terms sized, and the design-only conclusion on registers: the four sensors' frame periods differ by 69 us, so any one-time alignment decays by a full period in about three minutes, `VTS` phase-chasing should not be built (its error signal arrives only when the user presses the shutter), and the step that attacks the dominant term is one oscillator feeding four XCLK pins - a V2 hardware decision. Nothing in the sync path ships. `firmware/HARDWARE_VALIDATION.md`.
 
 - **A four-camera capture no longer loses its largest frame to a retry stall.** The four-camera transport bench (2026-09-02, #132) found 6 of 20 grouped sets short a frame: under four concurrent transfers the RX FIFO drops the tail of a READ chunk near the 8192-byte boundary (the historical offset-8192 loss, no hardware flow control), and each loss waited out the full 1000 ms per-chunk timeout before a retry that then succeeded - enough 1000 ms stalls on cam2's ~458 KB frame to blow the 8000 ms whole-frame budget at 98%. `CHUNK_READ_TIMEOUT_MS` 1000 -> 400 (a healthy chunk arrives in ~120 ms, so a lost tail costs 400 ms to retry) and `XFER_BUDGET_MS` 8000 -> 12000 (room for the largest frame under four-way load), with a static assert tying them together. Nodes untouched; retry, CRC, mutexes, stacks and scheduler unchanged. Rerun: 20/20 complete, 0 lost frames. The offset-8192 tail loss is reproduced under load, not fixed - only made cheap to recover. (`firmware/HARDWARE_VALIDATION.md`, "One shutter, four frames".)
 
@@ -1918,7 +2360,7 @@ Firmware for the P4 body and the camera nodes, one image family. Tag `kino-fw-v0
   a JPEG and a decode away, and for that long every pane called four
   answering cameras absent and then cut to pictures at once. STALLED and
   ERROR are not waited out.
-- **Firmware 0.4.56: three replies stop describing a one-camera body.** (1) `GET_DEVICE_INFO` filled `cameraFirmware[1..3]` and `sensors[1..3]` with `""` no matter what was wired - a constant from before CAM2-4 had links, the same defect `GET_CAMERA_INFO` shed earlier - so a body with four nodes answered one here and four there. All four channels now report the way `build_camera_info()` does: the node's firmware string and sensor name when the sweep has it online, `""` when it is offline or reports no sensor. (2) `GET_RUNTIME_STATS` `tempC.cams` was cam1 followed by three hardcoded nulls, and cam1's figure was whatever the last bench capture happened to leave behind, because a node's die temperature travels in its STATUS reply and nothing asked for one. The probe sweep in `main.c` now follows each answered HELLO with one STATUS (`camlink_ping_ch`) in its own scheduler window, so every online channel carries a reading refreshed every sweep; null for a channel that is offline or whose node reported none, never a number that was not measured. (3) `SOUND_BEGIN` snprintf-truncated `name` into its 33-byte field, so a 40-character name came back from the next `GET_SOUNDS` as a clip the host never uploaded - the truncation `firmware-contract/README.md` D18 forbids. A name the host sends must be 1..32 characters or the reply is `BAD_NAME` "name must be 1..32 characters"; a name the host omits is still derived from the id. Compile-verified on `espressif/idf:v5.5.1` (P4: 0xe69f0 bytes, 70% of the app partition free), host suites and the renderer green, `kino-ui.wasm` re-baked so `kui_version` reports 0.4.56. `firmware/FIRMWARE_ROADMAP.md` §13 no longer says 31 of 71 commands are implemented: it is 56 of 72, and D17 is the live count.
+- **Firmware 0.4.56: three replies stop describing a one-camera body.** (1) `GET_DEVICE_INFO` filled `cameraFirmware[1..3]` and `sensors[1..3]` with `""` no matter what was wired - a constant from before CAM2-4 had links, the same defect `GET_CAMERA_INFO` shed earlier - so a body with four nodes answered one here and four there. All four channels now report the way `build_camera_info()` does: the node's firmware string and sensor name when the sweep has it online, `""` when it is offline or reports no sensor. (2) `GET_RUNTIME_STATS` `tempC.cams` was cam1 followed by three hardcoded nulls, and cam1's figure was whatever the last bench capture happened to leave behind, because a node's die temperature travels in its STATUS reply and nothing asked for one. The probe sweep in `main.c` now follows each answered HELLO with one STATUS (`camlink_ping_ch`) in its own scheduler window, so every online channel carries a reading refreshed every sweep; null for a channel that is offline or whose node reported none, never a number that was not measured. (3) `SOUND_BEGIN` snprintf-truncated `name` into its 33-byte field, so a 40-character name came back from the next `GET_SOUNDS` as a clip the host never uploaded - the truncation `firmware-contract/README.md` D18 forbids. A name the host sends must be 1..32 characters or the reply is `BAD_NAME` "name must be 1..32 characters"; a name the host omits is still derived from the id. Compile-verified on `espressif/idf:v5.5.1` (P4: 0xe69f0 bytes, 70% of the app partition free), host suites and the renderer green, `kino-ui.wasm` re-baked so `kui_version` reports 0.4.56. `firmware/docs/history/FIRMWARE_ROADMAP.md` §13 no longer says 31 of 71 commands are implemented: it is 56 of 72, and D17 is the live count.
 - **Firmware 0.4.53: the camera can see its own lens cover, and says so without acting on it yet.** The field body has a Hall switch and a magnet in the cover (hardware 0.1.4), but fitting the switch is a permanent step before the face shell is glued on, and no firmware read it. The cameras can answer the same question: closed, all four lenses face an opaque plate 0.2 mm away; open, all four see the room. The viewfinder already decodes a frame per camera for its tiles, so the watcher reads a mean off those - a strided pass over memory, no capture, no UART, no second JPEG decoder - and folds it into a state machine in `pure.c` that is tested on the host (`pure_lid_update`, 17 new checks). Three rules, each because the naive version is wrong: every camera that answered must agree, so one dark lens is a thumb and not the cover; there is a band between dark and lit where nobody has an opinion, so the state cannot chatter at dusk; and a candidate must hold before it wins, 1500 ms to close against 300 ms to open, because sleeping by mistake costs the shot. **It observes and logs and changes nothing.** The two luminance thresholds cannot be derived - the node runs auto-exposure, so a covered sensor reports amplified noise rather than zero, and how much is a property of the part - so they are `MEASURE_REQUIRED`, the watcher prints the four readings every four seconds for somebody to read at the bench, and `lid_set_acting(true)` is the one line that arms it afterwards. What it will never do is wake the camera: `camIdleTimeoutS` cuts the camera rail, a node needs one to two seconds to boot its sensor, and keeping one alive to watch for light would cost about 100 mA, roughly 30 h of standby off the 3000 mAh cell. Waking stays with touch, the shutter and the Hall switch. It also cannot tell a closed cover from a dark room, which is benign - if all four lenses see nothing there is nothing to photograph - and is why this drives idle behaviour and not a shutter interlock. `power_sleep_now()` ages the idle clock rather than switching the panel off, so the transition still goes through the one path that knows about the backlight and about a finger landing in the same pass. Issue #169.
 - **Firmware 0.4.52: the camera tells the host it is there, and stops hammering an upload the server has forgotten.** Two findings from the pre-deployment audit. The dashboard could not tell a camera that was offline from a room where nobody was shooting: the camera knows, and showed it on its own ROLL screen, but nothing reached the server. It now posts `{pending, uploading, failed, serverState, firmware}` to `POST /api/device/rolls/:rollId/heartbeat` every 45 s while a roll is joined and the link is up, plus once within a second or two of the queue emptying or the server state changing, never more often than every 10 s. `pending` is the same sum the body's own screen calls waiting, so the two can never disagree. It runs on the upload worker at a step boundary rather than in its own task, because a second TLS session needs its own stack out of the internal SRAM this build is short of (#162); the cost, stated in the code, is that a heartbeat can sit between two upload steps for one request timeout. It never blocks a shutter, never takes the card, never halts the queue, and a 401 or 403 is dropped rather than acted on. Second: `409 UPLOAD_NOT_OPEN` was classified as transient with every other 409, so a session the server considered gone burned all twelve attempts on a dead upload id at 1 s doubling to a 30 s cap and then parked, when going back to `init` would have succeeded at once. The classifier now reads the error code out of the body and gives that one case an immediate re-init, bounded by the same `RQ_MAX_REREADS` (2) the re-read disposition uses, so a pathological server still cannot loop the camera. `409 UPLOAD_IN_PROGRESS` and `409 ROLL_CLOSED` keep their old behaviour. The server half of the same fault - a multipart swept after 24 hours - now re-opens instead of answering 500, so the two changes meet in the middle. Host suites green, roll-queue 1425 to 1478 checks.
 - **Firmware 0.4.50: the gallery and the photograph screen give the panel to the pictures.** Operator on the body: "the image showing is horrid, it's so small and there is so much wasted space". Measured on the host renders: the gallery drew 3x2 tiles of 208x156 under a 62 px header, over a 40 px footer, each with a 32 px caption strip; the photograph well was 464x348, and because the PPA scales in sixteenths a 1600x1200 frame actually showed at 400x300 inside it, matted. Now: gallery tiles 252x189 (a 288x224 THUMB.JPG lands at 13/16 = 234x182), the frame mark and the mode word on a 20 px dark strip along the tile's foot, the star where it was, PREV/NEXT as two header buttons at the right end of the bar with the count beside them, no footer; the photograph well is 600x450 at the right - an exact 6/16 of the frame, no mat, a quad's quadrants exactly 300x225 - with BACK, the caption lines and DELETE / FAVOURITE / SEND TO ROLL stacked in a column on the left. Frame buffers 4 x 540 KB of PSRAM (was 4 x 323 KB; 27 MB free). Touch targets follow the drawing: tiles are the tile, paging is the full header band split between the two buttons. Rendered on the host before the flash (`firmware/p4/host_preview`: gallery, gallery_focus_pressed, photo, photo_quad, photo_partial, photo_delete_confirm, photo_wiggle_playing).
@@ -1934,7 +2376,7 @@ Firmware for the P4 body and the camera nodes, one image family. Tag `kino-fw-v0
 - **Firmware 0.4.40: the photograph count must never make the camera wait, and the finder-idle stale frame is gone.** Two things. (1) 0.4.39's `storage_media_count_cached()` recomputed from the storage screen's DRAW path, and every shutter invalidates it, so on a 1,325-directory card the count walked the card on every redraw while holding the card lock: grouped captures went from 4 s to **75 s** and the KDP link answered in 9 s. It now takes the lock with a 0 ms timeout and returns the previous answer rather than waiting, abandons the walk the moment `storage_yield_requested()` says a capture wants the card, and recounts at most once every five seconds. Measured after: 26 captures in two minutes, about 4.6 s each. (2) The finder-idle half of the 0.4.38 fresh-frame proof, which was owed: with the body off the SHOOT screen and the pump verified stopped, `frameBeforeEdge` is **0 of 423** where 0.4.31 measured **385 of 393 (98%)**, and the node's `fb_get` sits at exactly one frame period (112 ms) where it used to return in 56 ms - the predicate firing, at the cost predicted. 100 of 100 accepted, 99 four-frame sets, zero shortRead, no CRC, no node reset, P4 internal 86 KB free / 65 KB minimum. **FRESH FRAME PREDICATE PASS.** And one thing nobody was looking for: reflashing the P4 cuts node power, so all four nodes restarted their sensors within milliseconds of each other, and the frame-start spread across a set collapsed to a **median 4.9 ms** - stable over 100 shutters, same camera ordering every time, shrinking 0.9 ppm which agrees with the 1.6 ppm measured independently. Every earlier spread figure in this project (42 ms, 85.9 ms) was measured with sensors that had started at different times, so those numbers describe unaligned start rather than the architecture. It is an accidental demonstration of the V2 phase-alignment concept and not a solution: this is frame start, not exposure, 4.9 ms is still twice `gradeSkew()`'s usable threshold, and node boot timing is the crudest alignment mechanism available. V2-C remains unrun. `firmware/HARDWARE_VALIDATION.md`.
 - **Firmware 0.4.38: a photograph is armed after the command that asked for it.** camnode only; no KDP, settings or protocol change. The node already released and re-took any frame armed before the last encoding change; that predicate's reference instant now also includes the capture command, so freshness stops depending on whether a UI happens to be draining the node's one-deep preview queue. The sensor streams unconditionally either way - what differed was that with the finder idle `camsensor_discard_queued()` drops the finished frame and the next one to complete was already in flight, armed before the command by up to a frame period; one discard is one frame short of a guarantee. No new state was introduced: the requirement now lives in the one place it can be stated. Bench, 100 grouped captures with the finder live against the 0.4.37 run of the same size: **100 of 100 accepted with 100 four-frame sets** against 99, **zero** frames carrying an error against one, `frameBeforeEdge` **0 of 396** against 0 of 397, and per-set time *down* from 3,994 to 3,257 ms median - the predicate never fires in this condition, which is the intended result. No node reset, node heap unchanged at 7,242 KB, P4 internal 88 KB free with a 28 KB minimum and the reserve 2/2. The finder-idle half of the proof - where 0.4.37 measured 385 of 393 frames starting before their own shutter edge - needs the body off the SHOOT screen, because `ui.c` gates the pump on `s_screen == SCR_SHOOT` and nothing over KDP changes it; that run is still owed. `firmware/HARDWARE_VALIDATION.md`.
 - **Firmware 0.4.36: the card is the queue, and reconciliation can see all of it.** Three defects, one of which was hiding the other two. (1) `queue_scan()` bounded its work at `SCAN_MAX_DIRS` and restarted from `opendir()` on every pass, so the bound was a *prefix*: with 788 capture directories on the bench card the newest 276 were never examined, by any pass or any boot, and a capture that missed the 32-entry RAM window at the shutter was never uploaded (#167). The pass is now a window with a cursor - `rq_scan_t` in `roll_queue.c`, host-tested - that advances by what it examined and resets when a pass reaches the end, so a cycle of passes covers the card exactly once at a bounded cost per pass; `UPLOAD_QUEUE_STATUS` gains `cardPending` (eligible captures the window has not taken yet, from the last complete cycle) and `scanComplete`, because before this there was no way to tell "the queue is empty" from "the queue cannot see the work". (2) Reaching those directories is what exposed the real reason four-camera captures never uploaded: `upload_store_meta_roll_id()` read `META.JSON` into a private 2048-byte buffer, a four-camera META is 2301 B and a three-camera one is 1916 B, so `fread` filled the buffer, cJSON refused the truncated text, the roll id came back empty, and `rq_reconcile_action()` read that as "META names no Roll" and retired the photograph - a decision that writes nothing to the card and therefore repeats on every boot for ever (#168). One 4 KB bound for both META readers now, and "could not be read" is its own answer (`upload_meta_roll_t`, `RQ_REC_UNREADABLE`) that retires nothing; the regression test carries the card's own 2301-byte document and asserts that the same bytes cut at 2048 are UNREADABLE and never NONE. Live captures were never affected - the shutter path takes the Roll from the capture report, not from META - which is why this only ever bit a capture taken offline or one the window could not admit. (3) A COMPLETE job left the RAM list only after its record was persisted, and that write is refused whenever a capture holds the card, so the job stayed in the list as COMPLETE for ever: `pick_job()` skips it, retry cannot revive it, and the status counted it as `pending` (#166). It is dropped when it settles, at the cost of at most one redundant `complete` after a reboot, which the server is idempotent about. A fourth thing the bench found, and it is the one that matters most: a completed cycle used to be a permanent claim. `cycle_complete` was set by the first pass that reached the end of the card and never cleared, so `rq_scan_more()` answered false and nothing scheduled another cycle - 42 captures taken faster than the queue could drain them left 13 with work on their records while the queue reported `pending=0 cardPending=0 scanComplete=true`. The flag is now about the LAST cycle, every enqueue marks a cycle owed (`rq_scan_card_changed()`, a flag and not an invented count), and the rescan request is taken under the lock so an enqueue during a pass cannot be dropped. The invariant is the one the status line implies: while any capture has work left, either it is in the RAM window or a cycle is owed. The scan also has no silent exits left: every directory it declines is counted and named in one log line - queued, repaired, unadmitted, unreadable, retired (and how many of those were taken off any Roll), unwritten. Bench, KD4-D121BC with 788 capture directories on the card: the region past the old bound reported **166 captures retired for no Roll provenance** on 0.4.35 and **0 on 0.4.36**, and those 166 then uploaded automatically with **0 failures and no manual enqueue** - 32 admitted per pass, the window draining and refilling from the cursor, `cardPending` counting down to 0 and `scanComplete` true at the end. Backend +156 rows for 166 completions, the difference being captures an earlier attempt had already registered and the server being idempotent on `captureUuid`. The capture that started it, `cf9df964`, ended with a row on Roll `roll__Mg6PTKzfodtJ7zxCjBoNA` carrying four originals and a thumb. Internal SRAM 90 KB free, 49 KB minimum, recovery reserve 2/2 throughout, so #162 stays closed. Host suites: roll-queue 1,381 checks, upload-store 158, fourteen suites green. `firmware/HARDWARE_VALIDATION.md`. Nodes, C6, capture, the UART protocol, SYNC and FLASH_EN untouched. Device side only, same profile.
-- **Firmware 0.4.31: the sync edge is proven, and the phase model it was meant to enable is not worth building.** Three changes, all measurement. `SYNC_BENCH` (0x46, allocated since the protocol was written and never implemented) fires pulses with no camera attached and holds every node to one accepted edge per pulse, polling all four after each one so a bad pulse is named by index; the node's sync input gains a 10 ms dead time with the **raw** edge count kept beside the accepted one, so one pulse-event is one generation while any ringing stays visible; and sync attribution now expects the number of pulses actually fired since that camera last answered rather than a bare +1, which is what four of the baseline's nine refused frames really were - a camera that sat out one shutter still saw its pulse. Bench: 1000 pulses, **1000/1000 accepted on all four nodes with raw also exactly 1000, zero rejected, timestamps monotonic**, so the fan-out is electrically clean when idle; and 100 grouped shutters with **zero stale-generation in 397 frames** against six before. Per-node frame periods measured 70 us apart (112,353-112,422 us). The replay that had to justify a phase-aware scheduler refused it: predicting phase from the previous shutter gives a median spread of 56.4 ms against 46.6 ms measured, because a camera's phase moves 17-19 ms between shutters and up to half a period; the perfect-knowledge bound is one halving, 46.6 to 20.8 ms median, and needs the phase of the shutter being taken. So no scheduler was written. Priming, measured as 50 interleaved pairs, changes nothing (58,812 against 58,842 us median). What does change it is the live viewfinder, which was also an uncontrolled variable in the 0.4.30 baseline: with the finder running the command lands 18.5 ms after the pulse and every frame is fresh, without it the returned frame usually started before the command and no set has all four cameras on the same boundary. Targets are now written down in `firmware/SYNC_FEASIBILITY.md`, including that `gradeSkew()`'s V1 exposure bands are unreachable on free-running OV3660s. Device side only, same profile.
+- **Firmware 0.4.31: the sync edge is proven, and the phase model it was meant to enable is not worth building.** Three changes, all measurement. `SYNC_BENCH` (0x46, allocated since the protocol was written and never implemented) fires pulses with no camera attached and holds every node to one accepted edge per pulse, polling all four after each one so a bad pulse is named by index; the node's sync input gains a 10 ms dead time with the **raw** edge count kept beside the accepted one, so one pulse-event is one generation while any ringing stays visible; and sync attribution now expects the number of pulses actually fired since that camera last answered rather than a bare +1, which is what four of the baseline's nine refused frames really were - a camera that sat out one shutter still saw its pulse. Bench: 1000 pulses, **1000/1000 accepted on all four nodes with raw also exactly 1000, zero rejected, timestamps monotonic**, so the fan-out is electrically clean when idle; and 100 grouped shutters with **zero stale-generation in 397 frames** against six before. Per-node frame periods measured 70 us apart (112,353-112,422 us). The replay that had to justify a phase-aware scheduler refused it: predicting phase from the previous shutter gives a median spread of 56.4 ms against 46.6 ms measured, because a camera's phase moves 17-19 ms between shutters and up to half a period; the perfect-knowledge bound is one halving, 46.6 to 20.8 ms median, and needs the phase of the shutter being taken. So no scheduler was written. Priming, measured as 50 interleaved pairs, changes nothing (58,812 against 58,842 us median). What does change it is the live viewfinder, which was also an uncontrolled variable in the 0.4.30 baseline: with the finder running the command lands 18.5 ms after the pulse and every frame is fresh, without it the returned frame usually started before the command and no set has all four cameras on the same boundary. Targets are now written down in `firmware/docs/history/SYNC_FEASIBILITY.md`, including that `gradeSkew()`'s V1 exposure bands are unreachable on free-running OV3660s. Device side only, same profile.
 - **Firmware 0.4.30: the camera nodes see the shared sync edge, so four-camera frame timing can be measured at all.** The P4 has pulsed `SYNC_OUT` (GPIO32, JP1 pin 19) at every grouped shutter since the capture pipeline existed and no node ever read it, which is why `HARDWARE_VALIDATION.md` has carried that pin as UNVALIDATED and the three `kino.capture` skews as null. The node now arms a rising-edge interrupt on `SYNC_IN` (GPIO2, XIAO pad D1) that does two things and nothing else: timestamp with `esp_timer_get_time()` and increment a counter. The capture reply carries `syncSeq`, `syncEdgeUs`, `syncToCmdUs` and `syncToFrameUs = frameStartUs - syncEdgeUs`, all in that node's own clock, and `HELLO`/`STATUS` carry `syncSeq` and `syncInput`; the P4 attributes a reply to the shutter's own pulse by generation rather than by timestamp proximity (`pure_sync_classify`: the node's counter must advance by exactly one since its previous reply and the edge must precede the command within two seconds) and records `syncClass`, `syncSeq`, `syncToFrameUs` and `frameBeforeEdge` per frame in `META.JSON` and the capture reply. `syncToFrameUs` is the one figure comparable between nodes, because each node measures its own frame against the same physical edge with no shared clock; it is frame start against that edge and it is not exposure timing, so the three skews stay null with their reason. Nothing in the sensor path changed: the OV3660 still free-runs, the edge still triggers nothing, and this is the instrument rather than the mechanism. Measurement only, no tuning: KD4-D121BC, four nodes on 0.4.30 and the P4 on 0.4.30, one 28 AWG branch from JP1 pin 19 to pad D1 on each node. 100 idle grouped shutters plus 20 in each of four connected states: frame-start spread against the common edge median 46.6 ms and max 109.7 ms idle, 16-19 ms median back to back, bounded by the frame period this run measured for the first time (112.4 ms at UXGA on a 16 MHz XCLK, +-0.3 ms); command dispatch 161 us median and 443 us worst; 0 stale frames in 397; every four-camera set ordered as a rotation of cam1-cam2-cam3-cam4, so the dominant term is sensor free-running phase and not dispatch. Offline hold and automatic Roll send re-verified with the measurement running. `firmware/HARDWARE_VALIDATION.md`. Contract: `node_link.h`'s CAPTURE reply, `firmware-contract` D24. Device side only, same profile.
 - **Firmware 0.4.29: the Roll queue uploads the cameras a capture holds, not a count.** The bench (2026-09-03, CAM2 powered off, `CAP_000263`) stored a truthful three-frame set - `status complete`, `frameCount 3`, frames cam1/cam3/cam4 as C1/C3/C4 - and the queue then asked for C1, C2, C3: the job carried only `frame_count`, `rq_next_step()` handed out 1..N and `roll_api.c` turned each into `C%d.JPG`, so C2 failed "the asset is not on the card" twelve times, the job parked, and C3/C4 never travelled. Only a *trailing* missing camera uploaded, by coincidence. The job now carries the camera list (`frameSlots` in `UPLOAD.JSON`, positional beside `frameDone`), taken from the capture report at the shutter and from META.JSON's `frames` at reconciliation and `UPLOAD_ENQUEUE`; the step's `frame_index` is the camera slot, which is the file name and the wire `frameIndex`; `frame_count` is the list's length and decides nothing. Records from before have no `frameSlots`: the reconciler adopts the list from META (an old `frameDone[i]` meant camera i+1 and is read that way, so a landed frame stays landed and nothing is skipped), rewrites the record, and a parked job keeps waiting for the user's retry with the reason updated. META that names no usable list (count mismatch, a camera twice or outside the body, a file that is not its camera's, a named file missing from the card, malformed) parks the job with the reason rather than guessing; the C<n>.JPG scan is gone. main.c's duplicate capture-done enqueue is removed (upload_queue.c's listener has the shutter's Roll and cameras). Host tests: the sparse matrix (full, each camera missing, two missing, one camera), resume by camera across a reboot, retry without a second registration, legacy adoption, record and META validation - roll-queue 1,236 checks, upload-store 141. Contract: `docs/roll/ROLL_DEVICE_CONTRACT.md` step 3 and `firmware-contract` D23. Bench: KD4-D121BC boot-117 - CAP_000263 revived by `UPLOAD_QUEUE_RETRY` to COMPLETE under the same capture id with originals 1/3/4 (no asset 2), all 23 previously parked jobs uploaded; five full sets 4/4 with 20/20 frames SD = object = DB; CAM2 off -> C1/C3/C4 uploaded and nothing else; CAM3 off -> C1/C2/C4; restore 3/3 sets 4/4; internal minimum 46 KB, reserve 2/2 (`firmware/HARDWARE_VALIDATION.md`). Device side only, same profile.
 - **Firmware 0.4.27: internal RAM headroom is real, not reserved.** 0.4.25's early reserve boot-looped KD4-D121BC (2026-09-02, console capture): holding 2 x 15,872 B across ESP-Hosted's first init starved the TX aggregate buffer the bus allocates lazily on its first frame (`eh_host_bus_sdio.c:786`), and on the next boot the `upqueue` task's 8 KB stack, created when the largest free internal block was 2.6 KB, landed in the 8 KB TCM and its first NVS write tripped `cache_utils.c:127` (a TCM stack is internal but not DRAM). The measurement underneath: internal SRAM 9 KB free at boot, 2 KB minimum. A reserve only decides who starves. `net_hosted_reserve_early()` is removed; the reserve is taken after bring-up as on 0.4.6, sized 15,872 B as on 0.4.24, and `recoveryReady` still reports whether it is held. The headroom comes from keeping internal SRAM for what must be internal - ESP-Hosted's SDIO buffers, the four UART rings, task stacks - and moving task-only statics to PSRAM with `EXT_RAM_BSS_ATTR` (`CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY=y`): cam_link's channel table (36 KB), the klog ring (24 KB), the upload job table (9.7 KB); none is touched from an ISR or with the flash cache off. Bench: no panic, reserve 2/2 with 32 KB still free, internal free 70 KB (minimum 59 KB), three credentialed C6 recovery cycles with the session unchanged and IP_READY back in 8-19 s, camera-link latency unchanged at 4-5 ms, ROLL-C3 PASS (`firmware/HARDWARE_VALIDATION.md`). Nodes, C6, grouped capture, UART protocol, Roll queue and the reserve size untouched. Device side only, same profile.

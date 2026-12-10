@@ -3,6 +3,7 @@
 // be asserted without a DOM.
 
 import { PROTOCOL_VERSION } from '@kino/kdp';
+import { PORT_IN_USE_ACTION, PORT_IN_USE_SENTENCE } from '../state/connectionStore';
 import type { ConnectionFault, ConnectionPhase } from '../state/connectionStore';
 import type { DeviceInfo, KinoConfig, StorageStatus } from '@kino/kdp';
 import type { KnownCamera } from '../state/knownCameras';
@@ -66,11 +67,22 @@ export function resultCaption(ts: number | null, storage: StorageStatus | null):
  * The one line above the page that is empty when there is nothing to say.
  * Ready is the default and is never announced. Returns null for silence.
  */
-export function statusSentence(phase: ConnectionPhase, busyLabel: string | null): string | null {
+export function statusSentence(phase: ConnectionPhase, busyLabel: string | null, unanswered = 0): string | null {
   if (phase === 'reconnecting') return 'KINO is restarting.';
   if (phase === 'updating' || phase === 'maintenance') return 'KINO is updating. Keep it plugged in.';
+  // One read nobody answered (3 s): said now, not after the three that end the session.
+  if (phase === 'connected' && unanswered > 0) return 'KINO is not answering. Check the cable. Studio keeps trying.';
   if (busyLabel) return 'KINO is busy.';
   return null;
+}
+
+/**
+ * The line after a shot from Studio that came back with lenses missing.
+ * `repeated`: the shot before it was short too, so taking it again is not the answer.
+ */
+export function partialShotLine(frames: number | null, repeated: boolean): string {
+  const saved = frames !== null && frames > 0 ? `Saved with ${frames} of 4 lenses.` : 'Saved with lenses missing.';
+  return repeated ? `${saved} It happened again. Restart KINO on the KINO page, then take it again.` : `${saved} Take it again.`;
 }
 
 export interface ConnectCopy {
@@ -105,7 +117,7 @@ export function connectCopy(
 ): ConnectCopy {
   const plain = { faint: false, help: false };
   if (!serialSupported) {
-    return { sentence: 'Plug in KINO.', body: "This browser can't talk to KINO. Use Chrome or Edge.", button: null, ...plain };
+    return { sentence: 'Use Chrome or Edge on a computer.', body: "This browser can't talk to KINO over USB.", button: null, ...plain };
   }
   if (phase === 'requesting-port') {
     return { sentence: 'Choose KINO in the list your browser just opened.', body: null, button: null, ...plain };
@@ -148,6 +160,9 @@ export function connectCopy(
     if (error && /did not come back|link went silent|stopped answering/i.test(error)) {
       return { sentence: 'KINO stopped answering.', body: 'Unplug it, wait five seconds, plug it back in.', button: 'connect', ...plain };
     }
+    if (fault === 'port-busy') {
+      return { sentence: PORT_IN_USE_SENTENCE, body: PORT_IN_USE_ACTION, button: 'retry', ...plain };
+    }
     // A live link that closed without being asked is the cable, whatever the
     // transport called it; a link that never opened is answered below.
     if (fault === 'hardware' && !(error && /could not open|handshake failed/i.test(error))) {
@@ -169,6 +184,19 @@ export function connectCopy(
     };
   }
   return { sentence: 'Plug in KINO.', body: 'Use the USB-C cable. KINO can be on or off.', button: 'connect', ...plain };
+}
+
+/** A folder read that found nothing to show. */
+export const FOLDER_EMPTY_NOTE = 'No KINO photos in that folder. Pick the card, its KINO folder, or a folder Studio saved photos to.';
+export const FOLDER_FAILED_NOTE = "Studio couldn't read that folder. Pick it again.";
+
+/**
+ * What No KINO says after "Open photos from a card or folder". Null when
+ * photos opened or the picker was closed without a choice.
+ */
+export function folderOpenNote(found: { frames: unknown[] }[] | null): string | null {
+  if (found === null) return null;
+  return found.some((c) => c.frames.length > 0) ? null : FOLDER_EMPTY_NOTE;
 }
 
 /** The issue link the camera's own SCAN FOR HELP opens, with the unit filled in. */

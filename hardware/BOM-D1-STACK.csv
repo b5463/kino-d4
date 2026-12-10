@@ -1,0 +1,33 @@
+id,qty,part,model_or_value,confidence,notes,Supplier,SupplierPN
+p4-module,1,ESP32-P4 display module,"Guition JC4880P443C-I-W, the board without shell (114.40 x 66.80 mm)",OFFICIAL_SPEC,Bought. ESP32-P4 + ESP32-C6; 480 x 800 touch panel. Four M2 brass inserts on its back; 3.3 mm tall (MEASURED); 61.9 x 54.8 mm centres. The envelope is CONFLICT in docs/HARDWARE.md; the bench board is the 114.40 x 66.80 one,Guition,JC4880P443C-I-W
+d1-pcba,1,Dev carrier D1; assembled board,KINO-D4-DC-D1; order package hardware/pcb/kino-d4-dev-carrier/outputs/fab-d1/,BUILT,JLCPCB; 2 layers; SMT on the bottom face: 70 parts on 20 lines in BOM-D1-JLC.csv with CPL-D1-JLC.csv. Order settings: board README; Ordering. LED resistors change on the next revision (ECN-0010); this package is what was built,JLCPCB,outputs/fab-d1 package; order number not recorded
+d1-j100,1,2x13 2.54 mm female header; 8.5 mm housing,Samtec SSW-113-01-T-D or any,BUILT,Hand-fit; BOM-D1-HANDFIT.csv J100. On the P4 face; mates JP1,not chosen,not chosen
+d1-xiao-socket,8,1x07 2.54 mm socket strip; 8.5 mm,Wurth 61300711821,BUILT,Hand-fit; J200 J300 J400 J500; two strips each,not chosen,not chosen
+d1-link-header,4,1x02 2.54 mm pin header,any,BUILT,Hand-fit; JP200 JP300 JP400 JP500,not chosen,not chosen
+d1-link-shunt,4,2.54 mm jumper shunt,any,BUILT,One per LINK header. A node has no 5 V without it (bench 2026-12-01),not chosen,not chosen
+d1-j101,1,1x06 2.54 mm pin header,any,BUILT,Hand-fit; C6 service,not chosen,not chosen
+d1-j103,1,JST XH 2-way socket,JST B2B-XH-A,BUILT,Hand-fit; shutter,not chosen,not chosen
+d1-j1001,1,JST XH 6-way socket,JST B6B-XH-A,BUILT,Hand-fit; power module. Stays empty while no module is wired (OPEN-01),not chosen,not chosen
+d1-f1000,1,PPTC 3 A; 1812,SMD1812P300TF (LCSC C21004); or Bourns MF-MSMF300; Littelfuse 1812L300,BUILT,Hand-fit. The board README allows a wire bridge only on a source that limits its own current,LCSC,C21004
+d1-gnd-loop,3,Scope ground loop,0.8 mm tinned wire,BUILT,Hand-fit; GL1 GL2 GL3. Bench only; a closed unit does not need them,not chosen,not chosen
+camera-node,4,Camera controller and sensor,Seeed XIAO ESP32-S3 Sense with OV3660,OFFICIAL_SPEC,Bought. 21.0 x 17.8 x 15.0 mm module envelope. First flash over its own USB; every later update through the body: hardware/PRODUCTION.md,Seeed Studio,not recorded
+xiao-pin-header,8,1x07 2.54 mm male pin header,any; soldered to the XIAOs; two per module,PROVISIONAL,Insulator 2.5 mm is PROVISIONAL (xiaoHeaderInsulator in the body's params.mjs): measure a soldered XIAO; socket top to board back,not chosen,not chosen
+stack-standoff,4,M2 standoff; male-female; 8 mm,from the bench set,MEASURE_REQUIRED,Male end into the P4's brass inserts. Material; male thread length and supplier are not recorded; the insert-top to carrier-back height (7.7 mm expected) is not recorded: OPEN-04,not chosen,not chosen
+stack-screw,4,M2 x 8 pan head screw,head 3.8 mm; 1.3 mm tall,PROVISIONAL,Through B03's feet and the carrier's four holes into the standoffs; 4.9 mm of thread by the body's gate. A bare bench stack without B03 used four plastic M2 screws; their length is not recorded,not chosen,not chosen
+shutter-switch,1,Tactile switch; 4 legs,6 x 6 x 4.3 mm; manufacturer part number not recorded,MEASURE_REQUIRED,OPEN-02. Click force 2.6 N is PROVISIONAL (shutterSwitchForce). The body's shutter pod is cut for this size only,not chosen,not chosen
+shutter-lead,1,Two-wire lead to J103,120 mm; JST XH 2-way housing (JST lists XHP-2 for B2B-XH-A; not checked against a purchased part),PROVISIONAL,OPEN-03. Soldered along two legs of the switch under heat shrink; joint 1.5 mm round at most. Dry contact; either polarity. Wire gauge not recorded,not chosen,not chosen
+micro-sd,1,microSD card,SanDisk Ultra 32 GB,STANDARD,In the P4's slot before the core goes into the body,not chosen,not chosen
+power-source,1,5 V 3 A USB Type-C source and cable,any 5 V-only source,BUILT,The only supply proven on the D1 stack (bench 2026-12-01): carrier USB-C; JP1001 closed. No PD or QC voltage above 5 V on the rail,not chosen,not chosen
+battery,0,1S LiPo cell for the P4's CN4,not chosen,MEASURE_REQUIRED,OPEN-01. The 505573 of hardware/BOM.csv (5 x 55 x 73 mm; seller size) does not fit the carrier body's bay (56.4 x 49.4 x 6.3 mm): the bay is gated for a 50 x 50 mm class cell; 5.0 mm thick. No battery has run on the D1 stack,not chosen,not chosen
+power-module,0,SW6106 charger and boost module,not fitted,SELLER_SPEC,The carrier body has no place for it. J1001 stays empty and JP1001 stays closed. Board README bring-up step 7 applies only to a bench stack with the module,not chosen,not chosen
+speaker,0,Speaker,not chosen,MEASURE_REQUIRED,OPEN-09. The carrier body has no speaker position. The P4's amplifier is validated on a bench speaker (firmware/HARDWARE_VALIDATION.md),not chosen,not chosen
+body-a01,1,Printed shell; A01,A01-KINO_CARRIER_SHELL.stl; black PETG,IN_WORK,hardware/cad/KINO_CARRIER_BODY/print/. Body not released: OPEN-07,not chosen,not chosen
+body-a02,1,Printed face; A02,A02-KINO_CARRIER_FACE.stl; dark blue PLA,IN_WORK,Glued to A01 with medium CA,not chosen,not chosen
+body-a03,1,Printed rear frame; A03,A03-KINO_CARRIER_REAR_FRAME.stl; PLA since 2026-12-09 (black PETG before); colour not recorded,IN_WORK,Latches to A01. The sixty-sixth cut is not printed yet,not chosen,not chosen
+body-b01,1,Printed lens cover; B01,B01-KINO_CARRIER_LENS_COVER.stl; black PETG,IN_WORK,Wear part; print one spare,not chosen,not chosen
+body-b02,1,Printed shutter button; B02,B02-KINO_CARRIER_SHUTTER_BUTTON.stl; dark blue PLA,IN_WORK,,not chosen,not chosen
+body-b03,1,Printed head bracket; B03,B03-KINO_CARRIER_HEAD_BRACKET.stl; black PETG,IN_WORK,On the carrier's four holes under the four stack screws,not chosen,not chosen
+body-c02-foam,1 set,Foam gasket strips; C02,3 mm PORON or silicone foam; adhesive one side; 2 mm wide: 2 x 101 mm + 2 x 60 mm (322 mm),PROVISIONAL,In A03's groove. Not PE or EVA. Foam pressure 25 kPa is PROVISIONAL,not chosen,not chosen
+body-glue,as needed,Cyanoacrylate; medium,any,PROVISIONAL,One joint: A02 on A01. The bond is to be proved on coupons T06 on T03 (body README),not chosen,not chosen
+body-cord,1.5 m,Braided cord; 2.5 mm,1.2 m neck + 0.3 m wrist,PROVISIONAL,Through the frame's strap slots,not chosen,not chosen
+jig-j01,1 per bench,Printed face jig; J01,J01-KINO_JIG_FACE.stl; black PETG,IN_WORK,Tool for gluing A02; not part of a unit,not chosen,not chosen

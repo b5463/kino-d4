@@ -2,15 +2,17 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { registerSW } from 'virtual:pwa-register';
 import { App } from './App';
-import '@kino/design-system/tokens.css';
-import '@kino/design-system/components.css';
-// Latin subsets only, and deliberately so: the Japanese subset of this face
-// is 1.3 MB, and a guest opens this on a phone at a party. Two files, ~56 kB,
-// and the whole guest interface is Latin. Numbers use the same face with
-// tabular figures rather than the fixed-width sibling, which gave punctuation
-// a full cell and set 23.08.26 as "23. 08. 26".
-import '@fontsource/biz-udpgothic/latin-400.css';
-import '@fontsource/biz-udpgothic/latin-700.css';
+// The camera's two faces (firmware/UI_DIRECTION.md, Type): Oxanium for caps,
+// Inter for sentences. Latin subsets and two weights each, ~66 kB in four
+// files: a guest opens this on a phone at a party. The design-system sheets
+// are not imported: their bevels and gradients are Studio's old language, and
+// roll-web styles the few primitives it borrows (`.kino-button`, `.kino-panel`)
+// itself.
+import '@fontsource/oxanium/latin-600.css';
+import '@fontsource/oxanium/latin-700.css';
+import '@fontsource/inter/latin-400.css';
+import '@fontsource/inter/latin-600.css';
+import './theme.css';
 import './roll.css';
 
 const rootElement = document.getElementById('root');

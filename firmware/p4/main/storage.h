@@ -349,6 +349,9 @@ typedef struct {
   int complete;  /* had META.JSON - left alone */
   int removed;   /* orphans containing only expected files, deleted */
   int preserved; /* orphans holding something unexpected, kept for inspection */
+  /* 0 or 1: a folder whose META.JSON or META.TMP could not be read (any errno
+   * but ENOENT, a short read, no memory). Kept, and the sweep stopped there. */
+  int unread;
   /* Capture-shaped directories the sweep never looked inside, because the time
    * budget or the directory cap ran out. Not a fault and not damage: they are
    * examined on the next boot. Nonzero means the card holds more captures than
@@ -365,6 +368,10 @@ typedef struct {
  * the JPEGs inside it.
  *
  * Conservative on every axis that matters:
+ *   - a folder is removed only when ENOENT proves META.JSON absent and
+ *     META.TMP is absent (ENOENT) or was read whole and is not a JSON object
+ *     (pure_sweep_decide). Any other failure keeps the folder and ends the
+ *     sweep for this boot.
  *   - only directories whose names pass storage_is_capture_dirname()
  *   - only ever unlinks the names in STORAGE_CAPTURE_FILES and
  *     STORAGE_CAPTURE_INTERNAL_FILES
@@ -382,62 +389,20 @@ typedef struct {
  */
 void storage_sweep_orphans(storage_sweep_t *out);
 
+/**
+ * Rename a whole META.TMP in capture folder `dir` to META.JSON: the boot
+ * sweep's recovery step, for a rewrite whose rename failed. True when
+ * META.JSON is in place afterwards. META.JSON must be absent (FAT rename does
+ * not replace) and the caller must hold the card.
+ */
+bool storage_meta_tmp_restore(const char *dir);
+
 /* ------------------------------------------------------------------ */
 /* Local media: how many photographs the card holds                    */
 /* ------------------------------------------------------------------ */
 
-/**
- * The authoritative count of photographs stored on this card.
- *
- * ## What counts
- *
- * ONE capture directory holding a committed `META.JSON` is ONE photograph,
- * whatever it holds inside. A four-frame set counts once; a truthful degraded
- * set stored as C1/C3/C4 counts once; the JPEGs, the thumbnail and the
- * metadata are not counted individually. META.JSON is written last, so its
- * presence IS the commit - the same rule storage_sweep_orphans() uses to
- * decide what is a photograph and what is an interrupted write.
- *
- * Deliberately NOT any of these, which are different questions this project
- * has confused before:
- *   - the upload queue's RAM window (`pending`)
- *   - reconciliation's `cardPending`
- *   - how many captures the backend has accepted
- *   - how many tiles the gallery screen can hold
- *   - how many items one MEDIA_LIST page returned
- *
- * A photograph counts whether or not it has ever been uploaded. An offline
- * capture is a photograph the moment its metadata lands.
- *
- * ## Exhaustive, and bounded in memory rather than in reach
- *
- * There is no scan horizon. The 512-directory prefix that made reconciliation
- * blind to the newest captures (#167) was the same shape of mistake and it is
- * not repeated here: this walks the whole directory every time. It can afford
- * to because it COUNTS rather than collects - one `stat()` per directory and
- * no array - so the memory is constant whether the card holds ten captures or
- * a hundred thousand.
- *
- * It is not free in TIME: a stat costs a few milliseconds on this card, so a
- * thousand captures is measured in seconds. Callers on a drawing path must use
- * the cached form below rather than calling this per frame.
- *
- * Returns a negative value when the card is not mounted or cannot be read, so
- * "no card" is distinguishable from "a card holding nothing" - a distinction
- * the Photos row and Delete All both need and which a bare 0 destroys.
- */
-int storage_media_count(void);
-
-/**
- * The same number, remembered.
- *
- * Recomputed only when the card has changed under us - a capture committed, a
- * capture deleted, a card mounted - and returned from memory otherwise, so the
- * storage screen can read it on every draw. `storage_media_count_invalidate()`
- * is what makes it recompute; anything that adds or removes a capture
- * directory owes that call.
- */
-int storage_media_count_cached(void);
+/* The count itself is the gallery's: gallery_media_count(). The walk that
+ * used to live here (storage_media_count) had no caller left. */
 
 /** The count on the card is no longer what we last measured. Also marks the
  *  cached free space stale, for storage_status_refresh(). */

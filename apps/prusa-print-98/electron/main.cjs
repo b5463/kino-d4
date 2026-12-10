@@ -1,7 +1,8 @@
 const { app, BrowserWindow, dialog, ipcMain, shell } = require('electron');
-const { spawn } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
+const { ACTIVE_STATES, checkStartRequest, resolvePython } = require('./guards.cjs');
 
 app.setName('KINO Print');
 if (process.platform === 'win32') app.setAppUserModelId('com.kino.print');
@@ -13,7 +14,18 @@ const dataDir = () => path.join(app.getPath('userData'), 'runtime');
 const statePath = () => path.join(dataDir(), 'print-state.json');
 const controlPath = () => path.join(dataDir(), 'print-control.json');
 const logPath = () => path.join(dataDir(), 'print-worker.log');
-const python = process.env.KINO_PRINT_PYTHON || 'C:/Python314/python.exe';
+// Found on first use and kept: KINO_PRINT_PYTHON, else the py launcher or
+// python from PATH. Throws an error that says what to install.
+let pythonFound;
+function python() {
+  pythonFound ??= resolvePython({
+    env: process.env,
+    platform: process.platform,
+    exists: fs.existsSync,
+    probe: (command, args) => spawnSync(command, args, { windowsHide: true, timeout: 5000 }).status === 0,
+  });
+  return pythonFound;
+}
 
 let mainWindow;
 
@@ -41,7 +53,8 @@ function createWindow() {
 
 function runBridge(args) {
   return new Promise((resolve, reject) => {
-    const child = spawn(python, [path.join(backendDir(), 'bridge.py'), ...args], { cwd: backendDir(), windowsHide: true });
+    const py = python();
+    const child = spawn(py.command, [...py.args, path.join(backendDir(), 'bridge.py'), ...args], { cwd: backendDir(), windowsHide: true });
     let stdout = '';
     let stderr = '';
     child.stdout.on('data', (chunk) => { stdout += chunk; });
@@ -67,8 +80,7 @@ function atomicWrite(file, value) {
 function readState() {
   try {
     const state = JSON.parse(fs.readFileSync(statePath(), 'utf8'));
-    const active = new Set(['connecting', 'heating', 'printing', 'paused', 'stopping']);
-    if (active.has(state.status) && state.updated_at) {
+    if (ACTIVE_STATES.includes(state.status) && state.updated_at) {
       const age = Date.now() - new Date(state.updated_at).getTime();
       if (age > 10 * 60 * 1000) return { ...state, status: 'error', message: 'Print worker stopped updating. Check the printer and USB cable.' };
     }
@@ -89,15 +101,39 @@ ipcMain.handle('file:open', async () => {
 ipcMain.handle('file:inspect', (_event, file) => runBridge(['inspect', '--file', file]));
 ipcMain.handle('printer:ports', () => runBridge(['ports']));
 ipcMain.handle('print:status', () => readState());
-ipcMain.handle('print:start', (_event, request) => {
+// The worker died before it wrote a state of its own. Without this the
+// placeholder from print:start would read as an active print for 10 minutes.
+function failStart(message) {
+  let current;
+  try { current = JSON.parse(fs.readFileSync(statePath(), 'utf8')); } catch { return; }
+  if (current.phase !== 'starting') return;
+  atomicWrite(statePath(), { ...current, status: 'error', phase: 'error', message, updated_at: new Date().toISOString() });
+}
+
+ipcMain.handle('print:start', (_event, raw) => {
+  const request = checkStartRequest(raw);
   const current = readState();
-  if (['connecting', 'heating', 'printing', 'paused', 'stopping'].includes(current.status)) {
+  if (ACTIVE_STATES.includes(current.status)) {
     throw new Error('A print is already active.');
   }
+  const py = python();
   fs.mkdirSync(dataDir(), { recursive: true });
   atomicWrite(controlPath(), { action: 'none', at: Date.now() });
+  // Claim the state file before the worker exists. The worker needs a second
+  // or two to write its first state, and a second Start inside that gap would
+  // otherwise spawn a second worker on the same port.
+  atomicWrite(statePath(), {
+    status: 'connecting',
+    phase: 'starting',
+    message: 'Starting print worker…',
+    progress: 0,
+    port: request.port,
+    nozzle_interlock: 'locked',
+    updated_at: new Date().toISOString(),
+  });
   const out = fs.openSync(logPath(), 'a');
   const args = [
+    ...py.args,
     path.join(backendDir(), 'print_worker.py'),
     '--port', request.port,
     '--file', request.file,
@@ -106,7 +142,10 @@ ipcMain.handle('print:start', (_event, request) => {
     '--nozzle-temp', String(request.nozzleTemp),
   ];
   if (request.antiOoze) args.push('--anti-ooze');
-  const child = spawn(python, args, { cwd: backendDir(), detached: true, windowsHide: true, stdio: ['ignore', out, out] });
+  const child = spawn(py.command, args, { cwd: backendDir(), detached: true, windowsHide: true, stdio: ['ignore', out, out] });
+  fs.closeSync(out);
+  child.on('error', (reason) => failStart(`Print worker did not start: ${reason.message}`));
+  child.on('exit', (code) => { if (code) failStart('Print worker stopped before connecting. Open the print log (File menu).'); });
   child.unref();
   return { ok: true, pid: child.pid };
 });

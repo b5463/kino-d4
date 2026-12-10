@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { getDevice } from '../../app/session';
-import type { MouseEvent } from 'react';
+import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent } from 'react';
 import type { Pivot } from '@kino/kdp';
-import { recipeName, supportsMediaPivot, supportsRollUpload, useDeviceStore } from '../../state/deviceStore';
+import { recipeName, supportsMediaPivot, supportsRollUpload, useDeviceFields } from '../../state/deviceStore';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import type { LocalCapture } from '../../device/localImport';
-import { alignedSources, buildGifBytes, buildMp4Bytes, buildZipBytes, saveBlob } from '../../pages/Gallery/captureExports';
-import { mp4Supported } from '../../utils/mp4';
+import { alignedSources, buildGifBytes, buildMp4Bytes, buildZipBytes, saveBlob, savedLine } from '../../pages/Gallery/captureExports';
+import { mp4Supported } from '../../utils/mp4Support';
 import { ConfirmSheet } from '../Dialog';
 import { Overflow } from '../looks/Overflow';
 import { LENS_POSITIONS } from '../physical/fieldBody';
@@ -14,7 +14,7 @@ import { localFrames, useAlignedFrames } from '../shoot/useAlignedFrames';
 import type { LocalSource, RawFrame } from '../shoot/useAlignedFrames';
 import { feelForFps, useWiggleStep } from '../shoot/useWiggleStep';
 import { clock } from '../copy';
-import { canSendToRoll, dayLabel, deleteQuestion, kindWord, pinAfterClick, pinNote, saveOptions } from './photoGroups';
+import { canSendToRoll, dayLabel, deleteQuestion, kindWord, lensesLine, pinAfterClick, pinHint, pinNote, saveOptions } from './photoGroups';
 import type { PhotoLike, SaveFormat } from './photoGroups';
 
 export type PhotoChange = 'favourite' | 'unfavourite' | 'deleted';
@@ -43,7 +43,7 @@ export function PhotoView({
   onClose: () => void;
   onChanged: (change: PhotoChange) => void;
 }) {
-  const state = useDeviceStore();
+  const state = useDeviceFields('info', 'config', 'factoryRecipes', 'customRecipes', 'capabilities', 'capabilitiesState');
   const reduced = useReducedMotion();
   const localRaw = useMemo(() => (local ? localFrames(local.frames) : null), [local]);
   useEffect(() => () => localRaw?.forEach((f) => URL.revokeObjectURL(f.url)), [localRaw]);
@@ -75,13 +75,25 @@ export function PhotoView({
   const step = useWiggleStep(fps, bounce ? 'bounce' : 'continuous', 'ltr', present.length, paused || manual !== null);
   const shownIndex = manual ?? step;
 
+  // Focus is taken once, when the view opens, and handed back once, when it
+  // closes. Re-run with the key handler, it took the delete sheet's button
+  // for the opener and never returned focus to the tile.
   useEffect(() => {
     returnTo.current = document.activeElement as HTMLElement | null;
     closeRef.current?.focus();
+    return () => returnTo.current?.focus();
+  }, []);
+
+  // What the key handler reads, as of the last render: the frame on screen
+  // moves ten times a second and must not re-bind the listener.
+  const keys = useRef({ onClose, deleteOpen, kind: summary.kind, count: present.length, step });
+  keys.current = { onClose, deleteOpen, kind: summary.kind, count: present.length, step };
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (deleteOpen) return;
-      if (e.key === 'Escape') onClose();
-      if (summary.kind !== 'wiggle' || present.length < 2) return;
+      const k = keys.current;
+      if (k.deleteOpen) return;
+      if (e.key === 'Escape') k.onClose();
+      if (k.kind !== 'wiggle' || k.count < 2) return;
       if (e.key === ' ') {
         e.preventDefault();
         setManual(null);
@@ -90,16 +102,12 @@ export function PhotoView({
       if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
         e.preventDefault();
         const d = e.key === 'ArrowRight' ? 1 : -1;
-        setManual((m) => ((m ?? step) + d + present.length) % present.length);
+        setManual((m) => ((m ?? keys.current.step) + d + k.count) % k.count);
       }
     };
     document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('keydown', onKey);
-      returnTo.current?.focus();
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [onClose, deleteOpen, summary.kind, present.length]);
+    return () => document.removeEventListener('keydown', onKey);
+  }, []);
 
   useEffect(() => {
     if (summary.kind === 'wiggle') void mp4Supported(800, 600).then(setMp4Ok);
@@ -113,13 +121,21 @@ export function PhotoView({
     setNote(null);
     try {
       const sources = () => alignedSources(raw, trim ? offsets : null);
-      if (format === 'mp4') saveBlob(`${summary.id}.mp4`, new Blob([(await buildMp4Bytes(await sources(), fps)) as BlobPart], { type: 'video/mp4' }));
-      else if (format === 'gif') saveBlob(`${summary.id}.gif`, new Blob([buildGifBytes(await sources(), fps) as BlobPart], { type: 'image/gif' }));
+      // Hand the file over, then say which one: a save used to end in silence.
+      const put = (name: string, blob: Blob) => {
+        saveBlob(name, blob);
+        setNote(savedLine(name));
+      };
+      if (format === 'mp4') put(`${summary.id}.mp4`, new Blob([(await buildMp4Bytes(await sources(), fps)) as BlobPart], { type: 'video/mp4' }));
+      else if (format === 'gif') put(`${summary.id}.gif`, new Blob([buildGifBytes(await sources(), fps) as BlobPart], { type: 'image/gif' }));
       else if (format === 'one') {
         const blob = await sideBySide(await sources());
-        if (blob) saveBlob(`${summary.id}.jpg`, blob);
-      } else if (info) saveBlob(`${summary.id}.zip`, new Blob([buildZipBytes(raw, info) as BlobPart], { type: 'application/zip' }));
-      else raw.forEach((f) => saveBlob(`${summary.id}_${f.name}`, new Blob([f.data as BlobPart], { type: 'image/jpeg' })));
+        if (blob) put(`${summary.id}.jpg`, blob);
+      } else if (info) put(`${summary.id}.zip`, new Blob([buildZipBytes(raw, info) as BlobPart], { type: 'application/zip' }));
+      else {
+        raw.forEach((f) => saveBlob(`${summary.id}_${f.name}`, new Blob([f.data as BlobPart], { type: 'image/jpeg' })));
+        setNote(`Saved ${raw.length} files to Downloads.`);
+      }
     } catch {
       setNote("That didn't save. Try again.");
     }
@@ -161,12 +177,22 @@ export function PhotoView({
     if (summary.kind !== 'wiggle' || present.length < 2) return;
     const r = e.currentTarget.getBoundingClientRect();
     if (r.width < 1 || r.height < 1) return;
-    const next = pinAfterClick({ x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height }, loaded.pin, r.height / r.width);
+    placePin(pinAfterClick({ x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height }, loaded.pin, r.height / r.width));
+  };
+
+  const placePin = (next: Pivot | null) => {
     setPin(next);
     setNote(pinNote(next, true));
     const dev = getDevice();
     if (!dev || local || !supportsMediaPivot(state)) return;
     dev.mediaPivot(summary.id, next).catch(() => setNote(pinNote(next, false)));
+  };
+
+  /** The pin without a pointer: Enter on the frame pins the centre, or removes the pin that is there. */
+  const pinByKey = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== 'Enter' || summary.kind !== 'wiggle' || present.length < 2) return;
+    e.preventDefault();
+    placePin(loaded.pin ? null : { x: 0.5, y: 0.5 });
   };
 
   const remove = async () => {
@@ -182,9 +208,12 @@ export function PhotoView({
   };
 
   const looks = (summary.recipeIds ?? []).map((id) => recipeName(state, id));
+  // A set with a lens missing says so; it is never passed off as four.
+  const short = lensesLine(frames ? present.length : null);
   const metaLine = [
     summary.ts !== null ? `${dayLabel(summary.ts)} ${clock(summary.ts)}` : null,
     kindWord(summary.kind),
+    short,
     summary.kind === 'wiggle' ? looks[0] : null,
     summary.kind === 'wiggle' ? feelForFps(fps) : null,
   ]
@@ -205,10 +234,20 @@ export function PhotoView({
           {!frames ? (
             <p className="c-photo-loading">{loaded.error ? "Can't show this one." : 'Reading the photo from the card…'}</p>
           ) : summary.kind === 'wiggle' ? (
-            <div className="c-photo-frame">
-              <img src={present[shownIndex] ?? present[0]} alt={`Frame ${shownIndex + 1} of ${present.length}`} onClick={pinAt} />
-              {loaded.pin ? <span className="c-photo-pin" aria-hidden="true" style={{ left: `${loaded.pin.x * 100}%`, top: `${loaded.pin.y * 100}%` }} /> : null}
-            </div>
+            <>
+              <div
+                className="c-photo-frame"
+                role="button"
+                tabIndex={present.length < 2 ? -1 : 0}
+                aria-label={loaded.pin ? 'Remove the pin' : 'Pin the centre'}
+                onKeyDown={pinByKey}
+              >
+                <img src={present[shownIndex] ?? present[0]} alt={`Frame ${shownIndex + 1} of ${present.length}`} onClick={pinAt} />
+                {loaded.pin ? <span className="c-photo-pin" aria-hidden="true" style={{ left: `${loaded.pin.x * 100}%`, top: `${loaded.pin.y * 100}%` }} /> : null}
+              </div>
+              {/* The pin was reachable only through an aria-label. */}
+              {present.length >= 2 ? <p className="c-quiet c-photo-hint">{pinHint(loaded.pin !== null && loaded.pin !== undefined)}</p> : null}
+            </>
           ) : (
             <>
               <div className="c-photo-fourup">
@@ -229,7 +268,7 @@ export function PhotoView({
           )}
         </div>
         <div className="c-photo-actions">
-          {raw ? <Overflow trigger="Save" quiet={false} items={saveOptions(summary.kind, mp4Ok).map((o) => ({ label: o.label, onSelect: () => void save(o.id) }))} /> : null}
+          {raw ? <Overflow trigger="Save" quiet={false} items={saveOptions(summary.kind, mp4Ok, raw.length).map((o) => ({ label: o.label, onSelect: () => void save(o.id) }))} /> : null}
           {showSend ? (
             <button type="button" className="c-word" disabled={sent} onClick={() => void sendToRoll()}>
               {sent ? 'Sent to the Roll' : 'Send to Roll'}

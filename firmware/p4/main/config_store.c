@@ -170,6 +170,11 @@ static cJSON *default_config(void) {
   cJSON_AddStringToObject(sh, "shutterSound", "click");
   cJSON_AddNumberToObject(sh, "volume", 6);
   cJSON_AddNumberToObject(sh, "displayAfterShotS", 2);
+  /* A light on the body's top wall that covers the shutter key: true puts a
+   * SHOOT button on the finder (DISPLAY > ATTACHED LIGHT). The key keeps
+   * working either way. Firmware-only, like shoot.finder (firmware-contract
+   * D27). */
+  cJSON_AddBoolToObject(sh, "attachedLight", false);
 
   cJSON *b = cJSON_AddObjectToObject(c, "body");
   /* What someone calls this camera, 0..24 characters. Empty by default and
@@ -396,7 +401,8 @@ esp_err_t config_init(void) {
           s_root = parsed;
           s_config = cfg;
           const cJSON *rev = cJSON_GetObjectItem(s_root, "configRevision");
-          s_revision = cJSON_IsNumber(rev) ? (uint32_t)rev->valuedouble : 0;
+          s_revision =
+              cJSON_IsNumber(rev) ? (uint32_t)pure_num_i64(rev->valuedouble, 0, UINT32_MAX) : 0;
 
           /* Migrate before anything reads a setting. A partially-migrated
            * envelope handed to the power task or the audio task is worse than
@@ -451,7 +457,9 @@ static const cJSON *resolve(const char *path) {
 int config_int(const char *path, int fallback) {
   lock();
   const cJSON *n = resolve(path);
-  const int v = cJSON_IsNumber(n) ? (int)n->valuedouble : fallback;
+  /* NVS and SET_CONFIG can both hold 1e300; the clamp makes the cast defined. */
+  const int v =
+      cJSON_IsNumber(n) ? (int)pure_num_i64(n->valuedouble, INT32_MIN, INT32_MAX) : fallback;
   unlock();
   return v;
 }

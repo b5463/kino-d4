@@ -8,9 +8,9 @@ const NAV: { id: CustomerPage; label: string }[] = [
 ];
 
 /**
- * Four words on the last line of the page: three tasks from the left, the
- * object right-aligned. Current in ink, others grey. No rule, no accent, no
- * icons. Navigation is a cut.
+ * The four rows of the camera's menu, laid along the foot of the page: framed
+ * cells with their index (CSS counters), the page in view selected in acid.
+ * No icons. Navigation is a cut.
  */
 export function BottomNav({
   page,

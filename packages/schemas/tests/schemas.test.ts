@@ -320,6 +320,20 @@ describe('kino.device-config', () => {
     expect((out.config as Record<string, unknown>).future).toEqual({ added: 'by later firmware' });
   });
 
+  it('carries shoot.attachedLight as a boolean and keeps the other shoot keys', () => {
+    const withLight = {
+      ...deviceConfigExample,
+      config: { ...deviceConfigExample.config, shoot: { ...deviceConfigExample.config.shoot, attachedLight: true, finder: 'one' } },
+    };
+    const out = parseVersioned(deviceConfig, withLight);
+    expect(out.config.shoot).toMatchObject({ attachedLight: true, finder: 'one', volume: 6 });
+    const wrong = {
+      ...deviceConfigExample,
+      config: { ...deviceConfigExample.config, shoot: { ...deviceConfigExample.config.shoot, attachedLight: 'on' } },
+    };
+    expect(() => parseVersioned(deviceConfig, wrong)).toThrow();
+  });
+
   it('rejects a body missing one of the four sections, or with a section that is not an object', () => {
     const { body: _body, ...withoutBody } = deviceConfigExample.config;
     expect(() => parseVersioned(deviceConfig, { ...deviceConfigExample, config: withoutBody })).toThrow();

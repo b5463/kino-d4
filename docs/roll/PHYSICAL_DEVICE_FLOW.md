@@ -179,7 +179,6 @@ and current draw are still unmeasured.
 | Piece | State |
 |---|---|
 | Roll API, database, storage, worker, SSE, guest PWA | **shipped** — issues #7, #8, #9, #10, #20, #21, #114 |
-| Twin bridge implementing this contract in the browser | **shipped** — `apps/twin/src/roll/bridge.ts` |
 | Studio Network / Roll / upload-queue panels | **shipped**. The Roll and Network pages are still gated on `network`, `roll` and `rollUpload`, which the firmware reports **false on purpose** — see below |
 | `roll_queue` decisions | **shipped**, host-tested and run on hardware |
 | `upload_queue` durability and reconciliation | **shipped** — two defects that parked good photographs were found on the bench and fixed |
@@ -213,8 +212,8 @@ capture reaches a Roll from a body with these flags read as permission, not
 before.
 
 Nothing on the server side needed changing. The device contract was written
-against a working implementation — the Twin bridge and
-`infra/scripts/test-uploader.ts` — so the firmware inherits a proven wire
+against a working implementation — `infra/scripts/test-uploader.ts`,
+and the KINO Twin browser bridge before it was removed — so the firmware inherits a proven wire
 contract rather than a design document, which is what
 `ROLL_DEVICE_CONTRACT.md` says those two exist for.
 
@@ -243,7 +242,7 @@ guests on it the moment a radio build is flashed.
 
 ## The acceptance test this is aimed at
 
-From `ROLL_DEVICE_CONTRACT.md`: the physical firmware replaces the Twin bridge
+From `ROLL_DEVICE_CONTRACT.md`: the physical firmware is the camera
 in [`ROLL_GUEST_ACCEPTANCE_TESTS.md`](ROLL_GUEST_ACCEPTANCE_TESTS.md) with no
 Roll or API change, and passes the outage drill — two captures taken while the
 server is down appear exactly once each after it returns.

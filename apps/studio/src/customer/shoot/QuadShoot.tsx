@@ -2,14 +2,14 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { CamId, QuadConfig, SlotColorMode } from '@kino/kdp';
 import { CAM_IDS } from '@kino/kdp';
 import { applyConfigChecked } from '../../app/session';
-import { allRecipes, useDeviceStore } from '../../state/deviceStore';
+import { allRecipes, useDeviceFields } from '../../state/deviceStore';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import type { Recipe } from '../../recipes/recipeTypes';
 import { KinoFront } from '../physical/KinoFront';
 import type { CellSpec } from '../physical/KinoFront';
 import { bodyGeometry, LENS_POSITIONS } from '../physical/fieldBody';
 import { LookBrowser } from '../looks/LookBrowser';
-import { cameraName, resultCaption } from '../copy';
+import { resultCaption } from '../copy';
 import { ResultPhoto } from './ResultPhoto';
 import { lookCssFilter } from './lookFilter';
 import { matchingSet, QUAD_SETS } from './quadSets';
@@ -37,7 +37,7 @@ interface Traveller {
  * they land. At rest there is no accent anywhere.
  */
 export function QuadShoot({ layout, readOnly, onOpenPhotos }: { layout: ShootLayout; readOnly: boolean; onOpenPhotos: () => void }) {
-  const state = useDeviceStore();
+  const state = useDeviceFields('info', 'config', 'storage', 'factoryRecipes', 'customRecipes');
   const config = state.config;
   const reduced = useReducedMotion();
   const { save, mark, retry } = useRowMarks();
@@ -198,7 +198,7 @@ export function QuadShoot({ layout, readOnly, onOpenPhotos }: { layout: ShootLay
   return (
     <>
       <div className="c-stage-left">
-        <KinoFront pxPerMm={layout.pxPerMm} cover="open" cells={cells} identity={cameraName(state.info, config)} reduced={reduced} />
+        <KinoFront pxPerMm={layout.pxPerMm} cover="open" cells={cells} reduced={reduced} bare />
         <div className="c-under" ref={underRef}>
           <div className="c-quad-line" ref={lineRef}>
             <div className="c-quad-set" role={setsOpen ? 'radiogroup' : undefined} aria-label={setsOpen ? 'Set' : undefined}>

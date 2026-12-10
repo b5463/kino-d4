@@ -15,6 +15,10 @@ x-runtime-environment: &runtime-environment
   S3_ENDPOINT: http://object-storage:9000
   S3_BUCKET: ${S3_BUCKET:-kino-media}
   S3_FIRMWARE_BUCKET: ${S3_FIRMWARE_BUCKET:-kino-firmware}
+  # A scoped MinIO account, NOT the MinIO root: `createbucket` creates it with
+  # the kino-api policy (infra/minio/init-buckets.sh). The root key exists in
+  # two containers only, object-storage and createbucket. The worker overrides
+  # this pair with its own account below.
   S3_ACCESS_KEY: ${S3_ACCESS_KEY:?set S3_ACCESS_KEY in the selected environment file}
   S3_SECRET_KEY: ${S3_SECRET_KEY:?set S3_SECRET_KEY in the selected environment file}
   S3_REGION: ${S3_REGION:-us-east-1}
@@ -31,19 +35,13 @@ x-runtime-environment: &runtime-environment
   OBJECT_DELIVERY: proxy
   DEVICE_REGISTRATION_MODE: ${DEVICE_REGISTRATION_MODE:-first-write-wins}
 
-# Read by the worker only (apps/worker/src/ai/provider.ts, jobs/wiggleMp4.ts).
-# Every AI value defaults closed, so an environment file that says nothing about
-# them is a valid production configuration: no enhancement runs, no frame leaves.
+# Read by the worker only (jobs/wiggleMp4.ts, config.ts).
 x-worker-environment: &worker-environment
-  AI_MODE: ${AI_MODE:-off}
-  AI_PROVIDER: ${AI_PROVIDER:-}
-  AI_ENDPOINT: ${AI_ENDPOINT:-}
-  AI_MODEL: ${AI_MODEL:-}
-  AI_ALLOW_EXTERNAL: ${AI_ALLOW_EXTERNAL:-false}
-  AI_OPERATIONS: ${AI_OPERATIONS:-}
-  AI_STRENGTH: ${AI_STRENGTH:-}
   # Unset uses the bundled ffmpeg-static that the worker image ships.
   FFMPEG_PATH: ${FFMPEG_PATH:-}
+  # Whole days, 1..36500. Unset, blank or 0 keeps closed rolls forever
+  # (apps/worker/src/config.ts, jobs/retainRolls.ts).
+  ROLL_RETENTION_DAYS: ${ROLL_RETENTION_DAYS:-}
 
 services:
   proxy:
@@ -131,6 +129,12 @@ services:
     restart: unless-stopped
     environment:
       <<: [*runtime-environment, *worker-environment]
+      # The worker's own MinIO account, policy kino-worker
+      # (infra/minio/init-buckets.sh): the media bucket only, and the server
+      # refuses a PutObject under an `original/` prefix. The worker reads
+      # S3_ACCESS_KEY/S3_SECRET_KEY like the API; only the values differ.
+      S3_ACCESS_KEY: ${WORKER_S3_ACCESS_KEY:?set WORKER_S3_ACCESS_KEY in the selected environment file}
+      S3_SECRET_KEY: ${WORKER_S3_SECRET_KEY:?set WORKER_S3_SECRET_KEY in the selected environment file}
     depends_on:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
@@ -159,10 +163,17 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
-    command: ['redis-server', '--appendonly', 'yes', '--requirepass', '${REDIS_PASSWORD}']
+    # The password is read from the container environment by the shell, not
+    # interpolated by Compose: an interpolated value sat in the container's
+    # command line, readable through `docker inspect`. Redis replaces its own
+    # process title, so `ps` shows no argument either.
+    command: ['sh', '-c', 'exec redis-server --appendonly yes --requirepass "$$REDIS_PASSWORD"']
     volumes: [redisdata:/data]
     healthcheck:
-      test: ['CMD-SHELL', 'redis-cli -a "$${REDIS_PASSWORD}" ping']
+      # Must answer PONG. `redis-cli ping` exits 0 on a NOAUTH error too, so the
+      # exit code alone passed with a wrong password. REDISCLI_AUTH keeps the
+      # password out of the probe's argument list.
+      test: ['CMD-SHELL', 'REDISCLI_AUTH="$${REDIS_PASSWORD}" redis-cli ping | grep -q PONG']
       interval: 5s
       timeout: 5s
       retries: 20
@@ -185,8 +196,10 @@ services:
     # The API reaches 9000 as S3_ENDPOINT; nothing in the stack reaches 9001.
     command: server /data --console-address ':9001'
     environment:
-      MINIO_ROOT_USER: ${S3_ACCESS_KEY:?set S3_ACCESS_KEY in the selected environment file}
-      MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY:?set S3_SECRET_KEY in the selected environment file}
+      # MinIO takes its root identity from these two on every start; it is not
+      # stored in the data volume. Changing them is a restart, not a migration.
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?set MINIO_ROOT_USER in the selected environment file}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?set MINIO_ROOT_PASSWORD in the selected environment file}
       MINIO_PROMETHEUS_AUTH_TYPE: public
       S3_BUCKET: ${S3_BUCKET:-kino-media}
       S3_FIRMWARE_BUCKET: ${S3_FIRMWARE_BUCKET:-kino-firmware}
@@ -227,15 +240,22 @@ services:
     image: kino-minio:RELEASE.2025-04-22T22-12-26Z
     depends_on:
       object-storage: { condition: service_healthy }
+    # The one application-side container that holds the root key. It creates
+    # the two buckets, the two policies and the two accounts, then exits. The
+    # backup, the restore drill and deploy.ps1 borrow the root key through it
+    # (`compose run --entrypoint /bin/sh createbucket ...`).
     environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?set MINIO_ROOT_USER in the selected environment file}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?set MINIO_ROOT_PASSWORD in the selected environment file}
       S3_ACCESS_KEY: ${S3_ACCESS_KEY:?set S3_ACCESS_KEY in the selected environment file}
       S3_SECRET_KEY: ${S3_SECRET_KEY:?set S3_SECRET_KEY in the selected environment file}
+      WORKER_S3_ACCESS_KEY: ${WORKER_S3_ACCESS_KEY:?set WORKER_S3_ACCESS_KEY in the selected environment file}
+      WORKER_S3_SECRET_KEY: ${WORKER_S3_SECRET_KEY:?set WORKER_S3_SECRET_KEY in the selected environment file}
       S3_BUCKET: ${S3_BUCKET:-kino-media}
       S3_FIRMWARE_BUCKET: ${S3_FIRMWARE_BUCKET:-kino-firmware}
-    entrypoint: >-
-      /bin/sh -c 'mc alias set local http://object-storage:9000 "$${S3_ACCESS_KEY}" "$${S3_SECRET_KEY}" &&
-      mc mb --ignore-existing local/"$${S3_BUCKET}" &&
-      mc mb --ignore-existing local/"$${S3_FIRMWARE_BUCKET}"'
+    volumes:
+      - ./minio/init-buckets.sh:/init-buckets.sh:ro
+    entrypoint: ['/bin/sh', '/init-buckets.sh']
     security_opt: [no-new-privileges:true]
     logging: *json-logging
 

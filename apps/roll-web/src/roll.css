@@ -1,33 +1,29 @@
-/* Roll web — KINO Roll as a 2006-2008 consumer photo website.
-   A believable period site, not a desktop program and not a retro skin:
-   dark KINO blue site bar, centered content column on a pale blue-grey
-   page, white photo surfaces with 1px borders, Tahoma at 12-13px, links
-   that look like links, dense album header with a tab row, and photos
-   taking almost all the space. Interaction stays 2026: window scrolling,
-   comfortable touch targets, responsive columns.
+/* Roll web: the guest pages, drawn the way the camera draws its own screens.
 
-   Contrast (WCAG AA) on the real backgrounds:
-   --k-text #26313d on #fff              ≈ 12.6:1
-   --k-mut  #5d6974 on #fff              ≈  5.6:1
-   --k-mut  #5d6974 on #e9edf2 page      ≈  4.8:1
-   --k-link #0645ad on #fff              ≈  9.3:1
-   #fff on --k-header #174e98            ≈  8.2:1
-   --k-green #2e7d1e on #fff             ≈  5.3:1 */
+   Source of the look: firmware/UI_DIRECTION.md and the renders in
+   docs/assets/product/firmware-*-render.png. The values are in theme.css.
 
-:root {
-  --k-header: #174e98;
-  --k-link: #0645ad;
-  --k-bg: #e9edf2;
-  --k-border: #c6d0da;
-  --k-border-soft: #dde4ec;
-  --k-text: #26313d;
-  --k-mut: #5d6974;
-  --k-green: #2e7d1e;
-  --k-burgundy: #94314c;
-  --k-blue: #2f70c9;
-  --k-sans: Tahoma, Verdana, Arial, sans-serif;
-  --k-mono: Consolas, 'Lucida Console', 'Courier New', monospace;
-}
+   - One blue page (--k-ground) and one cream ink. A thing is set apart by a
+     2 px ink rule or frame, never by a lighter field, a shadow or a gradient.
+   - Square: nothing here has a radius.
+   - The acid plate (--k-accent) is the camera's SHOOT plate. On the web it is
+     the roll's own plate at the top of the feed and the one action that moves
+     a guest on: SAVE, OPEN ROLL.
+   - Under a finger a control inverts (--k-on). What is selected and stays is
+     acid (--k-sel): the tab in use, the hour you are in, a picked heart.
+   - Caps in Oxanium (--k-caps), sentences in Inter (--k-sans). Labels are set
+     in capitals by the stylesheet, so the words in the markup stay the words.
+   - Big values: the photo count, the roll code. Index numbers on what is a
+     list: the tabs, the photographs.
+
+   Text contrast, measured in tests/theme.test.ts:
+     --k-ink on --k-ground             7.66
+     --k-ink-quiet on --k-ground       5.97
+     --k-fault-ink on --k-ground       5.71
+     --k-accent-ink on --k-accent     17.29
+     --k-sel-ink on --k-sel            7.59
+     --k-on-ink on --k-on              7.66
+     --k-ground on --k-fault           4.79 */
 
 * { box-sizing: border-box; }
 
@@ -35,185 +31,52 @@ html, body, #root { min-height: 100%; }
 
 body {
   margin: 0;
-  background: var(--k-bg);
-  color: var(--k-text);
-  font: 0.8125rem/1.5 var(--k-sans);
-}
-
-/* The ground a phone paints BEFORE React has stamped `data-surface` on
-   <body>, which it can only do from an effect after the bundle has run.
-   Without this rule the pale operator page above is what a guest sees for as
-   long as 395 kB of JavaScript takes to arrive over a party's cell signal —
-   and permanently if it never arrives. Measured on the built output with the
-   bundle blocked: a flat #e9edf2 sheet, behind a #0b0b0c install splash and
-   under a #0b0b0c status bar, which is the one combination the manifest's
-   `background_color` and the `theme-color` meta both promise will not happen.
-   The unstamped default is therefore the guest ground; `/host` takes the pale
-   page back the moment `data-surface='host'` lands, at the cost of one dark
-   frame on an operator page nobody installs. */
-body:not([data-surface]) {
   background: var(--k-ground);
   color: var(--k-ink);
+  font: 400 0.9375rem/1.45 var(--k-sans);
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
 }
 
 #root { display: flex; flex-direction: column; min-height: 100dvh; }
 #root > main { flex: 1; }
 
-button, input, select { font: inherit; }
+button, input, select { font: inherit; color: inherit; border-radius: 0; }
+button { cursor: pointer; }
 
-a { color: var(--k-link); text-decoration: none; }
-a:hover { text-decoration: underline; }
+a { color: var(--k-ink); }
 
-:focus-visible { outline: 2px solid var(--k-header); outline-offset: 1px; }
+/* The focus ring: acid, 3 px, square. 7.59:1 on the page. */
+:focus-visible { outline: 3px solid var(--k-sel); outline-offset: 2px; }
 
 h1, h2, p, dl { margin-top: 0; }
-h1 { margin-bottom: 1px; font-size: 1.125rem; font-weight: 700; line-height: 1.25; }
 
-/* Small bordered sections get labeled like period sites: bold, tiny, quiet. */
-.section-label {
-  margin: 0 0 6px;
-  color: var(--k-mut);
-  font-size: 0.6875rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-/* ---- controls: small, bordered, restrained web-2.0 ---- */
-
-/* Scoped by surface rather than by an ever-growing :not() chain. The chain
-   reached four classes and still lost to nothing — it simply out-specified
-   every guest rule that tried to style a button, forcing 30px controls and a
-   light gradient onto the dark image browser. `.kino-button` keeps covering
-   the design-system Button wherever it appears, including the guest PIN
-   gate; bare buttons are styled this way only on the host surface. */
-.kino-button,
-body[data-surface='host'] button:not(.kino-button) {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 30px;
-  padding: 3px 10px;
-  border: 1px solid #7a94b8;
-  border-radius: 3px;
-  background: linear-gradient(to bottom, #ffffff, #e7edf5);
-  color: var(--k-text);
-  font-size: 0.75rem;
-  font-weight: 700;
-}
-.kino-button:hover:not(:disabled),
-body[data-surface='host'] button:hover:not(:disabled) { border-color: var(--k-blue); }
-.kino-button--primary { border-color: #123c74; background: linear-gradient(to bottom, #3b78c4, #2a5da0); color: #fff; }
-.kino-button--danger { color: var(--k-burgundy); }
-.kino-button--danger-solid { border-color: #6e1f1f; background: linear-gradient(to bottom, #b74a4a, #9c2f2f); color: #fff; }
-.kino-button--sm { min-height: 24px; padding: 1px 8px; font-size: 0.6875rem; }
-body[data-surface='host'] button:disabled { color: var(--k-mut); cursor: not-allowed; }
-
-/* Phones get taller touch targets without changing the look. */
-@media (pointer: coarse) {
-  .kino-button,
-  body[data-surface='host'] button:not(.kino-button) { min-height: 36px; }
-}
-
-input[type='text'], input[type='password'], input[type='url'], input:not([type]) {
-  width: 100%;
-  min-height: 30px;
-  padding: 4px 6px;
-  border: 1px solid #8fa2b5;
-  border-radius: 2px;
-  background: #fff;
-  color: var(--k-text);
-}
-@media (pointer: coarse) { input { min-height: 36px; } }
-
-form { display: grid; gap: 8px; justify-items: start; }
-form input { justify-self: stretch; }
-label { color: var(--k-mut); font-size: 0.75rem; font-weight: 700; }
-
-/* Shared design-system pieces that still appear (PIN gate, host page). */
-.kino-panel { min-width: 0; border: 1px solid var(--k-border); background: #fff; }
-.kino-panel-head { padding: 6px 10px; border-bottom: 1px solid var(--k-border-soft); background: #f2f5f9; }
-.kino-panel-title { margin: 0; color: var(--k-mut); font: 700 0.6875rem var(--k-sans); letter-spacing: 0.08em; text-transform: uppercase; }
-.kino-panel-body { min-width: 0; padding: 10px; }
-.kino-toolbar { border: 0; background: none; box-shadow: none; padding: 0; gap: 6px; }
-.kino-status-lamp { font: 700 0.6875rem var(--k-sans); color: var(--k-mut); }
-.kino-status-lamp--ok .kino-status-symbol { color: var(--k-green); }
-
-/* ---- guest surfaces: the KINO album (issue #114) ----
-
-   The chrome is a moulded part and the photography runs on black between.
-   Warm light grey because camera accessories were ABS in exactly this range,
-   never screen-white; its edges are two 1px inset lines, a highlight above
-   and a shade below, which is how a moulded surface catches light. No
-   gradients, no bevels, no skeuomorphic texture.
-
-   One typeface doing both jobs: BIZ UDPGothic, Morisawa's universal-design
-   gothic, with tabular figures for anything the camera writes. Its
-   fixed-width sibling was tried and dropped — it gives punctuation a full
-   cell, so 23.08.26 set as "23. 08. 26" with the periods adrift.
-
-   Every ink below is measured against the ONE background it is actually
-   painted on, because this palette has four of them: the ground, the plate,
-   the recessed window and the plate's shaded key. A token that passes on the
-   ground can fail badly on the plate, which is how `--k-dim` ended up as the
-   update bar's unreadable "Later".
-
-   Contrast:
-   --k-ink    #efece6 on --k-ground #0b0b0c    ≈ 16.6:1
-   --k-dim    #a5a29b on #0b0b0c               ≈  8.2:1
-   --k-faint  #7f7c75 on #0b0b0c               ≈  4.7:1  (was #726f69, 3.9:1)
-   --k-p-ink  #1c1c1e on --k-plate #dedbd4     ≈ 14.1:1
-   --k-legend #5d5a53 on #dedbd4               ≈  5.2:1
-   --k-p-ink  #1c1c1e on --k-plate-lo #bdbab2  ≈  8.7:1
-   --k-w-dim  #8b8880 on --k-window #17171a    ≈  5.0:1
-   --k-pick   #e4573d on #0b0b0c               ≈  5.3:1
-
-   `--k-faint` is the quietest ink that still has to be READ, so nothing under
-   0.6875rem (11px) may use it: at 10px a 4.7:1 grey is a smear regardless of
-   what the maths says. Anything that small takes `--k-dim` instead. */
-
-:root {
-  --k-ground: #0b0b0c;
-  --k-ink: #efece6;
-  --k-dim: #a5a29b;
-  /* Lifted from #726f69 (3.93:1). Same warm grey family, one step brighter. */
-  --k-faint: #7f7c75;
-  --k-hair: #232326;
-
-  --k-plate: #dedbd4;
-  --k-plate-hi: #f2efe9;
-  --k-plate-lo: #bdbab2;
-  --k-p-ink: #1c1c1e;
-  --k-legend: #5d5a53;
-  --k-window: #17171a;
-  --k-w-ink: #e9e6df;
-  /* Quiet ink INSIDE the window. The plate's own quiet ink (`--k-legend`) is
-     a dark grey and disappears on the window; this is its dark-surface twin. */
-  --k-w-dim: #8b8880;
-
-  --k-pick: #e4573d;
-  --k-ui: 'BIZ UDPGothic', 'Hiragino Kaku Gothic ProN', system-ui, sans-serif;
-}
-
-body[data-surface='guest'] {
-  background: var(--k-ground);
-  color: var(--k-ink);
-  font-family: var(--k-ui);
-}
-body[data-surface='guest'] a { color: var(--k-ink); }
-/* Anything sitting on the plate takes the plate's ink. Without this the
-   guest anchor rule above wins on specificity and paints links off-white on
-   a light surface, which is invisible. */
-body[data-surface='guest'] .k-top a,
-body[data-surface='guest'] .k-bar a,
-body[data-surface='guest'] .k-info a,
-body[data-surface='guest'] .k-tray a,
-body[data-surface='guest'] .k-gate-act { color: var(--k-p-ink); }
-body[data-surface='guest'] :focus-visible { outline: 2px solid var(--k-ink); outline-offset: 1px; }
-body[data-surface='guest'] .n,
+.n,
 .k-num { font-variant-numeric: tabular-nums; }
 
-/* ---- header: a plate carrying the mark, the roll and a counter window ---- */
+.k-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* A framed control at rest: the page inside a 2 px ink frame. Under a finger
+   it inverts. Every bare guest button that is not a plate or a row uses it. */
+.k-img-missing button,
+.roll-alert button {
+  min-height: var(--k-target);
+  padding: 0 16px;
+  border: var(--k-frame) solid var(--k-ink);
+  background: var(--k-ground);
+  color: var(--k-ink);
+  font: 600 0.9375rem/1 var(--k-caps);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.k-img-missing button:active,
+.roll-alert button:active { background: var(--k-on); color: var(--k-on-ink); }
+
+/* ---- the roll plate: the camera's SHOOT plate, carrying the roll ----
+
+   A small mark in the plate's top corner where the camera prints its status
+   line, the roll's name in big capitals under it, and the count at the right
+   where the camera puts its four-mark. */
 
 .k-app { width: 100%; }
 
@@ -221,84 +84,96 @@ body[data-surface='guest'] .n,
   position: sticky;
   top: 0;
   z-index: 6;
-  background: var(--k-plate);
-  color: var(--k-p-ink);
-  box-shadow: inset 0 1px 0 var(--k-plate-hi), inset 0 -1px 0 var(--k-plate-lo), 0 1px 0 #000;
+  background: var(--k-ground);
   padding-top: env(safe-area-inset-top);
   transition: transform 0.22s ease;
 }
-/* Retracts on the way down and returns on the first upward move. Sticky
-   rather than in flow, so the space it gives up scrolls away with the
-   content instead of leaving a hole at the top. */
+/* Retracts on the way down and returns on the first upward move. */
 .k-top[data-hidden='true'] { transform: translateY(-100%); }
 @media (prefers-reduced-motion: reduce) {
   .k-top { transition: none; }
 }
 
-.k-top-row { display: flex; align-items: center; gap: 10px; height: 46px; padding: 0 10px 0 12px; }
-.k-mark { display: block; height: 13px; width: auto; flex: none; }
-.k-sep { width: 1px; height: 13px; background: var(--k-plate-lo); flex: none; }
+.k-top-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: 'mark count' 'name count';
+  align-items: end;
+  gap: 6px 16px;
+  padding: 12px var(--k-page-m) 12px;
+  background: var(--k-accent);
+  color: var(--k-accent-ink);
+}
+.k-mark { display: block; height: 12px; width: auto; flex: none; }
+.k-top-row .k-mark { grid-area: mark; align-self: start; }
+.k-sep { display: none; }
 .k-roll-name {
-  flex: 1;
+  grid-area: name;
   min-width: 0;
-  font-size: 0.84375rem;
-  color: var(--k-p-ink);
+  font: 700 1.75rem/1 var(--k-caps);
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* The frame counter sits in a window let into the plate — the small dark
-   panel on a camera's top deck. Recessed by two inset lines, never lit. */
+/* The count: a big value, the way the camera prints PHOTOS on ROLL. */
 .k-count {
-  flex: none;
-  display: inline-flex;
-  align-items: baseline;
-  gap: 4px;
-  padding: 3px 7px 4px;
-  background: var(--k-window);
-  color: var(--k-w-ink);
-  font-size: 0.8125rem;
-  line-height: 1;
+  grid-area: count;
+  display: grid;
+  justify-items: end;
+  gap: 2px;
+  font: 700 2.5rem/0.9 var(--k-caps);
   font-variant-numeric: tabular-nums;
-  box-shadow: inset 0 1px 2px rgb(0 0 0 / 75%), 0 1px 0 var(--k-plate-hi);
 }
-.k-count em { font-style: normal; font-size: 0.625rem; color: var(--k-w-dim); }
+.k-count em {
+  font: 600 0.75rem/1 var(--k-caps);
+  font-style: normal;
+  letter-spacing: 0.12em;
+}
 
-/* Three keys set into a routed well. Deliberately unequal: Roll is the one
-   pressed most, so it is wider. Selected reads as pressed in. */
-.k-nav { display: flex; gap: 2px; margin: 0 10px 9px; padding: 2px; background: var(--k-plate-lo); box-shadow: inset 0 1px 2px rgb(0 0 0 / 28%); }
+/* The tabs: a segment row, as LOOK draws COLOUR | B&W. Each carries its index
+   the way the menu rows do. The one in use is acid. */
+.k-nav {
+  display: flex;
+  border-top: var(--k-frame) solid var(--k-ink);
+  border-bottom: var(--k-frame) solid var(--k-ink);
+  background: var(--k-ground);
+  counter-reset: k-tab;
+}
 .k-nav button {
   flex: 1;
-  min-height: 46px;
-  padding: 0 8px;
-  border: 0;
-  background: var(--k-plate);
-  color: var(--k-legend);
-  font: 400 0.8125rem var(--k-ui);
-  cursor: pointer;
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 6px;
-  box-shadow: inset 0 1px 0 var(--k-plate-hi), inset 0 -1px 0 var(--k-plate-lo);
-  transition: background 0.06s, color 0.06s;
+  gap: 10px;
+  min-height: 52px;
+  padding: 0 14px;
+  border: 0;
+  border-right: var(--k-frame) solid var(--k-ink);
+  background: var(--k-ground);
+  color: var(--k-ink);
+  font: 700 1.125rem/1 var(--k-caps);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  counter-increment: k-tab;
 }
-.k-nav button:first-child { flex: 1.35; }
-.k-nav button[aria-current='true'] { background: var(--k-window); color: var(--k-w-ink); box-shadow: inset 0 1px 3px rgb(0 0 0 / 60%); }
-.k-nav button:active { transform: translateY(1px); box-shadow: inset 0 2px 3px rgb(0 0 0 / 34%); }
-.k-nav .k-cnt { font-size: 0.6875rem; font-variant-numeric: tabular-nums; opacity: 0.85; }
+.k-nav button:last-child { border-right: 0; }
+.k-nav button::before {
+  content: counter(k-tab, decimal-leading-zero);
+  font: 600 0.8125rem/1 var(--k-caps);
+  color: var(--k-ink-quiet);
+}
+.k-nav button[aria-current='true'] { background: var(--k-sel); color: var(--k-sel-ink); }
+.k-nav button[aria-current='true']::before { color: var(--k-sel-ink); }
+.k-nav button:active { background: var(--k-on); color: var(--k-on-ink); }
+.k-nav button:active::before { color: var(--k-on-ink); }
+.k-nav .k-cnt { margin-left: auto; font: 700 1.125rem/1 var(--k-caps); font-variant-numeric: tabular-nums; }
 
-/* ---- day and clock marks: what the retracting header uncovers ----
+/* ---- day and clock marks ----
 
-   Two ranks of the same mark. The clock is the quiet one, once per minute on
-   a phone and once per hour where a row holds more than one tile; the day is
-   the loud one, drawn once per calendar day with a rule across the stream so
-   a roll that ran over several nights reads as several nights.
-
-   Both are also the handle for the time index (`.k-index`), which is why they
-   are buttons. That is the whole of the navigation: no strip, no second bar —
-   the mark already says where the guest is, so it is the thing to press to go
-   somewhere else. The chevron at the right end is the only added ink. */
+   The day is the loud one: the date in capitals on a 2 px rule across the
+   stream. The clock is a caption with a tick. Both open the time index when
+   there is more than one hour to go to. */
 
 .k-clock,
 .k-day {
@@ -307,190 +182,139 @@ body[data-surface='guest'] .n,
   z-index: 3;
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   width: 100%;
   border: 0;
-  padding: 8px 12px 6px;
+  padding: 7px var(--k-page-m) 5px;
   line-height: 1;
   text-align: left;
   font: inherit;
   color: inherit;
-  background: linear-gradient(var(--k-ground) 72%, rgb(11 11 12 / 0%));
-}
-button.k-clock, button.k-day { cursor: pointer; }
-.k-clock i { width: 1px; height: 8px; background: #33333a; display: block; flex: none; }
-.k-clock span { font-size: 0.6875rem; line-height: 1; color: var(--k-dim); font-variant-numeric: tabular-nums; }
-
-/* The day mark: a rule that crosses the whole stream, and the date sitting on
-   it. Solid ground rather than a fade, because it is a boundary and a boundary
-   that dissolves into the photograph below it is not one. */
-.k-day {
-  padding: 20px 12px 7px;
   background: var(--k-ground);
 }
+.k-clock i { display: block; flex: none; width: 2px; height: 10px; background: var(--k-ink-quiet); }
+.k-clock span {
+  font: 600 0.8125rem/1 var(--k-caps);
+  letter-spacing: 0.06em;
+  color: var(--k-ink-quiet);
+  font-variant-numeric: tabular-nums;
+}
+
+.k-day { padding: 18px var(--k-page-m) 8px; }
 .k-day i {
   flex: 1;
   order: 2;
-  width: auto;
-  height: 1px;
-  background: var(--k-hair);
   display: block;
+  height: var(--k-frame);
+  background: var(--k-ink);
 }
 .k-day span {
   order: 1;
   flex: none;
-  font-size: 0.75rem;
-  line-height: 1;
+  font: 700 1.125rem/1 var(--k-caps);
+  letter-spacing: 0.04em;
   color: var(--k-ink);
-  letter-spacing: 0.06em;
   font-variant-numeric: tabular-nums;
 }
 
-/* The affordance: a small chevron, drawn from the same 1px stock as the rest
-   of the marks rather than a glyph, so it takes the mark's colour and never
-   arrives as a font fallback box. */
+/* The chevron that says the mark opens the index: two 2 px strokes. */
 .k-jump-mark {
   order: 3;
   flex: none;
-  width: 6px;
-  height: 6px;
+  width: 8px;
+  height: 8px;
   margin-left: 2px;
-  border-right: 1px solid var(--k-faint);
-  border-bottom: 1px solid var(--k-faint);
-  transform: rotate(45deg) translate(-1px, -1px);
+  border-right: 2px solid var(--k-ink-quiet);
+  border-bottom: 2px solid var(--k-ink-quiet);
+  transform: rotate(45deg) translate(-2px, -2px);
 }
-/* Beside the label on both marks, never pushed to the far edge: a lone
-   chevron at the right of a 28 px row belongs to nothing the eye can see. */
-.k-day .k-jump-mark { border-color: var(--k-dim); }
+.k-day .k-jump-mark { border-color: var(--k-ink); }
 
-/* ---- the stream: photographs to both edges, nothing framing them ---- */
+/* ---- the stream ----
+
+   A tile is the photograph and a facts strip under it, as on GALLERY: the
+   index, the four-mark, the minute, the state and the heart, on the page and
+   never on the picture. `rowEstimate` (feed/stream.ts) knows the strip's
+   height, TILE_STRIP_PX. */
 
 .k-stream { margin: 0; }
-/* `height: auto` on the images below is load-bearing, not tidiness. They carry
- * intrinsic `width`/`height` attributes so a tile reserves its box before the
- * bytes arrive; the height attribute also resolves the used height, and a box
- * with both dimensions resolved ignores `aspect-ratio` entirely. Drop the
- * `height: auto` and every tile becomes as tall as its source image and crops
- * the photograph through `object-fit: cover`. */
-.k-shot { position: relative; display: block; width: 100%; background: #000; line-height: 0; }
-.k-open { display: block; width: 100%; border: 0; padding: 0; background: none; line-height: 0; cursor: pointer; }
+/* `height: auto` is load-bearing: the images carry intrinsic width and height
+   attributes, and a box with both resolved ignores `aspect-ratio`. */
+.k-shot { position: relative; display: block; width: 100%; background: var(--k-ground); line-height: 0; }
+.k-open { display: block; width: 100%; border: 0; padding: 0; background: none; line-height: 0; }
 .k-shot .photo-img,
 .k-shot img { display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; }
 .k-shot [data-wiggle-player] > button { display: block; width: 100%; padding: 0; border: 0; background: none; }
-/* A scrim only under the overlay row; the rest of the photograph is untouched. */
-.k-shot::after {
-  content: '';
-  position: absolute;
-  inset: auto 0 0;
-  height: 66px;
-  pointer-events: none;
-  background: linear-gradient(rgb(0 0 0 / 0%), rgb(0 0 0 / 50%));
-}
+
 .k-overlay {
-  position: absolute;
-  inset: auto 0 0;
-  z-index: 2;
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
-  padding: 0 4px 0 10px;
-  pointer-events: none;
+  height: 44px;
+  padding: 0 0 0 12px;
+  line-height: 1;
+  background: var(--k-ground);
 }
-.k-overlay > * { pointer-events: auto; }
-.k-idx { display: flex; align-items: center; gap: 7px; height: 44px; color: #fff; }
-.k-no { font-size: 0.6875rem; font-variant-numeric: tabular-nums; text-shadow: 0 1px 3px rgb(0 0 0 / 80%); }
-/* The tile's own minute. Printed only where the row mark above is an hour —
-   two columns and up — because there the mark cannot carry it. One shade back
-   from the capture number so the number stays the thing being read. */
+.k-idx { display: flex; align-items: center; gap: 10px; min-width: 0; height: 44px; overflow: hidden; color: var(--k-ink); }
+.k-no { font: 700 1rem/1 var(--k-caps); letter-spacing: 0.02em; font-variant-numeric: tabular-nums; }
+/* The tile's own minute, where the row mark above is only an hour. */
 .k-at {
-  font-size: 0.6875rem;
+  font: 600 0.8125rem/1 var(--k-caps);
+  color: var(--k-ink-quiet);
   font-variant-numeric: tabular-nums;
-  color: rgb(255 255 255 / 72%);
-  text-shadow: 0 1px 3px rgb(0 0 0 / 80%);
 }
 
-/* THE MARK: one bar per camera, and the filled bar is the frame on screen —
-   so while a wiggle plays this is its playhead rather than a badge that has
-   to be kept in step. A single-frame capture collapses to one wide bar. */
-.k-frames { display: flex; gap: 2px; align-items: flex-end; filter: drop-shadow(0 1px 2px rgb(0 0 0 / 85%)); }
-.k-frames b { display: block; width: 3px; height: 9px; background: rgb(255 255 255 / 34%); }
-.k-frames--solo b { width: 9px; background: rgb(255 255 255 / 55%); }
-/* One bar per camera slot. A camera that sent nothing is a dark bar; the
-   first frame that did arrive is lit at rest. `data-pos` is the frame's index
-   in the stored list, the same number a live player publishes on
-   `data-frame`, so lighting follows position while the slot stays the camera. */
-/* An EMPTY slot, not a dim one. At 10% white it was invisible on a dark
-   photograph, so a partial capture's whole statement — "camera 2 sent
-   nothing" — could not be seen; raising the fill instead would have collided
-   with the 34% of a camera that did answer but is not the frame on screen.
-   An outline says "slot, nothing in it" and cannot be confused with either. */
-.k-frames b[data-missing] { background: none; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 45%); }
-.k-shot .k-frames b[data-pos='0'] { background: #fff; }
-.k-shot:has([data-frame='1']) .k-frames b[data-pos='0'],
-.k-shot:has([data-frame='2']) .k-frames b[data-pos='0'],
-.k-shot:has([data-frame='3']) .k-frames b[data-pos='0'] { background: rgb(255 255 255 / 34%); }
+/* The four-mark: one cell per lens, in slot order. A cell with a frame is
+   ink; a lens that sent nothing is salmon, as a lost cell is on the camera.
+   While the live player runs, the frame on screen is acid: the mark is its
+   playhead. A one-frame capture is one wide cell. */
+.k-frames { display: flex; gap: 3px; align-items: center; flex: none; }
+.k-frames b { display: block; width: 10px; height: 10px; background: var(--k-ink); }
+.k-frames--solo b { width: 22px; }
+.k-frames b[data-missing] { background: var(--k-fault); }
+.k-shot:has([data-frame='0']) .k-frames b[data-pos='0'],
 .k-shot:has([data-frame='1']) .k-frames b[data-pos='1'],
 .k-shot:has([data-frame='2']) .k-frames b[data-pos='2'],
-.k-shot:has([data-frame='3']) .k-frames b[data-pos='3'] { background: #fff; }
-/* Motion off: every bar outlined, the first lit, and the range spelled out. */
-.k-still { font-size: 0.6875rem; color: #fff; text-shadow: 0 1px 3px rgb(0 0 0 / 80%); font-variant-numeric: tabular-nums; }
+.k-shot:has([data-frame='3']) .k-frames b[data-pos='3'] { background: var(--k-accent-mark); }
+/* Motion off: the range spelled out. */
+.k-still { font: 600 0.75rem/1 var(--k-caps); color: var(--k-ink-quiet); font-variant-numeric: tabular-nums; }
 
-/* The one word a degraded capture wears.
-
-   It used to be `.k-chip`: an opaque plate absolutely positioned in the tile's
-   top-right CORNER, sitting on the photograph. On this roll — dark indoor
-   frames, nearly all of them — that plate was the brightest thing on the
-   screen, and it read as a sticker applied to a picture rather than as
-   something the picture IS.
-
-   So it is text now, set on the line that already describes the photograph:
-   the tile's overlay row beside the frame bars and the number, and the capture
-   page's row of facts beside `shot` and `frames`. Same word, same weight, two
-   surfaces. The tile's copy takes the overlay's shadow because it is over a
-   photograph; the facts row's does not, because it is not. */
+/* The one word a photograph that is not finished wears, on the line that
+   describes it. */
 .k-state {
-  font-size: 0.6875rem;
-  line-height: 1;
-  letter-spacing: 0.06em;
+  font: 600 0.75rem/1 var(--k-caps);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--k-ink-quiet);
   font-variant-numeric: tabular-nums;
-  color: var(--k-dim);
 }
-.k-idx .k-state {
-  margin-left: 8px;
-  color: rgb(255 255 255 / 78%);
-  text-shadow: 0 1px 3px rgb(0 0 0 / 85%);
-}
-.k-state[data-state='failed'],
-.k-idx .k-state[data-state='failed'] { color: var(--k-pick); }
+.k-state[data-state='failed'] { color: var(--k-fault-ink); }
 
-/* No picture at all: the recessed window from the header plate, with the state
-   written in it. One block for the feed tile and for the capture hero, so
-   "this one is still coming" looks the same wherever a guest meets it. The
-   capture page used to render `<p class="photo-processing">` here, for which
-   no rule was ever written — unstyled body text in a black hero. */
+/* No picture at all: the page inside a frame, the state written in it. One
+   block for the feed tile and the photo page. */
 .k-nopic {
   display: grid;
   place-content: center;
   justify-items: center;
-  gap: 7px;
+  gap: 8px;
   margin: 0;
   width: 100%;
   aspect-ratio: 4 / 3;
   padding: 0 24px;
-  background: var(--k-window);
-  box-shadow: inset 0 1px 0 #000, inset 0 -1px 0 #26262b;
+  background: var(--k-ground);
+  outline: var(--k-frame) solid var(--k-rule);
+  outline-offset: calc(-1 * var(--k-frame));
   text-align: center;
+  line-height: 1.35;
 }
 .k-nopic b {
-  font-weight: 400;
-  font-size: 0.75rem;
-  line-height: 1;
-  letter-spacing: 0.16em;
-  color: var(--k-w-dim);
+  font: 700 1rem/1 var(--k-caps);
+  letter-spacing: 0.12em;
+  color: var(--k-ink);
 }
-.k-nopic span { font-size: 0.75rem; line-height: 1.35; color: var(--k-w-dim); }
-.k-nopic[data-state='failed'] b { color: var(--k-pick); }
-/* In the hero the block is not a 4:3 tile — it is whatever room the hero has. */
+.k-nopic span { font-size: 0.875rem; color: var(--k-ink-quiet); }
+.k-nopic[data-state='failed'] b { color: var(--k-fault-ink); }
 .k-hero > .k-nopic { aspect-ratio: auto; min-height: 42vh; }
 
 /* A picture that did not load: the same block, two words, no broken icon. */
@@ -498,263 +322,250 @@ button.k-clock, button.k-day { cursor: pointer; }
   display: grid;
   place-items: center;
   align-content: center;
-  gap: 8px;
+  gap: 10px;
   width: 100%;
   aspect-ratio: 4 / 3;
-  background: #17171a;
-  color: var(--k-dim);
-  font-size: 0.75rem;
-  line-height: 1.3;
-}
-.k-img-missing button {
-  min-height: 36px;
-  padding: 0 14px;
-  border: 0;
-  background: var(--k-plate);
-  color: var(--k-p-ink);
-  font: 400 0.75rem var(--k-ui);
-  cursor: pointer;
-  box-shadow: inset 0 1px 0 var(--k-plate-hi), inset 0 -1px 0 var(--k-plate-lo);
+  background: var(--k-ground);
+  outline: var(--k-frame) solid var(--k-rule);
+  outline-offset: calc(-1 * var(--k-frame));
+  color: var(--k-ink-quiet);
+  font: 600 0.8125rem/1.3 var(--k-caps);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
-/* No network: one line under the plate, nothing else changes. */
+/* No network, or the live link is down and the page is retrying: one line in
+   the fault fill at the top. Nothing else changes. */
 .k-offline {
-  padding: 6px 12px;
-  background: var(--k-window);
-  color: var(--k-dim);
-  font-size: 0.71875rem;
-  text-align: center;
-  box-shadow: inset 0 -1px 0 var(--k-hair);
+  display: flex;
+  align-items: center;
+  min-height: var(--k-target);
+  padding: 10px var(--k-page-m);
+  background: var(--k-fault);
+  color: var(--k-ground);
+  font: 600 0.875rem/1.3 var(--k-sans);
 }
 
-/* 18px of heart inside a 48px target. */
+/* The heart: 44 px, on the page. Picked is acid, as anything selected is. */
 .k-pick {
-  width: 48px;
-  height: 48px;
-  padding: 0;
-  border: 0;
-  background: none;
-  cursor: pointer;
-  color: #fff;
   display: grid;
   place-items: center;
-  font-size: 1.1875rem;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: var(--k-ground);
+  color: var(--k-ink);
+  font-size: 1.25rem;
   line-height: 1;
-  text-shadow: 0 1px 3px rgb(0 0 0 / 85%);
-  transition: transform 0.12s;
 }
-.k-pick[aria-pressed='true'] { color: var(--k-pick); }
-.k-pick:active { transform: scale(0.88); }
-@media (prefers-reduced-motion: reduce) {
-  .k-pick { transition: none; }
+.k-pick[aria-pressed='true'] { background: var(--k-sel); color: var(--k-sel-ink); }
+.k-pick:active { background: var(--k-on); color: var(--k-on-ink); }
+
+/* NEW: the inverted label, on the picture's corner. */
+.k-new {
+  position: absolute;
+  left: 8px;
+  top: 8px;
+  z-index: 2;
+  padding: 5px 7px 4px;
+  background: var(--k-on);
+  color: var(--k-on-ink);
+  font: 700 0.75rem/1 var(--k-caps);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
 }
 
-.k-new { position: absolute; left: 6px; top: 6px; z-index: 2; padding: 3px 6px; background: var(--k-ink); color: var(--k-ground); font-size: 0.6875rem; line-height: 1; }
-.k-note { padding: 44px 22px; text-align: center; color: var(--k-dim); font-size: 0.84375rem; }
-.k-note b { display: block; margin-bottom: 5px; color: var(--k-ink); font-weight: 700; font-size: 0.90625rem; }
-.k-blank { display: flex; gap: 3px; justify-content: center; margin-bottom: 15px; }
-.k-blank b { width: 9px; height: 26px; background: #2b2b30; display: block; }
-/* The end mark is now the last thing in a 1,900-frame stream and nothing else,
-   so it is allowed a rule above it: it is a boundary, like the day marks. */
+.k-note { margin: 0; padding: 48px var(--k-page-m); color: var(--k-ink-quiet); font-size: 0.9375rem; }
+.k-note b {
+  display: block;
+  margin-bottom: 8px;
+  color: var(--k-ink);
+  font: 700 1.5rem/1.1 var(--k-caps);
+  text-transform: uppercase;
+}
+/* The four-mark with nothing in it. */
+.k-blank { display: flex; gap: 6px; margin-bottom: 18px; }
+.k-blank b { display: block; width: 18px; height: 18px; border: var(--k-frame) solid var(--k-ink); }
+
+/* The end of the stream: a caption on a rule. */
 .k-end {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 20px 12px 40px;
-  color: var(--k-faint);
-  font-size: 0.6875rem;
-  letter-spacing: 0.04em;
+  gap: 12px;
+  padding: 24px var(--k-page-m) 48px;
+  color: var(--k-ink-quiet);
+  font: 600 0.8125rem/1 var(--k-caps);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
   font-variant-numeric: tabular-nums;
 }
-.k-end i { width: 20px; height: 1px; background: var(--k-hair); display: block; flex: none; }
-.roll-alert { display: flex; align-items: center; gap: 12px; margin: 10px 12px; color: var(--k-pick); font-size: 0.78125rem; }
-.roll-alert span { flex: 1; min-width: 0; }
-.roll-alert button {
-  min-height: 40px;
-  padding: 0 14px;
-  border: 0;
-  background: var(--k-plate);
-  color: var(--k-p-ink);
-  font: 400 0.78125rem var(--k-ui);
-  cursor: pointer;
-  box-shadow: inset 0 1px 0 var(--k-plate-hi), inset 0 -1px 0 var(--k-plate-lo);
+.k-end i { display: block; flex: none; width: 24px; height: var(--k-frame); background: var(--k-ink); }
+
+/* Something went wrong: the fault ink, a fault bar down the edge, and the one
+   thing to do about it. */
+.roll-alert {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 12px var(--k-page-m);
+  padding: 8px 0 8px 14px;
+  border-left: 6px solid var(--k-fault);
+  color: var(--k-fault-ink);
+  font-size: 0.9375rem;
 }
-/* Two lines: what happened, and what it means for the guest. The state word
-   takes the plate's own ink so it reads as a stamp; the consequence sits under
-   it in the window's quiet ink. */
+.roll-alert span { flex: 1; min-width: 0; }
+
+/* A roll that is closed, not open yet, archived or deleted: a framed block
+   with the capture strip's bar down its edge. The state in capitals, what it
+   means under it. */
 .roll-closed {
   display: grid;
-  gap: 3px;
-  margin: 10px 12px;
-  padding: 9px 12px 10px;
-  background: var(--k-window);
-  font-size: 0.75rem;
+  gap: 6px;
+  margin: 12px var(--k-page-m);
+  padding: 12px 16px 14px;
+  border: var(--k-frame) solid var(--k-ink);
+  border-left-width: 6px;
 }
 .roll-closed b {
-  font-weight: 400;
-  font-size: 0.6875rem;
-  line-height: 1;
-  letter-spacing: 0.16em;
+  font: 700 1rem/1 var(--k-caps);
+  letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--k-w-ink);
+  color: var(--k-ink);
 }
-.roll-closed span { color: var(--k-w-dim); line-height: 1.4; }
+.roll-closed span { color: var(--k-ink-quiet); font-size: 0.875rem; line-height: 1.4; }
 
-/* The one floating control, because it has to reach a scrolled thumb.
-   Above the plate (z 6), not under it: the plate returns on the first upward
-   move, and a pill hidden behind the chrome the moment a guest looks up is a
-   pill that only works while nobody is looking for it. */
+/* The one floating control: it has to reach a scrolled thumb. Inverted. */
 .new-pill {
   position: sticky;
   top: 8px;
   z-index: 7;
   display: block;
   margin: 8px auto;
-  min-height: 38px;
-  padding: 0 15px;
+  min-height: var(--k-target);
+  padding: 0 20px;
   border: 0;
-  background: var(--k-plate);
-  color: var(--k-p-ink);
-  font: 400 0.78125rem var(--k-ui);
+  background: var(--k-on);
+  color: var(--k-on-ink);
+  font: 700 0.9375rem/1 var(--k-caps);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
   font-variant-numeric: tabular-nums;
-  cursor: pointer;
-  box-shadow: inset 0 1px 0 var(--k-plate-hi), inset 0 -1px 0 var(--k-plate-lo), 0 2px 6px rgb(0 0 0 / 55%);
 }
-.new-pill:active { transform: translateY(1px); }
 
-/* ---- the time index: how a guest crosses ten days ----
-
-   What this replaces: a horizontal strip of pale plate keys pinned above the
-   feed. It read as a second navigation bar under the first one, it repeated
-   the clock marks immediately below it, it took ~60 px off the top of every
-   screen for the whole session, and past the fourth key it ran off the right
-   edge with no scrollbar and no fade to say there was more.
-
-   So it is not a bar. It is a panel, opened from a mark in the stream, closed
-   the moment it is used — nothing at rest, everything when asked. Days are
-   headings and hours are keys under them, wrapped rather than scrolled, so
-   nothing can be clipped at any width. The dark window ground rather than the
-   plate: a full-screen sheet of pale plate over a roll of dark photographs is
-   a flashbulb, and this opens in a dark room. */
+/* ---- the time index: days and hours, opened from a mark ---- */
 
 .k-index { position: fixed; inset: 0; z-index: 20; }
+.k-veil { position: absolute; inset: 0; width: 100%; border: 0; padding: 0; background: rgb(0 0 0 / 60%); }
 .k-index-body {
   position: absolute;
   inset: auto 0 0;
   max-height: 76dvh;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 4px 12px calc(18px + env(safe-area-inset-bottom));
-  background: var(--k-window);
-  box-shadow: inset 0 1px 0 #33333a, 0 -1px 0 #000;
+  padding: 4px var(--k-page-m) calc(24px + env(safe-area-inset-bottom));
+  background: var(--k-ground);
+  border-top: var(--k-frame) solid var(--k-ink);
   animation: k-rise 0.2s cubic-bezier(0.32, 0.72, 0, 1);
 }
 @media (prefers-reduced-motion: reduce) {
   .k-index-body { animation: none; }
 }
-.k-index-day { padding: 12px 0 4px; }
-.k-index-day + .k-index-day { box-shadow: inset 0 1px 0 #26262b; }
+.k-index-day { padding: 14px 0 6px; }
 .k-index-day h2 {
-  margin: 0 0 9px;
-  font-size: 0.75rem;
-  font-weight: 400;
-  line-height: 1;
-  letter-spacing: 0.06em;
-  color: var(--k-w-ink);
+  margin: 0 0 10px;
+  font: 700 1.125rem/1 var(--k-caps);
+  letter-spacing: 0.04em;
+  color: var(--k-ink);
   font-variant-numeric: tabular-nums;
 }
-/* A fixed track rather than flex-wrap: the keys are all four characters wide,
-   so a grid puts them on a column and the eye reads down a day as a clock. */
-.k-index-hours { display: grid; grid-template-columns: repeat(auto-fill, minmax(66px, 1fr)); gap: 2px; }
+.k-index-hours { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 8px; }
 .k-index-hours button {
-  min-height: 44px;
-  border: 0;
-  background: #212126;
-  color: var(--k-w-ink);
-  font: 400 0.78125rem var(--k-ui);
+  min-height: var(--k-target);
+  border: var(--k-frame) solid var(--k-ink);
+  background: var(--k-ground);
+  color: var(--k-ink);
+  font: 600 1rem/1 var(--k-caps);
   font-variant-numeric: tabular-nums;
-  cursor: pointer;
-  box-shadow: inset 0 1px 0 #33333a, inset 0 -1px 0 #000;
 }
-.k-index-hours button:active { transform: translateY(1px); box-shadow: inset 0 2px 3px rgb(0 0 0 / 60%); }
-/* You are here. The hour the top of the screen is currently inside takes the
-   plate, the way the pressed key in the tab well does — same grammar, opposite
-   ground, because this panel is the window and the nav is the plate. */
-.k-index-hours button[aria-current='true'] {
-  background: var(--k-plate);
-  color: var(--k-p-ink);
-  box-shadow: inset 0 1px 0 var(--k-plate-hi), inset 0 -1px 0 var(--k-plate-lo);
-}
-.k-index-note { margin: 14px 0 0; color: var(--k-w-dim); font-size: 0.71875rem; line-height: 1.4; }
+/* You are here: selected, so acid. */
+.k-index-hours button[aria-current='true'] { border-color: var(--k-sel); background: var(--k-sel); color: var(--k-sel-ink); }
+.k-index-hours button:active { background: var(--k-on); color: var(--k-on-ink); }
+.k-index-note { margin: 16px 0 0; color: var(--k-ink-quiet); font-size: 0.8125rem; line-height: 1.4; }
 
-/* ---- info: the spec label on the underside of a device ---- */
+/* ---- info: the facts, as ROLL lists them on the camera ---- */
 
-.k-info { padding: 10px; }
+.k-info { padding: 8px var(--k-page-m) 24px; }
 .k-info dl {
   display: grid;
-  grid-template-columns: max-content 1fr;
+  grid-template-columns: max-content minmax(0, 1fr);
   margin: 0;
-  font-size: 0.84375rem;
-  background: var(--k-plate);
-  color: var(--k-p-ink);
-  box-shadow: inset 0 1px 0 var(--k-plate-hi), inset 0 -1px 0 var(--k-plate-lo);
 }
-.k-info dt { padding: 11px 0 11px 12px; color: var(--k-legend); font-size: 0.6875rem; align-self: start; box-shadow: inset 0 1px 0 rgb(255 255 255 / 55%); }
-.k-info dd { margin: 0; padding: 10px 12px 11px 14px; color: var(--k-legend); box-shadow: inset 0 1px 0 rgb(255 255 255 / 55%); }
-.k-info dt:first-of-type, .k-info dd:first-of-type { box-shadow: none; }
-.k-info dd b { color: var(--k-p-ink); font-weight: 400; }
-/* A roll code is read out loud and typed in by hand, so it is spaced like the
-   card it is printed on. */
-.k-code { letter-spacing: 0.18em; font-variant-numeric: tabular-nums; }
-/* A link on the plate had no affordance at all: the guest anchor rule paints
-   it the plate's own ink, so "Open this roll on a screen" read as a statement
-   rather than a thing to press. */
-.k-link { text-decoration: underline; text-underline-offset: 2px; }
+.k-info dt,
+.k-info dd { padding: 14px 0; border-top: 1px solid var(--k-rule); }
+.k-info dt:first-of-type,
+.k-info dd:first-of-type { border-top: 0; }
+.k-info dt {
+  align-self: stretch;
+  padding-right: 16px;
+  color: var(--k-ink-quiet);
+  font: 600 0.8125rem/1.6 var(--k-caps);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.k-info dd { margin: 0; color: var(--k-ink); font-size: 1rem; text-align: right; overflow-wrap: anywhere; }
+.k-info dd b { font: 700 1.25rem/1.1 var(--k-caps); text-transform: uppercase; font-variant-numeric: tabular-nums; }
+/* The roll code: read out loud and typed by hand, so it is big and spaced. */
+.k-code { font-family: var(--k-caps); letter-spacing: 0.14em; font-variant-numeric: tabular-nums; }
+.k-info dd b.k-code { font-size: 1.75rem; }
+.k-link { color: var(--k-ink); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
 
-/* ---- photo page ---- */
+/* ---- photo page ----
 
-.k-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+   The header band as the camera draws a detail screen: the title in capitals
+   and a framed back button at the thumb's edge (right), one 2 px rule under
+   it. Then the photograph, its frames, its facts, and the actions docked at
+   the bottom. The hero takes the slack around a 4:3 picture on a tall phone. */
 
-/* Photograph, its frames, its facts, then the actions docked at the bottom.
-   A 4:3 photograph on a tall phone cannot fill the screen without cropping,
-   so there is always slack: it belongs in one piece below the facts, not
-   split into bands around the picture. The hero used to be flex:1 and
-   absorbed all of it, letterboxing a 293px photograph inside a 641px box. */
-/* A 4:3 photograph cannot fill a 19.5:9 screen without cropping it, so there
-   is always leftover height and the only real question is where it goes.
-   Under the content it strands the action plate mid-screen; above the plate
-   it reads as a hole. Around the photograph it reads as a photo viewer, so
-   the hero takes it and the picture sits centred in the room it has. The
-   viewport height lives on the wrapper because the back bar is a sibling of
-   .photo-page, not a child of it. */
-body[data-surface='guest'] .k-app:has(.photo-page) { display: flex; flex-direction: column; min-height: 100dvh; }
+body .k-app:has(.photo-page) { display: flex; flex-direction: column; min-height: 100dvh; }
 .photo-page { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .k-bar {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   flex: none;
-  /* The desktop rule below gives this `margin-inline: auto`, and an auto
-     cross-axis margin on a flex ITEM cancels `align-items: stretch` — so the
-     back bar shrank to fit its own contents and rendered as a 225 px pill
-     floating at the top of a 1440 px page instead of a bar across it. */
   width: 100%;
-  height: 50px;
-  padding: 0 10px 0 0;
-  background: var(--k-plate);
-  color: var(--k-p-ink);
-  box-shadow: inset 0 1px 0 var(--k-plate-hi), inset 0 -1px 0 var(--k-plate-lo), 0 1px 0 #000;
+  min-height: 62px;
+  padding: calc(env(safe-area-inset-top)) 7px 0 var(--k-page-m);
+  border-bottom: var(--k-frame) solid var(--k-ink);
+  background: var(--k-ground);
+  color: var(--k-ink);
 }
-.k-back { width: 50px; height: 50px; border: 0; background: none; color: var(--k-p-ink); font-size: 1.25rem; cursor: pointer; flex: none; text-decoration: none; display: grid; place-items: center; }
-.k-back:active { background: var(--k-plate-lo); }
-.k-bar .k-who { flex: 1; min-width: 0; font-size: 0.84375rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.k-bar .k-count { font-size: 0.78125rem; }
+.k-back {
+  order: 3;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border: var(--k-frame) solid var(--k-ink);
+  color: var(--k-ink);
+  font: 700 1.25rem/1 var(--k-caps);
+  text-decoration: none;
+}
+.k-back:active { background: var(--k-on); color: var(--k-on-ink); }
+.k-bar .k-who {
+  flex: 1;
+  min-width: 0;
+  font: 700 1.375rem/1 var(--k-caps);
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.k-bar .k-count { display: block; font: 600 0.875rem/1 var(--k-caps); color: var(--k-ink-quiet); letter-spacing: 0.06em; }
 
-/* A COLUMN. The hero was a row flexbox, and the quad rendered as three row
-   items — grid, look label, chip — so the four frames shared the phone's
-   width with the label and came out as ~150 px thumbnails stacked in the
-   top-left corner. Everything the hero shows is one child now, full width,
-   centred in the leftover height. */
 .k-hero {
   position: relative;
   flex: 1;
@@ -762,301 +573,332 @@ body[data-surface='guest'] .k-app:has(.photo-page) { display: flex; flex-directi
   width: 100%;
   max-width: 100%;
   overflow: hidden;
-  background: #000;
+  background: var(--k-ground);
   line-height: 0;
   display: flex;
   flex-direction: column;
   justify-content: center;
 }
 .k-hero > * { width: 100%; max-width: 100%; }
-/* A picture that is also a control: the whole frame, no chrome. In the quad
-   overview it enlarges the frame; on the enlarged frame it goes back. */
-.photo-open { display: block; width: 100%; padding: 0; border: 0; background: none; line-height: 0; cursor: pointer; }
-.photo-open:focus-visible { outline: 2px solid var(--k-ink); outline-offset: -2px; }
+.photo-open { display: block; width: 100%; padding: 0; border: 0; background: none; line-height: 0; }
+.photo-open:focus-visible { outline: 3px solid var(--k-sel); outline-offset: -3px; }
 .k-hero > .k-chip { width: auto; line-height: 1; }
-/* The frame's own ratio arrives inline from the asset row; 4:3 is the fallback
-   for a row without a size. */
 .k-hero img { display: block; width: 100%; height: auto; max-height: 100%; aspect-ratio: 4 / 3; object-fit: contain; }
 .k-hero [data-wiggle-player] > button { display: block; width: 100%; padding: 0; border: 0; background: none; }
 
-/* Contiguous: hairlines read as frame separations, not four cards. */
-.frame-strip { display: flex; gap: 1px; background: var(--k-hair); flex: none; }
-.frame-thumb { flex: 1; min-width: 0; min-height: 64px; padding: 0; border: 0; background: #000; cursor: pointer; position: relative; line-height: 0; }
-.frame-thumb img { display: block; width: 100%; height: auto; aspect-ratio: 1 / 1; object-fit: cover; opacity: 0.55; transition: opacity 0.12s; }
-.frame-thumb span { position: absolute; left: 4px; top: 4px; font-size: 0.6875rem; color: #fff; text-shadow: 0 1px 3px rgb(0 0 0 / 95%); line-height: 1; font-variant-numeric: tabular-nums; }
-/* Pinned is a border; playing is only brightness, so the two never collide. */
-.frame-thumb[aria-pressed='true'] { box-shadow: inset 0 0 0 2px var(--k-ink); }
+/* The four frames, 2 px of page between them. Pinned is an acid frame;
+   playing is brightness, so the two never collide. */
+.frame-strip { display: flex; gap: 2px; flex: none; padding-top: 2px; background: var(--k-ground); }
+.frame-thumb { position: relative; flex: 1; min-width: 0; min-height: 64px; padding: 0; border: 0; background: var(--k-ground); line-height: 0; }
+.frame-thumb img { display: block; width: 100%; height: auto; aspect-ratio: 1 / 1; object-fit: cover; opacity: 0.5; transition: opacity 0.12s; }
+.frame-thumb span {
+  position: absolute;
+  left: 0;
+  top: 0;
+  padding: 4px 5px 3px;
+  background: var(--k-ground);
+  color: var(--k-ink);
+  font: 600 0.75rem/1 var(--k-caps);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
+}
+.frame-thumb[aria-pressed='true'] { outline: 3px solid var(--k-sel); outline-offset: -3px; }
 .frame-thumb[aria-pressed='true'] img { opacity: 1; }
-/* While the wiggle plays, the frame on screen brightens in the strip: the
-   player publishes its index and the strip reads it, so the two can never
-   drift. `aria-pressed` stays reserved for a frame the guest pinned. */
 .photo-page:has(.k-hero [data-frame='0']) .frame-thumb[data-slot='0'] img,
 .photo-page:has(.k-hero [data-frame='1']) .frame-thumb[data-slot='1'] img,
 .photo-page:has(.k-hero [data-frame='2']) .frame-thumb[data-slot='2'] img,
 .photo-page:has(.k-hero [data-frame='3']) .frame-thumb[data-slot='3'] img { opacity: 1; }
-.frame-thumb[aria-pressed='true'] span { color: #fff; }
 
-.k-exif { display: flex; flex-wrap: wrap; gap: 5px 14px; margin: 0; padding: 11px 12px; font-size: 0.6875rem; color: var(--k-dim); font-variant-numeric: tabular-nums; }
-.k-exif div { display: flex; gap: 5px; }
-.k-exif dt { color: var(--k-faint); }
-.k-exif dd { margin: 0; }
+/* The facts, as PHOTO lists them: a caption over each value. */
+.k-exif { display: flex; flex-wrap: wrap; gap: 10px 28px; margin: 0; padding: 14px var(--k-page-m); }
+.k-exif div { display: flex; flex-direction: column; gap: 4px; }
+.k-exif dt {
+  color: var(--k-ink-quiet);
+  font: 600 0.75rem/1 var(--k-caps);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.k-exif dd { margin: 0; color: var(--k-ink); font: 600 0.9375rem/1.2 var(--k-sans); font-variant-numeric: tabular-nums; }
 
-/* ---- quad: 2x2 of originals to both edges, CAM n under each, the look as a
-   caption row under the block. Portrait: each frame is 50% of the container
-   width and its height follows the frame's ratio. `--quad-ratio` (width over
-   height of the whole block, set inline) is only read in landscape, where the
-   block is capped by height instead so it fits without scrolling. */
+/* Quad: the four originals, 2 px of page between them, the lens under each. */
 .photo-quad-wrap { width: 100%; max-width: 100%; margin-inline: auto; }
-.photo-quad { display: grid; gap: 1px; width: 100%; background: var(--k-hair); }
-.photo-figure { min-width: 0; margin: 0; background: #000; line-height: 0; }
+.photo-quad { display: grid; gap: 2px; width: 100%; background: var(--k-ground); }
+.photo-figure { min-width: 0; margin: 0; background: var(--k-ground); line-height: 0; }
 .photo-figure img { display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; }
 .photo-figure .k-img-missing { aspect-ratio: 4 / 3; }
-.photo-figure figcaption { padding: 4px 5px; background: var(--k-ground); color: var(--k-dim); font-size: 0.6875rem; line-height: 1.4; }
-/* The capture's look, printed once for the whole quad rather than per camera. */
-.photo-look { display: block; margin: 0; padding: 4px 5px; background: var(--k-ground); color: var(--k-dim); font-size: 0.6875rem; line-height: 1.4; text-align: right; }
+.photo-figure figcaption,
+.photo-look {
+  display: block;
+  margin: 0;
+  padding: 6px 8px;
+  background: var(--k-ground);
+  color: var(--k-ink-quiet);
+  font: 600 0.75rem/1.3 var(--k-caps);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.photo-look { text-align: right; }
 
-/* Landscape and desktop: cap by height. The chrome around the hero is the
-   back bar (50), the facts row (~40) and the action plate (~68); the quad
-   adds two caption rows (~44). What is left is the height the picture may
-   take, and its width follows from the ratio set inline. */
+/* Landscape and desktop: cap by height so the picture fits without a scroll. */
 @media (orientation: landscape) {
-  .photo-quad-wrap { max-width: min(100%, calc((100dvh - 200px) * var(--quad-ratio, 1.3333))); }
+  .photo-quad-wrap { max-width: min(100%, calc((100dvh - 220px) * var(--quad-ratio, 1.3333))); }
   .k-hero > img,
   .k-hero > .k-img-missing,
   .k-hero > .photo-open,
-  .k-hero > [data-wiggle-player] { max-width: min(100%, calc((100dvh - 160px) * var(--hero-ratio, 1.3333))); margin-inline: auto; }
+  .k-hero > [data-wiggle-player] { max-width: min(100%, calc((100dvh - 180px) * var(--hero-ratio, 1.3333))); margin-inline: auto; }
 }
-
-/* One column for the whole page. The chrome around the hero is capped at 900
-   and the picture was capped by viewport HEIGHT, so at 1440x900 the quad came
-   out 933 wide inside a 900 wide back bar, facts row and action plate — three
-   edges that nearly line up read worse than three that do. */
 @media (min-width: 720px) {
-  .photo-quad-wrap { max-width: min(100%, 900px, calc((100dvh - 200px) * var(--quad-ratio, 1.3333))); }
+  .photo-quad-wrap { max-width: min(100%, 900px, calc((100dvh - 220px) * var(--quad-ratio, 1.3333))); }
   .k-hero > img,
   .k-hero > .k-img-missing,
   .k-hero > .photo-open,
   .k-hero > [data-wiggle-player] {
-    max-width: min(100%, 900px, calc((100dvh - 160px) * var(--hero-ratio, 1.3333)));
+    max-width: min(100%, 900px, calc((100dvh - 180px) * var(--hero-ratio, 1.3333)));
     margin-inline: auto;
   }
 }
 
-/* Action keys on the plate: Save is the dark one, Pick is a switch beside it. */
+/* The actions: SAVE is the plate, the heart a framed button beside it. */
 .k-acts {
   flex: none;
   display: flex;
-  gap: 2px;
-  padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
-  background: var(--k-plate);
-  box-shadow: inset 0 1px 0 var(--k-plate-hi), 0 -1px 0 #000;
+  gap: 8px;
+  padding: 8px var(--k-page-m) calc(8px + env(safe-area-inset-bottom));
+  border-top: var(--k-frame) solid var(--k-ink);
+  background: var(--k-ground);
 }
 .k-acts > * {
-  min-height: 52px;
-  border: 0;
-  font: 400 0.90625rem var(--k-ui);
-  cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  box-shadow: inset 0 1px 0 var(--k-plate-hi), inset 0 -1px 0 var(--k-plate-lo);
+  min-height: 56px;
 }
-.k-acts button:active { transform: translateY(1px); box-shadow: inset 0 2px 3px rgb(0 0 0 / 40%); }
-.k-save { flex: 1; background: var(--k-window); color: var(--k-w-ink); box-shadow: inset 0 1px 0 #3a3a3f, inset 0 -1px 0 #000; }
-.k-save:active { background: #0e0e11; box-shadow: inset 0 2px 4px rgb(0 0 0 / 80%); }
-.k-save[aria-disabled='true'] { color: var(--k-w-dim); cursor: default; }
-.k-icon { width: 118px; background: var(--k-plate); color: var(--k-p-ink); font-variant-numeric: tabular-nums; }
-.k-icon[aria-pressed='true'] { color: var(--k-pick); }
-.k-status { padding: 7px 12px; color: var(--k-dim); font-size: 0.71875rem; }
+.k-save {
+  flex: 1;
+  border: 0;
+  background: var(--k-accent);
+  color: var(--k-accent-ink);
+  font: 700 1.25rem/1 var(--k-caps);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.k-save:active { background: var(--k-accent-down); }
+.k-save:disabled { background: var(--k-accent-down); }
+/* A dead control: a 1 px rule frame, quiet ink, a sentence. */
+.k-save[aria-disabled='true'] {
+  border: 1px solid var(--k-rule);
+  background: var(--k-ground);
+  color: var(--k-ink-quiet);
+  font: 400 0.9375rem/1.3 var(--k-sans);
+  letter-spacing: 0;
+  text-transform: none;
+  text-align: center;
+  padding: 0 12px;
+}
+.k-icon {
+  width: 112px;
+  border: var(--k-frame) solid var(--k-ink);
+  background: var(--k-ground);
+  color: var(--k-ink);
+  font: 700 1.25rem/1 var(--k-caps);
+  font-variant-numeric: tabular-nums;
+}
+.k-icon[aria-pressed='true'] { color: var(--k-accent-mark); }
+.k-icon:active { background: var(--k-on); color: var(--k-on-ink); }
+.k-status { margin: 0; padding: 8px var(--k-page-m); color: var(--k-ink-quiet); font-size: 0.875rem; }
+.k-status small { display: block; margin-top: 4px; font-size: 0.75rem; overflow-wrap: anywhere; }
 
-/* ---- save sheet: the same plate, a moulded grip, printed legends ---- */
+/* ---- save sheet: a list of rows, as the camera lists them ---- */
 
 .k-sheet { position: fixed; inset: 0; z-index: 20; }
-.k-veil { position: absolute; inset: 0; width: 100%; border: 0; padding: 0; background: rgb(0 0 0 / 60%); cursor: pointer; }
 .k-tray {
   position: absolute;
   inset: auto 0 0;
   margin: 0;
   padding: 0 0 env(safe-area-inset-bottom);
   list-style: none;
-  background: var(--k-plate);
-  color: var(--k-p-ink);
-  box-shadow: inset 0 1px 0 var(--k-plate-hi), 0 -1px 0 #000;
+  background: var(--k-ground);
+  color: var(--k-ink);
+  border-top: var(--k-frame) solid var(--k-ink);
   animation: k-rise 0.24s cubic-bezier(0.32, 0.72, 0, 1);
 }
 @keyframes k-rise { from { transform: translateY(100%); } }
 @media (prefers-reduced-motion: reduce) {
   .k-tray { animation: none; }
 }
-.k-grip { width: 38px; height: 4px; margin: 8px auto 2px; background: var(--k-plate-lo); border-radius: 2px; box-shadow: inset 0 1px 1px rgb(0 0 0 / 30%); }
-/* Aligned with the row LABELS, not with the tray's own edge: the rows indent
-   past a 30 px lead mark and a 13 px gap, so a head sitting at 14 px lined up
-   with nothing underneath it. */
-.k-tray-head { margin: 0; padding: 4px 14px 9px 57px; color: var(--k-legend); font-size: 0.6875rem; font-weight: 400; letter-spacing: 0.04em; }
-.k-tray li { box-shadow: inset 0 1px 0 var(--k-plate-hi); border-top: 1px solid var(--k-plate-lo); }
-/* Share is not a save and Cancel is not an action on the photograph, so both
-   are set off from the list of files rather than continuing it. */
-.k-tray li:has(> .k-share) { margin-top: 8px; }
-.k-tray li:has(> .k-cancel) { border-top-width: 2px; }
+.k-grip { display: none; }
+.k-tray-head {
+  margin: 0;
+  padding: 16px var(--k-page-m) 12px;
+  color: var(--k-ink-quiet);
+  font: 600 0.8125rem/1 var(--k-caps);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.k-tray li { border-top: var(--k-frame) solid var(--k-ink); }
+.k-tray li:first-child { border-top: 0; }
 .k-sheet .action-link {
   display: flex;
   align-items: center;
-  gap: 13px;
+  gap: 14px;
   width: 100%;
-  min-height: 54px;
-  padding: 0 14px;
+  min-height: 56px;
+  padding: 0 var(--k-page-m);
   border: 0;
-  background: none;
-  color: var(--k-p-ink);
-  font: 400 0.90625rem var(--k-ui);
+  background: var(--k-ground);
+  color: var(--k-ink);
+  font: 700 1.0625rem/1.1 var(--k-caps);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
   text-align: left;
   text-decoration: none;
-  cursor: pointer;
 }
-.k-sheet .action-link:active { background: var(--k-plate-lo); box-shadow: inset 0 2px 3px rgb(0 0 0 / 22%); }
-.k-sheet .action-link[disabled] { color: var(--k-legend); cursor: default; }
-.k-sheet .k-hint { margin-left: auto; color: var(--k-legend); font-size: 0.71875rem; font-variant-numeric: tabular-nums; }
-/* The leading mark IS the aspect ratio, so it is drawn at the ratio. */
-.k-lead { width: 30px; flex: none; display: flex; gap: 2px; align-items: center; justify-content: center; color: var(--k-legend); }
-.k-lead i { border: 1.5px solid currentcolor; display: block; }
-.k-lead b { width: 3px; height: 14px; background: currentcolor; display: block; }
-.k-cancel { justify-content: center; color: var(--k-p-ink); background: var(--k-plate-lo); }
+.k-sheet .action-link:active { background: var(--k-on); color: var(--k-on-ink); }
+.k-sheet .action-link:active .k-hint,
+.k-sheet .action-link:active .k-lead { color: var(--k-on-ink); }
+.k-sheet .action-link[disabled] { color: var(--k-ink-quiet); cursor: default; }
+.k-sheet .k-hint {
+  margin-left: auto;
+  color: var(--k-ink-quiet);
+  font: 400 0.8125rem/1.2 var(--k-sans);
+  letter-spacing: 0;
+  text-transform: none;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+/* The leading mark is the shape you are about to save. */
+.k-lead { display: flex; flex: none; align-items: center; justify-content: center; gap: 2px; width: 30px; color: var(--k-ink); }
+.k-lead i { display: block; border: var(--k-frame) solid currentcolor; }
+.k-lead b { display: block; width: 4px; height: 14px; background: currentcolor; }
+/* Share is not a save: set off from the files by a band of page. */
+.k-tray li:has(> .k-share) { margin-top: 12px; }
+.k-cancel { justify-content: center; }
 
-/* ---- PIN gate, not found: the same plate, one column ---- */
+/* ---- the gate: PIN, the landing page, a dead end ----
 
-/* `viewport-fit=cover` (index.html) means this page now reaches the
-   physical edges of a notched screen, so the insets have to be carried
-   here rather than left to the browser. */
+   One column at the page margin. The mark, a title in big capitals, one
+   sentence, the field framed in ink, and the plate under it. */
+
 .k-gate {
-  width: min(100%, 340px);
-  margin: 12vh auto 0;
-  padding: env(safe-area-inset-top) calc(12px + env(safe-area-inset-right)) 0 calc(12px + env(safe-area-inset-left));
+  width: min(100%, 420px);
+  margin: 0 auto;
+  padding: calc(48px + env(safe-area-inset-top)) calc(var(--k-page-m) + env(safe-area-inset-right)) 32px calc(var(--k-page-m) + env(safe-area-inset-left));
 }
-/* No filter. `kino-roll-light.png` is the LIGHT-INK artwork — the one a
-   dark surface wants. `invert(1)` turned it black on the near-black
-   ground and the mark simply was not there. */
-.k-gate .k-mark { height: 15px; margin-bottom: 14px; }
-.k-gate-note { margin: 0 0 10px; color: var(--k-dim); font-size: 0.71875rem; letter-spacing: 0.08em; }
-.k-gate h1 { margin: 0 0 6px; color: var(--k-ink); font-size: 1rem; }
-.k-gate p { color: var(--k-dim); font-size: 0.8125rem; }
-/* The line under the heading that says what the field wants. It belongs to the
-   heading, so it closes the gap to it and opens one to the form. */
-.k-gate-lede { margin: 0 0 18px; line-height: 1.45; }
-/* Everything after the button. `p` kept its default 1em top margin of zero and
-   16px below, so the helper line sat flush against the button it was helping
-   and floated 16px away from nothing. */
-.k-gate-foot { margin: 18px 0 0; }
-.k-gate-foot + .k-gate-foot { margin-top: 10px; }
-.k-gate label { display: block; margin-bottom: 5px; color: var(--k-faint); font-size: 0.6875rem; letter-spacing: 0.08em; }
+.k-gate .k-mark { height: 16px; margin-bottom: 28px; }
+.k-gate-note {
+  margin: 0 0 10px;
+  color: var(--k-ink-quiet);
+  font: 600 0.8125rem/1.2 var(--k-caps);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.k-gate-note .k-code { color: var(--k-ink); font-weight: 700; }
+.k-gate h1 {
+  margin: 0 0 10px;
+  color: var(--k-title);
+  font: 700 2.25rem/1 var(--k-caps);
+  text-transform: uppercase;
+}
+.k-gate p { color: var(--k-ink-quiet); }
+.k-gate-lede { margin: 0 0 24px; font-size: 1rem; line-height: 1.45; }
+.k-gate-foot { margin: 20px 0 0; }
+.k-gate-foot + .k-gate-foot { margin-top: 12px; }
+.k-gate form { display: grid; gap: 0; }
+.k-gate label {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--k-ink-quiet);
+  font: 600 0.8125rem/1 var(--k-caps);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
 .k-gate input {
   width: 100%;
-  min-height: 48px;
-  margin-bottom: 10px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: 0;
-  background: var(--k-window);
-  color: var(--k-w-ink);
-  font: 400 0.9375rem var(--k-ui);
+  min-height: 60px;
+  margin-bottom: 12px;
+  padding: 0 14px;
+  border: var(--k-frame) solid var(--k-ink);
+  background: var(--k-ground);
+  color: var(--k-ink);
+  font: 700 1.75rem/1 var(--k-caps);
+  letter-spacing: 0.14em;
   font-variant-numeric: tabular-nums;
-  box-shadow: inset 0 1px 3px rgb(0 0 0 / 70%);
 }
-.k-gate button {
-  width: 100%;
-  min-height: 50px;
-  border: 0;
-  background: var(--k-plate);
-  color: var(--k-p-ink);
-  font: 400 0.90625rem var(--k-ui);
-  cursor: pointer;
-  box-shadow: inset 0 1px 0 var(--k-plate-hi), inset 0 -1px 0 var(--k-plate-lo);
-}
-.k-gate button:active { transform: translateY(1px); box-shadow: inset 0 2px 3px rgb(0 0 0 / 35%); }
-.k-gate-error { margin: 0 0 10px; color: var(--k-pick); font-size: 0.75rem; }
-/* The landing page: the code goes in as the card prints it, spaced capitals. */
-.k-landing input { text-transform: uppercase; letter-spacing: 0.18em; }
-/* NOT scoped to `.k-landing`. The recovery link on the no-capture gate used
-   the same class and got no underline there, so the one way out of a dead end
-   was painted as plain body text. */
-.k-landing-back { color: var(--k-ink); text-decoration: underline; text-underline-offset: 2px; }
-/* The one move a dead end offers: the gate's own key, so "what do I do now"
-   is answered by something that looks pressed rather than read. */
+.k-gate input:focus-visible { outline-offset: 0; }
+.k-gate button { width: 100%; min-height: 60px; }
+.k-gate .roll-alert { margin: 16px 0 0; }
+.k-gate-error { margin: 0 0 12px; color: var(--k-fault-ink); font-size: 0.9375rem; }
+/* The landing page: the code goes in as the card prints it, in capitals. */
+.k-landing input { text-transform: uppercase; }
+.k-landing h1 { font-size: 3rem; }
+.k-landing-back,
+.k-landing-host { color: var(--k-ink); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+/* The one move a dead end offers: the plate. */
 .k-gate-act {
   display: flex;
   align-items: center;
   justify-content: center;
   width: 100%;
-  min-height: 50px;
-  margin-top: 4px;
-  background: var(--k-plate);
-  color: var(--k-p-ink);
-  font-size: 0.90625rem;
+  min-height: 60px;
+  margin-top: 8px;
+  background: var(--k-accent);
+  color: var(--k-accent-ink);
+  font: 700 1.25rem/1 var(--k-caps);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
   text-decoration: none;
-  box-shadow: inset 0 1px 0 var(--k-plate-hi), inset 0 -1px 0 var(--k-plate-lo);
 }
-.k-gate-act:hover { text-decoration: none; }
-.k-gate-act:active { transform: translateY(1px); box-shadow: inset 0 2px 3px rgb(0 0 0 / 35%); }
+.k-gate-act:active { background: var(--k-accent-down); }
 
-/* The stream is NOT a grid. The rows are: `RollFeedPage` lays each row out
-   as its own grid of `columns` tiles inside a virtualised, absolutely placed
-   row. A grid on the stream itself made every virtual row one CELL of a
-   three-column grid, so on a desktop the whole feed sat in the left third of
-   the page at 159 px a tile. Column count lives in `useColumnCount` and
-   `TILE_SIZES`, nowhere else. */
+/* The stream is full-bleed; the chrome around one photograph is one 900 px
+   column. The tabs stop growing at 240 px a segment. */
 @media (min-width: 720px) {
-  /* The frame strip belongs to the same column as everything else around the
-     hero; full-bleed it was the one band on the page that ran to both edges. */
-  .k-bar, .k-exif, .k-acts, .k-info, .k-note, .frame-strip { width: 100%; max-width: 900px; margin-inline: auto; }
-  /* The stream is full-bleed on a desktop, so the plate is too — but three
-     keys stretched across 1440 px are 480 px each, which is a toolbar, not a
-     set of controls. Capped and aligned to the mark on its left, so the plate
-     reads as one row of parts rather than three enormous slabs. */
-  .k-nav { max-width: 520px; margin-left: 12px; }
-  /* The index panel is a sheet on a phone and a column on a desktop; a
-     full-width band of hour keys across 1440 px is the strip again. */
-  .k-index-body { inset: auto 0 0 auto; width: min(420px, 100%); }
+  .k-roll-name { font-size: 2.5rem; }
+  .k-count { font-size: 3.5rem; }
+  .k-top-row { padding: 16px 24px; }
+  .k-nav button { flex: 0 1 240px; }
+  .k-nav button:last-child { border-right: var(--k-frame) solid var(--k-ink); }
+  .k-exif, .k-acts, .k-info, .k-note, .frame-strip { width: 100%; max-width: 900px; margin-inline: auto; }
+  .k-info { padding-inline: 0; }
+  .k-index-body { inset: 0 0 0 auto; max-height: none; width: min(420px, 100%); border-top: 0; border-left: var(--k-frame) solid var(--k-ink); }
 }
 
-/* ---- PIN gate + not-found (narrow single card) ---- */
+/* A wide screen: PHOTO's own layout. The photograph in its well, and a
+   column on the thumb's side with the frames two by two, the facts and the
+   actions, so nothing is under the fold. */
+@media (min-width: 1000px) and (orientation: landscape) {
+  .photo-page {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 360px;
+    grid-template-rows: auto auto auto minmax(0, 1fr);
+  }
+  .k-hero { grid-column: 1; grid-row: 1 / -1; padding: var(--k-page-m); }
+  .frame-strip,
+  .k-exif,
+  .k-status,
+  .k-acts { grid-column: 2; width: auto; max-width: none; margin: 0; border-left: var(--k-frame) solid var(--k-ink); }
+  .frame-strip { grid-row: 1; display: grid; grid-template-columns: 1fr 1fr; padding: 2px 0 0 2px; }
+  .frame-thumb img { aspect-ratio: 4 / 3; }
+  .k-exif { grid-row: 2; display: grid; grid-template-columns: 1fr 1fr; padding: 16px; }
+  .k-status { grid-row: 3; }
+  .k-acts { grid-row: 4; align-self: stretch; flex-direction: column; justify-content: flex-end; border-top: 0; padding: 16px; }
+  .k-acts > * { flex: none; width: 100%; min-height: 60px; }
+  .k-hero > img,
+  .k-hero > .k-img-missing,
+  .k-hero > .photo-open,
+  .k-hero > [data-wiggle-player] { max-width: min(100%, calc((100dvh - 96px) * var(--hero-ratio, 1.3333))); }
+  .photo-quad-wrap { max-width: min(100%, calc((100dvh - 150px) * var(--quad-ratio, 1.3333))); }
+}
 
-.roll-shell { width: min(100%, 1000px); margin: 0 auto; padding: 12px 10px; }
-.roll-shell--narrow { width: calc(100% - 20px); max-width: 380px; margin: 12vh auto; }
-/* Dark ink here: these sit on white cards, not on the blue header band. */
-.roll-brand { display: flex; align-items: center; gap: 5px; margin-bottom: 6px; color: var(--k-header); font-size: 0.875rem; font-weight: 700; letter-spacing: 0.06em; }
-.roll-brand img { height: 16px; width: auto; }
-.roll-shell--narrow h1 { font-size: 0.9375rem; }
-
-/* ---- host dashboard ---- */
-
-.host-stat { min-width: 105px; padding: 6px 10px; border: 1px solid var(--k-border); background: #fff; }
-.host-stat-label { color: var(--k-mut); font-size: 0.625rem; font-weight: 700; letter-spacing: 0.1em; }
-.host-stat-value { display: block; font: 700 1.125rem var(--k-mono); }
-
-.host-settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; }
-/* The danger area: the same white panel, a burgundy rule, no red wash. */
-.host-danger { padding-left: 8px; border-left: 3px solid var(--k-burgundy); }
-.host-danger p { margin-bottom: 8px; }
-.host-danger code { padding: 1px 4px; background: #f2f5f9; border: 1px solid var(--k-border); font: 700 0.75rem var(--k-mono); letter-spacing: 0.08em; }
-.host-danger input { max-width: 200px; font: 700 0.875rem var(--k-mono); letter-spacing: 0.12em; text-transform: uppercase; }
-.host-qr { display: block; max-width: 100%; height: auto; margin: 0 auto; border: 1px solid var(--k-border); }
-
-.host-capture { padding: 4px; border: 1px solid var(--k-border); background: #fff; }
-.host-capture[data-muted='true'] { opacity: 0.55; }
-.host-capture .roll-media, .host-capture .photo-img { display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; background: #dfe5ec; }
-.host-capture-placeholder { display: grid; place-items: center; aspect-ratio: 4 / 3; background: #dfe5ec; color: var(--k-mut); font-weight: 700; }
-.host-capture-meta { padding: 4px 1px; font: 0.6875rem var(--k-mono); }
-
-/* Legacy class kept for the host page's poster images. */
-.roll-media { display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; background: #dfe5ec; }
-
-/* ---- display mode: black full-bleed hero for a TV or projector ---- */
+/* ---- display mode: the newest photographs on a screen at the party ---- */
 
 .display-root {
   position: fixed;
   inset: 0;
-  background: #000;
-  color: #fff;
+  background: var(--k-ground);
+  color: var(--k-ink);
   overflow: hidden;
 }
 .display-hero { position: absolute; inset: 0; display: grid; place-items: center; }
@@ -1067,7 +909,7 @@ body[data-surface='guest'] .k-app:has(.photo-page) { display: flex; flex-directi
   height: 100%;
   object-fit: contain;
   aspect-ratio: auto;
-  background: #000;
+  background: var(--k-ground);
 }
 .display-empty {
   position: absolute;
@@ -1075,35 +917,29 @@ body[data-surface='guest'] .k-app:has(.photo-page) { display: flex; flex-directi
   display: grid;
   place-items: center;
   margin: 0;
-  color: #9aa7b4;
-  font-size: 1.125rem;
-  font-weight: 700;
+  color: var(--k-ink-quiet);
+  font: 700 clamp(1.25rem, 2.4vw, 2.5rem)/1.2 var(--k-caps);
+  text-transform: uppercase;
 }
-/* A scrim under the caption row. Without it the roll name and the QR sat
-   directly on the photograph and depended on it being dark — which most of
-   this roll is, and the one bright frame is exactly when a projector is
-   being looked at. */
-.display-root::after {
-  content: '';
-  position: absolute;
-  inset: auto 0 0;
-  height: 190px;
-  pointer-events: none;
-  background: linear-gradient(rgb(0 0 0 / 0%), rgb(0 0 0 / 62%));
-}
+/* Read from across a room: the name on its own page-blue plate, never on the
+   photograph, so a bright frame cannot wash it out. */
 .display-title {
   position: absolute;
   z-index: 1;
-  left: 22px;
-  bottom: 20px;
-  color: rgb(255 255 255 / 88%);
-  /* Read from across a room, not from a laptop. A 1080p projector and a 4K TV
-     are the same CSS width as a desktop window, so a fixed 15 px roll name was
-     a footnote nobody at the party could read; this scales with the screen. */
-  font: 400 clamp(1.125rem, 2.2vw, 2.25rem) var(--k-ui);
-  letter-spacing: 0.06em;
-  text-shadow: 0 1px 4px rgb(0 0 0 / 85%);
+  left: 0;
+  bottom: 0;
+  max-width: calc(100% - 260px);
+  padding: 14px 24px 16px;
+  background: var(--k-ground);
+  color: var(--k-ink);
+  font: 700 clamp(1.25rem, 2.6vw, 2.75rem)/1 var(--k-caps);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
+/* The QR as ROLL draws it: a cream plate, blue modules (ScanQr.tsx). */
 .display-qr {
   position: absolute;
   z-index: 1;
@@ -1111,27 +947,27 @@ body[data-surface='guest'] .k-app:has(.photo-page) { display: flex; flex-directi
   bottom: 20px;
   display: grid;
   justify-items: center;
-  gap: 6px;
-  padding: 10px 10px 9px;
-  background: #fff;
+  gap: 8px;
+  padding: 12px 12px 10px;
+  background: var(--k-ink);
+  color: var(--k-ground);
 }
-/* Read from across a room: the call is the big line, the code the small one
-   under it, both in the guest face rather than Consolas — this screen is the
-   brand's, not the operator's. */
 .display-qr-call {
   margin: 0;
-  color: #1c1c1e;
-  font: 400 clamp(0.8125rem, 1.1vw, 1.0625rem) var(--k-ui);
-  line-height: 1;
+  font: 700 clamp(0.875rem, 1.1vw, 1.125rem)/1 var(--k-caps);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
 .display-qr-slug {
-  color: #5d5a53;
-  font: 400 clamp(0.75rem, 1vw, 1rem) var(--k-ui);
-  letter-spacing: 0.18em;
+  font: 700 clamp(1rem, 1.4vw, 1.5rem)/1 var(--k-caps);
+  letter-spacing: 0.16em;
   font-variant-numeric: tabular-nums;
 }
 
-/* ---- new build waiting (main.tsx onNeedRefresh) ---- */
+/* ---- a newer build is waiting (main.tsx onNeedRefresh) ----
+
+   The toast, as the camera draws one: inverted. Reload is the page-blue key on
+   it, Later a key framed in the page blue. */
 
 .k-update {
   position: fixed;
@@ -1140,28 +976,23 @@ body[data-surface='guest'] .k-app:has(.photo-page) { display: flex; flex-directi
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 10px;
-  background: var(--k-plate);
-  color: var(--k-p-ink);
-  font-size: 0.75rem;
-  box-shadow: inset 0 1px 0 var(--k-plate-hi), 0 1px 6px rgb(0 0 0 / 45%);
+  padding: 8px 8px 8px 14px;
+  background: var(--k-on);
+  color: var(--k-on-ink);
+  font: 600 0.875rem/1.3 var(--k-sans);
 }
 .k-update span { flex: 1; min-width: 0; }
 .k-update button {
-  min-height: 44px;
-  padding: 0 12px;
-  border: 0;
-  background: var(--k-window);
-  color: var(--k-w-ink);
-  font: inherit;
-  cursor: pointer;
+  min-height: var(--k-target);
+  padding: 0 14px;
+  border: var(--k-frame) solid var(--k-on-ink);
+  background: var(--k-on-ink);
+  color: var(--k-on);
+  font: 700 0.875rem/1 var(--k-caps);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
-.k-update button:last-child { background: var(--k-plate-lo); color: var(--k-p-ink); }
-
-@media (max-width: 600px) {
-  .roll-header { padding: 8px; }
-  .host-settings { grid-template-columns: 1fr; }
-}
+.k-update button:last-child { background: var(--k-on); color: var(--k-on-ink); }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; }

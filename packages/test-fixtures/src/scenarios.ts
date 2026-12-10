@@ -127,18 +127,22 @@ export interface ScenarioFlags {
  * `offline`/`power-open` take the camera off the bus entirely; the rest
  * degrade a still-answering camera in a specific, narrow way.
  */
-export type CamFault =
-  | 'offline'
-  | 'power-open'
-  | 'sensor-missing'
-  | 'no-vsync'
-  | 'slow-uart'
-  | 'crc-noise'
+export const CAM_FAULTS = [
+  'offline',
+  'power-open',
+  'sensor-missing',
+  'no-vsync',
+  'slow-uart',
+  'crc-noise',
   // Autofocus faults (audit #55) — meaningful only on an AF sensor profile.
-  | 'af-fail' // every AF sweep ends failed
-  | 'vcm-stuck' // the lens never moves; AF fails, manual set NACKs
-  | 'af-timeout' // the sweep hangs, then reports failed
-  | 'af-hunt'; // AF oscillates before (eventually) locking
+  'af-fail', // every AF sweep ends failed
+  'vcm-stuck', // the lens never moves; AF fails, manual set NACKs
+  'af-timeout', // the sweep hangs, then reports failed
+  'af-hunt', // AF oscillates before (eventually) locking
+] as const;
+
+/** Derived from the list, so a session schema built on it cannot miss a fault. */
+export type CamFault = (typeof CAM_FAULTS)[number];
 
 export type ScenarioKey = keyof ScenarioFlags;
 

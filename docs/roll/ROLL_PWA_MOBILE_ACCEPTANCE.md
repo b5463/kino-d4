@@ -2,7 +2,7 @@
 
 The procedure for accepting the guest app on a real phone against `https://kino.acronym.sk`. One operator, one phone, about 25 minutes. Every check below has one expected result and one failure action; nothing here asks for a judgement call.
 
-This is the installed-app and on-device half of acceptance. The end-to-end guest loop with the Twin standing in for the camera is [ROLL_GUEST_ACCEPTANCE_TESTS.md](ROLL_GUEST_ACCEPTANCE_TESTS.md); running a party is [HOST_GUIDE.md](HOST_GUIDE.md). Do not run this instead of those.
+This is the installed-app and on-device half of acceptance. The end-to-end guest loop is [ROLL_GUEST_ACCEPTANCE_TESTS.md](ROLL_GUEST_ACCEPTANCE_TESTS.md); running a party is [HOST_GUIDE.md](HOST_GUIDE.md). Do not run this instead of those.
 
 ## Before you start
 
@@ -15,7 +15,7 @@ This is the installed-app and on-device half of acceptance. The end-to-end guest
 Marks used below:
 
 - **[DEPLOY]** — cannot pass until `https://kino.acronym.sk` is serving.
-- **[CAMERA]** — cannot pass until a real D4 is uploading to production; the Twin does not substitute, because what is being checked is a photograph arriving from the device while the phone is open.
+- **[CAMERA]** — cannot pass until a real D4 is uploading to production; a test upload does not substitute, because what is being checked is a photograph arriving from the device while the phone is open.
 - **[DEVICE]** — cannot be checked in a desktop browser at any URL; it needs the physical phone.
 
 ## Measured facts of the built app
@@ -278,11 +278,11 @@ A plain-`http` LAN address is not a secure context, and three of the things bein
 - **No install.** Checks 7–11 are impossible. There is no manifest install path, no standalone launch, no splash, and the home-screen icon question never arises.
 - **No share sheet.** Checks 19–21 degrade: `navigator.share` is absent, so **Original** becomes a plain download that lands in Files rather than Photos, and **Share a link** copies to the clipboard instead of opening a sheet. What you are rehearsing there is the sheet's copy, not its behaviour.
 
-To rehearse those three anyway, the phone needs an `https` origin. The honest options are a tunnel that terminates TLS for you, or `chrome://flags/#unsafely-treat-insecure-origin-as-secure` on an Android test phone with the LAN origin listed. Both are test-phone settings. Neither changes the app.
+To rehearse those three anyway, the phone needs an `https` origin. The options are a tunnel that terminates TLS for you, or `chrome://flags/#unsafely-treat-insecure-origin-as-secure` on an Android test phone with the LAN origin listed. Both are test-phone settings. Neither changes the app.
 
 ### What can be rehearsed today, on the LAN
 
-Checks 1–4, 12–18, 22–27, 32–36 all work over the LAN once the roll and the captures exist, with the Twin ([ROLL_TWIN_INTEGRATION.md](ROLL_TWIN_INTEGRATION.md)) standing in for the camera on 32–34. That is the copy, the layout, the frame strip, the tabs, the hearts, the picks, the PIN gate, the closed banner, the dead ends, the live arrivals and both rotations — most of the procedure.
+Checks 1–4, 12–18, 22–27, 32–36 all work over the LAN once the roll and the captures exist, with `npm run test:uploader` standing in for the camera on 32–34. That is the copy, the layout, the frame strip, the tabs, the hearts, the picks, the PIN gate, the closed banner, the dead ends, the live arrivals and both rotations — most of the procedure.
 
 Check 6 will pass on the LAN and prove nothing: on the LAN the object store *is* reachable, which is precisely the condition that will not hold in production. Re-run 6 against the canonical origin and treat the LAN result as no evidence at all.
 

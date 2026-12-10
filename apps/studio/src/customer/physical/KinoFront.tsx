@@ -41,6 +41,7 @@ export function KinoFront({
   showUsb = false,
   faint = false,
   reduced = false,
+  bare = false,
   children,
 }: {
   pxPerMm: number;
@@ -53,6 +54,8 @@ export function KinoFront({
   faint?: boolean;
   /** Reduced motion: the cover cuts between positions. */
   reduced?: boolean;
+  /** Lenses only: square cells in a strip, no slab, bar, cover, mark or serial. Shoot uses it. */
+  bare?: boolean;
   /** Extra HTML positioned against the body (a leader, a hint). */
   children?: ReactNode;
 }) {
@@ -61,14 +64,17 @@ export function KinoFront({
   const markPath = useMemo(() => markPathFor(g), [g]);
   const coverPos = cover === 'open' ? g.cover.open : g.cover.closed;
   const interactive = cells?.some((c) => c.onClick) ?? false;
+  // Bare crops the drawing to the lens band; the cells keep their x so names under them still line up.
+  const top = bare ? g.cellY - g.cellD / 2 : 0;
+  const height = bare ? g.cellD : g.h;
 
   return (
-    <div className={`c-front${faint ? ' is-faint' : ''}`} style={{ width: g.w, height: g.h }}>
+    <div className={`c-front${faint ? ' is-faint' : ''}${bare ? ' is-bare' : ''}`} style={{ width: g.w, height }}>
       <svg
         className="c-front-svg"
         width={g.w}
-        height={g.h}
-        viewBox={`0 0 ${g.w} ${g.h}`}
+        height={height}
+        viewBox={`0 ${top} ${g.w} ${height}`}
         aria-hidden={interactive ? true : undefined}
         role={interactive ? undefined : 'img'}
         aria-label={interactive ? undefined : 'The front of KINO: four lenses in a row on a raised bar, the cover below them'}
@@ -76,12 +82,20 @@ export function KinoFront({
         <defs>
           {g.cellXs.map((cx, i) => (
             <clipPath key={i} id={`${id}-cell-${i}`}>
-              <circle cx={cx} cy={g.cellY} r={g.cellD / 2 - 0.6} />
+              {bare ? (
+                <rect x={cx - g.cellD / 2 + 0.6} y={g.cellY - g.cellD / 2 + 0.6} width={g.cellD - 1.2} height={g.cellD - 1.2} />
+              ) : (
+                <circle cx={cx} cy={g.cellY} r={g.cellD / 2 - 0.6} />
+              )}
             </clipPath>
           ))}
         </defs>
-        <rect className="c-front-slab" x={0.625} y={0.625} width={g.w - 1.25} height={g.h - 1.25} rx={g.cornerRadius} />
-        <rect className="c-front-bar" x={g.bar.x} y={g.bar.y} width={g.bar.w} height={g.bar.h} rx={g.bar.radius} />
+        {bare ? null : (
+          <>
+            <rect className="c-front-slab" x={0.625} y={0.625} width={g.w - 1.25} height={g.h - 1.25} rx={g.cornerRadius} />
+            <rect className="c-front-bar" x={g.bar.x} y={g.bar.y} width={g.bar.w} height={g.bar.h} rx={g.bar.radius} />
+          </>
+        )}
         {cover === 'open' || cells !== null
           ? g.cellXs.map((cx, i) => {
               const cell = cells?.[i];
@@ -102,6 +116,7 @@ export function KinoFront({
               );
             })
           : null}
+        {bare ? null : (
         <g
           className={`c-front-cover${reduced ? ' is-cut' : ''}`}
           style={{ transform: `translate(${coverPos.x}px, ${coverPos.y}px)` }}
@@ -116,7 +131,8 @@ export function KinoFront({
             height={g.ridge.h}
           />
         </g>
-        {identity ? (
+        )}
+        {identity && !bare ? (
           <text className="c-front-identity" x={g.w / 2} y={g.serialY} textAnchor="middle" fontSize={pxPerMm >= 4 ? 14 : 12}>
             {identity}
           </text>
@@ -129,7 +145,7 @@ export function KinoFront({
       {cover === 'open' && cells !== null ? (
         <div className="c-front-cells">
           {g.cellXs.map((cx, i) => (
-            <CellOverlay key={i} index={i} cell={cells[i]} geometry={g} cx={cx} />
+            <CellOverlay key={i} index={i} cell={cells[i]} geometry={g} cx={cx} top={top} />
           ))}
         </div>
       ) : null}
@@ -138,9 +154,9 @@ export function KinoFront({
   );
 }
 
-function CellOverlay({ index, cell, geometry: g, cx }: { index: number; cell: CellSpec | undefined; geometry: BodyGeometry; cx: number }) {
+function CellOverlay({ index, cell, geometry: g, cx, top }: { index: number; cell: CellSpec | undefined; geometry: BodyGeometry; cx: number; top: number }) {
   const ring = cell?.ring ?? 'none';
-  const style = { left: cx - g.cellD / 2, top: g.cellY - g.cellD / 2, width: g.cellD, height: g.cellD };
+  const style = { left: cx - g.cellD / 2, top: g.cellY - g.cellD / 2 - top, width: g.cellD, height: g.cellD };
   const className = `c-cell is-${ring}`;
   const label = cell?.label ?? `${LENS_POSITIONS[index]} lens`;
   if (!cell?.onClick) {

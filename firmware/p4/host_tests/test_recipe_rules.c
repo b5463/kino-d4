@@ -133,6 +133,14 @@ static void test_parity_cases(void) {
          "{\"schema\":1,\"id\":\"bad-matrix\",\"name\":\"Test Look\"," SAMPLE_CAPTURE ","
          SAMPLE_LOOK ",\"advanced\":{\"rgbMatrix\":[1,0,0]}}",
          false, "advanced.rgbMatrix must contain 9 values");
+
+  /* Nine members, but an object: cJSON_GetArraySize() counts those too, and
+   * this used to pass as a matrix. Studio refuses it (no .length of 9). */
+  expect("an rgbMatrix that is an object with nine keys",
+         "{\"schema\":1,\"id\":\"obj-matrix\",\"name\":\"Test Look\"," SAMPLE_CAPTURE ","
+         SAMPLE_LOOK ",\"advanced\":{\"rgbMatrix\":{\"a\":1,\"b\":0,\"c\":0,\"d\":0,\"e\":1,"
+         "\"f\":0,\"g\":0,\"h\":0,\"i\":1}}}",
+         false, "advanced.rgbMatrix must contain 9 values");
 }
 
 /* A full matrix and no matrix at all are the accepting halves of the same

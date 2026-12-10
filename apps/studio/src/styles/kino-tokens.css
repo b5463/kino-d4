@@ -1,0 +1,67 @@
+/* The camera's tokens, for both Studio shells.
+
+   Copied from the glass: firmware/p4/main/ui_theme.h and the ui_palette.h it
+   includes (generated from packages/design-system/kino-device-palette.json),
+   and the grid in firmware/p4/main/ui_layout.inc.c. The comment after each
+   value names the firmware constant it is. tests/kinoTokens.test.ts parses
+   those headers and fails when a value here drifts from them, so a palette
+   change on the camera is a failing Studio test until this file follows.
+
+   The launch shade is row 0 of the K_LAUNCH tables, the acid start: the
+   SHOOT plate and selection are acid in Studio every time. The camera turns
+   the plate through four shades; a page in a browser does not boot.
+
+   dim_ink() is ui_draw_shape.inc.c's: the quietest mix of an ink towards its
+   ground that still clears 4.6:1, in steps of 8/256. */
+
+:root {
+  /* the base palette */
+  --k-ground: #1a22e0; /* K_GROUND */
+  --k-scrim: #000000; /* K_SCRIM */
+  --k-surface: #2028e6; /* K_SURFACE */
+  --k-row: #2831f0; /* K_ROW */
+  --k-rule: #4b53ff; /* K_RULE */
+  --k-off: #3038c8; /* K_OFF */
+  --k-edge: #b9bcff; /* K_EDGE */
+  --k-ink: #f1ece2; /* K_INK */
+  --k-ink-quiet: #cdd0ff; /* K_INK_QUIET */
+  --k-fault: #ffa893; /* K_FAULT */
+  --k-fault-ink: #ffc0b0; /* K_FAULT_INK */
+
+  /* roles */
+  --k-face: #1a22e0; /* K_FACE */
+  --k-on: #f1ece2; /* K_ON */
+  --k-on-ink: #1a22e0; /* K_ON_INK */
+  --k-title: #f1ece2; /* K_TITLE */
+  --k-mark: #f1ece2; /* K_MARK */
+
+  /* the launch shade, row 0 */
+  --k-accent: #d4ff00; /* K_LAUNCH[0] */
+  --k-accent-down: #a8cc00; /* K_LAUNCH_DOWN[0] */
+  --k-accent-ink: #08080a; /* K_LAUNCH_INK[0] */
+  --k-sel: #d4ff00; /* K_LAUNCH_SEL[0] */
+  --k-sel-ink: #1a22e0; /* K_SEL_INK */
+  --k-accent-mark: #d4ff00; /* K_LAUNCH_MARK[0] */
+  /* The black start: the Active Roll page, shown to a dark room. */
+  --k-black: #08080a; /* K_LAUNCH[3] */
+  --k-black-ink: #f1ece2; /* K_LAUNCH_INK[3] */
+
+  /* receded inks */
+  --k-dim: #bbb9e1; /* dim_ink(K_INK, K_GROUND) */
+  --k-dim-quiet: #b6bafb; /* dim_ink(K_INK_QUIET, K_GROUND) */
+  --k-dim-black: #7c7a76; /* dim_ink(K_INK, K_LAUNCH[3]) */
+
+  /* the grid */
+  --k-grid: 8px; /* GRID */
+  --k-page-m: 16px; /* PAGE_M */
+  --k-inset-text: 18px; /* INSET_TEXT */
+  --k-head-h: 62px; /* HEAD_H */
+  --k-row-h: 64px; /* ROW_H */
+  --k-btn-sq: 52px; /* BTN_SQ */
+  --k-fact-pitch: 46px; /* FACT_PITCH */
+  --k-rule-w: 2px; /* MZ_RULE */
+
+  /* the two families: caps in Oxanium, sentences in Inter */
+  --k-caps: 'Oxanium', 'Bahnschrift', 'Arial Narrow', sans-serif;
+  --k-sans: 'Inter', 'Segoe UI', Arial, sans-serif;
+}

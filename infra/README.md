@@ -11,7 +11,9 @@ docker compose -f infra/docker-compose.dev.yml up -d
 npm run db:migrate --workspace @kino/api
 ```
 
-Its committed credentials are disposable and must never be reused elsewhere.
+Its committed credentials are disposable and must never be reused elsewhere. All three services are published on `127.0.0.1` only.
+
+Dev runs the API, the worker and the test suites on the MinIO root key (`kino` / `kino-secret`), on purpose: those are the defaults in `apps/api/src/config.ts` and nothing has to be provisioned before a test run. Production does not; see "Object store accounts" below. A storage call that works in dev can therefore be refused in production, and the place to check is the policy in `infra/minio/init-buckets.sh`.
 
 ## Staging
 
@@ -82,6 +84,8 @@ The migration container must finish successfully before the API and worker start
 
 `JOB_QUEUE_PREFIX` must have the same value in the API and worker. Compose supplies it through their shared environment; changing it on only one process writes jobs to a queue no worker consumes.
 
+`ROLL_RETENTION_DAYS` is read by the worker only and is off by default: unset, blank or `0` keeps closed rolls forever. Set to a whole number of days N (1 to 36500), the daily purge moves every capture of a roll that was closed or archived more than N days ago to the trash, at most 5,000 captures per run. The 7-day trash grace then applies, so the bytes leave the object store N + 7 days after the roll closed. Any other value stops the worker at start with a configuration error.
+
 ## Verification
 
 Validate interpolation without starting services:
@@ -136,6 +140,99 @@ npx tsx infra/scripts/backfill-thumbnails.ts --roll RRG8AZ --apply    # queue it
 ```
 
 Dry run is the default and reports how many captures are affected and how much storage the run would add. It is safe to run twice, and re-running it is the resume. A backfill raises the host dashboard's Pending count for as long as it runs, so do not start one during a live party. Procedure, measured costs and the interruption behaviour are in [the thumbnail backfill runbook](../docs/runbooks/thumbnail-backfill.md).
+
+## Object store accounts
+
+MinIO has three identities in production. The API and the worker each hold a scoped account. The root key exists in two containers only: `object-storage` and the one-shot `createbucket`.
+
+| Variable | Held by | May do |
+| --- | --- | --- |
+| `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD` | `object-storage`, `createbucket` | everything: buckets, users, policies |
+| `S3_ACCESS_KEY`, `S3_SECRET_KEY` | `api`, `migrate` | policy `kino-api` |
+| `WORKER_S3_ACCESS_KEY`, `WORKER_S3_SECRET_KEY` | `worker` (as `S3_ACCESS_KEY` / `S3_SECRET_KEY`) | policy `kino-worker` |
+
+`createbucket` runs `infra/minio/init-buckets.sh` on every `up`. It creates the two buckets, writes both policies, creates both users and attaches one policy to each. Every step converges: a second run changes nothing, a changed secret in the environment file is applied, and a policy somebody attached by hand is detached again. It exits non-zero if two of the three access keys are equal.
+
+| Policy | Resource | Actions |
+| --- | --- | --- |
+| `kino-api` | `S3_BUCKET`, `S3_FIRMWARE_BUCKET` | `s3:GetBucketLocation`, `s3:ListBucket`, `s3:ListBucketMultipartUploads` |
+| `kino-api` | `S3_BUCKET/*` | `s3:GetObject`, `s3:PutObject`, `s3:DeleteObject`, `s3:AbortMultipartUpload`, `s3:ListMultipartUploadParts` |
+| `kino-api` | `S3_FIRMWARE_BUCKET/*` | `s3:GetObject` |
+| `kino-worker` | `S3_BUCKET` | `s3:GetBucketLocation`, `s3:ListBucket`, `s3:ListBucketMultipartUploads` |
+| `kino-worker` | `S3_BUCKET/*` | `s3:GetObject`, `s3:PutObject`, `s3:DeleteObject`, `s3:AbortMultipartUpload`, `s3:ListMultipartUploadParts` |
+| `kino-worker` | `S3_BUCKET/*/original/*` | **Deny** `s3:PutObject` |
+
+What that means in practice:
+
+- Neither account reaches the MinIO admin API, creates or deletes a bucket, or changes a bucket policy.
+- The worker cannot write, overwrite, copy onto or start a multipart upload under an `original/` prefix. The server answers 403. Until now that rule was client middleware only (`apps/worker/src/storage/derived.ts`).
+- The worker still deletes originals. Purging a trashed capture is its job (`apps/worker/src/storage/eraser.ts`), so `s3:DeleteObject` is not denied.
+- The worker has no access to the firmware bucket.
+- The API reads and lists the firmware bucket and cannot write it. `npm run firmware:publish` writes that bucket, so run it with the root key in `S3_ACCESS_KEY` / `S3_SECRET_KEY` for that one command.
+- `infra/scripts/backup.sh`, `infra/scripts/restore-drill.sh` and `deploy.ps1 drain` mirror or count whole buckets. They use the root key through the `createbucket` container, which already has it.
+
+Measured on 2026-12-09 against a scratch server built from the pinned `kino-minio:RELEASE.2025-04-22T22-12-26Z` image, with the AWS SDK the API uses: 37 calls, each allowed or refused as the table says, including the multipart sequence with the API key and the purge's `DeleteObjects` on originals with the worker key.
+
+### Upgrading a deployment that used one key
+
+Before this change `S3_ACCESS_KEY` / `S3_SECRET_KEY` were the MinIO root and both applications held them. MinIO reads its root identity from the environment on every start and does not store it in the data volume, so the change is a restart. No object is moved or rewritten.
+
+1. Add four values to `infra/.env.production`. Generate each one; none may repeat an existing key.
+
+   ```
+   MINIO_ROOT_USER=<openssl rand -hex 16>
+   MINIO_ROOT_PASSWORD=<openssl rand -hex 32>
+   WORKER_S3_ACCESS_KEY=<openssl rand -hex 16>
+   WORKER_S3_SECRET_KEY=<openssl rand -hex 32>
+   ```
+
+2. Replace `S3_ACCESS_KEY` and `S3_SECRET_KEY` with new generated values as well. The old pair was the root password and has been in two application containers. Leaving it in place also works (the old key simply becomes the API's scoped account), but it is the weaker choice.
+3. Start the stack the usual way: `deploy.ps1 up` (with `-Relay` on a relay deployment), or
+
+   ```sh
+   docker compose --env-file infra/.env.production -f infra/docker-compose.prod.yml up -d --build
+   ```
+
+   Compose restarts `object-storage` with the new root, runs `createbucket`, then recreates `api` and `worker` with their own keys. The object store is away for the seconds the restart takes; a camera upload in flight fails and is retried.
+4. Check: `deploy.ps1 logs -Service createbucket` ends with two lines, `account for policy kino-api is in place` and `account for policy kino-worker is in place`, and the container exited 0. `/api/healthz` reports `storage` true. The old root key no longer signs in.
+
+To run the account setup alone, for example after changing a secret:
+
+```sh
+docker compose --env-file infra/.env.production -f infra/docker-compose.prod.yml run --rm --no-deps createbucket
+```
+
+Then restart the process whose key changed (`up -d` does it). Changing an access key *name* leaves the old MinIO user behind with its policy; remove it by hand with `mc admin user rm` from the `createbucket` container.
+
+Staging takes the same six values (`infra/.env.staging.example`).
+
+## What the proxy logs
+
+A guest link is `/r/<slug>` and the slug is the only credential for an unlisted roll. It must not sit in a log file. All three Caddyfiles that write a log (`Caddyfile`, `Caddyfile.tunnel`, `relay/vps/Caddyfile`) carry the same filter on Caddy's default logger:
+
+| Field | Written to the log |
+| --- | --- |
+| `request.uri` path | `/r/<slug>/...` becomes `/r/REDACTED/...`; `/api/rolls/<slug>/...` becomes `/api/rolls/REDACTED/...`. The rest of the path is kept. |
+| `request.uri` query | everything after `?` becomes `?REDACTED`. That covers the export link's `expires` and `signature`, and `download=1`. |
+| `request.headers.Referer` | `REDACTED` |
+| `resp_headers.Location` | the same two rewrites as the URI |
+| `Authorization`, `Cookie`, `Set-Cookie`, `Proxy-Authorization` | `REDACTED`. Caddy does this itself unless `log_credentials` is set under `servers`. It is not set in any of the files. |
+
+Still readable, on purpose: roll ids, capture ids, asset ids, job ids, device ids, the client address, the method, the status and the duration. `/api/host/rolls/<rollId>/export/<jobId>/content` is logged with both ids and without its query.
+
+The filter sits in the global `log` block, not in the site's `log` directive. Caddy's error lines (`http.log.error`, for example a 502 while the API restarts) carry the same `request` object and go through the same logger, so they are redacted too. A site-level `log { ... }` with its own output or format would create a second logger without the filter; keep the site directive bare.
+
+Caddy 2.10.2 has no `multi_regexp` filter and accepts one filter per field, so the path and the query share one `regexp` with two alternatives. Proved on 2026-12-09 by running each of the three files in `caddy:2.10.2-alpine` and requesting `/r/ABC234?x=1`, `/r/ABC234/c/cap_9?download=1`, `/api/rolls/ABC234/captures?limit=50` and a signed export URL with a `Referer`, a `Cookie` and an `Authorization` header: 8 log lines per file, none containing the slug, the query, the signature or either secret.
+
+`Caddyfile.web` (the static file server inside the `web` image) has no `log` directive and writes no access log.
+
+Caddy reads its config at start, and `up -d` does not restart a container because a mounted file changed. After pulling a Caddyfile change:
+
+```sh
+docker compose --env-file infra/.env.production -f infra/docker-compose.prod.yml restart proxy
+```
+
+Add the overlay file on a tunnel or relay deployment. On the relay VPS, copy `relay/vps/Caddyfile` over and run `docker compose restart caddy` there. Lines written before the restart keep their slugs until the json-file rotation (20 MB x 5) drops them.
 
 ## PC-hosted production behind a tunnel (first production phase)
 
@@ -484,8 +581,9 @@ Each step must finish before the next means anything.
 6. **The `migrate` container runs to completion first.** The API and worker
    wait on `service_completed_successfully`, so a failed migration leaves the
    application stopped rather than booting against a partial schema.
-7. **`createbucket` creates `kino-media` and the firmware bucket.** Storage
-   health is false until it has.
+7. **`createbucket` creates `kino-media` and the firmware bucket**, then the
+   `kino-api` and `kino-worker` MinIO accounts ("Object store accounts"
+   above). Storage health is false until it has.
 8. **API and worker start**, sharing `JOB_QUEUE_PREFIX`. The same value in both
    or the worker consumes a queue nobody writes to.
 9. **Caddy obtains a certificate** for the site address, over ACME — directly

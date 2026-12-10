@@ -95,15 +95,6 @@ function respond(frame: Frame, payload: unknown, flags = FrameFlags.RESPONSE): U
   });
 }
 
-function event(type: Evt, payload: unknown): Uint8Array {
-  return encodeFrame({
-    version: PROTOCOL_VERSION,
-    type,
-    flags: FrameFlags.EVENT,
-    seq: 0,
-    payload: encodeJson(payload),
-  });
-}
 
 function dataFrame(seq: number, payload: unknown, version = PROTOCOL_VERSION): Uint8Array {
   return encodeFrame({

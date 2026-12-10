@@ -1,6 +1,5 @@
-// Host-side flash overlap math (moved from simulator-engine so Studio's
-// flash-timing bench and the Twin share one implementation — audit #56).
-// KINO Twin §16: does a synced flash pulse land cleanly inside every cam's
+// Host-side flash overlap math for Studio's flash-timing bench (audit #56).
+// Does a synced flash pulse land cleanly inside every cam's
 // rolling-shutter readout window, or does it clip mid-frame and band the
 // image? Pure and clock-free — VSYNC phase and the flash timing are both
 // given as plain numbers, so this is safe to call every frame from a UI.
@@ -20,6 +19,8 @@ type UsSegment = [start: number, end: number];
  * size `period` — two segments when the arc crosses the period boundary.
  */
 function wrapSegments(start: number, len: number, period: number): UsSegment[] {
+  // An arc at least one period long covers the circle once, not twice.
+  if (len >= period) return [[0, period]];
   const s = ((start % period) + period) % period;
   const e = s + len;
   if (e <= period) return [[s, e]];

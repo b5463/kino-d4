@@ -85,11 +85,16 @@ const NON_TERMINAL = ['queued', 'running'] as const;
  * to another roll however its payload is spelled.
  *
  * Nothing here may throw — see the note on `markOutsideFailure`.
+ *
+ * The queue's terminal branch calls it too (queue.ts `runJob`): the handlers no
+ * longer write `failed` themselves, because a row failed on attempt 1 of 5 freed
+ * the live index between retries. `why` prefixes the stored error.
  */
-async function failRollJobRow(
+export async function failRollJobRow(
   ctx: JobCtx,
   job: Job<JobPayload, void, JobName>,
-  err: Error,
+  err: unknown,
+  why = 'failed outside the processor',
 ): Promise<void> {
   const table = ROLL_JOB_TABLES[job.name as keyof typeof ROLL_JOB_TABLES] ?? null;
   if (table === null) return;
@@ -103,7 +108,7 @@ async function failRollJobRow(
       .update(table)
       .set({
         status: 'failed',
-        error: `failed outside the processor: ${truncateError(err)}`,
+        error: `${why}: ${truncateError(err)}`.slice(0, 500),
         finishedAt: new Date(),
       })
       .where(
@@ -116,15 +121,10 @@ async function failRollJobRow(
       .returning({ id: table.id });
 
     if (failed.length > 0) {
-      log.warn('failed the roll job row of a job that died outside its processor', {
-        jobId: job.id,
-        job: job.name,
-        rollId,
-        rowId,
-      });
+      log.warn('failed the roll job row', { jobId: job.id, job: job.name, rollId, rowId, why });
     }
   } catch (writeErr) {
-    log.error('could not fail the roll job row for a failure outside the processor', {
+    log.error('could not fail the roll job row', {
       jobId: job.id,
       job: job.name,
       rollId,

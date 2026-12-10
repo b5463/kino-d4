@@ -18,14 +18,13 @@ Do not place a light-surface crop on a dark background or invert a raster file i
 ## What the apps ship
 
 Every file above is opaque RGB with its field baked in, so none of them can sit
-on app chrome directly — Twin's header is `#1b1e24`, Roll's is the header blue,
+on app chrome directly — Roll's header is the header blue,
 and a pasted crop would show its own rectangle. Each app therefore carries a
 trimmed, transparent, single-ink derivation under `apps/<app>/src/assets/`:
 
 | Derived file | Source | Ink |
 |---|---|---|
 | `apps/studio/src/assets/kino-studio.png` | `kino-studio-wordmark.png` | black |
-| `apps/twin/src/assets/kino-d4-twin-light.png` | `kino-d4-twin.png` | white |
 | `apps/roll-web/src/assets/kino-roll-light.png` | `kino-roll.png` | white |
 | `apps/roll-web/src/assets/kino-roll-dark.png` | `kino-roll.png` | black |
 

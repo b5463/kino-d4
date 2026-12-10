@@ -13,7 +13,7 @@ import { LinkBenchPanel } from './LinkBenchPanel';
 import { FlashTimingPanel } from './FlashTimingPanel';
 import { BenchDiagnosticsPanel } from './BenchDiagnosticsPanel';
 import { PowerLoadPanel } from './PowerLoadPanel';
-import { useDeviceStore } from '../../state/deviceStore';
+import { useDeviceFields } from '../../state/deviceStore';
 import { useConnectionStore } from '../../state/connectionStore';
 import { useLogStore } from '../../state/logStore';
 import { formatRanAt, useBenchResult } from '../../state/benchResults';
@@ -37,7 +37,7 @@ function flagText(flags: number): string {
 }
 
 export function DeveloperPage() {
-  const state = useDeviceStore();
+  const state = useDeviceFields('info', 'cameras', 'power', 'storage', 'stats');
   const { info, cameras, power, storage, stats } = state;
   const phase = useConnectionStore((s) => s.phase);
   const [traceVisible, setTraceVisible] = useState(false);

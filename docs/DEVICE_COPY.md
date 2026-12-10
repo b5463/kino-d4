@@ -10,7 +10,7 @@ The person holding the camera has read nothing and will not phone anyone. Each l
 
 ## Header chip
 
-The chip names the worst open condition when it is a PROBLEM or a CHECK, red on a PROBLEM. A NOTE never reaches the header; STATUS lists it. No chip when nothing is worse than a NOTE.
+The chip names the worst open condition when it is a PROBLEM or a CHECK, red on a PROBLEM. A NOTE never reaches the header; STATUS lists it. No chip when nothing is worse than a NOTE. A tap on the chip opens STATUS.
 
 | Text | When |
 |---|---|
@@ -75,7 +75,7 @@ Severity words: PROBLEM stops photographs, CHECK does not yet, NOTE is informati
 
 The lens word in "A lens is not answering" is one of `first` / `second` / `third` / `fourth`, counted from the left as the camera is held.
 
-The rows at the foot of STATUS:
+The actions under the list on STATUS, each a framed button:
 
 | Title | Detail | When |
 |---|---|---|
@@ -94,11 +94,12 @@ The rows at the foot of STATUS:
 | `MENU` | The way out, on the back button beside the picture. |
 | `WIGGLE` / `QUAD` | The mode, on the decisions bar. Tapping the bar opens LOOK. |
 | `AUTO` / `ON` / `OFF` | The flash, beside the bolt on the decisions bar. Only on a body with a flash fitted (`capture_has_flash()`); D4-V1 has none since ECN-0003, so its bar has no flash panel. |
-| `TIMER OFF` / `TIMER 10 S` | The self-timer's own panel, at the hand's end of the bar. A tap switches it and says nothing. With TIMER 10 S the next shutter press starts the count. Off at boot and at the sleep. |
+| `TIMER OFF` / `TIMER 10 S` | The self-timer's own panel, at the hand's end of the bar, a rule between it and the mode. TIMER 10 S is a filled panel in the selection colour, TIMER OFF quiet words on the bar. A tap switches it and says nothing. With TIMER 10 S the next shutter press starts the count. Off at boot and at the sleep. |
 | `NO PICTURE` | A finder pane with no pixels: the lens reported an error, its frames stopped, or it is not linked. One word for all three; the pane's place says which lens. Said once the first 1.5 s of SHOOT have passed. |
 | `RESTART THE CAMERAS` | The button under it, on that pane. The same action as the STATUS row, with no confirm. Not offered while a photograph is being taken or the self-timer counts: NO PICTURE alone then, and a tap on the pane during the count cancels it. |
 | `STARTING` | Instead of both, on a pane with no picture for 7 s after a restart from either place, while the lenses boot. No button then. |
-| `1 LENS` / `4 LENSES` / `LIVE` | The VIEW button at the far top corner: the finder's view that is up (`shoot.finder`). A tap cycles to the next and says nothing. 1 LENS is the aiming lens the width of the glass; 4 LENSES the four panes; LIVE the four lenses played as a wigglegram off the live measurement, the debug view, with one reading at the top for the bench: the box's move and the far plane's move in tile pixels for one lens pitch, how many lenses matched, and the pass's time (`NEAR +4  FAR +31  3/4  180 MS`; numbers, so the check script lists it under NOT_COPY). |
+| `SHOW 4` / `SHOW 1` | The VIEW button beside MENU, in the hand's corner: what a tap does, the finder's view it goes to (`shoot.finder`). A tap swaps 1 LENS and 4 LENSES and says nothing else. 1 LENS is the aiming lens the width of the glass; 4 LENSES the four panes. LIVE is not on the button: it is the bench view, set with `shoot.finder=live` from Studio or KDP, and VIEW leaves it for 1 LENS (SHOW 1). LIVE is the four lenses played as a wigglegram off the live measurement, with one reading at the top for the bench: the box's move and the far plane's move in tile pixels for one lens pitch, how many lenses matched, and the pass's time (`NEAR +4  FAR +31  3/4  180 MS`; numbers, so the check script lists it under NOT_COPY). |
+| `SHOOT` | With DISPLAY's ATTACHED LIGHT on: the shutter on the glass, a square under MENU at the hand's edge. A tap does what the key does: a photograph, or with TIMER 10 S the count, and during the count the cancel. The key works either way. |
 | `GOOD DEPTH` / `FLAT. STEP CLOSER` / `TOO CLOSE. STEP BACK` | 1 LENS and LIVE: under the pin box, the depth between the box's plane and the far plane, measured between the aiming lens and its neighbour every half second. Under 6 tile pixels a lens is flat, over 29 is too close. The box is the face when one is found, else the middle of the frame: what the next photograph will be pinned on. |
 | `NOTHING TO PIN. AIM AT A FACE` | The same place, when the box's plane did not match between the two lenses: a wall, a lens cap, the dark. |
 
@@ -115,13 +116,13 @@ The rows at the foot of STATUS:
 | `CARD OUT. PUT IT BACK` | The card pill: the card was pulled while running. |
 | `CARD CANNOT BE READ` | The card pill: a card is in the slot and did not mount. |
 | `CARD FAILED. CHANGE THE CARD` | The card pill: the card failed its write test. |
-| `CARD FULL. DELETE PHOTOS IN GALLERY` | The card pill: less room than capture.c reserves for one photograph. The shutter is refused there, and the pill pulses. |
+| `CARD FULL. DELETE PHOTOS OR CHANGE THE CARD` | The card pill: less room than capture.c reserves for one photograph. The shutter is refused there, and the pill pulses. The same words as the strip's line after that shutter. |
 | `CHECK THE SECOND LENS` | On SHOOT, one pane was lit and then went a third as bright as the rest for a second while the others stayed lit. The word is one of `FIRST` / `SECOND` / `THIRD` / `FOURTH`. |
 | `10` .. `1`, `SELF-TIMER.  PRESS TO CANCEL` | The self-timer counting down over a ring of ten dots, after a shutter press with TIMER 10 S. Either key or a tap that lands on the picture cancels it. A thumb already resting there does not. |
 | `SAVED` | Every lens that answered is on the card. Its cells land in the shade; a lens left out stays an outline. |
 | `SAVED, 1 CAMERA MISSED` | A partial photograph; the red cell is the lens that lost its frame. |
 | `No card. Put one in.` | Shutter with no card. |
-| `Card full. Delete photos or change the card.` | Shutter with no room. |
+| `Card full. Delete photos or change the card.` | Shutter with no room. The card pill's words. |
 | `No lens answered. Try a restart.` | No camera node answered the probe. |
 | `The lenses did not wake. Try a restart.` | The camera bank did not come back after a cycle. |
 | `Card error. Photo not saved.` | The capture folder could not be made, or META.JSON would not commit and the half-made folder was removed. Both end with nothing on the card, so both say so; the log and the KDP reply separate the causes. |
@@ -147,7 +148,7 @@ The rows at the foot of STATUS:
 | Card ready, 4571 left | A card was put in while running and mounted. |
 | Card full. Delete photos | The same, and the card has no room. |
 | Card taken out. Photos cannot be saved | The card was pulled while running. |
-| Card busy. Try again | The card lock was held for two seconds by a capture or an upload. |
+| Card busy. Try again | The card lock was held for two seconds by a capture or an upload, or SEND TO ROLL waited 200 ms for it while a capture was writing. |
 | Card formatted | FORMAT finished. |
 | The card could not be formatted | FORMAT failed; the log has the reason. |
 | Deleted.  TAP TO UNDO | One photograph moved to the trash; the toast stays thirty seconds, or until the next photograph, and a tap restores it. Deleted from the review after a shot, it shows on the finder. |
@@ -163,7 +164,7 @@ The rows at the foot of STATUS:
 | Not measured. Aim at a busier scene | The measurement found a flat scene. |
 | The next photo measures the cameras | MEASURE AGAIN pressed. |
 | The cameras are starting | RESTART THE CAMERAS on STATUS within 7 s of the last restart. Nothing is switched. |
-| Wait for the photo to save | RESTART THE CAMERAS while a photograph is being taken or one is queued. Nothing is switched: the cycle would lose that photograph. |
+| Wait for the photo to save | RESTART THE CAMERAS while a photograph is being taken or one is queued. Nothing is switched: the cycle would lose that photograph. Also RESTART or FACTORY RESET confirmed then, or while a bench command holds the capture: the question closes and the camera does not restart. |
 | Sent to the roll | SEND TO ROLL queued the photograph. |
 | Could not send. Try again later | SEND TO ROLL could not queue it. |
 | No active roll | SEND TO ROLL with no Roll joined. |
@@ -172,7 +173,7 @@ The rows at the foot of STATUS:
 | Still reading the card | A tile tapped before the gallery had its id. |
 | No looks on this camera | LOOK with no recipes. |
 | Hold the power slide to switch off | SHUT DOWN row, which has no soft power-off. |
-| Updating. Keep the camera on. | The shutter, or RESTART THE CAMERAS, while a firmware update runs: a session open or the camera in maintenance. No photograph is taken until the update ends; an abandoned one ends by itself, the session after 60 s without data, maintenance after 600 s without a command. |
+| Updating. Keep the camera on. | The shutter, RESTART THE CAMERAS, or POWER's RESTART or FACTORY RESET confirmed, while a firmware update runs: a session open or the camera in maintenance. No photograph is taken until the update ends; an abandoned one ends by itself, the session after 60 s without data, maintenance after 600 s without a command. |
 | Cameras did not start. Restart KINO | The shutter, on a body whose capture pipeline failed to come up at boot. Said instead of blaming a capture that is not running. |
 | Favourite / Not favourite | FAVOURITE pressed on PHOTO; the mark went on or came off. |
 | Pinned here | A tap on the photograph on PHOTO: the wigglegram is pinned on that point. The frames are measured again round it (about three seconds, the still meanwhile with the pin's square on it) and the pin is written to the capture. A tap on the far wall pins the wall. |
@@ -185,12 +186,12 @@ The look's own name is also toasted when a look is picked.
 
 ## Dialogs
 
-Every dialog has two rows: the action on top, the safe answer under it, where the thumb reaches first. The safe answer is CANCEL, and KEEP on DELETE, which names what it does to the photograph. A sleep closes an open question with its safe answer, the lower row. Nothing is said: the camera wakes without the question. FIRST START and UPDATED stay up over a sleep: they ask nothing and show once, so a note put down unread is still there at the wake.
+A question has two rows: the action on top, the safe answer under it, where the thumb reaches first. The safe answer is CANCEL, and KEEP on DELETE, which names what it does to the photograph. FIRST START and UPDATED are notes: one row, and it closes the note. A sleep closes an open question with its safe answer, the lower row. Nothing is said: the camera wakes without the question. FIRST START and UPDATED stay up over a sleep: they ask nothing and show once, so a note put down unread is still there at the wake.
 
 | Title | Question | Line | Buttons | When |
 |---|---|---|---|---|
-| FIRST START | Take a photograph first. | It measures the cameras. See STATUS. | GOT IT / CANCEL | The first boot, once. |
-| UPDATED | KINO has been updated. | Now on <version>. Nothing to do. | OK / CANCEL | The first boot on a new version, once. |
+| FIRST START | Take a photograph first. | It measures the cameras. See STATUS. | GOT IT | The first boot, once. |
+| UPDATED | KINO has been updated. | Now on <version>. Nothing to do. | OK | The first boot on a new version, once. |
 | RESTART | Restart the camera? | KINO restarts and opens the menu. | RESTART / CANCEL | POWER > RESTART |
 | FACTORY RESET | Reset the camera? | Settings, networks and roll are erased. | RESET / CANCEL | POWER > FACTORY RESET |
 | DELETE | Delete this photo? | N frame(s). Undo for 30 s after. | DELETE / KEEP | PHOTO > DELETE. The photograph itself sits between the title and the question, its gallery tile at half size, when that tile is in memory as the question opens. The room is fixed at the open: a tile dropped while it is up leaves an empty grey box. The toast after it offers UNDO for those 30 s. |
@@ -212,7 +213,7 @@ calls and fails when one of them is not in this table.
 | `<-` / `<` / `>` / `*` / `F` | The marks on every screen since #280: back, previous, next, favourite, flash. Characters in the label face, not drawings. |
 | `ON` / `OFF` | A switch, as a word in a box: filled in the selection colour when on, outlined when off. |
 | `01` .. `05` | The index before each menu row's word, and before every numbered list row on the other screens. |
-| `CAMERA  4571 LEFT` | The plate's top line when nothing is wrong: the card in the header's words. The worst condition's title takes its place when there is one, over two lines when one is too short. |
+| `CAMERA  4571 LEFT` | The plate's top line when nothing is wrong: the card in the header's words. The worst condition's title takes its place when there is one, over two lines when one is too short: after CHECK or NOTE, and alone for a PROBLEM. The plate never says PROBLEM: one of its four start colours is red. A toast on the menu stands on this line while it is up. |
 
 ### LOOK
 
@@ -311,7 +312,8 @@ calls and fails when one of them is not in this table.
 | `DIM AFTER` | `15 S` / `30 S` / `60 S` |
 | `SLEEP AFTER` | `1 MIN` / `2 MIN` / `5 MIN` |
 | `AFTER SHOT` | `OFF` / `1 S` / `2 S` / `3 S` / `HOLD` |
-| `CAM IDLE` | `1 MIN` / `5 MIN` / `NEVER` |
+| `LENSES OFF AFTER` | `1 MIN` / `5 MIN` / `NEVER`: how long the camera sits unused before the four lenses are switched off. |
+| `ATTACHED LIGHT` | `OFF` / `ON`. ON puts a SHOOT button on the finder, for a light on the body that covers the shutter key. Beside LENSES OFF AFTER, at the hand's end. |
 | `BRIGHTNESS AND POWER` | The box over the note under the bands. |
 | `On or off, not dimmable. Tap the screen to wake. Hold the slide to switch off.` | Under BRIGHTNESS AND POWER: the backlight is a switch, not a dimmer. |
 
@@ -319,7 +321,7 @@ calls and fails when one of them is not in this table.
 
 | Text | When |
 |---|---|
-| `Shutter sound` | The picker row naming the chosen sound. |
+| `Shutter sound` | The picker row naming the chosen sound, with its two buttons at the hand's end. |
 | `CLICK` / `CHEAP DIGI` / `TINY BEEP` / `MECHANICAL` / `SILENT` | The five built-in sounds; a clip from the card shows its own name. |
 | `Play shutter sound` / `Play button sound` | The two toggles. |
 | `VOLUME` | The three-segment band. |
@@ -333,30 +335,30 @@ calls and fails when one of them is not in this table.
 
 | Text | When |
 |---|---|
-| `Radio` | `ESP32-C6`, or `None` on a body without one. |
-| `Link` | `Not routed` / `No response` / `Starting` / `Ready` / `Error`: whether the firmware can reach the radio. |
-| `Wi-Fi` | `studio-net  ch 6  -54 dBm` when on a network, else `Getting address` / `Connecting` / `Scanning` / `Disconnected` / `Unavailable`. |
+| `Radio` | `Ready` / `Starting` / `Not answering` / `Not working`, or `None` on a body without one. The chip's name and why it is not working go to the log and KDP. |
+| `Wi-Fi` | The network's name, `studio-net`, when on one, else `Getting address` / `Connecting` / `Scanning` / `Disconnected` / `Unavailable`. |
+| `Signal` | `STRONG` / `OK` / `WEAK` on a network (-60 dBm and better, down to -72, under that), else a dash. The dBm and the channel go to KDP. |
 | `Address` | The IP address, or a dash. |
 | `Saved networks` | How many. |
 | `Studio` | `Connected` / `Not connected`: whether Studio has talked in the last 5 s. |
 | `Set up Wi-Fi in Studio over USB-C.` | No network saved. |
-| `Captures upload to the active roll.` | A network is saved and a Roll is joined. |
+| `Photos go to the roll you joined.` | On a network. |
 | `No radio on this body. Photos leave over USB-C.` | The no-radio build. |
-| `Radio fitted, no route to it yet. Photos leave over USB-C.` | The radio build on a body whose coprocessor is not reachable. |
-| `TIME ZONE   UTC+01:00` | The TIME ZONE band, in quiet ink until the zone is set. |
-| `+` / `-` | Its two buttons, half an hour a press. |
+| `The radio is not working. Photos leave over USB-C.` | The radio build on a body whose radio the firmware cannot reach. |
+| `TIME ZONE   UTC+01:00` | The TIME ZONE band, in quiet ink until the zone is set. On the far side from the hand. |
+| `+` / `-` | Its two buttons, half an hour a press: a framed pair at the hand's end, `-` on the left. |
 
 ### SETTINGS > STORAGE
 
 | Text | When |
 |---|---|
-| `Card` | `29.7 GB` or `None`. |
+| `Card` | `29.7 GB`, `Unreadable` with a card in the slot that did not mount, or `None`. |
 | `Free space` | `12.3 GB` or `850 MB`, in whole units, with `12.3 GB  LOW` under 5 % free. |
-| `Photos` | `120`, or `DELETING 120 OF 500` while DELETE ALL runs. |
-| `Delete all photos` | The row that opens DELETE ALL. |
-| `Format card` | The row that opens FORMAT CARD, with `Erases every photo`, `The card cannot be read` when a card is in the slot and not mounted, or `No card in the slot` when the slot is empty. |
+| `Photos` | `120`, or `DELETING 120 OF 500` while DELETE ALL runs. A dash with no card mounted. |
+| `Delete all photos` | The row that opens DELETE ALL. In the fault ink, like every row that erases. |
+| `Format card` | The row that opens FORMAT CARD, with `Erases every photo`, `Erases the card so KINO can read it` when a card is in the slot and not mounted, or `No card in the slot` when the slot is empty. In the fault ink. |
 | `17.4 GB used` | Under the gauge. |
-| `FAT32, write test pass` | At its right: the card's format and whether the boot write test passed. |
+| `Saves photos fine` / `Failed a write. Change it` / `Not checked yet` | At its right: what the boot write test found. The file system and the test's own word go to KDP. |
 | `The card cannot be read` / `No card in the slot` | No card mounted: a card is in the slot, or none is. |
 | `Cards over 32 GB come in a format KINO does not read. FORMAT CARD fixes it.` | Under it, for a card with no FAT file system. |
 | `Put a microSD card in. KINO finds it.` | Under it, when the slot is empty or the card was pulled. The slot is tried again every 10 s. |
@@ -371,7 +373,7 @@ calls and fails when one of them is not in this table.
 | `Model` | `KINO D4`. |
 | `Hardware` / `Firmware` / `Serial` | The board revision, the firmware version and the serial. |
 | `Protocol` | `KDP 3`: the protocol Studio speaks to it. |
-| `Card` | `12.3 GB free of 29.7 GB`, `Not mounted`, or `None`. |
+| `Card` | `12.3 GB free of 29.7 GB`, `Unreadable`, or `None`. |
 | `Uptime` | `3h 12m`, or `4m` under the hour. |
 | `CAMERAS` | The heading over the four lenses. |
 | `CAM1` / `CAM2` / `CAM3` / `CAM4` | One row per lens: its firmware and sensor, `0.3.1  no sensor` when the sensor did not answer, or `No answer`. |
@@ -384,12 +386,12 @@ calls and fails when one of them is not in this table.
 |---|---|
 | `Restart` | The row that opens RESTART, with `Opens the menu after`. |
 | `Shut down` | The row; it toasts, because the slide is the only way off. With `Hold the power slide`. |
-| `Factory reset` | The row that opens the confirm. |
+| `Factory reset` | The row that opens the confirm. In the fault ink. |
 | `Settings, networks, roll` | Under it: what a reset erases. Photographs are not on the list. |
 
 ## The start
 
-The start says nothing in words. The ODD JOBS mark comes up from black with four outlines under it, one per lens in position, the top-left lens first. A cell fills when its lens answers. A cell that stays an outline at about 1.6 s is the lens in that position not answering: its outline turns solid and stays hollow. The cells then become the SHOOT card's four-mark, and the card says the rest in words: `A LENS IS NOT ANSWERING` under PROBLEM, with the same cell hollow. A tap shortens the start and presses nothing. After a tap the card can land before every lens is up: a lens still starting is an outline with no PROBLEM line, and its cell fills when it answers. Only a lens still silent at about 1.6 s gets `A LENS IS NOT ANSWERING`.
+The start says nothing in words. The ODD JOBS mark comes up from black with four outlines under it, one per lens in position, the top-left lens first. A cell fills when its lens answers. A cell that stays an outline at about 1.6 s is the lens in that position not answering: its outline turns solid and stays hollow. The cells then become the SHOOT card's four-mark, and the card says the rest in words: `A LENS IS NOT ANSWERING`, with the same cell hollow. A tap shortens the start and presses nothing. After a tap the card can land before every lens is up: a lens still starting is an outline with no line about it, and its cell fills when it answers. Only a lens still silent at about 1.6 s gets `A LENS IS NOT ANSWERING`.
 
 ## Dim and sleep
 

@@ -149,6 +149,7 @@ interface AssetSnapshot {
   bytes: number | null;
   sha256: string | null;
   objectKey: string;
+  producedAt: Date | null;
 }
 
 async function assetsWithRole(captureId: string, role: string): Promise<AssetSnapshot[]> {
@@ -162,6 +163,7 @@ async function assetsWithRole(captureId: string, role: string): Promise<AssetSna
       bytes: assets.bytes,
       sha256: assets.sha256,
       objectKey: assets.objectKey,
+      producedAt: assets.producedAt,
     })
     .from(assets)
     .where(eq(assets.captureId, captureId))
@@ -468,11 +470,15 @@ describe('render-wiggle-mp4', () => {
       const payload = { captureId, jobKey: `${captureId}:render-wiggle-mp4` };
 
       await renderWiggleMp4(payload, runtime.ctx);
+      const [first] = await assetsWithRole(captureId, 'wiggle-mp4');
       await renderWiggleMp4(payload, runtime.ctx);
 
       const rows = await assetsWithRole(captureId, 'wiggle-mp4');
       expect(rows).toHaveLength(1);
       writtenKeys.push(rows[0]?.objectKey ?? '');
+      // Same settings: the second run skipped the encode and the publish.
+      expect(first?.producedAt).toBeInstanceOf(Date);
+      expect(rows[0]?.producedAt?.getTime()).toBe(first?.producedAt?.getTime());
     },
     240_000,
   );

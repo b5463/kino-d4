@@ -62,15 +62,12 @@ for (const marker of [
   'SPDX-License-Identifier = "LicenseRef-KINO-Reserved"',
   '"hardware/**"',
   '"docs/assets/brand/**"',
-  '"archive/**"',
   // The wordmarks each app ships are the reserved artwork, not MIT source.
   // apps/** is MIT one block earlier, so losing these lines would quietly
   // relicense the marks.
   '"apps/studio/src/assets/**"',
-  '"apps/twin/src/assets/**"',
   '"apps/roll-web/src/assets/**"',
   '"apps/studio/public/icon-*.png"',
-  '"apps/twin/public/icon-*.png"',
   '"apps/roll-web/public/icon-*.png"',
   // Espressif's C6 partition table, same shape of override for the same
   // reason: firmware/** is MIT and this file is not ours to give away.
@@ -104,7 +101,6 @@ for (const marker of [
 const license = await text('LICENSE');
 for (const marker of [
   'apps/studio/src/assets/**',
-  'apps/twin/src/assets/**',
   'apps/roll-web/src/assets/**',
   'apps/studio/public/icon-*.png',
   'firmware/p4/main/ui_font.h',
@@ -145,8 +141,8 @@ check(rootPackage.license === 'SEE LICENSE IN LICENSE', `root package license is
 check(lock.packages['']?.license === rootPackage.license, `root package-lock license is ${lock.packages['']?.license ?? 'missing'}`);
 
 // Every workspace, derived from package.json rather than listed here. The old
-// hardcoded five checked 5 of the 13 workspaces this repository has; the other
-// eight could declare anything, or nothing, and this script would pass.
+// hardcoded list checked five workspaces; the others could declare anything,
+// or nothing, and this script would pass.
 async function workspaceDirectories() {
   const directories = [];
   for (const pattern of rootPackage.workspaces ?? []) {
@@ -176,11 +172,9 @@ async function workspaceDirectories() {
 // the npm metadata saying nothing while REUSE.toml says MIT (issue #146).
 const LICENSE_DEBT = new Map([
   ['apps/roll-web', 'SEE LICENSE IN LICENSE'],
-  ['apps/twin', undefined],
   ['apps/worker', undefined],
   ['packages/hardware-profiles', undefined],
   ['packages/simulator-engine', undefined],
-  ['packages/three-assets', undefined],
 ]);
 
 for (const directory of await workspaceDirectories()) {

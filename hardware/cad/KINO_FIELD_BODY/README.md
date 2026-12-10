@@ -70,7 +70,7 @@ above, removes anything stale and runs the independent scan; `validate-stl.mjs`,
 in how many parts) are what it calls; `render-stl.py` and
 `audit-printability.mjs` make the previews and audits.
 
-## `twin/`: the same shells, assembled, for KINO Twin
+## `twin/`: the same shells, assembled
 
 `twin/` holds the six shells in their **assembled** positions, in body
 coordinates (X across the front with camera 1 at low X, Y up, Z from the
@@ -80,12 +80,9 @@ same generator, promoted by the same `promote.mjs`, held manifold by the same
 half carries its split face. Beside them, `field-body-twin-datums.json` records
 what the generator knows and the Twin needs: every part's bounding box, the
 camera axes and lens face, the XIAO seats, the P4 module bay and its standoff
-pattern, the hub board's measured box, the shutter. `apps/twin` loads the STLs
-straight from this folder as its Tier A meshes, and
-`npm run twin:body:bake` turns the datums into the Twin's hardware profile
-(`packages/hardware-profiles/src/profiles/d4-v1.json`), so a change here
-reaches the Twin without anyone re-typing a number; `npm run twin:body:check`
-fails CI on drift.
+pattern, the hub board's measured box, the shutter. KINO Twin, which loaded these as its 3D meshes and baked the datums into
+`packages/hardware-profiles/src/profiles/d4-v1.json`, was removed in
+2026-12; the profile's body block is no longer re-baked from here.
 
 ## What it is made of
 

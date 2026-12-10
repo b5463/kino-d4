@@ -1,5 +1,5 @@
 name: Software bug
-description: Report a repeatable Studio, KDP, schema, API, or test failure.
+description: Report a repeatable software, firmware, protocol, schema, or test failure.
 title: "bug: "
 labels: ["bug"]
 body:
@@ -13,9 +13,13 @@ body:
       label: Component
       options:
         - KINO Studio
+        - Firmware
         - KINO Device Protocol
         - Portable schemas
         - KINO API
+        - Worker
+        - KINO Roll web
+        - KINO Print
         - Test fixtures
         - Documentation
         - Build or CI
@@ -35,7 +39,7 @@ body:
       description: Give the shortest repeatable sequence.
       placeholder: |
         1. Start Studio at commit...
-        2. Connect KINO Twin...
+        2. Connect KINO...
         3. Select...
     validations:
       required: true
@@ -56,7 +60,7 @@ body:
   - type: dropdown
     id: demo
     attributes:
-      label: Does KINO Twin reproduce it?
+      label: Does it reproduce against the reference device (MockKinoDevice)?
       options:
         - "Yes"
         - "No"

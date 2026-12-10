@@ -18,9 +18,10 @@ import { describeSweep, SWEEP_INTERVAL_MS, sweepQueuedRows } from './sweeper';
  * affect originals" is much easier to hold when the thing that can fail is not
  * inside the process that holds the upload.
  *
- * Tasks 23–25 register the capture derivatives, recap, optional enhancement,
- * roll export, and retention purge. A name outside those registries still fails
- * loudly rather than reporting work done that nobody did.
+ * It registers the capture derivatives, the roll export and the retention
+ * purge. A name outside those registries fails loudly rather than reporting work
+ * done that nobody did; that includes the three names in `JOB_NAMES`
+ * with no handler.
  */
 async function main(): Promise<void> {
   const config = loadWorkerConfig();
@@ -47,7 +48,10 @@ async function main(): Promise<void> {
    */
   registerImageHandlers(queue);
   registerRollHandlers(queue);
-  queue.registerHandler('purge-trash', purgeTrash(eraser));
+  queue.registerHandler(
+    'purge-trash',
+    purgeTrash(eraser, { rollRetentionDays: config.ROLL_RETENTION_DAYS }),
+  );
 
   const { jobId: _jobId, ...purgeOptions } = jobOptionsFor('system:purge-trash');
   await queue.queue.upsertJobScheduler(
@@ -61,7 +65,12 @@ async function main(): Promise<void> {
   );
 
   queue.start(runtime.ctx);
-  log.info('consuming', { queue: queue.name, level: config.LOG_LEVEL });
+  log.info('consuming', {
+    queue: queue.name,
+    level: config.LOG_LEVEL,
+    // 0 = closed rolls are kept forever.
+    rollRetentionDays: config.ROLL_RETENTION_DAYS,
+  });
 
   // The queued-row reconcile sweep (audit API-14): once now, because a restart
   // is exactly when a lost add is most likely to have happened, then every five

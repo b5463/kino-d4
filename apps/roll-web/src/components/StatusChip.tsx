@@ -40,11 +40,15 @@ const STATUS_WORD: Record<string, string> = {
   processing: 'PROCESSING',
 };
 
-/** The second line the no-picture window prints under the word. */
+/**
+ * The second line the no-picture window prints under the word: what is
+ * happening, then what to do. A guest cannot act on either wait, so both say
+ * the photo turns up on its own; "the server" is not a thing a guest knows of.
+ */
 const STATUS_NOTE: Record<string, string> = {
-  UPLOADING: 'The camera is still sending this one.',
-  PROCESSING: 'The server is still working on this one.',
-  FAILED: 'Nothing more is coming for this one.',
+  UPLOADING: 'Still coming from the camera. It shows up here on its own.',
+  PROCESSING: 'Almost ready. It shows up here on its own.',
+  FAILED: 'This photo did not come through. The host still has the original.',
 };
 
 /**
@@ -70,7 +74,8 @@ export function StatusChip({ status, present }: StatusChipProps) {
   if (status === 'partial') {
     return (
       <span className="k-state" data-state="partial" role="status">
-        {String(present)} OF {String(CAMERA_SLOTS)}
+        {/* "3 OF 4" alone did not say of what; the camera has four lenses. */}
+        {String(present)} OF {String(CAMERA_SLOTS)} LENSES
       </span>
     );
   }
@@ -99,7 +104,7 @@ export function NoPicture({ status }: { status: string }) {
   return (
     <p className="k-nopic" data-state={failed ? 'failed' : word.toLowerCase()} role="status">
       <b>{word}</b>
-      <span>{STATUS_NOTE[word] ?? 'The server is still working on this one.'}</span>
+      <span>{STATUS_NOTE[word] ?? STATUS_NOTE.PROCESSING}</span>
     </p>
   );
 }

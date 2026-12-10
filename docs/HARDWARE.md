@@ -14,8 +14,10 @@ This page is a build snapshot. It separates verified component facts from measur
 | `SELLER_SPEC` | Supplied for the exact purchased part or listing |
 | `PROVISIONAL` | A design estimate that still needs measurement |
 | `CONFLICT` | Trustworthy sources disagree |
+| `MEASURE_REQUIRED` | No usable value exists yet; the physical part or the bench has to supply it |
+| `PACKAGE_MEASURE_REQUIRED` | The electrical value is fixed; the package size still has to be measured. Used in `hardware/BOM.csv` |
 
-For enclosure work, prefer `MEASURED`, then `OFFICIAL_CAD`, `OFFICIAL_SPEC`, and `SELLER_SPEC`. Treat every `PROVISIONAL` or `CONFLICT` value as unfinished.
+For enclosure work, prefer `MEASURED`, then `OFFICIAL_CAD`, `OFFICIAL_SPEC`, and `SELLER_SPEC`. Treat every `PROVISIONAL`, `CONFLICT`, `MEASURE_REQUIRED` or `PACKAGE_MEASURE_REQUIRED` value as unfinished.
 
 ## Electrical shape
 
@@ -215,7 +217,7 @@ KDP keeps three values separate:
 2. `vsyncPhaseSkewUs`: sensor frame-phase separation.
 3. `effectiveExposureSkewUs`: the best measurement or estimate of scene exposure separation.
 
-The 100 to 400 µs figure is a trigger-distribution target. It is not a guaranteed exposure result. It was met on hardware on 2026-09-03 (the four nodes act on their commands within 129 µs of each other), and the other two targets - frame-start spread and effective exposure spread - are stated with their measured values in `firmware/SYNC_FEASIBILITY.md`, "Synchronization targets". Firmware returns `null` and a reason when a timing value cannot be measured. Studio must preserve that uncertainty.
+The 100 to 400 µs figure is a trigger-distribution target. It is not a guaranteed exposure result. It was met on hardware on 2026-09-03 (the four nodes act on their commands within 129 µs of each other; the P4's dispatch spread is 161 µs median, 443 µs max over 100 shutters). Dispatch spread is when the P4 put four commands on four UARTs, not when light reached a sensor. Frame-start spread, the closest quantity the firmware can observe, measured 46.6 ms median and 109.7 ms max on 0.4.30 (42.0 ms median on 0.4.37, finder running), and 20.8 ms median, 52.6 ms p95 with whole-frame slips removed. Effective exposure skew is not measured. All on unit KD4-D121BC, hand-wired harness, 1600 × 1200, 2026-09-03; the record is [`firmware/HARDWARE_VALIDATION.md`, "Synchronization targets"](../firmware/HARDWARE_VALIDATION.md#synchronization-targets). Firmware returns `null` and a reason when a timing value cannot be measured. Studio must preserve that uncertainty.
 
 Host-side grading for effective exposure spread uses these bands:
 
@@ -242,6 +244,8 @@ Seller-supplied limits for the fitted harness:
 - 26 to 28 AWG NTC lead
 
 The 1S protection board is sold as 10 A. That number does not raise the camera's system rating. The battery harness remains the tighter sustained-current limit.
+
+This section describes the first D4-V1 concept. The D1 stack on the bench has never run on a battery: it is powered from the carrier's USB-C, and the 505573 pouch does not fit the carrier body's battery bay (56.4 × 49.4 × 6.3 mm). The cell, the charger path and the measurements that settle them are OPEN-01 in [`hardware/README.md`](../hardware/README.md#open-items).
 
 An F3A fast axial fuse sits near battery positive. The SW6106 carrier supplies the 5 V rail and supports an 18 W-class power-bank design. The exact purchased carrier is roughly 28 × 28 mm and about 11.36 mm high according to seller data. Measure it before final CAD.
 
@@ -300,21 +304,59 @@ The main controller connects to its carrier through a 26-pin, 2×13, 2.54 mm fem
 
 ## Mechanical snapshot
 
-The released field body ([`hardware/cad/KINO_FIELD_BODY/`](../hardware/cad/KINO_FIELD_BODY/README.md), design 0.1.4, [`ECN-0004`](../hardware/changes/ECN-0004-field-body-slab-split-and-cover.md)) is a PETG slab, **131 × 90 × 65.5 mm**, 74.5 mm over its lens bar. Width is the P4 module plus two 6 mm walls; height is the module plus the shutter pod. It prints support-free as a two-part chassis cut at the component-bay floor (four M2.5 × 16 along the joint), a 9 mm face shell (glued, aligned through the four lens bores with the printed `KINO_FACE_ALIGN_TOOL`), a vertical sliding lens cover that drops below the lenses to shoot (with a keeper block glued into the track's entry gap as its stop), and a tool-less dovetail rear door. No acrylic. Six of the parts carry the design version and a build serial engraved 0.4 mm deep, the version read from `hardware/manifest.json` when the meshes are built.
+Three printable bodies are in [`hardware/cad`](../hardware/cad/README.md). This section describes the field body, the one that carries the electronics itself and prints in PETG.
 
-**Knowing where the lens cover is.** One way now. The shell used to be drilled for a TO-92S Hall switch with an N52 disc in the cover — authoritative and free to read, but it had to be fitted before the face shell was glued on, and that joint is permanent, which made it the only irreversible step in the assembly. **That geometry is removed** (design 0.1.4, `ECN-0004`): no pocket, no lead channel, no plate hole, no magnet, and the front plate's opening inventory is back to the four lens bores. Firmware 0.4.53 carries the only remaining method: with the cover closed all four lenses face an opaque plate 0.2 mm away, so the P4 reads a mean luminance off the viewfinder's own decoded frames and decides from all four together. That method is `MEASURE_REQUIRED` — its two thresholds have to be read at the bench with the cover on and off, because the nodes run auto-exposure and a covered sensor reports amplified noise rather than zero — and it ships observing only until they are. It can put the camera to sleep; it cannot wake it, because `camIdleTimeoutS` cuts the camera rail and a node needs one to two seconds to boot its sensor. It also cannot distinguish a closed cover from a dark room. The camera row is four Ø7.1 bores at 22.00 mm pitch on Y = 43 in the front plate, measured off the released mesh.
+The released field body ([`hardware/cad/KINO_FIELD_BODY/`](../hardware/cad/KINO_FIELD_BODY/README.md), released at design 0.1.4, [`ECN-0004`](../hardware/changes/ECN-0004-field-body-slab-split-and-cover.md)) is a PETG slab, **131 × 90 × 65.5 mm**, 74.5 mm over its lens bar. Width is the P4 module plus two 6 mm walls; height is the module plus the shutter pod. It prints support-free, with no acrylic:
 
-The measured inputs the body is built on, with the confidence labels used on this page: camera module PCB 17.9 × 15.5 × 3.5 mm long axis vertical, XIAO + Sense stack 7.6 mm, camera ribbon about 7 mm with its FPC connector on the boards' **outer** face — the same face the module folds back onto, so the module lies flat on the stack and its lens looks along the boards' normal — 12.5 mm between the XIAO header rows, P4 brass standoffs 3.3 mm tall Ø3.5 on a **65 × 58 mm edge-to-edge** span, which is a **61.9 × 54.8 centre pitch** (the drawing's figure, confirmed by caliper). The 65.5 × 58.2 that stood here was that same edge span written into a centre-pitch field, and it moved every post 1.8 mm out until the printed posts splayed, lens barrel Ø7.0, light base plate 18 mm square on a 25 mm stud — all `MEASURED`. That pattern's **9.3 mm offset from module centre** is not: it is `PROVISIONAL`, and `coupons/KINO_P4_1TO1_HOLE_TEMPLATE.pdf` printed at 100 % is what checks it. Module outline 117.01 × 69.41 × 13.8 and active area 93.6 × 56.16 — `OFFICIAL_CAD`. The **assembled camera stack is 21 × 17.8 × 15 mm** — `OFFICIAL_SPEC`, Seeed's own product dimensions — and that 15.0 mm runs from the XIAO's back face to the **lens's front face**, fold and connector included. It is the figure the body's camera stations are built from: the board's stand-off is `15.0 − 7.6 of boards − 3.5 of pocket = 3.9 mm`, derived rather than chosen, because the ribbon leaves the camera nowhere else to be. A **chosen** 7.0 mm on the first printed wiggle rig left the lens about 2 mm short of its pocket. The lens cells are cut for a 78° diagonal field — a **design figure**; the OV3660 modules' actual field is `MEASURE_REQUIRED` (see the camera row above), and the released shells pass 81.9°, so any module up to about 81° diagonal is clear. Three inputs are still `PROVISIONAL` and named in the CAD README: the standoff pattern's 9.3 mm offset above, that the active area is centred on the PCB (the door window's 0.8 mm/side margin depends on it), and that field-of-view figure.
+- a two-part chassis cut at the component-bay floor, four M2.5 × 16 along the joint;
+- a 9 mm face shell, glued, aligned through the four lens bores with the printed `KINO_FACE_ALIGN_TOOL`;
+- a vertical sliding lens cover that drops below the lenses to shoot, with a keeper block glued into the track's entry gap as its stop;
+- a tool-less dovetail rear door.
+
+Six of the parts carry the design version and a build serial engraved 0.4 mm deep. The version is read from `hardware/manifest.json` when the meshes are built.
+
+The camera row is four Ø7.1 bores at 22.00 mm pitch on Y = 43 in the front plate, measured off the released mesh.
+
+**Knowing where the lens cover is.** One method is left.
+
+- *Removed (design 0.1.4, `ECN-0004`).* The shell used to be drilled for a TO-92S Hall switch with an N52 disc in the cover. It was authoritative and free to read, but it had to be fitted before the face shell was glued on. That joint is permanent, which made it the only irreversible step in the assembly. There is now no pocket, no lead channel, no plate hole and no magnet, and the front plate's opening inventory is back to the four lens bores.
+- *Remaining (firmware 0.4.53 on).* With the cover closed all four lenses face an opaque plate 0.2 mm away. The P4 reads a mean luminance off the viewfinder's own decoded frames and decides from all four together.
+- *State.* The method is `MEASURE_REQUIRED`. Its two thresholds have to be read at the bench with the cover on and off: the nodes run auto-exposure, and a covered sensor reports amplified noise, not zero. It ships observing only until they are.
+- *Limits.* It can put the camera to sleep. It cannot wake it: `camIdleTimeoutS` cuts the camera rail and a node needs one to two seconds to boot its sensor. It cannot distinguish a closed cover from a dark room.
+
+The inputs the body is built on, with the confidence labels used on this page:
+
+| Input | Value | Label |
+|---|---|---|
+| Camera module PCB, long axis vertical | 17.9 × 15.5 × 3.5 mm | `MEASURED` |
+| XIAO + Sense stack | 7.6 mm | `MEASURED` |
+| Camera ribbon | about 7 mm, FPC connector on the boards' **outer** face | `MEASURED` |
+| Between the XIAO header rows | 12.5 mm | `MEASURED` |
+| P4 brass standoffs | 3.3 mm tall, Ø3.5, on a **65 × 58 mm edge-to-edge** span, which is a **61.9 × 54.8 mm centre pitch** (the drawing's figure, confirmed by caliper) | `MEASURED` |
+| Lens barrel | Ø7.0 mm | `MEASURED` |
+| Light base plate | 18 mm square on a 25 mm stud | `MEASURED` |
+| Standoff pattern offset from module centre | 9.3 mm | `PROVISIONAL`; `coupons/KINO_P4_1TO1_HOLE_TEMPLATE.pdf` printed at 100 % checks it |
+| P4 module outline | 117.01 × 69.41 × 13.8 mm | `OFFICIAL_CAD` |
+| Display active area | 93.6 × 56.16 mm | `OFFICIAL_CAD` |
+| Assembled camera stack | 21 × 17.8 × 15 mm | `OFFICIAL_SPEC`, Seeed's product dimensions |
+| Lens cell field | 78° diagonal | A design figure. The OV3660 modules' actual field is `MEASURE_REQUIRED` (see the camera row above) |
+
+Notes on those rows:
+
+- **Ribbon.** The connector's outer face is the face the module folds back onto, so the module lies flat on the stack and its lens looks along the boards' normal.
+- **Standoffs.** 65.5 × 58.2 stood here before. It was the same edge span written into a centre-pitch field, and it moved every post 1.8 mm out until the printed posts splayed.
+- **Camera stack.** The 15.0 mm runs from the XIAO's back face to the lens's front face, fold and connector included. The camera stations are built from it: the board's stand-off is `15.0 − 7.6 of boards − 3.5 of pocket = 3.9 mm`. It is derived, not chosen, because the ribbon leaves the camera nowhere else to be. A chosen 7.0 mm on the first printed wiggle rig left the lens about 2 mm short of its pocket.
+- **Field.** The released shells pass 81.9°, so any module up to about 81° diagonal is clear.
+- **Still `PROVISIONAL`, and named in the CAD README:** the 9.3 mm standoff offset, that the active area is centred on the PCB (the door window's 0.8 mm per side margin depends on it), and the field-of-view figure.
 
 The space above the lens row, centred between CAM2 and CAM3, was the flash position. D4-V1 fits nothing there; the external module has no envelope yet. The 4.3-inch display faces out through the rear.
 
-These values guide the digital twin. Physical measurement still decides the enclosure.
+Physical measurement decides the enclosure.
 
 ## Source trail
 
-- [Twin source notes](../kino_twin_spec/SOURCES.md)
-- [Twin component manifest](../kino_twin_spec/component-manifest.json)
-- [Full Twin specification](../kino_twin_spec/KINO_TWIN_SIMULATOR_SPEC.md)
+- [Dimension source notes](specs/twin/SOURCES.md)
+- [Component manifest](specs/twin/component-manifest.json)
 - [KDP command contract](../firmware-contract/commands.md)
 - [Portable schema contract](../firmware-contract/schemas.md)
-- [Platform overview](../kino_dev_spec_pack/01_PLATFORM_OVERVIEW.md)
+- [Platform overview](specs/platform/01_PLATFORM_OVERVIEW.md)

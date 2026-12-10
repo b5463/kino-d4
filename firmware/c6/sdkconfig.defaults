@@ -33,12 +33,13 @@ CONFIG_EH_TRANSPORT_CP_SDIO=y
 
 # --- Flash size and partitions (Espressif's layout) -------------------------
 #
-#   !! THE C6 MODULE'S FLASH SIZE IS NOT ESTABLISHED. See README.md. !!
+#   4 MB, measured on KD4-D121BC on 2026-08-29 (README.md, GATE 1). On any
+#   other board the C6's flash size is not established until it is read.
 #
 # 4 MB with Espressif's dual-OTA table is what the reference selects for the
 # C6, and the coprocessor image does not fit the 2 MB variant's 960 KB slots
 # (measured — see README.md). So this is a requirement of the official image,
-# not a preference. If the module turns out to carry less than 4 MB, the fix is
+# not a preference. If a module turns out to carry less than 4 MB, the fix is
 # a different image, not a smaller table.
 CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
 CONFIG_PARTITION_TABLE_CUSTOM=y

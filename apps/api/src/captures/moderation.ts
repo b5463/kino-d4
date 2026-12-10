@@ -357,6 +357,9 @@ export async function restoreCapture(
   return { capture: updated, changed: true };
 }
 
+/** Audit rows per insert: 2,000 x 5 binds, well under the 65,535 limit. */
+const AUDIT_INSERT_CHUNK = 2_000;
+
 /**
  * Moves EVERY capture of a roll to the trash — `POST /api/host/rolls/:rollId/clear`.
  *
@@ -382,17 +385,21 @@ export async function trashRollCaptures(db: KinoDatabase, rollId: string): Promi
       .returning({ id: captures.id });
     if (rows.length === 0) return [];
 
-    await tx.insert(auditEvents).values(
-      auditRows([
-        ...rows.map((row) => ({
-          rollId,
-          actor: 'host',
-          action: 'capture.deleted' as const,
-          target: row.id,
-        })),
-        { rollId, actor: 'host', action: 'roll.cleared', target: null },
-      ]),
-    );
+    const audit = auditRows([
+      ...rows.map((row) => ({
+        rollId,
+        actor: 'host',
+        action: 'capture.deleted' as const,
+        target: row.id,
+      })),
+      { rollId, actor: 'host', action: 'roll.cleared', target: null },
+    ]);
+    // In slices: one insert of every row is 5 binds per capture, and above
+    // about 13,000 captures that passed PostgreSQL's 65,535-bind limit, so a
+    // big roll could never be cleared.
+    for (let start = 0; start < audit.length; start += AUDIT_INSERT_CHUNK) {
+      await tx.insert(auditEvents).values(audit.slice(start, start + AUDIT_INSERT_CHUNK));
+    }
     return rows.map((row) => row.id);
   });
 }

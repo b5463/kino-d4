@@ -13,6 +13,11 @@ const portPath = opt('--port', 'COM8');
 const N = Number(opt('--n', '30'));
 const gapMs = Number(opt('--gap', '12000'));
 const settleMs = Number(opt('--settle', '14000'));
+// Before the port opens: NaN ran zero captures and reported a clean soak.
+if (!Number.isInteger(N) || N < 1) {
+  console.error(`--n must be a whole number of captures, got ${opt('--n', '30')}`);
+  process.exit(2);
+}
 
 let seq = 0;
 const waiting = new Map();
@@ -78,3 +83,4 @@ console.log(`summary: ${okN}/${N} ok, ${partial} partial, ${failed} failed, mean
 const logs = await request(Cmd.GET_LOGS, { limit: 40 }, 8000).catch(() => null);
 for (const e of logs?.body?.entries ?? []) if (/panic|crash|heap|reserve|lost|timeout|error|fail/i.test(e.msg)) console.log(`  log ${e.src} ${e.msg}`);
 port.close();
+if (failed > 0) process.exitCode = 1;

@@ -5,17 +5,17 @@ clearance check needs. The J100 socket is a box on the P4 face, 8.5 mm, so the s
 drops in.
 
   kicad-cli pcb export stl --board-only -o outputs/D1-3d-base.stl KINO_D4_Dev_Carrier_D1.kicad_pcb
-  python design/print3d.py            -> outputs/D1-print.stl
-  python design/print3d.py slab       -> outputs/D1-slab.stl: the outline with the USB window, the four M2 holes
+  python design/print3d.py            -> outputs/fit-prints/D1-print.stl
+  python design/print3d.py slab       -> outputs/fit-prints/D1-slab.stl: the outline with the USB window, the four M2 holes
                                          (2.6 mm), the J100 2x13 socket and the eight 1x07 socket rows as 1.7 mm
                                          holes (real socket strips push in; FDM holes print small);
                                          nothing else, for the JP1 datum and the XIAO fit before the quote.
-  python design/print3d.py fit        -> outputs/D1-fit.stl: the slab plus the cable-side connectors
-  python design/print3d.py pouch      -> outputs/D1-pouch.stl: the 505573 pouch dummy, for the battery placement
-  python design/print3d.py plates     -> outputs/D1-plate.stl and .3mf: the flat fit plate (outline, USB window, M2 and
+  python design/print3d.py fit        -> outputs/fit-prints/D1-fit.stl: the slab plus the cable-side connectors
+  python design/print3d.py pouch      -> outputs/fit-prints/D1-pouch.stl: the 505573 pouch dummy, for the battery placement
+  python design/print3d.py plates     -> outputs/fit-prints/D1-plate.stl and .3mf: the flat fit plate (outline, USB window, M2 and
                                          socket holes) with the ODD JOBS symbol pocketed, drawn larger by the filament's
                                          shrink (`plates petg`); gauge -> the header gauge, see below
-  python design/print3d.py assembly petg -> outputs/D1-assembly-petg.stl: the board as ordered (1.6 mm, the window and
+  python design/print3d.py assembly petg -> outputs/fit-prints/D1-assembly-petg.stl: the board as ordered (1.6 mm, the window and
                                          holes) with every component box on both faces, the four XIAO Sense modules on
                                          their sockets (21.0 x 17.8 x 15.0, hardware/BOM.csv) and the J100 socket as an
                                          8.5 mm block with 26 through-holes, so the print pushes onto the P4's header
@@ -33,7 +33,7 @@ from circuit import PARTS
 from placement import PLACE, HEIGHT, EDGE, CORNER_R
 
 ROOT = Path(__file__).resolve().parent.parent
-BASE, OUT = ROOT / 'outputs/D1-3d-base.stl', ROOT / 'outputs/D1-print.stl'
+BASE, OUT = ROOT / 'outputs/D1-3d-base.stl', ROOT / 'outputs/fit-prints/D1-print.stl'
 OFF = 50.0
 
 # footprint -> (w, l, h, centre offset x, centre offset y) in the footprint frame, mm.
@@ -316,7 +316,7 @@ def slab():
     base = ROOT / 'outputs/D1-3d-slab-base.stl'
     slab_base(base)
     top = read_base(base)
-    write(ROOT / 'outputs/D1-slab.stl', b'KINO D4 dev carrier D1 slab: outline, USB window, M2 holes, J100 and XIAO socket holes')
+    write(ROOT / 'outputs/fit-prints/D1-slab.stl', b'KINO D4 dev carrier D1 slab: outline, USB window, M2 holes, J100 and XIAO socket holes')
 
 
 def fit():
@@ -326,7 +326,7 @@ def fit():
     slab_base(base)
     top = read_base(base)
     build(top, CABLE_REFS)
-    write(ROOT / 'outputs/D1-fit.stl', b'KINO D4 dev carrier D1 fit: slab with the cable-side connectors')
+    write(ROOT / 'outputs/fit-prints/D1-fit.stl', b'KINO D4 dev carrier D1 fit: slab with the cable-side connectors')
 
 
 PLATES = (('', SOCKETS, 'outline, USB window, M2 holes, J100 and XIAO socket holes, the mark pocketed'),)
@@ -359,7 +359,7 @@ def plates(which=PLATES, stem='D1-plate', window=None, pockets=(), mark=True):
         holes = Path(tempfile.mkdtemp(prefix='d1-plate-')) / 'holes.json'   # pcbnew loads one board per process
         subprocess.run([sys.executable, __file__, '_holes', str(holes), *sorted(keep)], check=True, capture_output=True)
         data = plate_tris(json.loads(holes.read_text()), window, pockets, mark)
-        out = ROOT / f'outputs/{stem}{name}.stl'
+        out = ROOT / f'outputs/fit-prints/{stem}{name}.stl'
         out.write_bytes(f'KINO D4 dev carrier D1 plate: {what}'.encode()[:80].ljust(80, b' ') + struct.pack('<I', len(data) // 50) + data)
         print({'plate': name, 'holes': len(json.loads(holes.read_text())), 'triangles': len(data) // 50, 'out': str(out), 'bytes': out.stat().st_size})
         tris[name] = data
@@ -388,7 +388,7 @@ def plates(which=PLATES, stem='D1-plate', window=None, pockets=(), mark=True):
              f'  <basematerials id="10"><base name="Bambu {MATERIAL.upper()} Basic Blue" displaycolor="{BLUE}"/></basematerials>\n' + ''.join(objs)
              + ' </resources>\n <build>\n' + ''.join(items) + ' </build>\n</model>\n')
     import zipfile
-    out = ROOT / f'outputs/{stem}.3mf'
+    out = ROOT / f'outputs/fit-prints/{stem}.3mf'
     with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
         z.writestr('[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8"?>\n'
                    '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
@@ -627,13 +627,13 @@ def assembly():
         data += place_model(p['ref'], p['footprint'], PCB_T)
         n_parts += 1
     centre = stl((EDGE[0] + EDGE[2]) / 2, (EDGE[1] + EDGE[3]) / 2)
-    write_scaled(data, ROOT / f'outputs/D1-assembly-{MATERIAL}.stl',
+    write_scaled(data, ROOT / f'outputs/fit-prints/D1-assembly-{MATERIAL}.stl',
                  f'KINO D4 dev carrier D1 assembly ({MATERIAL}, drawn x{SHRINK[MATERIAL]}): board, front parts, XIAO modules; J100 pocket', centre)
     print({'front_parts': n_parts, 'back_parts': 'left off; J100 block in D1-socket'})
     # the J100 block alone, on the bed holes-up; the extra MARK_DEPTH is the end that sits in the pocket
     [(rings, z0, z1)] = pin_socket_2x13()
     block = extrude([[(px, -py) for px, py in r] for r in rings], 0.0, z1 + MARK_DEPTH)
-    write_scaled(block, ROOT / f'outputs/D1-socket-{MATERIAL}.stl',
+    write_scaled(block, ROOT / f'outputs/fit-prints/D1-socket-{MATERIAL}.stl',
                  f'KINO D4 dev carrier D1 J100 block ({MATERIAL}, drawn x{SHRINK[MATERIAL]}): glue into the pocket on the back', (cx, -cy))
 
 
@@ -644,7 +644,7 @@ def pouch():
     pw, pl, ph = POUCH
     body(pw / 2, HEIGHT + 12.0 + pl / 2, pw, pl, 0, ph)   # below the board's frame, so the files can be loaded together
     body(pw + 4.0, HEIGHT + 12.0 + pl / 2, 8.0, 6.0, 0, 3.0)   # PH2.0 lead exit; mark the real edge when measured
-    write(ROOT / 'outputs/D1-pouch.stl', b'KINO D4 dev carrier D1: 505573 pouch dummy 73 x 55 x 5 with lead tab')
+    write(ROOT / 'outputs/fit-prints/D1-pouch.stl', b'KINO D4 dev carrier D1: 505573 pouch dummy 73 x 55 x 5 with lead tab')
 
 
 def read_base(path):

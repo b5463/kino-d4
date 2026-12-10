@@ -2,9 +2,29 @@
 
 This log tracks released design-package versions inside the physical revision named in [`REVISION`](REVISION). Numbered engineering change notices carry the reason, evidence, and compatibility decision for each change.
 
+## Unreleased
+
+- D1 stack build records, [ECN-0010](changes/ECN-0010-d1-build-records-and-next-revision.md) (#283). No copper, Gerber, placement or SMT BOM value changes.
+- New `BOM-D1-STACK.csv`: every part for one unit of the D1 stack with quantities: the P4 module, the assembled D1 board, the hand-fit parts, four XIAO nodes, four 8 mm M2 standoffs, four M2 x 8 screws, the shutter switch and its lead, the foam, the printed parts by ID, the card. Rows with quantity 0 (battery, SW6106 module, speaker) are parts not fitted today.
+- `BOM.csv`: the twelve M2 heat-set inserts and twelve M2 screws for the carrier body are gone (the body has had none since its thirty-ninth cut); one `carrier-body` row points at the new list. BOM artifact revision 3.
+- New `PRODUCTION.md`: flashing a new unit (P4 by esptool, each node's first flash over its own USB, every later update through the body), the test with pass criteria (four frames a capture, 0 CRC errors, memory gate, card), and a serial number scheme, as a proposal. New `builds/UNIT-RECORD-TEMPLATE.md`: one build and test record per unit.
+- `PRODUCTION.md` names the images to flash: the P4 radio build `firmware/p4/build-radio` (`sdkconfig.defaults;sdkconfig.radio`, 0.4.79) and the node image `firmware/camnode/build-audit`; no hashed release image exists for 0.4.79. Pass limits from the 2026-12-10 bench on 0.4.79: 4 of 4 frames a set, no `TRANSFER_TIMEOUT` or refused lens, one chunk retry, 3 Mbaud link (2 Mbaud fallback), first shot waits up to 8 s for `cameras ready`. New `builds/KD4-D121BC.md`, the first unit record, filled from the repository's records. `BOM-D1-STACK.csv` has `Supplier` and `SupplierPN` columns. The board README and ECN-0010 call the green status LEDs 0805 (KT-0805G), as the board file and the JLC BOM have them; they said 0603.
+- `manifest.json`: `devCarrierD1` is `fabricationReleased: true`, status `d1-built-on-bench-since-2026-12-01` (ordered 2026-11-19, in hand 2026-11-27, stacked and running since 2026-12-01).
+- Status LEDs, the owner's decision of 2026-11-27, staged for the next carrier revision in ECN-0010: R1002 1k to 10k, R1003 470 ohm to 10k, R1004 1k to 4.7k. `outputs/fab-d1/BOM-D1-JLC.csv` keeps the built values.
+- `pcb/kino-d4-dev-carrier/outputs/fab-d1/BOM-D1-HANDFIT.csv` has a `Qty` column (16 designators, 20 pieces). `FAB-NOTES.txt` lists the hand-fit parts that exist; it named a remote header and a shutter switch that are not on the board. `design/release.py` writes both that way.
+- `pcb/kino-d4-dev-carrier/README.md`: release state in one sentence; a "Fit prints" table that says what each of the twelve `D1-*` files is; the pre-order checks each with its state (ticked only where a record exists); a bring-up record for KD4-D121BC; the 7.7 / 8 / 7.5 mm spacer figures explained as one gap and two standoff choices; the Gerbers' `rev?` explained.
+- `README.md`: an "Open items" list, OPEN-01 to OPEN-10, each with the measurement that closes it. OPEN-01 is the battery: the 505573 of `BOM.csv` does not fit the carrier body's bay, no battery has run on a D1 stack, and bring-up step 8 is not done. The names `print/` against `final/print/`, the `fab-a02` zip and the fit prints are explained.
+- `pcb/kino-d4-dev-carrier/README.md` matched to the fab package, no design change (#283): 20 BOM lines, 12 basic (it said 19 and 13); status is built, on the bench since 2026-12-01 (it said not yet ordered); the node isolators are LM66100s (it said SS34s); the USB window is 7.1 x 23.5 mm in both places (one said 7.6 x 26.5); the hand-fit list names the 2x13 P4 socket (it said box header).
+- Folder layout only, no design change (#283). `README.md` is the entry page: the build on the bench, where the order package, print files, assembly and test records are, the state of every board and body, and what the part and board codes mean. `pcb/README.md` lists the three boards and their state.
+- `pcb/kino-d4-mainboard-rev1/` moved to `pcb/superseded/mainboard-rev1/`. Its `FOUR_XIAO_CARRIER_PROPOSAL.md` moved to `pcb/kino-d4-carrier-a0/`, the board it specifies.
+- `pcb/kino-d4-carrier-a0/`: `RELEASE-REVIEW.md` and `A02-REVIEW.md` moved to `history/`; four unreferenced `outputs/page-*.png` removed.
+- `pcb/kino-d4-dev-carrier/outputs/`: the twelve printable fit models moved to `outputs/fit-prints/`; `design/print3d.py` writes there.
+- `ECN_TEMPLATE.md` moved to `changes/ECN-TEMPLATE.md`.
+- `revisions/D4-V1.md` pointed at `manifest.json` for the design-package version; it said 0.1.3.
+
 ## 0.1.10 - 2026-11-20
 
-Status: a third CAD package for the dev carrier stack, twenty-first cut generated and gated after the first coupons and the first button printed (shrink 0.2 % measured, the pocket loose, the screw-based hold and the retainer cup refused; the button now one part under the face); the second round of coupons prints before the body.
+Status: a third CAD package for the dev carrier stack, twenty-first cut generated and gated after the first coupons and the first button printed (shrink 0.2 % measured, the pocket loose, the screw-based hold and the retainer cup refused; the button now one part under the face); the second round of coupons prints before the body. Later cuts are appended below as they are made, under the version the package first appeared in; the body is in work and not released.
 
 - New package `cad/KINO_CARRIER_BODY/`: a PETG shell around the D1 stack (P4 on its inserts, 8 mm spacers, carrier, XIAOs in 8.5 mm sockets, camera modules on their ribbons). The carrier is the chassis: four pillars from the front plate stand on the carrier at its M2 holes, and the four stack screws hold the shell through 4 mm driver shafts in the front face. Each camera head sits in an 8.65 mm pocket with 0.2 mm pinch ribs, the module PCB on the plate's inner face as the Z datum, the lens front on the pocket floor. 128.0 x 80.4 x 57.2 mm; the depth chain (3.0 + 13.8 + 3.3 + 8.0 + 1.6 + 8.5 + 2.5 + 15.0 + 1.5) is a gate. The soldered XIAO header insulator (2.5 mm) is provisional.
 - Two prints, both support-free: the shell face down, the 3 mm rear frame (95.6 x 58.2 window) rear face down, four M2 thread-forming screws into the wall ends. USB-C opening and three LED slots in the bottom wall.
@@ -123,7 +143,7 @@ Status: carrier A0.1 partial routing review rejected; no fabrication release.
 - Placed 39 footprints on the front and 208 on the back, with four XIAOs at the enclosure's 22 mm pitch. Added partial routing and ground pours in a separate working PCB, preserving the original capture.
 - Applied black-mask / white-silk / ENIG intent and checked nominal 0.13 mm mask gaps. Added the supplied ODD JOBS symbol and visible A0.1 draft identity. Fixed through-hole mask-layer transfer and documented purpose-based ground vias and thermal relief.
 - Current DRC: four USB hole-clearance errors, one starved thermal, one dangling trace and 67 unconnected items. ERC remains zero; 878 schematic/PCB pads agree. These are not manufacturing acceptance results.
-- Applied the user's ODD JOBS standard and recorded rejecting power-startup, switching-layout, ground-reference, BOM, firmware and mechanical findings in the [release review](pcb/kino-d4-carrier-a0/RELEASE-REVIEW.md). No order files released.
+- Applied the user's ODD JOBS standard and recorded rejecting power-startup, switching-layout, ground-reference, BOM, firmware and mechanical findings in the [release review](pcb/kino-d4-carrier-a0/history/A0.1-REVIEW-do-not-order.md). No order files released.
 
 Engineering change notice: [ECN-0007](changes/ECN-0007-four-xiao-carrier-proposal.md). Tracking: [issue #232](https://github.com/b5463/kino-d4/issues/232).
 

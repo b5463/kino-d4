@@ -1,6 +1,6 @@
 {
   "name": "@kino/test-fixtures",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -10,7 +10,7 @@
   "scripts": {
     "test": "vitest run",
     "lint": "tsc --noEmit",
-    "fixtures:media": "node scripts/generate-media.ts"
+    "fixtures:media": "tsx scripts/generate-media.ts"
   },
   "dependencies": {
     "@kino/kdp": "*"

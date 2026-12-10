@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { CalibrationData, CamId, CaptureInfo, Pivot } from '@kino/kdp';
 import type { CamOffset } from '@kino/media';
 import { getDevice } from '../../app/session';
@@ -125,29 +125,52 @@ export function useAlignedFrames(id: string | null, local: LocalSource | null = 
   const usePin: Pivot | null = pin === undefined ? (have?.info?.meta?.pivot ?? null) : pin;
   const pinKey = pinKeyOf(usePin);
 
+  // The aligned URLs of the set on screen. They outlive the effect that made
+  // them: a new pin keeps the old frames up until its own are ready.
+  const committed = useRef<string[]>([]);
+
   useEffect(() => {
     if (!have) return;
     let cancelled = false;
-    const created: string[] = [];
+    const revoke = (urls: string[]) => urls.forEach((u) => URL.revokeObjectURL(u));
     void (async () => {
       try {
         const aligned = await alignFrames(have.raw, have.info, calibration, usePin);
-        if (cancelled) return;
-        created.push(...aligned.frames.filter((u): u is string => u !== null && !have.raw.some((r) => r.url === u)));
+        // Listed before the cancelled check: a run cancelled mid-flight has
+        // already made its blobs, and nothing else knows their URLs.
+        const made = aligned.frames.filter((u): u is string => u !== null && !have.raw.some((r) => r.url === u));
+        if (cancelled) {
+          revoke(made);
+          return;
+        }
         const warm = await warmFrames(aligned.frames);
-        if (cancelled) return;
+        if (cancelled) {
+          revoke(made);
+          return;
+        }
+        const previous = committed.current;
+        committed.current = made;
         setLoaded({ key: have.key, pinKey, ...aligned, pin: usePin, warm });
+        revoke(previous);
       } catch (err) {
         if (!cancelled) setError(err instanceof Error ? err.message : String(err));
       }
     })();
     return () => {
       cancelled = true;
-      created.forEach((u) => URL.revokeObjectURL(u));
     };
     // `usePin` is keyed by its fractions through `pinKey`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [have, calibration, pinKey]);
+
+  // Another photograph, or the view closed: the set on screen is done with.
+  useEffect(
+    () => () => {
+      committed.current.forEach((u) => URL.revokeObjectURL(u));
+      committed.current = [];
+    },
+    [key],
+  );
 
   const current = loaded && loaded.key === key && loaded.pinKey === pinKey ? loaded : null;
   // While a new pin measures, the frames stay up: a blank stage for a click is worse than the old alignment.

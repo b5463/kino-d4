@@ -114,6 +114,20 @@ void pure_frame_quality(bool sensor_owns, int applied_quality, int mode_quality,
 int pure_ev_to_ae_level(double ev);
 
 /**
+ * A JSON number as an integer inside lo..hi.
+ *
+ * cJSON hands back a double, and the wire, the card and NVS can all carry
+ * 1e300 or a value that parsed to infinity. Casting that to an integer is
+ * undefined, not saturating, so the clamp comes before the cast. NaN lands on
+ * `lo`. In the header so a file outside pure.c's link set can use it.
+ */
+static inline int64_t pure_num_i64(double v, int64_t lo, int64_t hi) {
+  if (!(v > (double)lo)) return lo; /* negated so NaN lands here too */
+  if (v >= (double)hi) return hi;
+  return (int64_t)v;
+}
+
+/**
  * A QUAD slot's `gain` word to a gain-ceiling X-FACTOR for NL_CMD_SENSOR.
  *
  * Three words and one non-value:
@@ -728,6 +742,17 @@ typedef struct {
   double rot;
 } pure_cam_offset_t;
 
+/* The largest move a stored offset may claim. No lens mount is off by more
+ * than the sensor is wide or turned past 45 degrees; a value beyond that, or
+ * one that is not a number, comes from a damaged or hand-edited document. */
+#define PURE_ALIGN_MAX_SHIFT_PX 4096.0
+#define PURE_ALIGN_MAX_ROT_DEG 45.0
+
+/** True when x, y and rot are numbers inside the limits above. The reader of
+ * a stored calibration refuses the block on false; the plan below clamps
+ * regardless, so it ends on any input. */
+bool pure_cam_offset_ok(const pure_cam_offset_t *o);
+
 /** A rectangle in source pixels. */
 typedef struct {
   int x;
@@ -1106,6 +1131,39 @@ int64_t pure_maint_deadline(int64_t now_us);
 /** True when maintenance is held and `now_us` has reached its deadline. */
 bool pure_maint_expired(bool active, int64_t deadline_us, int64_t now_us);
 
+/*
+ * REBOOT and FACTORY_RESET are refused BUSY while a photograph is between its
+ * trigger and its META.JSON, but only for this long after the stage was
+ * entered. Each node has 4 s and the card write a few seconds, so a stage
+ * older than 30 s is a hang, and refusing forever left a power cycle as the
+ * only way out.
+ */
+#define PURE_RESTART_STAGE_HOLD_MS 30000
+
+/**
+ * True when a restart must be refused for the capture: `capturing` is a
+ * TRIGGERING/READING/WRITING stage entered at `stage_us`. `force` (REBOOT
+ * {"force":true}) never refuses. A stage time in the future counts as fresh.
+ */
+bool pure_restart_refused(bool capturing, int64_t stage_us, int64_t now_us, bool force);
+
+/** Why a restart is refused, most specific first. */
+typedef enum {
+  PURE_RESTART_OK = 0,
+  PURE_RESTART_UPDATE,  /* an update session is open, or its restart is pending */
+  PURE_RESTART_MAINT,   /* the body is in maintenance for an update */
+  PURE_RESTART_CAPTURE, /* a photograph is between its trigger and META.JSON */
+} pure_restart_gate_t;
+
+/**
+ * The one restart rule, for REBOOT, FACTORY_RESET and the glass
+ * (restart_gate in fw_update.c). `force` lifts the capture refusal only: a
+ * hung capture has no other way out, while an update ends with FW_ABORT or
+ * its 60 s idle and maintenance with EXIT_MAINTENANCE or its 600 s hold.
+ */
+pure_restart_gate_t pure_restart_gate(bool capturing, int64_t stage_us, int64_t now_us,
+                                      bool updating, bool maint, bool force);
+
 /* ------------------------------------------------------------------ */
 /* The screen over KDP (#246)                                          */
 /* ------------------------------------------------------------------ */
@@ -1149,5 +1207,97 @@ pure_screen_page_t pure_screen_page(uint32_t shot, uint32_t held, uint32_t total
  * negative, NaN or anything past the edge is refused, not rounded.
  */
 bool pure_screen_tap_ok(double x, double y, double hold_ms, int w, int h);
+
+/* ------------------------------------------------------------------ */
+/* Running-image confirmation                                          */
+/* ------------------------------------------------------------------ */
+
+/* A new P4 image is confirmed (rollback cancelled) this long after boot at
+ * the earliest, unless a host has said HELLO first. */
+#define PURE_FW_CONFIRM_MS 45000
+
+/**
+ * True when the running image has shown enough to cancel rollback. Asked from
+ * the KDP server's loop, so that task being alive is the caller's own proof.
+ * `hello`: a host HELLO was answered. Otherwise PURE_FW_CONFIRM_MS of uptime
+ * and at least one frame on the panel; a body whose panel never came up
+ * (`display_up` false) confirms on uptime alone, or it would roll back for ever.
+ */
+bool pure_fw_confirm_due(int64_t uptime_ms, bool hello, bool display_up, uint32_t frames);
+
+/* ------------------------------------------------------------------ */
+/* Camera bank idle cut                                                */
+/* ------------------------------------------------------------------ */
+
+/* The shortest idle time the camera bank is cut after. A shorter one cuts
+ * the rail between two frames of the same sitting. */
+#define PURE_CAM_IDLE_MIN_S 30
+
+/** body.camIdleTimeoutS as power.c uses it: 0 or less is "never" and stays 0,
+ *  anything else is at least PURE_CAM_IDLE_MIN_S. */
+int pure_cam_idle_s(int configured);
+
+/* ------------------------------------------------------------------ */
+/* Boot orphan sweep                                                   */
+/* ------------------------------------------------------------------ */
+
+/* What a stat() or fopen() proved about a file. Only ENOENT proves absence:
+ * EIO, ENOMEM or a card that stopped answering prove nothing. */
+typedef enum {
+  PURE_FILE_PRESENT = 0,
+  PURE_FILE_ABSENT,
+  PURE_FILE_UNKNOWN,
+} pure_file_state_t;
+
+/** `ok`: the call succeeded. `err`: errno when it did not. */
+pure_file_state_t pure_file_state(bool ok, int err);
+
+typedef enum {
+  PURE_META_TMP_ABSENT = 0, /* ENOENT */
+  PURE_META_TMP_WHOLE,      /* read in full and parses as a JSON object */
+  PURE_META_TMP_TORN,       /* read in full and does not: an interrupted write */
+  PURE_META_TMP_UNKNOWN,    /* could not be opened, read or judged */
+} pure_meta_tmp_t;
+
+typedef enum {
+  PURE_SWEEP_KEEP = 0, /* META.JSON is there: a finished capture */
+  PURE_SWEEP_RESTORE,  /* rename the whole META.TMP to META.JSON */
+  PURE_SWEEP_REMOVE,   /* provably no document: an interrupted capture */
+  PURE_SWEEP_STOP,     /* nothing proved: leave the folder, end the sweep */
+} pure_sweep_act_t;
+
+/**
+ * What the boot sweep does with one capture folder. It removes only when
+ * META.JSON is proved absent and META.TMP is proved absent or torn; anything
+ * it could not read stops the sweep with the folder untouched.
+ */
+pure_sweep_act_t pure_sweep_decide(pure_file_state_t meta_json, pure_meta_tmp_t meta_tmp);
+
+/* ------------------------------------------------------------------ */
+/* API origin                                                          */
+/* ------------------------------------------------------------------ */
+
+/** Room for any origin of a valid API base: the base plus a written-out port. */
+#define PURE_API_ORIGIN_MAX (PURE_API_BASE_MAX + 8)
+
+/**
+ * The origin of an API base as `scheme://host:port`: host in lower case, the
+ * default port (443, 80) written out, leading zeros dropped. False when `base`
+ * fails pure_api_base_ok(), its port is not 1..65535, or `out` is too small.
+ * The device token is bound to this string (roll_http.h).
+ */
+bool pure_api_origin(const char *base, char *out, size_t cap);
+
+/** True when both are valid API bases with the same origin. */
+bool pure_api_same_origin(const char *a, const char *b);
+
+/**
+ * Whether a token just issued is kept. `issued` is the origin the register
+ * request was built from, `now` the origin of the base in effect when the
+ * reply is stored (NULL or "" when there is none); both in pure_api_origin
+ * form. Kept only when they are the same non-empty string: a base that moved
+ * while the request was in flight must not inherit the token.
+ */
+bool pure_api_origin_keeps(const char *issued, const char *now);
 
 #endif

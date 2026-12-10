@@ -4,6 +4,7 @@
 
 #include "cam_link.h"
 #include "capture.h"
+#include "display.h"
 #include "esp_ota_ops.h"
 #include "esp_partition.h"
 #include "esp_private/system_internal.h"
@@ -12,6 +13,8 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
+#include "fw_rules.h"
+#include "gfx.h"
 #include "klog.h"
 #include "maint.h"
 #include "mbedtls/sha256.h"
@@ -28,11 +31,8 @@ static const char *TAG_P4 = "FW";
 /* What FW_BEGIN advertises to the host. The KDP payload cap is 16 KB and the
  * chunk carries an 8-byte header; 8 KB is what Studio's updater clamps to. */
 #define FW_HOST_CHUNK 8192u
-/* A node that does not answer HELLO this long after FW_END gets the camera
- * bank cycled, which is what makes its bootloader roll back an image that
- * never reached a healthy state. After the second wait it is an error. */
-#define FW_NODE_BACK_MS 40000
-#define FW_NODE_GIVEUP_MS 95000
+/* The node watch's figures (quiet 3 s, back by 40 s, lost at 95 s) are
+ * fw_rules.h's. */
 /* The reply to FW_END has to leave the device before the device restarts. */
 #define FW_P4_RESTART_DELAY_US 800000
 
@@ -61,10 +61,15 @@ static struct {
   esp_timer_handle_t restart;
   /* Node only: the viewfinder is held for the whole session (below). */
   bool vf_held;
-  bool vf_was_running;
+  /* What FW_BEGIN's signature check said; FW_END applies nothing without it. */
+  fwr_sig_t sig;
 } s;
 
 static target_t s_t[FW_T_COUNT];
+/* A verified P4 image is in the boot slot and the restart is on its way.
+ * fw_update_busy() reports it until the reset, so no capture starts in the
+ * 800 ms the FW_END reply is given to leave. */
+static volatile bool s_rebooting;
 static uint32_t s_next_id = 100;
 
 static const char *const NAMES[FW_T_COUNT] = {"p4", "cam1", "cam2", "cam3", "cam4"};
@@ -105,21 +110,51 @@ static void set_error(fw_target_t t, const char *message) {
   klog(TAG_P4, "%s update failed: %s", NAMES[t], message);
 }
 
-static bool hex_to_bytes(const char *hex, uint8_t *out, size_t n) {
-  if (hex == NULL || strlen(hex) != n * 2) return false;
-  for (size_t i = 0; i < n; i++) {
-    unsigned v = 0;
-    for (int k = 0; k < 2; k++) {
-      const char c = hex[i * 2 + k];
-      v <<= 4;
-      if (c >= '0' && c <= '9') v |= (unsigned)(c - '0');
-      else if (c >= 'a' && c <= 'f') v |= (unsigned)(c - 'a' + 10);
-      else if (c >= 'A' && c <= 'F') v |= (unsigned)(c - 'A' + 10);
-      else return false;
+/*
+ * Image signing (docs/RELEASE_TRUST.md). Compiled in only by a build made
+ * with -DKINO_FW_SIGNING=1 and CONFIG_KINO_FW_SIGN_PUBKEY set; main's
+ * CMakeLists holds the two to each other. Off, sig_keys() reports no key,
+ * fwr_sig_check() answers NOT_REQUIRED and an update is checked by its
+ * SHA-256 alone, as before. On, FW_BEGIN must carry an Ed25519 signature
+ * over fwr_sig_message() by one of the keys, for every target: a node image
+ * passes through this body, so this is where it is checked.
+ */
+#if KINO_FW_SIGNING
+#include "fw_sig.h"
+#include "sdkconfig.h"
+
+static uint8_t s_sig_keys[FWR_SIG_KEYS_MAX][FWR_PUBKEY_LEN];
+static int s_sig_key_count = -1;
+
+static const uint8_t (*sig_keys(int *count))[FWR_PUBKEY_LEN] {
+  if (s_sig_key_count < 0) {
+    /* A key that does not parse stays all zeroes and still counts: no
+     * signature verifies against it, so the build refuses every update
+     * instead of quietly accepting unsigned ones. */
+    int n = 1;
+    (void)fwr_hex_to_bytes(CONFIG_KINO_FW_SIGN_PUBKEY, s_sig_keys[0], FWR_PUBKEY_LEN);
+    if (CONFIG_KINO_FW_SIGN_PUBKEY_NEXT[0] != '\0') {
+      (void)fwr_hex_to_bytes(CONFIG_KINO_FW_SIGN_PUBKEY_NEXT, s_sig_keys[1], FWR_PUBKEY_LEN);
+      n = 2;
     }
-    out[i] = (uint8_t)v;
+    s_sig_key_count = n;
   }
-  return true;
+  *count = s_sig_key_count;
+  return (const uint8_t (*)[FWR_PUBKEY_LEN])s_sig_keys;
+}
+#define SIG_VERIFY fw_sig_ed25519_verify
+#else
+static const uint8_t (*sig_keys(int *count))[FWR_PUBKEY_LEN] {
+  *count = 0;
+  return NULL;
+}
+#define SIG_VERIFY NULL
+#endif
+
+bool fw_update_signed(void) {
+  int n = 0;
+  (void)sig_keys(&n);
+  return n > 0;
 }
 
 /* Give the cameras back to the viewfinder, once, if a node session took
@@ -127,7 +162,7 @@ static bool hex_to_bytes(const char *hex, uint8_t *out, size_t n) {
 static void vf_give_back(void) {
   if (!s.vf_held) return;
   s.vf_held = false;
-  viewfinder_release(s.vf_was_running);
+  viewfinder_release();
 }
 
 /* Close the session without applying anything. Caller holds the lock. */
@@ -179,34 +214,57 @@ static bool node_awake(int cam, uint32_t wait_ms) {
 }
 
 esp_err_t fw_update_begin(fw_target_t t, uint32_t size, const char *sha256_hex,
-                          const char *version, uint32_t *session_id, uint32_t *chunk_size,
-                          fw_refusal_t *why) {
+                          const char *version, const char *signature_hex,
+                          uint32_t *session_id, uint32_t *chunk_size, fw_refusal_t *why) {
   ensure_lock();
-  if (t < 0 || t >= FW_T_COUNT) {
-    refuse(why, "INVALID_ARGUMENT", "target must be p4 or cam1..cam4");
-    return ESP_ERR_INVALID_ARG;
-  }
   uint8_t want[32];
-  if (!hex_to_bytes(sha256_hex, want, sizeof want)) {
-    refuse(why, "INVALID_ARGUMENT", "sha256 must be 64 hex characters");
-    return ESP_ERR_INVALID_ARG;
+  switch (fwr_begin_args((int)t, FW_T_COUNT, sha256_hex, size, FW_MAX_IMAGE, want)) {
+    case FWR_BEGIN_BAD_TARGET:
+      refuse(why, "INVALID_ARGUMENT", "target must be p4 or cam1..cam4");
+      return ESP_ERR_INVALID_ARG;
+    case FWR_BEGIN_BAD_SHA:
+      refuse(why, "INVALID_ARGUMENT", "sha256 must be 64 hex characters");
+      return ESP_ERR_INVALID_ARG;
+    case FWR_BEGIN_BAD_SIZE:
+      refuse(why, "BAD_SIZE", "Image size must be 1 byte to 4 MB");
+      return ESP_ERR_INVALID_SIZE;
+    default:
+      break;
   }
-  if (size == 0 || size > FW_MAX_IMAGE) {
-    refuse(why, "BAD_SIZE", "Image size must be 1 byte to 4 MB");
-    return ESP_ERR_INVALID_SIZE;
+  /* Before the lock, the slot or a node is touched: a refused signature
+   * costs nothing and erases nothing. */
+  int key_count = 0;
+  const uint8_t (*keys)[FWR_PUBKEY_LEN] = sig_keys(&key_count);
+  const fwr_sig_t sig = fwr_sig_check(keys, key_count, signature_hex, t != FW_T_P4, size,
+                                      sha256_hex, SIG_VERIFY);
+  switch (sig) {
+    case FWR_SIG_MISSING:
+      refuse(why, "SIGNATURE_REQUIRED", "This camera takes signed firmware only");
+      return ESP_ERR_INVALID_ARG;
+    case FWR_SIG_MALFORMED:
+      refuse(why, "INVALID_ARGUMENT", "signature must be 128 hex characters");
+      return ESP_ERR_INVALID_ARG;
+    case FWR_SIG_INVALID:
+      klog(TAG_P4, "%s update refused: the signature does not verify", NAMES[t]);
+      refuse(why, "SIGNATURE_INVALID", "The firmware signature does not verify");
+      return ESP_ERR_INVALID_CRC;
+    default:
+      break;
   }
   xSemaphoreTake(s.lock, portMAX_DELAY);
-  if (s.open) {
-    xSemaphoreGive(s.lock);
-    refuse(why, "BUSY", "An update session is already open");
-    return ESP_ERR_INVALID_STATE;
-  }
   /* In maintenance the capture lock is maintenance's own (maint.c), and no
    * capture can be running behind it. */
-  if (!maint_active() && capture_busy()) {
-    xSemaphoreGive(s.lock);
-    refuse(why, "INVALID_STATE", "A capture is running");
-    return ESP_ERR_INVALID_STATE;
+  switch (fwr_begin_gate(s.open, s_rebooting, maint_active(), capture_busy())) {
+    case FWR_BEGIN_BUSY:
+      xSemaphoreGive(s.lock);
+      refuse(why, "BUSY", "An update session is already open");
+      return ESP_ERR_INVALID_STATE;
+    case FWR_BEGIN_CAPTURE:
+      xSemaphoreGive(s.lock);
+      refuse(why, "INVALID_STATE", "A capture is running");
+      return ESP_ERR_INVALID_STATE;
+    default:
+      break;
   }
 
   esp_err_t err = ESP_OK;
@@ -258,7 +316,7 @@ esp_err_t fw_update_begin(fw_target_t t, uint32_t size, const char *sha256_hex,
       refuse(why, "CAM_UNREACHABLE", dark);
       return ESP_ERR_TIMEOUT;
     }
-    s.vf_was_running = viewfinder_hold(1500);
+    (void)viewfinder_hold(1500);
     s.vf_held = true;
     err = camlink_fw_begin_ch((int)t - 1, size, sha256_hex, version != NULL ? version : "",
                               &node_chunk, code, sizeof code);
@@ -284,6 +342,7 @@ esp_err_t fw_update_begin(fw_target_t t, uint32_t size, const char *sha256_hex,
   s.size = size;
   s.received = 0;
   s.last_us = esp_timer_get_time();
+  s.sig = sig;
   memcpy(s.want, want, sizeof want);
   strlcpy(s.version, version != NULL ? version : "", sizeof s.version);
   mbedtls_sha256_init(&s.sha);
@@ -305,25 +364,26 @@ esp_err_t fw_update_chunk(uint32_t session_id, uint32_t offset, const uint8_t *d
                           fw_refusal_t *why) {
   ensure_lock();
   xSemaphoreTake(s.lock, portMAX_DELAY);
-  if (!s.open) {
-    xSemaphoreGive(s.lock);
-    refuse(why, "NO_SESSION", "No update session is open");
-    return ESP_ERR_INVALID_STATE;
-  }
-  if (session_id != s.id) {
-    xSemaphoreGive(s.lock);
-    refuse(why, "BAD_SESSION", "That session is not the open one");
-    return ESP_ERR_INVALID_ARG;
-  }
-  if (offset != s.received) {
-    xSemaphoreGive(s.lock);
-    refuse(why, "BAD_OFFSET", "Chunks must arrive in order");
-    return ESP_ERR_INVALID_ARG;
-  }
-  if (len == 0 || s.received + len > s.size) {
-    xSemaphoreGive(s.lock);
-    refuse(why, "BAD_SIZE", "Chunk runs past the image size named at BEGIN");
-    return ESP_ERR_INVALID_SIZE;
+  switch (fwr_chunk_check(s.open, s.id, session_id, s.received, s.size, offset, len)) {
+    case FWR_CHUNK_NO_SESSION:
+      xSemaphoreGive(s.lock);
+      refuse(why, "NO_SESSION", "No update session is open");
+      return ESP_ERR_INVALID_STATE;
+    case FWR_CHUNK_BAD_SESSION:
+      xSemaphoreGive(s.lock);
+      refuse(why, "BAD_SESSION", "That session is not the open one");
+      return ESP_ERR_INVALID_ARG;
+    case FWR_CHUNK_BAD_OFFSET:
+      xSemaphoreGive(s.lock);
+      refuse(why, "BAD_OFFSET", "Chunks must arrive in order");
+      return ESP_ERR_INVALID_ARG;
+    case FWR_CHUNK_BAD_SIZE:
+      xSemaphoreGive(s.lock);
+      refuse(why, "BAD_SIZE", "Chunk runs past the image size named at BEGIN");
+      return ESP_ERR_INVALID_SIZE;
+    case FWR_CHUNK_OK:
+    default:
+      break;
   }
 
   esp_err_t err = ESP_OK;
@@ -340,11 +400,21 @@ esp_err_t fw_update_chunk(uint32_t session_id, uint32_t offset, const uint8_t *d
   } else {
     /* The node link carries smaller frames than the host link: a host chunk
      * is several node chunks, each acknowledged. */
-    for (size_t at = 0; at < len; at += NL_FW_CHUNK_MAX) {
-      const size_t n = len - at < NL_FW_CHUNK_MAX ? len - at : NL_FW_CHUNK_MAX;
+    size_t n;
+    for (size_t at = 0; (n = fwr_node_piece(len, at, NL_FW_CHUNK_MAX)) > 0; at += n) {
       char code[24] = "";
       err = camlink_fw_chunk_ch((int)s.target - 1, offset + (uint32_t)at, data + at, n, code,
                                 sizeof code);
+      /* A timeout is usually a lost ACK; the node acknowledges a repeat
+       * without writing it twice (node_fw.c). fwr_node_chunk_resend allows
+       * one, and a refusal is final. */
+      for (int resends = 0; fwr_node_chunk_resend(err == ESP_ERR_TIMEOUT, resends); resends++) {
+        klog(TAG_P4, "cam%d fw chunk at %lu timed out; sending it again", (int)s.target,
+             (unsigned long)(offset + (uint32_t)at));
+        code[0] = '\0';
+        err = camlink_fw_chunk_ch((int)s.target - 1, offset + (uint32_t)at, data + at, n, code,
+                                  sizeof code);
+      }
       if (err != ESP_OK) {
         set_error(s.target, code[0] ? code : "The camera node stopped answering");
         drop_session();
@@ -404,13 +474,14 @@ esp_err_t fw_update_end(bool *verified, fw_refusal_t *why) {
   ensure_lock();
   if (verified != NULL) *verified = false;
   xSemaphoreTake(s.lock, portMAX_DELAY);
-  if (!s.open) {
+  const fwr_end_t ready = fwr_end_ready(s.open, s.received, s.size);
+  if (ready == FWR_END_NO_SESSION) {
     xSemaphoreGive(s.lock);
     refuse(why, "NO_SESSION", "No update session is open");
     return ESP_ERR_INVALID_STATE;
   }
   const fw_target_t t = s.target;
-  if (s.received < s.size) {
+  if (ready == FWR_END_SHORT) {
     static char msg[72];
     snprintf(msg, sizeof msg, "Only %lu of %lu bytes arrived", (unsigned long)s.received,
              (unsigned long)s.size);
@@ -424,11 +495,20 @@ esp_err_t fw_update_end(bool *verified, fw_refusal_t *why) {
   s_t[t].state = "verifying";
   uint8_t got[32];
   mbedtls_sha256_finish(&s.sha, got);
-  if (memcmp(got, s.want, sizeof got) != 0) {
+  if (!fwr_digest_equal(got, s.want)) {
     set_error(t, "SHA-256 of the received image does not match");
     drop_session();
     xSemaphoreGive(s.lock);
     refuse(why, "CHECKSUM_FAILED", "SHA-256 of the received image does not match");
+    return ESP_ERR_INVALID_CRC;
+  }
+  /* The bytes are the ones BEGIN named, and BEGIN's signature covered that
+   * name. Nothing is selected or sent on unless that check passed. */
+  if (!fwr_sig_allows_apply(s.sig)) {
+    set_error(t, "The firmware signature was not verified");
+    drop_session();
+    xSemaphoreGive(s.lock);
+    refuse(why, "SIGNATURE_INVALID", "The firmware signature was not verified");
     return ESP_ERR_INVALID_CRC;
   }
 
@@ -437,6 +517,8 @@ esp_err_t fw_update_end(bool *verified, fw_refusal_t *why) {
      * app's own checksum. A rejected image never becomes the boot slot. */
     esp_err_t err = esp_ota_end(s.handle);
     mbedtls_sha256_free(&s.sha);
+    /* Before the session closes, so busy never reads false in between. */
+    s_rebooting = err == ESP_OK;
     s.open = false;
     if (err != ESP_OK) {
       set_error(t, err == ESP_ERR_OTA_VALIDATE_FAILED ? "Image failed validation"
@@ -449,6 +531,7 @@ esp_err_t fw_update_end(bool *verified, fw_refusal_t *why) {
     s_t[t].state = "applying";
     err = esp_ota_set_boot_partition(s.part);
     if (err != ESP_OK) {
+      s_rebooting = false;
       set_error(t, "Could not select the new slot");
       xSemaphoreGive(s.lock);
       refuse(why, "FLASH_WRITE", "Could not select the new slot");
@@ -461,7 +544,12 @@ esp_err_t fw_update_end(bool *verified, fw_refusal_t *why) {
       const esp_timer_create_args_t args = {.callback = restart_cb, .name = "fw-restart"};
       esp_timer_create(&args, &s.restart);
     }
-    if (s.restart != NULL) esp_timer_start_once(s.restart, FW_P4_RESTART_DELAY_US);
+    if (s.restart == NULL ||
+        esp_timer_start_once(s.restart, FW_P4_RESTART_DELAY_US) != ESP_OK) {
+      /* No restart is coming from here: do not hold the shutter for one. */
+      s_rebooting = false;
+      klog(TAG_P4, "restart timer unavailable; the new image boots on the next reset");
+    }
     xSemaphoreGive(s.lock);
     if (verified != NULL) *verified = true;
     return ESP_OK;
@@ -477,6 +565,10 @@ esp_err_t fw_update_end(bool *verified, fw_refusal_t *why) {
   s.open = false;
   vf_give_back();
   if (err != ESP_OK || !node_ok) {
+    /* The P4's session is closed either way. Tell the node so, or it keeps
+     * its OTA session and the half-written slot open until it is restarted.
+     * A node that verified, or one that is not answering, ignores this. */
+    (void)camlink_fw_abort_ch((int)t - 1);
     set_error(t, code[0] ? code : "The camera node did not confirm the image");
     xSemaphoreGive(s.lock);
     refuse(why, code[0] ? "CHECKSUM_FAILED" : "CAM_UNREACHABLE",
@@ -504,9 +596,69 @@ void fw_update_abort(void) {
   xSemaphoreGive(s.lock);
 }
 
-bool fw_update_busy(void) { return s.open; }
+bool fw_update_busy(void) { return s.open || s_rebooting; }
+
+pure_restart_gate_t restart_gate(bool force) {
+  const capture_stage_t stage = capture_stage();
+  const bool capturing =
+      stage == CAPTURE_TRIGGERING || stage == CAPTURE_READING || stage == CAPTURE_WRITING;
+  return pure_restart_gate(capturing, capture_stage_since_us(), esp_timer_get_time(),
+                           fw_update_busy(), maint_active(), force);
+}
+
+bool restart_safe_now(void) { return restart_gate(false) == PURE_RESTART_OK; }
+
+/*
+ * Confirming the running image (rollback).
+ *
+ * A new image boots PENDING_VERIFY and the bootloader returns to the previous
+ * slot on the next reset unless the image is marked valid. The mark is written
+ * from fw_update_poll(), which runs on the KDP server's loop: reaching it at
+ * all proves that task is alive. The rule is pure_fw_confirm_due(): a host
+ * HELLO answered, or 45 s of uptime with a frame on the panel, or 45 s on a
+ * body whose panel never came up. The nodes do the same on their first HELLO
+ * (camnode node_fw.c).
+ */
+static volatile bool s_hello;
+static bool s_confirm_done;     /* the KDP task only */
+static int64_t s_confirm_retry_us;
+
+void fw_update_note_hello(void) { s_hello = true; }
+
+static void confirm_poll(void) {
+  static const esp_partition_t *running;
+  if (running == NULL) {
+    running = esp_ota_get_running_partition();
+    esp_ota_img_states_t st;
+    if (running == NULL || esp_ota_get_state_partition(running, &st) != ESP_OK ||
+        st != ESP_OTA_IMG_PENDING_VERIFY) {
+      s_confirm_done = true; /* nothing to confirm */
+      return;
+    }
+    klog(TAG_P4, "image in %s is on trial until it is confirmed", running->label);
+  }
+  const int64_t now_us = esp_timer_get_time();
+  if (now_us < s_confirm_retry_us) return;
+  const bool hello = s_hello;
+  const bool panel = display_ready();
+  uint32_t frames = 0;
+  gfx_stats(&frames, NULL);
+  if (!pure_fw_confirm_due(now_us / 1000, hello, panel, frames)) return;
+  const esp_err_t err = esp_ota_mark_app_valid_cancel_rollback();
+  if (err != ESP_OK) {
+    /* Not done: tried again in 10 s. Logged as confirmed, the image rolled
+     * back on the next reset with nothing to say why. */
+    s_confirm_retry_us = now_us + 10 * 1000000LL;
+    klog(TAG_P4, "could not confirm the image in %s: %s", running->label, esp_err_to_name(err));
+    return;
+  }
+  s_confirm_done = true;
+  klog(TAG_P4, "new image in %s confirmed: %s", running->label,
+       hello ? "host HELLO" : panel ? "45 s up, panel drawing" : "45 s up, no panel");
+}
 
 void fw_update_poll(void) {
+  if (!s_confirm_done) confirm_poll();
   /* Unlocked first look: the 100 ms loop asks every pass and nearly every
    * pass the answer is no. The decision is taken again under the lock. */
   if (!s.open || s.lock == NULL) return;
@@ -539,7 +691,7 @@ static void watch_node(fw_target_t t) {
   target_t *tt = &s_t[t];
   if (strcmp(tt->state, "rebooting") != 0) return;
   const int64_t elapsed_ms = (esp_timer_get_time() - tt->end_us) / 1000;
-  if (elapsed_ms < 3000) return; /* still writing otadata and resetting */
+  if (!fwr_node_probe_due(elapsed_ms)) return; /* still writing otadata and resetting */
   const int cam = (int)t - 1;
   /* Through the node scheduler like every background HELLO (cam_sched.h): a
    * capture owns the link while it runs, and this asks again on the next
@@ -555,37 +707,40 @@ static void watch_node(fw_target_t t) {
    * stacked bench. */
   const esp_err_t hello = camlink_recover_ch(cam);
   if (gated) capture_probe_end(cam);
-  if (hello == ESP_OK) {
-    camlink_info_t info;
-    camlink_get_info_ch(cam, &info);
-    if (tt->pending_version[0] == '\0' || strcmp(info.firmware, tt->pending_version) == 0) {
+  camlink_info_t info = {0};
+  if (hello == ESP_OK) camlink_get_info_ch(cam, &info);
+  const bool version_ok =
+      tt->pending_version[0] == '\0' || strcmp(info.firmware, tt->pending_version) == 0;
+  switch (fwr_node_watch(elapsed_ms, hello == ESP_OK, version_ok, tt->bank_cycled)) {
+    case FWR_NODE_READY:
       tt->state = "ready";
       klog(TAG_P4, "%s is back on %s after %lld ms", NAMES[t], info.firmware,
            (long long)elapsed_ms);
-      return;
-    }
-    if (elapsed_ms > FW_NODE_BACK_MS) {
+      break;
+    case FWR_NODE_WRONG_VERSION: {
       /* Answering, but with the old version: the bootloader rolled it back,
        * or the image never took. Say which version is running. */
       char msg[80];
       snprintf(msg, sizeof msg, "%s came back on %s, not %s", NAMES[t], info.firmware,
                tt->pending_version);
       set_error(t, msg);
+      break;
     }
-    return;
-  }
-  if (elapsed_ms > FW_NODE_BACK_MS && !tt->bank_cycled) {
-    /* Not answering: the new image may have hung before it could confirm
-     * itself. A reset is what makes its bootloader roll back, and the bank
-     * switch is the one reset the P4 has over a node. */
-    tt->bank_cycled = true;
-    klog(TAG_P4, "%s silent %lld ms after its update; cycling the camera bank", NAMES[t],
-         (long long)elapsed_ms);
-    power_cam_bank_cycle();
-    return;
-  }
-  if (elapsed_ms > FW_NODE_GIVEUP_MS) {
-    set_error(t, "The camera node did not come back after the update");
+    case FWR_NODE_CYCLE_BANK:
+      /* Not answering: the new image may have hung before it could confirm
+       * itself. A reset is what makes its bootloader roll back, and the bank
+       * switch is the one reset the P4 has over a node. */
+      tt->bank_cycled = true;
+      klog(TAG_P4, "%s silent %lld ms after its update; cycling the camera bank", NAMES[t],
+           (long long)elapsed_ms);
+      power_cam_bank_cycle();
+      break;
+    case FWR_NODE_LOST:
+      set_error(t, "The camera node did not come back after the update");
+      break;
+    case FWR_NODE_WAIT:
+    default:
+      break;
   }
 }
 
@@ -602,13 +757,3 @@ const char *fw_update_error(fw_target_t t) {
   return strcmp(s_t[t].state, "error") == 0 ? s_t[t].error : "";
 }
 
-void fw_update_mark_healthy(void) {
-  const esp_partition_t *running = esp_ota_get_running_partition();
-  esp_ota_img_states_t st;
-  if (running == NULL || esp_ota_get_state_partition(running, &st) != ESP_OK) return;
-  if (st == ESP_OTA_IMG_PENDING_VERIFY) {
-    const esp_err_t err = esp_ota_mark_app_valid_cancel_rollback();
-    klog(TAG_P4, "new image in %s confirmed%s", running->label,
-         err == ESP_OK ? "" : " (mark failed)");
-  }
-}

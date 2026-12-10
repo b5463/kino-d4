@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import type { SelfTestEvent } from '@kino/kdp';
 import { factoryResetAndReconnect, getDevice, onSelfTestEvent, rebootAndReconnect, resetConfigToDefaults } from '../../app/session';
-import { useDeviceStore } from '../../state/deviceStore';
+import { useDeviceFields } from '../../state/deviceStore';
 import { ConfirmSheet } from '../Dialog';
 import { useReadOnly } from '../useReadOnly';
 import { dayName } from '../copy';
 import { BackupRestore } from './BackupRestore';
 import { checkSentences } from './matchCopy';
 import { SettingRow } from './Setting';
-import { useUpdateCheckStore } from './useUpdateCheck';
+import { checkForUpdateAgain, updateLine, useUpdateCheckStore } from './useUpdateCheck';
 
 const CHECK_TIMEOUT_MS = 60_000;
 type Dialog = 'restart' | 'reset' | 'erase' | null;
@@ -19,9 +19,10 @@ type Dialog = 'restart' | 'reset' | 'erase' | null;
  * heading. Nothing here says firmware, reboot, calibration or factory.
  */
 export function Maintenance({ onUpdate, onMatch }: { onUpdate: () => void; onMatch: () => void }) {
-  const state = useDeviceStore();
+  const state = useDeviceFields('info', 'calibration');
   const readOnly = useReadOnly();
   const available = useUpdateCheckStore((s) => s.available);
+  const updateCheck = useUpdateCheckStore((s) => s.check);
   const [dialog, setDialog] = useState<Dialog>(null);
   const [note, setNote] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
@@ -76,9 +77,16 @@ export function Maintenance({ onUpdate, onMatch }: { onUpdate: () => void; onMat
 
   return (
     <>
-      <h2 className="is-maintenance">Maintenance</h2>
-      <SettingRow label="Update" action={available ? 'Update KINO' : undefined} disabled={readOnly} onAction={onUpdate}>
-        {available ? `KINO ${available.release} is ready.` : `KINO is up to date, ${version}.`}
+      <h2 id="c-maintenance" className="is-maintenance">
+        Maintenance
+      </h2>
+      <SettingRow
+        label="Update"
+        action={available ? 'Update KINO' : updateCheck === 'failed' ? 'Check again' : undefined}
+        disabled={available ? readOnly : false}
+        onAction={available ? onUpdate : checkForUpdateAgain}
+      >
+        {updateLine(available, updateCheck, version)}
       </SettingRow>
       <SettingRow label="Match the lenses" action="Match again" disabled={readOnly} onAction={onMatch}>
         {matched}

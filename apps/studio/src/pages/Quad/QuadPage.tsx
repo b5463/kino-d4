@@ -4,7 +4,7 @@ import { Button } from '../../components/Button';
 import { Icon } from '../../components/Icon';
 import { ApplyBar } from '../../components/ApplyBar';
 import { SegField, SelectField, SliderField, TextField, ToggleField } from '../../components/fields';
-import { useDeviceStore, allRecipes, supports } from '../../state/deviceStore';
+import { useDeviceFields, allRecipes, supports } from '../../state/deviceStore';
 import { FlashNotFittedNote } from '../../components/FlashNote';
 import { withNotReadHint } from '../../utils/firmwareHints';
 import { useDraft } from '../../hooks/useDraft';
@@ -53,7 +53,7 @@ const QUAD_PRESETS: { name: string; slots: QuadConfig['slots'] }[] = [
 ];
 
 export function QuadPage() {
-  const state = useDeviceStore();
+  const state = useDeviceFields('config', 'firmwareLabel', 'factoryRecipes', 'customRecipes', 'capabilities', 'capabilitiesState');
   const { draft, dirty, changes, changedFields, patch, discard, rebase } = useDraft<QuadConfig>(state.config?.quad ?? null, {
     key: 'quad',
     label: 'Quad',

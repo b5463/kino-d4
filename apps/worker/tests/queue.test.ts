@@ -81,6 +81,21 @@ async function waitFor(
   }
 }
 
+/**
+ * Jobs BullMQ could still hand to the worker. Zero means no further run can
+ * start, so a "no duplicate ran" assertion after this is final, not a guess.
+ */
+async function runnableJobs(queue: JobQueue): Promise<number> {
+  const counts = await queue.queue.getJobCounts(
+    'waiting',
+    'active',
+    'delayed',
+    'prioritized',
+    'waiting-children',
+  );
+  return Object.values(counts).reduce((sum, n) => sum + n, 0);
+}
+
 /** A capture row of its own per test, so no two tests share an event log. */
 async function newCapture(): Promise<string> {
   const captureId = `cap_t22_${RUN}_${captureIds.length}`;
@@ -181,9 +196,11 @@ describe('idempotency: the jobKey is the jobId (03 §19)', () => {
 
     queue.start(runtime.ctx);
     await waitFor('the job to run', () => runs > 0);
-    // Long enough that a duplicate would have been picked up by now.
-    await sleep(300);
+    // Wait until nothing is left that the worker could pick up: from then on a
+    // duplicate cannot run, so `runs` is final.
+    await waitFor('the queue to drain', async () => (await runnableJobs(queue)) === 0);
 
+    expect(await queue.queue.getCompletedCount()).toBe(1);
     expect(runs).toBe(1);
     expect(statusesOf(await eventsFor(captureId), 'extract-metadata')).toEqual(['running', 'done']);
   });
@@ -201,12 +218,18 @@ describe('idempotency: the jobKey is the jobId (03 §19)', () => {
     queue.start(runtime.ctx);
     await queue.enqueue('generate-thumbnail', { captureId, jobKey });
     await waitFor('the first run', () => runs === 1);
+    // The handler returning is not the job being completed: wait for BullMQ
+    // to move it, so the re-enqueue below meets a job that sits completed.
+    await waitFor('the job to complete', async () => (await queue.queue.getCompletedCount()) === 1);
 
     // The API's capture-complete is retryable, so this is the real second call:
     // the job is finished but still recorded under its id, and BullMQ refuses to
     // add another with the same one.
     await queue.enqueue('generate-thumbnail', { captureId, jobKey });
-    await sleep(300);
+    // add() is one Redis round trip: had it created a job, that job would now
+    // be waiting, active or a second completed entry.
+    expect(await runnableJobs(queue)).toBe(0);
+    expect(await queue.queue.getCompletedCount()).toBe(1);
     expect(runs).toBe(1);
   });
 });
@@ -350,7 +373,10 @@ describe('retry policy', () => {
       const job = await queue.queue.getJob(jobKeyToJobId(jobKey));
       return (await job?.isFailed()) === true;
     });
-    await sleep(300);
+    // Failed is terminal and the processor writes `abandoned` before it
+    // rethrows, so nothing can follow; check that instead of sleeping.
+    expect(await runnableJobs(queue)).toBe(0);
+    expect((await queue.queue.getJob(jobKeyToJobId(jobKey)))?.attemptsMade).toBe(3);
 
     expect(calls).toBe(3);
     // Every attempt is logged, so the log says how many times it was tried, and

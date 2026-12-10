@@ -19,6 +19,15 @@ void kdp_decoder_init(kdp_decoder_t *d, uint8_t *buf, size_t cap) {
 
 void kdp_decoder_reset(kdp_decoder_t *d) { d->len = 0; }
 
+size_t kdp_decoder_drop_partial(kdp_decoder_t *d) {
+  const size_t dropped = d->len;
+  if (dropped == 0) return 0;
+  d->len = 0;
+  d->stats.resyncs++;
+  d->stats.discarded_bytes += (uint32_t)dropped;
+  return dropped;
+}
+
 /* One scan pass over the buffered bytes. Mirrors FrameDecoder.push()'s loop;
  * every exit path leaves the retained bytes compacted to the buffer start. */
 static size_t scan(kdp_decoder_t *d, kdp_frame_cb_t cb, void *ctx) {

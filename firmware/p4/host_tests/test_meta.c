@@ -187,7 +187,7 @@ static void test_meta_timing_honesty(void) {
    * All three contract skews must be null. This firmware cannot observe
    * exposure alignment at all: the nodes expose when their command arrives
    * rather than on the trigger edge, and their rolling shutters free-run
-   * (firmware/SYNC_FEASIBILITY.md). A number in any of these fields means
+   * (firmware/docs/history/SYNC_FEASIBILITY.md). A number in any of these fields means
    * either new hardware appeared or somebody wrote a dispatch figure into a
    * synchronization field - and only one of those may happen quietly.
    */
@@ -619,6 +619,24 @@ static void test_summary_recipes(void) {
  * toggle would have moved, and the setting would have done nothing.
  */
 static void test_patch_path(void) {
+  /* 95 characters fit the path buffer, 96 do not. The longer one used to be
+   * cut to 95 and written to the setting that prefix names. */
+  char longpath[98];
+  memset(longpath, 'a', sizeof longpath);
+  /* Segments under the 47-character key limit, so only the total length is
+   * under test. */
+  longpath[1] = '.';
+  longpath[41] = '.';
+  longpath[81] = '.';
+  longpath[95] = '\0';
+  cJSON *fit = meta_patch_path(longpath, cJSON_CreateNumber(1));
+  CHECK(fit != NULL, "a 95-character path builds");
+  cJSON_Delete(fit);
+  longpath[95] = 'a';
+  longpath[96] = '\0';
+  CHECK(meta_patch_path(longpath, cJSON_CreateNumber(1)) == NULL,
+        "a path longer than the buffer is refused, not truncated");
+
   /* One segment: the whole patch is the leaf under its own key. */
   cJSON *p1 = meta_patch_path("mode", cJSON_CreateString("quad"));
   CHECK(p1 != NULL, "single-segment path builds");
@@ -974,6 +992,40 @@ static void test_calibration_absent(void) {
   CHECK(!meta_read_calibration(NULL, off), "NULL meta -> absent");
 }
 
+static void test_calibration_absurd(void) {
+  /* A damaged or hand-edited META.JSON. rot 1e30 hung the gallery in
+   * align_sin; 1e999 parses to infinity. Each refuses the whole block and
+   * leaves zeroed offsets, so the photograph plays unaligned. */
+  static const char *const DOCS[] = {
+      "{\"calibration\":{\"cams\":{\"cam2\":{\"x\":1,\"y\":1,\"rot\":1e30}}}}",
+      "{\"calibration\":{\"cams\":{\"cam2\":{\"x\":1,\"y\":1,\"rot\":-1e999}}}}",
+      "{\"calibration\":{\"cams\":{\"cam1\":{\"x\":2,\"y\":0,\"rot\":0},"
+      "\"cam3\":{\"x\":1e999,\"y\":0,\"rot\":0}}}}",
+      "{\"calibration\":{\"cams\":{\"cam4\":{\"x\":0,\"y\":-5000,\"rot\":0}}}}",
+      "{\"calibration\":{\"cams\":{\"cam4\":{\"x\":0,\"y\":0,\"rot\":46}}}}",
+  };
+  for (size_t d = 0; d < sizeof DOCS / sizeof DOCS[0]; d++) {
+    cJSON *m = cJSON_Parse(DOCS[d]);
+    CHECK(m != NULL, "absurd calibration doc %d parses", (int)d);
+    pure_cam_offset_t off[PURE_WIGGLE_FRAMES_MAX];
+    CHECK(!meta_read_calibration(m, off), "absurd calibration %d is refused", (int)d);
+    bool zero = true;
+    for (int i = 0; i < PURE_WIGGLE_FRAMES_MAX; i++)
+      if (off[i].x != 0 || off[i].y != 0 || off[i].rot != 0) zero = false;
+    CHECK(zero, "a refused calibration %d leaves every offset zero", (int)d);
+    /* And the plan a caller would run on what it was handed returns. */
+    pure_crop_t c = pure_align_plan(1600, 1200, off, PURE_WIGGLE_FRAMES_MAX, NULL);
+    CHECK(c.w >= 16 && c.h >= 16, "plan on a refused calibration %d returns", (int)d);
+    cJSON_Delete(m);
+  }
+  /* The limits themselves are a real calibration and stay accepted. */
+  cJSON *ok = cJSON_Parse("{\"calibration\":{\"cams\":{\"cam2\":{\"x\":-4096,\"y\":4096,\"rot\":45}}}}");
+  pure_cam_offset_t off[PURE_WIGGLE_FRAMES_MAX];
+  CHECK(meta_read_calibration(ok, off), "a calibration at the limits is read");
+  CHECK(off[1].x == -4096 && off[1].y == 4096 && off[1].rot == 45, "and its values are kept");
+  cJSON_Delete(ok);
+}
+
 int main(void) {
   test_meta_schema();
   test_meta_timing_honesty();
@@ -991,6 +1043,7 @@ int main(void) {
 
   test_calibration_present();
   test_calibration_absent();
+  test_calibration_absurd();
   test_pivot();
 
   test_summary_reads_real_keys();

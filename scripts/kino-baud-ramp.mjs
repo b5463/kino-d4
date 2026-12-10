@@ -105,6 +105,7 @@ async function setBaud(baud) {
 }
 
 const results = [];
+let home = false;
 try {
   console.log(`opened ${portPath}; settling ${settleMs} ms for the reset the open caused`);
   await sleep(settleMs);
@@ -160,6 +161,7 @@ try {
   process.stdout.write(`\nputting the link back on ${DEFAULT_BAUD}\n`);
   try {
     const back = await setBaud(DEFAULT_BAUD);
+    home = back.ok;
     console.log(back.ok ? '  all four channels home' : `  NOT all home: ${JSON.stringify(back.bad ?? back.why)}`);
   } catch (e) {
     console.log(`  could not put it back: ${e.message}`);
@@ -176,3 +178,5 @@ for (const r of results) {
   );
 }
 console.log('\nThe rate to ship is the fastest one with zero crc, zero resync and no timeouts.');
+// A refused rate is a result. A lost capture, or a link left off the default, is a failed run.
+if (!home || results.some((r) => r.applied && !r.captureOk)) process.exitCode = 1;

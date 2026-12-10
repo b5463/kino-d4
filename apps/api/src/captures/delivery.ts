@@ -355,25 +355,26 @@ export async function deliverAsset(
   }
 
   /**
-   * The link this asset was reached through may have been revoked (03 §10). Only
-   * meaningful once the host has regenerated at least once — see
-   * `guestHasRollAccess`, which owns that reasoning and the gap it leaves.
+   * The guest must have opened the roll through its current link in this
+   * browser: the signed stamp says so. A bare asset id opens nothing, and a
+   * stamp from before the host regenerated the link is refused (03 §10).
    *
-   * 403 rather than 404: the guest *did* hold a working link, so "this one has
-   * been replaced, ask the host for the new one" is both true and actionable,
-   * and it discloses nothing a stale link did not already.
+   * 403 rather than 404: "open the roll from its link" is true and actionable,
+   * and it discloses nothing the id did not already.
    */
   if (!isHost && !guestHasRollAccess(request, { id: asset.rollId, accessEpoch: asset.accessEpoch })) {
     return refuse(
       403,
       'ACCESS_REVOKED',
-      'this roll’s guest link was regenerated; open the roll again from its current link',
+      'open this roll from its current link first; photo links do not work on their own',
     );
   }
 
   // 03 §11. Same answer for hidden and for deleted, and the same answer as for
-  // an asset id that was never real: a guest is not told which it was.
-  if (!asset.captureVisible || asset.captureDeletedAt !== null) {
+  // an asset id that was never real: a guest is not told which it was. The
+  // host's moderation list shows hidden and trashed captures, so the host reads
+  // them.
+  if (!isHost && (!asset.captureVisible || asset.captureDeletedAt !== null)) {
     return refuse(404, 'ASSET_NOT_FOUND', 'no such asset');
   }
 
@@ -385,7 +386,8 @@ export async function deliverAsset(
   }
 
   const attachment = download || ALWAYS_ATTACHMENT_ROLES.has(asset.role);
-  if (attachment && downloadGated(asset.role) && !asset.downloadsEnabled) {
+  // The switch is the host's rule for guests; it does not lock the host out.
+  if (!isHost && attachment && downloadGated(asset.role) && !asset.downloadsEnabled) {
     return refuse(403, 'DOWNLOADS_DISABLED', 'the host has turned downloads off for this roll');
   }
 

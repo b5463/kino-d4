@@ -658,6 +658,23 @@ static void test_redaction(void) {
   rq_redact(out, sizeof out, "AUTHORIZATION: BEARER kdt_UPPERCASE123");
   CHECK(strstr(out, "UPPERCASE123") == NULL, "case-insensitive: %s", out);
 
+  /* A bearer with no kdt_ prefix, echoed back in a server's error body. The
+   * header marker used to swallow the word "Bearer" and stop. */
+  rq_redact(out, sizeof out, "401 for Authorization: Bearer abc123.def-456 at /api");
+  CHECK(strstr(out, "abc123") == NULL, "a non-kdt bearer is redacted: %s", out);
+  CHECK(strstr(out, "def-456") == NULL, "all of it: %s", out);
+  CHECK(strstr(out, "at /api") != NULL, "what follows the credential survives: %s", out);
+  CHECK(strstr(out, "401 for Authorization: [redacted]") != NULL, "and the marker stays: %s",
+        out);
+
+  rq_redact(out, sizeof out, "authorization: Basic dXNlcjpwYXNzd29yZA== refused");
+  CHECK(strstr(out, "dXNlcjpwYXNzd29yZA") == NULL, "basic credentials are redacted: %s", out);
+  CHECK(strstr(out, "refused") != NULL, "the text after them survives: %s", out);
+
+  rq_redact(out, sizeof out, "authorization: opaque-value then words");
+  CHECK(strstr(out, "opaque-value") == NULL, "a value with no scheme is redacted: %s", out);
+  CHECK(strstr(out, "then words") != NULL, "and nothing past it is taken: %s", out);
+
   /* Ordinary text is untouched, and the result is always terminated. */
   rq_redact(out, sizeof out, "DHCP timed out after 12000 ms");
   CHECK(strcmp(out, "DHCP timed out after 12000 ms") == 0, "clean text unchanged: %s", out);
@@ -1605,6 +1622,13 @@ static void test_the_two_409s_differ(void) {
    * UPLOAD_NOT_OPEN on a 500 or a 401 must not change what those mean. */
   CHECK(rq_classify_response(500, "UPLOAD_NOT_OPEN") == RQ_DISP_RETRY, "5xx still retries");
   CHECK(rq_classify_response(401, "UPLOAD_NOT_OPEN") == RQ_DISP_HALT, "401 still halts");
+
+  /* 403 halts the queue unless the code names one capture. */
+  CHECK(rq_classify_response(403, "DEVICE_NOT_IN_ROLL") == RQ_DISP_HALT, "403 not in roll halts");
+  CHECK(rq_classify_response(403, NULL) == RQ_DISP_HALT, "403 with no code halts");
+  CHECK(rq_classify_response(403, "DEVICE_NOT_CAPTURE_OWNER") == RQ_DISP_PARK,
+        "403 another camera's capture parks that job only");
+  CHECK(rq_classify_response(401, "DEVICE_NOT_CAPTURE_OWNER") == RQ_DISP_HALT, "401 still halts");
   CHECK(rq_classify_response(404, "UPLOAD_NOT_OPEN") == RQ_DISP_PARK, "404 still parks");
   CHECK(rq_classify_response(200, "UPLOAD_NOT_OPEN") == RQ_DISP_OK, "200 is still success");
 }

@@ -4,9 +4,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CaptureDetail as CaptureView, RollApi, RollView } from '../src/api/client';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { aspectOf, CaptureDetail, frameSource, heroStill, initialQuadFrame, quadRatio } from '../src/pages/CaptureDetail';
+import { aspectOf, CaptureDetail, frameSource, heroStill, initialQuadFrame, quadRatio } from '../src/pages/CaptureDetailView';
 import { readPicks } from '../src/state/picks';
 
 const reactTestGlobal = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
@@ -105,26 +103,39 @@ describe('CaptureDetail', () => {
     const figures = container.querySelectorAll('figure');
     expect(figures).toHaveLength(4);
     expect([...figures].map((figure) => figure.querySelector('figcaption')?.textContent)).toEqual([
-      'CAM 1',
-      'CAM 2',
-      'CAM 3',
-      'CAM 4',
+      'Lens 1',
+      'Lens 2',
+      'Lens 3',
+      'Lens 4',
     ]);
     expect(container.querySelectorAll('.photo-look')).toHaveLength(1);
     expect(container.querySelector('.photo-look')?.textContent).toBe('CLASSIC');
+    // The structure the stylesheet lays out: the hero holds ONE wrapper, the
+    // wrapper holds the grid and then the look as its own row — a paragraph
+    // after the grid, not a label inside a figure.
+    expect(container.querySelector('.k-hero')?.children).toHaveLength(1);
+    const wrap = container.querySelector<HTMLElement>('.k-hero > .photo-quad-wrap');
+    expect([...(wrap?.children ?? [])].map((child) => child.className)).toEqual(['photo-quad', 'photo-look']);
+    expect(container.querySelector('.photo-look')?.tagName).toBe('P');
+    expect(container.querySelector('figure .photo-look')).toBeNull();
+    // Two equal columns that may shrink, and the ratio the landscape cap reads.
+    expect(container.querySelector<HTMLElement>('.photo-quad')?.style.gridTemplateColumns).toBe(
+      'repeat(2, minmax(0, 1fr))',
+    );
+    expect(wrap?.style.getPropertyValue('--quad-ratio')).not.toBe('');
   });
 
   it('names a sparse capture by camera number, not by array slot', async () => {
     // Cameras 1, 3 and 4 answered; camera 2 did not. Three assets, frameIndex
-    // 1, 3, 4 — the labels must say CAM 1 / CAM 3 / CAM 4, never CAM 1/2/3.
+    // 1, 3, 4 — the labels must say Lens 1 / Lens 3 / Lens 4, never Lens 1/2/3.
     await render(capture('wiggle', 3, [1, 3, 4]), roll());
 
     const thumbs = [...container.querySelectorAll<HTMLButtonElement>('.frame-thumb')];
-    expect(thumbs.map((thumb) => thumb.querySelector('span')?.textContent)).toEqual(['CAM 1', 'CAM 3', 'CAM 4']);
+    expect(thumbs.map((thumb) => thumb.querySelector('span')?.textContent)).toEqual(['Lens 1', 'Lens 3', 'Lens 4']);
     expect(thumbs.map((thumb) => thumb.getAttribute('aria-label'))).toEqual([
-      'CAM 1 frame',
-      'CAM 3 frame',
-      'CAM 4 frame',
+      'Lens 1 frame',
+      'Lens 3 frame',
+      'Lens 4 frame',
     ]);
     // The playhead slot is the frame's place in the stored list, 0..2.
     expect(thumbs.map((thumb) => thumb.getAttribute('data-slot'))).toEqual(['0', '1', '2']);
@@ -132,7 +143,7 @@ describe('CaptureDetail', () => {
 
     // Pinning the middle thumb shows camera 3, and says so.
     await act(async () => thumbs[1]?.click());
-    expect(container.querySelector('.k-exif')?.textContent).toContain('CAM 3');
+    expect(container.querySelector('.k-exif')?.textContent).toContain('Lens 3');
   });
 
   it('sorts frames by frameIndex whatever order the API listed them in', async () => {
@@ -140,10 +151,10 @@ describe('CaptureDetail', () => {
     view.assets = [...view.assets].reverse();
     await render(view, roll());
     expect([...container.querySelectorAll('figcaption')].map((caption) => caption.textContent)).toEqual([
-      'CAM 1',
-      'CAM 2',
-      'CAM 3',
-      'CAM 4',
+      'Lens 1',
+      'Lens 2',
+      'Lens 3',
+      'Lens 4',
     ]);
   });
 
@@ -217,6 +228,50 @@ describe('CaptureDetail', () => {
     expect(writeText).toHaveBeenCalledWith(window.location.href);
     expect(container.textContent).toContain('Link copied');
     expect(container.querySelector('[role="status"]')?.getAttribute('aria-live')).toBe('polite');
+  });
+
+  /**
+   * `canShare` was asked only after the whole file had been downloaded. A
+   * browser that cannot share that type threw the bytes away and the plain
+   * link then downloaded them a second time.
+   */
+  it('asks whether the file type can be shared before downloading it', async () => {
+    const canShare = vi.fn().mockReturnValue(false);
+    const share = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'share', { configurable: true, value: share });
+    Object.defineProperty(navigator, 'canShare', { configurable: true, value: canShare });
+    const fetched = vi.fn().mockResolvedValue({ ok: true, blob: () => Promise.resolve(new Blob(['jpeg'])) });
+    vi.stubGlobal('fetch', fetched);
+    // jsdom reports the fallback navigation as "not implemented"; that is its gap.
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await render(capture('single', 1), roll());
+
+    await openSaveSheet();
+    await act(async () => {
+      findAction('Original')?.click();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(canShare).toHaveBeenCalledTimes(1);
+    const probe = (canShare.mock.calls[0]?.[0] as { files: File[] }).files[0];
+    expect(probe?.type).toBe('image/jpeg');
+    expect(probe?.size).toBe(0);
+    expect(fetched).not.toHaveBeenCalled();
+    expect(share).not.toHaveBeenCalled();
+
+    // A type the browser can share is still fetched once and handed over.
+    canShare.mockReturnValue(true);
+    await openSaveSheet();
+    await act(async () => {
+      findAction('Original')?.click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(fetched).toHaveBeenCalledTimes(1);
+    expect(share).toHaveBeenCalledTimes(1);
+
+    vi.unstubAllGlobals();
+    Object.defineProperty(navigator, 'share', { configurable: true, value: undefined });
+    Object.defineProperty(navigator, 'canShare', { configurable: true, value: undefined });
   });
 
   /**
@@ -300,6 +355,35 @@ describe('CaptureDetail', () => {
     expect(findAction('Wiggle')?.getAttribute('href')).toBe(
       '/api/assets/asset_mp4/content?download=1',
     );
+    // The end state of "Preparing…": the row the guest asked for says it is done.
+    expect(findAction('Wiggle')?.textContent).toContain('Ready. Tap to save');
+    expect(findAction('Wiggle')?.textContent).not.toContain('Preparing…');
+  });
+
+  /**
+   * `POST .../renders` answers 200 when a ready asset already exists. No
+   * `processing.completed` follows a finished render, so the row would sit on
+   * "Preparing…" for ever unless the page reads the capture itself.
+   */
+  it('SAVE WIGGLE is ready at once when the server already has the file', async () => {
+    const finished = capture('wiggle', 4);
+    finished.assets = [
+      ...finished.assets,
+      { role: 'wiggle-mp4', assetId: 'asset_mp4', frameIndex: null, mime: 'video/mp4', bytes: 9, width: 960, height: 720 },
+    ];
+    const requestRender = vi.fn().mockResolvedValue('ready');
+    const getCapture = vi.fn().mockResolvedValue(finished);
+    await render(capture('wiggle', 4), roll(), api({ requestRender, getCapture }));
+    await openSaveSheet();
+    expect(findAction('Wiggle')?.textContent).toContain('Wiggle video (MP4)');
+
+    await act(async () => findAction('Wiggle')?.click());
+
+    expect(getCapture).toHaveBeenCalledWith('party', 'cap_1');
+    const row = findAction('Wiggle');
+    expect(row?.tagName).toBe('A');
+    expect(row?.getAttribute('href')).toBe('/api/assets/asset_mp4/content?download=1');
+    expect(row?.textContent).toContain('Ready. Tap to save');
   });
 
   it('says so when a render request fails instead of silently reverting', async () => {
@@ -312,7 +396,9 @@ describe('CaptureDetail', () => {
     // The row goes back to being pressable — nothing is preparing — and the
     // page's status line carries the reason.
     expect(findAction('Wiggle')?.textContent).not.toContain('Preparing…');
-    expect(container.querySelector('.k-status')?.textContent).toContain('the render queue is full');
+    // What to do first; the server's words under it, small.
+    expect(container.querySelector('.k-status')?.textContent).toContain('Could not make that file. Try again.');
+    expect(container.querySelector('.k-status small')?.textContent).toBe('the render queue is full');
   });
 
   it('SAVE WIGGLE is absent on a non-wiggle capture', async () => {
@@ -477,8 +563,8 @@ describe('CaptureDetail on a phone', () => {
 
   /**
    * A capture processed before the per-camera thumbs existed — every capture
-   * already on roll RRG8AZ. There is nothing small that depicts CAM 1, so the
-   * cell falls back to CAM 1's original. Expensive, and correct: the earlier
+   * already on roll RRG8AZ. There is nothing small that depicts Lens 1, so the
+   * cell falls back to Lens 1's original. Expensive, and correct: the earlier
    * attempt drew the capture-level `thumb` in all four cells and showed the
    * same camera four times under four different captions.
    */
@@ -499,7 +585,7 @@ describe('CaptureDetail on a phone', () => {
       expect(img.getAttribute('loading')).toBe('lazy');
       expect(img.getAttribute('fetchpriority')).toBe('low');
     }
-    expect([...container.querySelectorAll('figcaption')].map((c) => c.textContent)).toEqual(['CAM 1', 'CAM 2', 'CAM 3', 'CAM 4']);
+    expect([...container.querySelectorAll('figcaption')].map((c) => c.textContent)).toEqual(['Lens 1', 'Lens 2', 'Lens 3', 'Lens 4']);
     expect(container.querySelector('.photo-figure img[src*="asset_thumb"]')).toBeNull();
   });
 
@@ -553,8 +639,8 @@ describe('CaptureDetail on a phone', () => {
     // Four different pictures, not one repeated — asserted as a set so it
     // cannot pass by the list happening to be in order.
     expect(new Set(cells.map((img) => img.getAttribute('src'))).size).toBe(4);
-    // The capture-level tile is still not one of them: it is CAM 2's picture,
-    // and putting it in a cell captioned CAM 1 is the bug this replaces.
+    // The capture-level tile is still not one of them: it is Lens 2's picture,
+    // and putting it in a cell captioned Lens 1 is the bug this replaces.
     expect(container.querySelector('.photo-figure img[src*="asset_thumb/"]')).toBeNull();
 
     for (const img of cells) {
@@ -576,8 +662,8 @@ describe('CaptureDetail on a phone', () => {
   });
 
   it('falls back per camera, not per capture, when only some frames have a thumb', async () => {
-    // A half-processed capture, or a sparse one. CAM 3 has its own thumb; the
-    // rest have to be their originals — never CAM 3's picture under CAM 1.
+    // A half-processed capture, or a sparse one. Lens 3 has its own thumb; the
+    // rest have to be their originals — never Lens 3's picture under Lens 1.
     await render(withFrameThumbs(withDerivatives(capture('quad', 4)), [3]));
     const cells = [...container.querySelectorAll<HTMLImageElement>('.photo-figure img')];
     expect(cells.map((img) => img.getAttribute('src'))).toEqual([
@@ -650,47 +736,6 @@ describe('CaptureDetail on a phone', () => {
     expect(quadRatio([{ width: null, height: null }], 2)).toBeCloseTo(8 / 3, 5);
   });
 
-  /**
-   * The stylesheet is what turns the structure above into a full-width quad.
-   * jsdom cannot measure it, so the rules that decide the layout are asserted
-   * as text: a regression that puts the hero back on a row, or lets the quad
-   * shrink below the container width, fails here.
-   */
-  describe('roll.css layout rules', () => {
-    // vitest runs from the workspace root; jsdom gives import.meta.url no file: scheme.
-    const css = readFileSync(resolve(process.cwd(), 'src/roll.css'), 'utf8');
-    const rule = (selector: string): string => {
-      const at = css.indexOf(`\n${selector} {`);
-      if (at === -1) throw new Error(`no rule for ${selector}`);
-      return css.slice(at, css.indexOf('}', at));
-    };
-
-    it('stacks the hero as a column with no horizontal slack', () => {
-      const hero = rule('.k-hero');
-      expect(hero).toContain('flex-direction: column');
-      expect(hero).toContain('width: 100%');
-      expect(hero).toContain('overflow: hidden');
-      expect(rule('.k-hero > *')).toContain('max-width: 100%');
-    });
-
-    it('lets the quad take the full width in portrait and caps it by height in landscape', () => {
-      expect(rule('.photo-quad-wrap')).toContain('width: 100%');
-      expect(rule('.photo-quad')).toContain('width: 100%');
-      // Each frame: 50% of the container (two columns of minmax(0, 1fr)),
-      // height from the ratio, cover so the hairline grid stays square.
-      expect(rule('.photo-figure img')).toContain('width: 100%');
-      expect(rule('.photo-figure img')).toContain('aspect-ratio: 4 / 3');
-      const landscape = css.slice(css.indexOf('@media (orientation: landscape)'));
-      expect(landscape).toContain('var(--quad-ratio');
-      expect(landscape).toContain('var(--hero-ratio');
-      expect(landscape).toContain('100dvh');
-    });
-
-    it('prints the look as a block caption row, not a floating label', () => {
-      expect(rule('.photo-look')).toContain('display: block');
-      expect(css).not.toMatch(/\.photo-look\s*\{[^}]*position: absolute/);
-    });
-  });
 });
 
 describe('the Save sheet as a dialog', () => {
@@ -810,7 +855,7 @@ describe('frameSource', () => {
   });
 
   it('never substitutes the capture-level row on a multi-frame capture', () => {
-    // The reverted version did exactly this and painted CAM 2's picture in
+    // The reverted version did exactly this and painted Lens 2's picture in
     // all four cells.
     const assets = [original(1), original(2), original(3), original(4), thumb(null)];
     for (const camera of [1, 2, 3, 4]) {

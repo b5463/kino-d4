@@ -940,7 +940,8 @@ describe('GET /api/host/rolls/:rollId/export/:jobId (03 §25)', () => {
       headers: bearer(roll.hostToken),
     });
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual({ status: 'queued' });
+    expect(res.json()).toMatchObject({ jobId, status: 'queued', finishedAt: null });
+    expect(res.json()).not.toHaveProperty('url');
   });
 
   it('signs a 24 h link once the ZIP is actually there, and not before', async () => {
@@ -966,7 +967,8 @@ describe('GET /api/host/rolls/:rollId/export/:jobId (03 §25)', () => {
       headers: bearer(roll.hostToken),
     });
     expect(missing.statusCode).toBe(200);
-    expect(missing.json()).toEqual({ status: 'done' });
+    expect(missing.json()).toMatchObject({ jobId, status: 'done' });
+    expect(missing.json()).not.toHaveProperty('url');
 
     const key = exportObjectKey(roll.rollId, jobId);
     expect(key).toBe(`rolls/${roll.rollId}/derived/exports/${jobId}.zip`);
@@ -1431,11 +1433,19 @@ describe('GET /api/host/rolls/:rollId/export/:jobId/content (03 §25)', () => {
     expect(body.status).toBe('done');
     // Absolute and on this API, not on S3_ENDPOINT — which in production is an
     // internal Compose hostname the host's browser cannot resolve.
-    expect(body.url).toBe(
+    const link = new URL(body.url ?? '');
+    expect(`${link.origin}${link.pathname}`).toBe(
       `${config.PUBLIC_BASE_URL.replace(/\/+$/, '')}` +
         `/api/host/rolls/${roll.rollId}/export/${jobId}/content`,
     );
     expect(body.url).not.toContain('X-Amz-Signature');
+    // The link carries its own ten-minute authorisation, so a browser download
+    // (which sends no Authorization header) can follow it. host-session.test.ts
+    // covers what the signature accepts and refuses.
+    expect(link.searchParams.get('signature')).toMatch(/^[0-9a-f]{64}$/);
+    const expires = Number(link.searchParams.get('expires'));
+    expect(expires * 1000 - Date.now()).toBeGreaterThan(9 * 60_000);
+    expect(expires * 1000 - Date.now()).toBeLessThanOrEqual(10 * 60_000 + 1_000);
   }, 30_000);
 
   it('refuses a job that has not finished, and one whose ZIP is gone', async () => {

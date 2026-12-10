@@ -19,6 +19,14 @@ import { Button, ToolbarFrame } from '@kino/design-system';
 
 const QR_PIXELS = 512;
 
+/**
+ * The QR as the camera's ROLL screen draws it: page-blue modules on a cream
+ * plate (`K_GROUND` on `K_INK`, 7.66:1), so the code on the dashboard and the
+ * code on the camera are the same picture. `--k-ground` and `--k-ink` in
+ * `theme.css`.
+ */
+export const QR_COLOURS = { dark: '#1a22e0ff', light: '#f1ece2ff' };
+
 /** `kino.acronym.sk/r/NXVJHK` — the address as a person would read it out. */
 export function spokenUrl(guestUrl: string): string {
   try {
@@ -35,7 +43,7 @@ export function QrCard({ guestUrl, slug }: { guestUrl: string; slug: string }) {
   useEffect(() => {
     let active = true;
     void import('qrcode')
-      .then(({ default: QRCode }) => QRCode.toDataURL(guestUrl, { width: QR_PIXELS, margin: 1 }))
+      .then(({ default: QRCode }) => QRCode.toDataURL(guestUrl, { width: QR_PIXELS, margin: 1, color: QR_COLOURS }))
       .then((value) => {
         if (active) setSource(value);
       })

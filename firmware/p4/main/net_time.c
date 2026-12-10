@@ -30,8 +30,10 @@ static const char *TAG = "sntp";
 #define KINO_SNTP_SERVER "pool.ntp.org"
 #endif
 
-static bool s_configured;
-static bool s_synced;
+/* Written on the tcpip thread (on_sync), the c6link task and the event task. */
+static volatile bool s_configured;
+static volatile bool s_synced;
+static volatile bool s_stop_pending; /* on_sync asks; net_time_poll() does it */
 
 static int64_t now_ms(void) { return esp_timer_get_time() / 1000; }
 
@@ -78,9 +80,11 @@ static void on_sync(struct timeval *tv) {
   if (hwv_rule_sntp(true, offered)) {
     hwv_mark_validated(HWV_C6_SNTP, "wall clock adopted from the network");
   }
-  esp_netif_sntp_deinit();
-  s_configured = false;
-  ESP_LOGI(TAG, "wall clock now from the network; SNTP stopped");
+  /* Not stopped here. This is lwIP's SNTP calling out from inside its own
+   * receive path on the tcpip thread: a deinit now frees the pcb under the
+   * code that returns into it, and that code then arms the next poll for a
+   * client that no longer exists. net_time_poll() stops it from a task. */
+  s_stop_pending = true;
 
   /* The hold is released where it was placed. net_time_sync_now() reported
    * IP_READY with CLOCK_UNTRUSTED so the UI could say why TLS was not being
@@ -94,6 +98,14 @@ static void on_sync(struct timeval *tv) {
    * IP_READY back over it. */
   net_link_clear_clock_hold(now_ms());
   klog("P4", "TLS hold cleared: clock trusted (source %s)", clock_source_str());
+}
+
+void net_time_poll(void) {
+  if (!s_stop_pending) return;
+  s_stop_pending = false;
+  esp_netif_sntp_deinit();
+  s_configured = false;
+  ESP_LOGI(TAG, "wall clock now from the network; SNTP stopped");
 }
 
 void net_time_start(void) {

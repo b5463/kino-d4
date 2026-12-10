@@ -99,6 +99,27 @@
       "when": 1788790433350,
       "tag": "0014_roll_device_upload_paused",
       "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1796816090533,
+      "tag": "0015_upload_purge_indexes",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796855939204,
+      "tag": "0016_device_token_revoked",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796930049793,
+      "tag": "0017_roll_device_removed",
+      "breakpoints": true
     }
   ]
 }

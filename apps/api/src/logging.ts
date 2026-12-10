@@ -89,7 +89,12 @@ export function redactSlug(url: string | undefined): string | undefined {
   // code reaches this with no `url` at all — and a logger that throws would take
   // out the request it was describing.
   if (url === undefined) return undefined;
-  return url.replace(/^\/api\/rolls\/[^/?#]+/, `/api/rolls/${REDACTION_CENSOR}`);
+  return (
+    url
+      .replace(/^\/api\/rolls\/[^/?#]+/, `/api/rolls/${REDACTION_CENSOR}`)
+      // The signed export download link: the signature is the credential.
+      .replace(/([?&]signature=)[^&#]*/, `$1${REDACTION_CENSOR}`)
+  );
 }
 
 /**

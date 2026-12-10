@@ -50,9 +50,11 @@ export function GuestBar({
         <img className="k-mark" src={kinoRoll} alt="KINO Roll" />
         <span className="k-sep" aria-hidden="true" />
         <span className="k-roll-name">{name}</span>
-        <span className="k-count">
+        {/* `012 PHOTOS`. It was `012 FR`, a camera's frame-counter suffix that
+            guests read as a French language switch; the unit is the word now. */}
+        <span className="k-count" role="img" aria-label={`${String(count)} ${count === 1 ? 'photo' : 'photos'}`}>
           {frameCount(count)}
-          <em>FR</em>
+          <em>{count === 1 ? 'PHOTO' : 'PHOTOS'}</em>
         </span>
       </div>
       {children}
@@ -69,7 +71,7 @@ export function SiteFooter({ count }: { count?: number }) {
   return (
     <footer className="k-end">
       <i aria-hidden="true" />
-      End of roll{count === undefined ? '' : ` · ${String(count)} ${count === 1 ? 'frame' : 'frames'}`}
+      End of roll{count === undefined ? '' : ` · ${String(count)} ${count === 1 ? 'photo' : 'photos'}`}
     </footer>
   );
 }

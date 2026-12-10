@@ -20,4 +20,9 @@ describe('kdpLoopToMediaLoop', () => {
     expect(kdpLoopToMediaLoop('boomerang')).toBe('bounce');
     expect(kdpLoopToMediaLoop(3)).toBe('bounce');
   });
+
+  it('does not take an inherited key for a loop mode', () => {
+    expect(kdpLoopToMediaLoop('constructor')).toBe('bounce');
+    expect(kdpLoopToMediaLoop('toString')).toBe('bounce');
+  });
 });

@@ -1,5 +1,7 @@
-import { Panel, StatusLamp, type StatusLampState } from '@kino/design-system';
+import { useState } from 'react';
+import { Button, Panel, StatusLamp, type StatusLampState } from '@kino/design-system';
 import type { HostCameraView } from '../../api/hostClient';
+import { Confirm } from './Confirm';
 
 /**
  * The camera, in the camera's own words.
@@ -44,7 +46,9 @@ export type CameraWord =
   | 'OFFLINE'
   | 'KINO NOT ANSWERING'
   | 'UPLOAD PAUSED'
-  | 'NOT REPORTING';
+  | 'NOT REPORTING'
+  | 'REMOVED'
+  | 'STOPPED';
 
 export interface CameraReport {
   word: CameraWord;
@@ -86,13 +90,40 @@ export function cameraReport(camera: HostCameraView, now: number = Date.now()): 
   const silent = camera.pending === null && camera.uploading === null;
   const queue = silent ? '' : waiting + inFlight === 0 ? 'All uploaded' : `${String(waiting)} waiting to upload`;
 
+  // The host removed it from this roll. Nothing it last said matters: the
+  // server refuses it on this roll until the host allows it again.
+  if (camera.removed === true) {
+    return {
+      word: 'REMOVED',
+      lamp: 'off',
+      queue: '',
+      line2: '',
+      note: 'Removed from this roll. It cannot upload to this roll. Other rolls it is on are not affected. Photos on its card stay there. The roll code does not bring it back; press Allow camera again.',
+      seen: camera.lastSeenAt === null ? 'never' : relativeTime(camera.lastSeenAt, now),
+      alarm: false,
+    };
+  }
+
+  // The operator stopped it in KINO Studio. A host cannot undo that.
+  if (camera.tokenRevoked === true) {
+    return {
+      word: 'STOPPED',
+      lamp: 'off',
+      queue: '',
+      line2: '',
+      note: 'Stopped in KINO Studio. It cannot upload to any roll. Photos on its card stay there. To use it again, set Roll up on it again in KINO Studio.',
+      seen: camera.lastSeenAt === null ? 'never' : relativeTime(camera.lastSeenAt, now),
+      alarm: false,
+    };
+  }
+
   if (camera.lastSeenAt === null) {
     return {
       word: 'NOT REPORTING',
       lamp: 'off',
       queue: '',
       line2: '',
-      note: 'This camera has never sent a status. Firmware this old does not report at all — it may be uploading perfectly well.',
+      note: 'This camera does not report how it is doing. It may still be uploading: watch for new photos on this page.',
       seen: 'never',
       alarm: false,
     };
@@ -140,7 +171,7 @@ export function cameraReport(camera: HostCameraView, now: number = Date.now()): 
       lamp: 'err',
       queue,
       line2: 'Saved safely on camera',
-      note: 'Check the roll in Studio. The camera stopped its own queue because this server refused its upload credential, and nothing will upload until that is fixed. Waiting will not clear it.',
+      note: 'Check the roll in Studio. The roll refused this camera, so nothing uploads until it is set up again. Photos stay safe on the camera meanwhile. Waiting will not clear it.',
       seen,
       alarm: true,
     };
@@ -152,7 +183,7 @@ export function cameraReport(camera: HostCameraView, now: number = Date.now()): 
       lamp: 'err',
       queue,
       line2: 'Saved safely on camera',
-      note: 'Wi-Fi is up. They go when KINO answers.',
+      note: 'The camera has Wi-Fi but cannot reach the roll. Photos are safe on the camera and upload when it is back. Nothing to do.',
       seen,
       alarm: true,
     };
@@ -180,7 +211,7 @@ export function cameraReport(camera: HostCameraView, now: number = Date.now()): 
     note:
       waiting + inFlight === 0
         ? 'Everything the camera has shot is here.'
-        : 'Photographs are leaving the camera.',
+        : 'Photos are leaving the camera.',
     seen,
     alarm: false,
   };
@@ -212,7 +243,14 @@ const ALARM_SEVERITY: Record<CameraWord, number> = {
   OFFLINE: 2,
   'NOT REPORTING': 3,
   ONLINE: 4,
+  REMOVED: 5,
+  STOPPED: 5,
 };
+
+/** Removed from this roll, or stopped in Studio: either way it uploads nothing here. */
+function isOut(camera: HostCameraView): boolean {
+  return camera.removed === true || camera.tokenRevoked === true;
+}
 
 export function worstCamera(
   cameras: HostCameraView[],
@@ -227,7 +265,11 @@ export function worstCamera(
     // An alarming camera is ranked by how bad it is; everything else is ranked
     // by how recently it spoke, so the two orderings never mix.
     const alarm = report.alarm ? ALARM_SEVERITY[report.word] : Number.POSITIVE_INFINITY;
-    const seen = camera.lastSeenAt === null ? Number.NEGATIVE_INFINITY : new Date(camera.lastSeenAt).getTime();
+    // A removed camera never speaks for the roll while another one is on it.
+    const seen =
+      camera.lastSeenAt === null || isOut(camera)
+        ? Number.NEGATIVE_INFINITY
+        : new Date(camera.lastSeenAt).getTime();
 
     if (best === null || alarm < bestAlarm || (alarm === bestAlarm && seen > bestSeen)) {
       best = camera;
@@ -238,9 +280,36 @@ export function worstCamera(
   return best;
 }
 
-function CameraRow({ camera, now }: { camera: HostCameraView; now: number }) {
+function CameraRow({
+  camera,
+  now,
+  busy,
+  onRemove,
+  onAllow,
+}: {
+  camera: HostCameraView;
+  now: number;
+  busy: boolean;
+  onRemove?: (camera: HostCameraView) => Promise<void>;
+  onAllow?: (camera: HostCameraView) => Promise<void>;
+}) {
   const report = cameraReport(camera, now);
   const failed = camera.failed ?? 0;
+  const [asking, setAsking] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const [error, setError] = useState('');
+  const allow = (): void => {
+    if (onAllow === undefined) return;
+    setRemoving(true);
+    setError('');
+    onAllow(camera)
+      .catch((caught: unknown) =>
+        setError(
+          `The camera is still removed from this roll. Try again. (${caught instanceof Error ? caught.message : String(caught)})`,
+        ),
+      )
+      .finally(() => setRemoving(false));
+  };
   return (
     <li className="host-camera" data-word={report.word}>
       <div className="host-camera-head">
@@ -252,16 +321,60 @@ function CameraRow({ camera, now }: { camera: HostCameraView; now: number }) {
           bar a screen below carries a "Failed to process" count from the
           captures table, and the two are different numbers about different
           things — see `stuckItems`. */}
-      {failed > 0 ? (
+      {failed > 0 && !isOut(camera) ? (
         <div className="host-camera-failed">
-          Gave up sending {String(failed)} {failed === 1 ? 'photograph' : 'photographs'}
+          {String(failed)} {failed === 1 ? 'photo' : 'photos'} did not upload. Safe on the
+          camera&#39;s card.
         </div>
       ) : null}
       <p className="host-camera-note">{report.note}</p>
       <div className="host-camera-foot">
-        Last status {report.seen}
-        {camera.firmware === null ? '' : ` · firmware ${camera.firmware}`}
+        Last heard from {report.seen}
+        {camera.firmware === null ? '' : ` · software ${camera.firmware}`}
       </div>
+      {camera.removed === true && onAllow !== undefined ? (
+        <div className="host-camera-remove">
+          <Button size="sm" disabled={busy || removing} onClick={allow}>
+            Allow camera again
+          </Button>
+          {error === '' ? null : <p className="roll-alert" role="alert">{error}</p>}
+        </div>
+      ) : null}
+      {onRemove === undefined || isOut(camera) ? null : (
+        <div className="host-camera-remove">
+          <Confirm
+            open={asking}
+            title={`Remove camera ${camera.serial} from this roll`}
+            body={
+              <>
+                Remove {camera.serial} from this roll? It stops uploading to this roll at once.
+                Other rolls it is on are not affected. Photos already here stay. Photos still on
+                the camera stay on its card. The roll code does not bring it back; to let it
+                upload here again, press Allow camera again.
+              </>
+            }
+            confirmLabel="Remove from this roll"
+            openLabel="Remove camera…"
+            size="sm"
+            busy={busy || removing}
+            onOpen={() => setAsking(true)}
+            onCancel={() => setAsking(false)}
+            onConfirm={() => {
+              setRemoving(true);
+              setError('');
+              onRemove(camera)
+                .then(() => setAsking(false))
+                .catch((caught: unknown) =>
+                  setError(
+                    `The camera was not removed. It can still upload. Try again. (${caught instanceof Error ? caught.message : String(caught)})`,
+                  ),
+                )
+                .finally(() => setRemoving(false));
+            }}
+          />
+          {error === '' ? null : <p className="roll-alert" role="alert">{error}</p>}
+        </div>
+      )}
     </li>
   );
 }
@@ -269,23 +382,38 @@ function CameraRow({ camera, now }: { camera: HostCameraView; now: number }) {
 export function CameraPanel({
   cameras,
   now = Date.now(),
+  busy = false,
+  onRemove,
+  onAllow,
 }: {
   cameras: HostCameraView[] | undefined;
   now?: number;
+  busy?: boolean;
+  /** Removes the camera from this roll only. Absent: the list is read-only. */
+  onRemove?: (camera: HostCameraView) => Promise<void>;
+  /** Lets a camera removed from this roll upload to it again. */
+  onAllow?: (camera: HostCameraView) => Promise<void>;
 }) {
   return (
     <Panel title={cameras !== undefined && cameras.length > 1 ? 'Cameras' : 'Camera'}>
       {cameras === undefined ? (
         // The field is not in the reply at all: an older API, not an empty roll.
-        <p className="host-quiet">This Roll server does not report camera status.</p>
+        <p className="host-quiet">Camera state is not shown here. New photos on this page mean it is uploading.</p>
       ) : cameras.length === 0 ? (
         <p className="host-quiet">
-          No camera has joined this roll yet. Type the code on the camera to join it.
+          No camera has joined this roll yet. Type the roll code in KINO Studio to join one.
         </p>
       ) : (
         <ul className="host-cameras">
           {cameras.map((camera) => (
-            <CameraRow key={camera.deviceId} camera={camera} now={now} />
+            <CameraRow
+              key={camera.deviceId}
+              camera={camera}
+              now={now}
+              busy={busy}
+              onRemove={onRemove}
+              onAllow={onAllow}
+            />
           ))}
         </ul>
       )}

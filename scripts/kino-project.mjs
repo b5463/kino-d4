@@ -150,10 +150,14 @@ function issueNode(issueNumber) {
   return issue;
 }
 
-function addIssue(project, issueNumber) {
-  const existing = projectItems().find(
+function findIssue(issueNumber) {
+  return projectItems().find(
     (item) => item.content?.__typename === 'Issue' && item.content.number === issueNumber,
   );
+}
+
+function addIssue(project, issueNumber) {
+  const existing = findIssue(issueNumber);
   if (existing) return existing;
 
   const issue = issueNode(issueNumber);
@@ -242,27 +246,38 @@ function main() {
   if (command === 'help' || command === '--help' || command === '-h') return usage();
   if (command === 'list') return listItems();
 
-  const number = issueNumber(issueArgument);
-  const project = projectMeta();
-  const item = addIssue(project, number);
-
+  // Everything is checked before the board is written to: the command, the
+  // flags, and each option name. An item added first and rejected afterwards
+  // stays on the board with no fields.
+  let values;
   if (command === 'add') {
-    const values = { Status: 'Todo', ...parseFlags(tokens) };
+    values = { Status: 'Todo', ...parseFlags(tokens) };
     for (const required of ['Priority', 'Area', 'Target']) {
       if (!values[required]) throw new Error(`add requires --${required.toLowerCase()}.`);
     }
-    setFields(project, item, values);
   } else if (command === 'set') {
-    const values = parseFlags(tokens);
+    values = parseFlags(tokens);
     if (Object.keys(values).length === 0) throw new Error('set requires at least one field.');
-    setFields(project, item, values);
   } else if (command === 'start') {
-    setFields(project, item, { Status: 'In Progress' });
+    values = { Status: 'In Progress' };
   } else if (command === 'done') {
-    setFields(project, item, { Status: 'Done' });
+    values = { Status: 'Done' };
   } else {
     throw new Error(`Unknown command: ${command}`);
   }
+
+  const number = issueNumber(issueArgument);
+  const project = projectMeta();
+  for (const [fieldName, option] of Object.entries(values)) selectField(project, fieldName, option);
+
+  // Only `add` puts an issue on the board.
+  const item = command === 'add' ? addIssue(project, number) : findIssue(number);
+  if (!item) {
+    throw new Error(
+      `#${number} is not on the board. Add it: npm run project -- add ${number} --priority <P0-P3> --area <Area> --target <Target>`,
+    );
+  }
+  setFields(project, item, values);
 
   console.log(`#${number}: ${item.content.title}`);
   console.log(PROJECT_URL);

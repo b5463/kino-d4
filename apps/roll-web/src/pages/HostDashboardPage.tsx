@@ -1,83 +1,119 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import {
-  clearHostToken,
-  consumeHostToken,
-  createHostApi,
-  isHostTokenRemembered,
-  rememberHostToken,
-  storeHostToken,
-} from '../api/hostClient';
-import { HostDashboard } from './HostDashboard';
+/** Route `/host`: signs this browser in as a roll's host. The dashboard it shows is `HostDashboardView`. */
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { ApiError } from '../api/client';
+import { createHostApi, type HostApi } from '../api/hostClient';
+import { browserHostGate, hostTokenFromInput, type HostGate } from '../api/hostSession';
+import { useHostThemeColor } from '../hooks/useHostThemeColor';
+import { HostDashboard } from './HostDashboardView';
 import { Button, Panel } from '@kino/design-system';
-import kinoRoll from '../assets/kino-roll-dark.png';
+import kinoRoll from '../assets/kino-roll-light.png';
 import '../host.css';
 
-/**
- * The `/host` surface is deliberately light — pale blue-grey page, white
- * panels — while the guest image browser is near-black, and the document's one
- * `theme-color` is the guest's. On a phone that painted a black status bar over
- * a pale page. The manifest belongs to the guest app; this route sets its own
- * colour at runtime and puts the tag back the way it found it on the way out.
- */
-const HOST_THEME_COLOR = '#e9edf2';
+type Phase = 'checking' | 'signed-out' | 'signed-in';
 
-function useHostThemeColor(): void {
-  useEffect(() => {
-    /**
-     * A tag of our own at the head of `<head>`, rather than an edit to the one
-     * already there. The document's `theme-color` belongs to the guest app and
-     * is rewritten from the manifest by `vite-plugin-pwa` — an edit to it gets
-     * overwritten. A browser honours the FIRST applicable `theme-color`, so
-     * prepending wins without touching anybody else's tag, and removing it on
-     * the way out leaves the guest colour exactly as it was.
-     */
-    const tag = document.createElement('meta');
-    tag.name = 'theme-color';
-    tag.content = HOST_THEME_COLOR;
-    tag.dataset.surface = 'host';
-    document.head.prepend(tag);
+const REFUSED = 'That host link is not accepted. It may have been replaced. Ask whoever replaced it for the new one.';
+const UNREACHABLE = 'The server did not answer. Check this device is online, then try again.';
 
-    /**
-     * And held there. The PWA layer rewrites the first `theme-color` in the
-     * document from the manifest after startup — measured in dev: the tag
-     * came back as the guest blue a moment after mount. Re-asserting is two
-     * lines; guessing at the plugin's timing is not.
-     */
-    const keep = new MutationObserver(() => {
-      if (tag.content !== HOST_THEME_COLOR) tag.content = HOST_THEME_COLOR;
-    });
-    keep.observe(tag, { attributes: true, attributeFilter: ['content'] });
-
-    return () => {
-      keep.disconnect();
-      tag.remove();
-    };
-  }, []);
+function signInError(caught: unknown): string {
+  if (caught instanceof ApiError && (caught.status === 401 || caught.status === 403)) return REFUSED;
+  if (caught instanceof ApiError && caught.status === 429) {
+    return 'Too many tries from this network. Wait a minute, then try again.';
+  }
+  return UNREACHABLE;
 }
 
-export function HostDashboardPage() {
-  const [token, setToken] = useState(() => consumeHostToken());
-  const [remembered, setRemembered] = useState(() => isHostTokenRemembered());
+export interface HostDashboardPageProps {
+  /** Sign-in and sign-out. Replaced in tests. */
+  gate?: HostGate;
+  api?: HostApi;
+}
+
+export function HostDashboardPage({ gate = browserHostGate, api: givenApi }: HostDashboardPageProps = {}) {
+  const [phase, setPhase] = useState<Phase>('checking');
+  /**
+   * The token, only for a page load that arrived with it (a fresh link, or a
+   * paste). It lets the host copy the link somewhere durable. A page load that
+   * found the cookie has no token and cannot show the link.
+   */
+  const [linkToken, setLinkToken] = useState<string | null>(null);
+  const [keep, setKeep] = useState(true);
   const [error, setError] = useState('');
-  const api = useMemo(() => (token === null ? null : createHostApi(token)), [token]);
+  const [busy, setBusy] = useState(false);
+  const api = useMemo(() => givenApi ?? createHostApi(), [givenApi]);
   useHostThemeColor();
 
-  const signOut = (): void => {
-    clearHostToken();
-    setRemembered(false);
-    setToken(null);
+  const signIn = useCallback(
+    async (token: string, keepSignedIn: boolean): Promise<void> => {
+      setBusy(true);
+      try {
+        const session = await gate.signIn(token, keepSignedIn);
+        setKeep(session.session?.keepSignedIn ?? keepSignedIn);
+        setLinkToken(token);
+        setError('');
+        setPhase('signed-in');
+      } catch (caught) {
+        setError(signInError(caught));
+        setPhase('signed-out');
+      } finally {
+        setBusy(false);
+      }
+    },
+    [gate],
+  );
+
+  const check = useCallback((): void => {
+    setPhase('checking');
     setError('');
+    const taken = gate.take();
+    if (taken !== null) {
+      void signIn(taken.token, taken.keepSignedIn);
+      return;
+    }
+    gate
+      .read()
+      .then((session) => {
+        if (session === null) {
+          setPhase('signed-out');
+          return;
+        }
+        setKeep(session.session?.keepSignedIn ?? false);
+        setPhase('signed-in');
+      })
+      .catch(() => {
+        setError(UNREACHABLE);
+        setPhase('signed-out');
+      });
+  }, [gate, signIn]);
+
+  // Once per mount. `take()` empties what it reads, so a second run (React's
+  // development double-invoke) would find nothing and race the sign-in.
+  const started = useRef(false);
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    check();
+  }, [check]);
+
+  const signOut = (): void => {
+    setLinkToken(null);
+    setPhase('signed-out');
+    setError('');
+    // The cookie is cleared by the server's answer. If that request fails the
+    // page says so: a host on a borrowed machine must know they are still in.
+    gate.signOut().catch(() => {
+      setError('Sign-out did not reach the server. You may still be signed in on this device. Try again.');
+    });
   };
 
-  if (api !== null && token !== null) {
+  if (phase === 'signed-in') {
     return (
       <HostDashboard
         api={api}
-        token={token}
-        remembered={remembered}
+        token={linkToken ?? undefined}
+        remembered={keep}
         onRemember={(value) => {
-          rememberHostToken(token, value);
-          setRemembered(value);
+          setKeep(value);
+          api.setKeepSignedIn(value).catch(() => setKeep(!value));
         }}
         onSignOut={signOut}
       />
@@ -87,45 +123,48 @@ export function HostDashboardPage() {
   return (
     <main className="roll-shell roll-shell--narrow">
       <div className="roll-brand"><img src={kinoRoll} alt="KINO Roll" /> · HOST</div>
-      {/* The panel's own title band is the heading. This used to carry both a
-          band reading PRIVATE DASHBOARD and an <h1> reading "Host dashboard"
-          one line below it, which is the same thing said twice at two sizes. */}
       <Panel title="Host dashboard">
-        <p>Open the private host link supplied when this Roll was created, or paste its host token.</p>
-        {/* A rejected token used to do nothing whatsoever: the button
-            appeared to work and the page never moved or explained itself. */}
-        <form onSubmit={(event: FormEvent<HTMLFormElement>) => {
-          event.preventDefault();
-          const form = new FormData(event.currentTarget);
-          const next = String(form.get('token') ?? '');
-          const keep = form.get('remember') === 'on';
-          if (storeHostToken(next)) {
-            rememberHostToken(next.trim(), keep);
-            setRemembered(keep);
-            setError('');
-            setToken(next.trim());
-            return;
-          }
-          setError('That does not look like a host token. Open the private host link from when the Roll was created, or paste the token from it.');
-        }}>
-          <div className="host-field">
-            <label htmlFor="host-token">Host token</label>
-            <input id="host-token" name="token" type="password" autoComplete="off" required />
-            <p className="host-hint">Starts with hrt_. It is the part of the host link after the #.</p>
-          </div>
-          <p className="host-check">
-            <label>
-              <input id="host-remember" name="remember" type="checkbox" />
-              Keep me signed in on this device
-            </label>
-          </p>
-          <Button variant="primary" type="submit">Open dashboard</Button>
-        </form>
-        <p className="host-hint">
-          There is one host link per Roll and it cannot be re-issued. Left unticked, this tab
-          forgets the token when you close it.
-        </p>
+        {phase === 'checking' ? (
+          <p role="status">Signing in…</p>
+        ) : (
+          <>
+            <p>Paste your host link.</p>
+            <form onSubmit={(event: FormEvent<HTMLFormElement>) => {
+              event.preventDefault();
+              const form = new FormData(event.currentTarget);
+              // The whole link or the bare token: a host has the link.
+              const next = hostTokenFromInput(String(form.get('token') ?? ''));
+              if (next === null) {
+                setError('That is not a host link. Paste the whole link you saved when the roll was made.');
+                return;
+              }
+              void signIn(next, form.get('remember') === 'on');
+            }}>
+              <div className="host-field">
+                <label htmlFor="host-token">Host link</label>
+                <input id="host-token" name="token" type="password" autoComplete="off" required />
+                <p className="host-hint">The link you saved when the roll was made. Paste all of it.</p>
+              </div>
+              <p className="host-check">
+                <label>
+                  <input id="host-remember" name="remember" type="checkbox" defaultChecked />
+                  Keep me signed in on this device
+                </label>
+              </p>
+              <Button variant="primary" type="submit" disabled={busy}>Open dashboard</Button>
+            </form>
+            <p className="host-hint">
+              Signed in for 30 days on this device. Untick it on a borrowed machine: closing the
+              browser then signs you out.
+            </p>
+            <p className="host-hint">
+              No roll yet? <a href="/host/new">Start a roll</a>. Lost the link? Anyone still signed
+              in as host can replace it under Roll setup.
+            </p>
+          </>
+        )}
         {error === '' ? null : <p className="roll-alert" role="alert">{error}</p>}
+        {phase === 'signed-out' && error === UNREACHABLE ? <Button onClick={check}>Try again</Button> : null}
       </Panel>
     </main>
   );

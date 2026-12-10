@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "cam_link.h"
+#include "capture.h"
 #include "config_store.h"
 #include "driver/jpeg_decode.h"
 #include "esp_heap_caps.h"
@@ -346,8 +347,9 @@ bool viewfinder_hold(uint32_t timeout_ms) {
   return was;
 }
 
-void viewfinder_release(bool was_running) {
-  (void)was_running; /* The UI's wish was never overwritten, so nothing to put back. */
+void viewfinder_release(void) {
+  /* The UI's wish (s_want_run) is never overwritten by a hold, so nothing to
+   * put back. */
   /*
    * Decrement first, then repair, because the obvious guard is a bug.
    *
@@ -789,11 +791,24 @@ static void camera_task(void *arg) {
       if (lost_since_us == 0) lost_since_us = now;
       if (now - lost_since_us > (int64_t)VF_LOST_CYCLE_MS * 1000 &&
           now - s_last_bank_cycle_us > (int64_t)VF_CYCLE_HOLDOFF_MS * 1000) {
-        s_last_bank_cycle_us = now;
-        lost_since_us = now;
-        klog("P4", "cam%d silent %d s after being live; cycling the camera bank", cam + 1,
-             VF_LOST_CYCLE_MS / 1000);
-        power_cam_bank_cycle();
+        /* This task has already dropped s_pumping, so viewfinder_hold() reads
+         * the finder as idle. The cycle takes the rail off for 1.5 s and the
+         * UART drivers with it: under the capture lock, so a press or a bench
+         * in that time is refused as busy instead of running against a dark
+         * bank. A node update does not take the capture lock; it holds the
+         * finder, and vf_may_run() is what keeps the cycle off it. Busy now,
+         * or held since the pump: leave the timers alone and ask again on the
+         * next failed pump. */
+        if (capture_lock(0)) {
+          if (vf_may_run()) {
+            s_last_bank_cycle_us = now;
+            lost_since_us = now;
+            klog("P4", "cam%d silent %d s after being live; cycling the camera bank", cam + 1,
+                 VF_LOST_CYCLE_MS / 1000);
+            power_cam_bank_cycle();
+          }
+          capture_unlock();
+        }
       }
     }
     if (!ok) {
@@ -939,8 +954,8 @@ esp_err_t viewfinder_init(void) {
      * Pinned to CPU1, away from the link ISRs (#158).
      *
      * camlink_init() runs from app_main on CPU0, so that core owns the four
-     * UART interrupts, and the UART FIFO is 128 bytes - 1.39 ms of wire at
-     * 921600. jpeg_decoder_process() syncs the cache over the staging JPEG
+     * UART interrupts, and the link ISR has 96 bytes of FIFO in hand - 1.04 ms at
+     * 921600 baud, 0.19 ms at 5 Mbaud. jpeg_decoder_process() syncs the cache over the staging JPEG
      * and the 153 KB tile, and esp_cache_msync does that inside a critical
      * section: interrupts off on the running core for a millisecond or two.
      * With one camera that decode only ever landed on its own idle link. With

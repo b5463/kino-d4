@@ -23,7 +23,12 @@ interface CatalogManifestResponse {
   downloads: Record<string, string>;
 }
 
-export type CatalogResult<T> = { ok: true; value: T } | { ok: false; error: string };
+/** `error` is the line for the operator; `detail` is the raw cause, shown small. */
+export type CatalogResult<T> = { ok: true; value: T } | { ok: false; error: string; detail?: string };
+
+/** A check that never got a usable answer: HTTP error or no network. */
+export const UPDATE_SERVER_UNREACHABLE =
+  "Couldn't reach the update server. Check this computer's internet and try again.";
 
 function endpoint(baseUrl: string, path: string): string {
   return `${baseUrl.replace(/\/$/, '')}${path}`;
@@ -56,7 +61,11 @@ export async function listFirmwareReleases(
     const response = await fetch(endpoint(baseUrl, `/api/firmware/releases?${query}`));
     const body = await readJson(response);
     if (!response.ok) {
-      return { ok: false, error: serverError(body, `Firmware catalog returned ${response.status}`) };
+      return {
+        ok: false,
+        error: UPDATE_SERVER_UNREACHABLE,
+        detail: serverError(body, `Firmware catalog returned ${response.status}`),
+      };
     }
     if (
       typeof body !== 'object' ||
@@ -96,10 +105,11 @@ export async function listFirmwareReleases(
       });
     }
     return { ok: true, value: items };
-  } catch {
+  } catch (err) {
     return {
       ok: false,
-      error: 'Firmware catalog is offline. A loaded local package is still available.',
+      error: UPDATE_SERVER_UNREACHABLE,
+      detail: `No answer from the firmware catalog (${err instanceof Error ? err.message : String(err)}). A loaded package still works.`,
     };
   }
 }

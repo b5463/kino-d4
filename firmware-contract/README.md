@@ -21,11 +21,11 @@ The prose here can rot. These files cannot — they are compiled, tested and shi
 | Framing | `packages/kdp/src/protocol/packet.ts` | Encoder, decoder, `MAX_PAYLOAD` |
 | CRC | `packages/kdp/src/protocol/crc32.ts` | CRC-32 implementation |
 | Command / event / flag values | `packages/kdp/src/protocol/commands.ts` | `Cmd`, `Evt`, `FrameFlags`, `PROTOCOL_VERSION` |
-| Wire payload types | `packages/kdp/src/protocol/types.ts` | TypeScript interfaces for command payloads |
+| Wire payload types | `packages/kdp/src/protocol/types/` (re-exported by `types.ts`) | TypeScript interfaces for command payloads |
 | Client semantics | `packages/kdp/src/protocol/KinoProtocolClient.ts` | Handshake, timeouts, event routing, job lifecycle |
 | Timing vocabulary | `packages/kdp/src/protocol/timing.ts` | The three skew metrics and their grading bands |
 | Portable document schemas | `packages/schemas/src/*.ts` | `kino.*` zod schemas, versions, migrations |
-| Reference device | `packages/test-fixtures/src/MockKinoDevice.ts` | A working device-side implementation of everything below |
+| Reference device | `packages/test-fixtures/src/MockKinoDevice.ts`, command handlers in `packages/test-fixtures/src/mock/` | A working device-side implementation of everything below. [`packages/test-fixtures/README.md`](../packages/test-fixtures/README.md) maps each file to the commands it answers |
 
 **If a payload shape appears in this contract but not in `types.ts`, it is marked "reference mock
 only".** That means the shape is what `MockKinoDevice` produces and what Studio consumes today, but
@@ -297,14 +297,17 @@ pulse is timed and logged. **The camera nodes do not arm on that edge.** They ex
 `NL_CMD_CAPTURE` arrives over their own UART, exactly as they did before the wire was driven.
 
 The pulse exists so the trace is proven and the node-side arm becomes a node change alone. Until it
-does, the four frames of a capture are separated by however long it takes to wake four workers and
-put four commands on four UARTs. `kino.capture.timing` reports that figure as `dispatchSpreadUs`,
+does, the four commands of a capture are separated by however long it takes to wake four workers
+and put them on four UARTs: 161 µs median, 443 µs max over 100 shutters on unit KD4-D121BC
+(0.4.30, 2026-09-03). `kino.capture.timing` reports that figure as `dispatchSpreadUs`,
 under its own name, and reports all three of `gpioTriggerSkewUs`, `vsyncPhaseSkewUs` and
 `effectiveExposureSkewUs` as `null` with an `unavailableReason`.
 
 Dispatch spread is not exposure skew and must never be presented as it: the sensors free-run with a
 rolling shutter, so when a command arrived says nothing certain about when light was integrated (04
-§14). `CAMERA_CAPTURE` with `action: "timing-test"` is refused with `UNSUPPORTED_COMMAND` rather than
+§14). The four frames are separated by each sensor's own frame phase: frame-start spread
+measured 46.6 ms median, 109.7 ms max on the same run, 20.8 ms median with whole-frame slips
+removed (`firmware/HARDWARE_VALIDATION.md`, "Synchronization targets"). `CAMERA_CAPTURE` with `action: "timing-test"` is refused with `UNSUPPORTED_COMMAND` rather than
 answered, and `GET_CAPABILITIES` reports `vsyncTelemetry: false`.
 
 `SYNC_OUT` is its own net (`GPIO32`, JP1 pin 19, in
@@ -353,7 +356,9 @@ So the timestamp always travels with its source. `HELLO` gained two optional add
 Firmware refuses a host time outside 2020–2100, which is what a seconds-for-milliseconds mix-up
 looks like, and only persists a time it was actually given.
 
-### D15 — `TargetId` gained `c6`, and `FW_QUERY` is implemented without the rest of `FW_*`
+<a id="d15--targetid-gained-c6-and-fw_query-is-implemented-without-the-rest-of-fw_"></a>
+
+### D15 — `TargetId` gained `c6`, and `FW_QUERY` came before the rest of `FW_*`
 
 Two changes, one cause: the D4 carries a sixth firmware image and the version model could not name
 it.
@@ -364,17 +369,18 @@ to be reportable "alongside the P4 and nodes". So `TargetId` is now `CamId | 'p4
 `ALL_TARGETS` has six members. Purely additive: nothing reads a specific target by position, and
 `ALL_TARGETS` had no consumers outside its own declaration.
 
-`FW_QUERY (0x60)` is now implemented. Every other command in the group —
-`FW_BEGIN`/`CHUNK`/`END`/`ABORT`/`STATUS`/`ROLLBACK` — still returns `UNSUPPORTED_COMMAND`, because
-the shipped units still run the single `factory` slot. Since firmware 0.4.9
+`FW_QUERY (0x60)` came first. Until firmware 0.4.58 every other command in the group —
+`FW_BEGIN`/`CHUNK`/`END`/`ABORT`/`STATUS`/`ROLLBACK` — returned `UNSUPPORTED_COMMAND`, because
+the shipped units ran the single `factory` slot; the transfer path now exists (below), and only
+`FW_ROLLBACK` is still refused (D17). Since firmware 0.4.9
 the repository carries `firmware/p4/partitions.csv` (issue #143): two 3072 KB
 OTA slots (`ota_0` at 0x10000, where `factory` was, so older images still
 flash there), `otadata`, a 256 KB NVS and a coredump partition — flashing it
 erases NVS and is a bench decision, so a unit is on the new table only when
-its `HARDWARE_VALIDATION.md` session says so. The FW_* transfer path now has
-a real slot to land in once that flash happens. That split is deliberate: a
-query is not an update path, `GET_CAPABILITIES` advertises no update capability, and version
-discovery is useful long before an update mechanism exists.
+its `HARDWARE_VALIDATION.md` session says so. That gave the FW_* transfer path
+a real slot to land in. Shipping the query first was deliberate: a
+query is not an update path, and version discovery was useful long before an update mechanism
+existed.
 
 Two conventions this establishes for the response:
 
@@ -413,7 +419,8 @@ were written against. What the D4-V1 does differently from the reference device:
   `rebooting` until its `HELLO` returns the version named at `BEGIN` (`ready`), and after 40 s of
   silence cycles the camera bank once so the node's bootloader can roll back; 95 s is `error`.
 - Both images boot with rollback armed (`CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE`). The P4 confirms
-  itself once the panel and the host link are up; a node confirms itself when it answers its first
+  itself on the first host `HELLO` it answers, or 45 s after boot once the panel has drawn a frame
+  (45 s alone when the panel never came up); a node confirms itself when it answers its first
   `HELLO`. An image that never gets there is rolled back on the next reset.
 - `GET_CAPABILITIES` now reports `xiaoProxyUpdate: true` and, additively, `firmwareUpdate: true`.
 - A node still on the single-app partition table has no slot to write and refuses `BEGIN` with
@@ -489,7 +496,7 @@ It is a blocking edge counter, not the async job the contract once described —
 see [`commands.md`](commands.md#sync_bench--0x46). `STORAGE_BENCH` (`0x4c`) is
 dispatched too.
 
-Every family above is on `firmware/FIRMWARE_ROADMAP.md`. None is an accidental
+Every family above is on `firmware/docs/history/FIRMWARE_ROADMAP.md`. None is an accidental
 omission, and none is a protocol disagreement — the wire contract is agreed,
 the behaviour is simply not built yet.
 
@@ -689,6 +696,26 @@ register held at the exposure — the node's echo when `NL_CMD_SENSOR` still own
 it, otherwise the quality this capture's own command sent, after the node's
 5..63 clamp.
 
+**Since then, on the node link.** None of this is KDP. `NL_CMD_SENSOR` takes
+an optional `loop` (0.4.68, #263): `{exposure, gain, awbR?, awbG?, awbB?}`
+freezes the sensor's exposure, gain and white-balance loops on those raw
+OV3660 registers, `null` lets them go, and the reply and `NL_CMD_STATUS` carry
+the registers read back as `loop`. The body copies one node's loops into all
+four before a trigger. `NL_CMD_CAPTURE` takes an optional `pll` (0.4.73, #272),
+the sensor's PLL multiplier for a preview size; a photograph ignores it. A
+`CAPTURE` can be refused `FRAME_DISCARDED` (0.4.74, #274): frames came and none
+was whole inside the node's budget, the node has gone coarser, and a second
+`CAPTURE` is worth sending. `firmware/components/node_link/include/node_link/node_link.h`
+is the reference for all three.
+
+**Known deviation, #274: `quality` can understate the encoding.** While a
+scene's photographs run near the node's 1 MiB frame buffer the node encodes up
+to 20 sensor steps coarser than the quality asked for, and `applied.quality`,
+and so `META.JSON`, go on naming the quality asked. The step is in the node's
+log only. The sentence above about "the value the register held at the
+exposure" holds only while the step is 0. Reporting the step needs a field on
+the node link.
+
 **A sensor failure never blocks a capture.** A NACK, a clamp the P4 did not
 expect, or a timeout on `NL_CMD_SENSOR` is logged and the trigger goes out
 anyway. The frame's `sensor` object then records the sensor's STANDING values
@@ -836,7 +863,7 @@ conformance suite against real hardware (KD4-D121BC, P4 0.4.17) — the suite
 was browser-only until issue #155 gave it a terminal runner, so nothing had
 compared this reply to the contract since the capture pipeline shipped.
 
-**The shape.** `GetModesResponse` in `packages/kdp/src/protocol/types.ts`
+**The shape.** `GetModesResponse` (now in `packages/kdp/src/protocol/types/config.ts`)
 declared `{ modes: ShootMode[] }`, a bare array of strings. The P4 has answered
 `{ active, modes: [{ id, name, available, unavailableReason }] }` since 0.3.0.
 Nothing caught it: `MockKinoDevice` matched the stale type, so every test
@@ -943,6 +970,24 @@ None of this is exposure timing. `timing.gpioTriggerSkewUs`,
 time reference for frame-start measurement, not a trigger, and a rolling
 shutter integrates per row where this firmware cannot observe.
 
+### D25 — `body.hand` and `body.firstRunSeen` are firmware-only config keys
+
+Firmware 0.4.58 (#177). `BodyConfig` in `packages/kdp/src/protocol/types/config.ts`
+does not declare it, and `kino.device-config` (`packages/schemas/src/config.ts`)
+passes unknown keys through, so it travels in `GET_CONFIG` / `SET_CONFIG`
+untyped. Value `"right"` (default) or `"left"`: which hand holds the body, which
+is the side the on-device UI puts its chrome on (`firmware/p4/main/ui.c`,
+`from_hand()`). Studio shows no control for it. `body.hand` is written into
+`default_config()` so a fresh camera reports it; an older stored envelope reads
+as `right` through the accessor's fallback. Promote it into `BodyConfig` when a
+Studio control exists.
+
+`body.firstRunSeen` (0.4.58) is the same kind of key: `false` until the first
+boot's note has been shown once, then `true`; the UI writes it, nothing reads
+it but the UI. `body.lastVersion` (0.4.58, #190) is the same kind: the firmware
+version the body last booted, so the first boot after an update shows one
+UPDATED note. Not a setting; Studio shows no control for it.
+
 ### D26 — `shoot.finder` is a firmware-only config key, and `META.JSON` may carry a `pivot`
 
 Firmware 0.4.73 (#272). `shoot.finder` is the finder's view on the body's own
@@ -957,15 +1002,11 @@ pinned: written by a tap on the body's PHOTO screen and by `MEDIA_PIVOT`,
 read back by the player and by `MEDIA_INFO` (`meta.pivot`). Absent means the
 face when one is found, else the centre.
 
-### D25 — `body.hand` and `body.firstRunSeen` are firmware-only config keys
+### D27 — `shoot.attachedLight` is a firmware-only config key
 
-Firmware 0.4.58 (#177). `BodyConfig` in `packages/kdp/src/protocol/types.ts`
-does not declare it, and `kino.device-config` (`packages/schemas/src/config.ts`)
-passes unknown keys through, so it travels in `GET_CONFIG` / `SET_CONFIG`
-untyped. Value `"right"` (default) or `"left"`: which hand holds the body, which
-is the side the on-device UI puts its chrome on (`firmware/p4/main/ui.c`,
-`from_hand()`). Studio shows no control for it. `body.firstRunSeen` (0.4.58) is the same kind of key: `false` until the `body.lastVersion` (0.4.58, #190) is the same kind: the firmware version the body last booted, so the first boot after an update shows one UPDATED note. Not a setting; Studio shows no control for it.
-first boot's note has been shown once, then `true`; the UI writes it, nothing reads it but the UI. The key is written into
-`default_config()` so a fresh camera reports it; an older stored envelope reads
-as `right` through the accessor's fallback. Promote it into `BodyConfig` when a
-Studio control exists.
+`shoot.attachedLight` (boolean, default `false`) is DISPLAY's ATTACHED LIGHT
+row: a light fitted to the body that covers or crowds the shutter key. `true`
+puts a SHOOT button on the body's finder that fires the shutter the way the
+key does; the key keeps working either way. Typed as optional in
+`ShootConfig` and in `kino.device-config`'s `shoot` section, which still passes
+every other key through. Studio shows no control for it.

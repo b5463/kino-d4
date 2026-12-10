@@ -1,5 +1,6 @@
 #include "pure.h"
 
+#include <errno.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -484,6 +485,10 @@ static double align_sin(double rad) {
    * 45 degrees and the reduction costs nothing. */
   const double TWO_PI = 6.283185307179586;
   const double PI = 3.141592653589793;
+  /* The reduction below takes one turn off per pass: an angle of 1e30 or
+   * infinity never gets there, and NaN is no angle. The caller bounds what it
+   * passes; this is what keeps the loops finite if one does not. */
+  if (!(rad >= -TWO_PI && rad <= TWO_PI)) return 0.0;
   while (rad > PI) rad -= TWO_PI;
   while (rad < -PI) rad += TWO_PI;
   const double x2 = rad * rad;
@@ -503,6 +508,23 @@ static int align_floor_i(double v) {
   return ((double)i > v) ? i - 1 : i;
 }
 
+/* NaN fails both comparisons, so the question is asked as "inside". */
+static bool align_within(double v, double lim) { return v >= -lim && v <= lim; }
+
+bool pure_cam_offset_ok(const pure_cam_offset_t *o) {
+  return o != NULL && align_within(o->x, PURE_ALIGN_MAX_SHIFT_PX) &&
+         align_within(o->y, PURE_ALIGN_MAX_SHIFT_PX) &&
+         align_within(o->rot, PURE_ALIGN_MAX_ROT_DEG);
+}
+
+/* What the plan uses for a value the reader should have refused: NaN is no
+ * move, anything else stops at the limit. Every result is later cast to int,
+ * and a double outside int's range converts to nothing defined. */
+static double align_bound(double v, double lim) {
+  if (v != v) return 0.0;
+  return v > lim ? lim : (v < -lim ? -lim : v);
+}
+
 bool pure_align_has_offset(const pure_cam_offset_t *offsets, int n) {
   if (offsets == NULL) return false;
   for (int i = 0; i < n; i++) {
@@ -515,9 +537,9 @@ pure_crop_t pure_align_overlap_crop(int w, int h, const pure_cam_offset_t *offse
                                     double scale) {
   double max_x = 0.0, max_y = 0.0, max_rot = 0.0;
   for (int i = 0; offsets != NULL && i < n; i++) {
-    const double ax = align_abs(offsets[i].x) * scale;
-    const double ay = align_abs(offsets[i].y) * scale;
-    const double ar = align_abs(offsets[i].rot);
+    const double ax = align_abs(align_bound(offsets[i].x, PURE_ALIGN_MAX_SHIFT_PX)) * scale;
+    const double ay = align_abs(align_bound(offsets[i].y, PURE_ALIGN_MAX_SHIFT_PX)) * scale;
+    const double ar = align_abs(align_bound(offsets[i].rot, PURE_ALIGN_MAX_ROT_DEG));
     if (ax > max_x) max_x = ax;
     if (ay > max_y) max_y = ay;
     if (ar > max_rot) max_rot = ar;
@@ -543,9 +565,13 @@ pure_crop_t pure_align_plan(int src_w, int src_h, const pure_cam_offset_t *offse
   const double scale = (double)src_w / (double)PURE_ALIGN_SENSOR_BASE_W;
   if (out != NULL) {
     for (int i = 0; i < n; i++) {
-      out[i].dx = (offsets != NULL) ? offsets[i].x * scale : 0.0;
-      out[i].dy = (offsets != NULL) ? offsets[i].y * scale : 0.0;
-      out[i].rot_deg = (offsets != NULL) ? offsets[i].rot : 0.0;
+      if (offsets == NULL) {
+        out[i].dx = out[i].dy = out[i].rot_deg = 0.0;
+        continue;
+      }
+      out[i].dx = align_bound(offsets[i].x, PURE_ALIGN_MAX_SHIFT_PX) * scale;
+      out[i].dy = align_bound(offsets[i].y, PURE_ALIGN_MAX_SHIFT_PX) * scale;
+      out[i].rot_deg = align_bound(offsets[i].rot, PURE_ALIGN_MAX_ROT_DEG);
     }
   }
   return pure_align_overlap_crop(src_w, src_h, offsets, n, scale);
@@ -866,6 +892,19 @@ bool pure_maint_expired(bool active, int64_t deadline_us, int64_t now_us) {
   return active && now_us >= deadline_us;
 }
 
+bool pure_restart_refused(bool capturing, int64_t stage_us, int64_t now_us, bool force) {
+  if (!capturing || force) return false;
+  return now_us - stage_us < (int64_t)PURE_RESTART_STAGE_HOLD_MS * 1000;
+}
+
+pure_restart_gate_t pure_restart_gate(bool capturing, int64_t stage_us, int64_t now_us,
+                                      bool updating, bool maint, bool force) {
+  if (updating) return PURE_RESTART_UPDATE;
+  if (maint) return PURE_RESTART_MAINT;
+  if (pure_restart_refused(capturing, stage_us, now_us, force)) return PURE_RESTART_CAPTURE;
+  return PURE_RESTART_OK;
+}
+
 pure_screen_page_t pure_screen_page(uint32_t shot, uint32_t held, uint32_t total, int64_t offset,
                                     int64_t length, uint32_t *start, uint32_t *len) {
   if (start != NULL) *start = 0;
@@ -887,4 +926,77 @@ static bool whole_in(double v, double lo, double hi) {
 bool pure_screen_tap_ok(double x, double y, double hold_ms, int w, int h) {
   return whole_in(x, 0, (double)w - 1) && whole_in(y, 0, (double)h - 1) &&
          whole_in(hold_ms, PURE_SCREEN_TAP_HOLD_MIN_MS, PURE_SCREEN_TAP_HOLD_MAX_MS);
+}
+
+bool pure_fw_confirm_due(int64_t uptime_ms, bool hello, bool display_up, uint32_t frames) {
+  if (hello) return true;
+  if (uptime_ms < PURE_FW_CONFIRM_MS) return false;
+  return !display_up || frames > 0;
+}
+
+int pure_cam_idle_s(int configured) {
+  if (configured <= 0) return 0;
+  return configured < PURE_CAM_IDLE_MIN_S ? PURE_CAM_IDLE_MIN_S : configured;
+}
+
+pure_file_state_t pure_file_state(bool ok, int err) {
+  if (ok) return PURE_FILE_PRESENT;
+  return err == ENOENT ? PURE_FILE_ABSENT : PURE_FILE_UNKNOWN;
+}
+
+pure_sweep_act_t pure_sweep_decide(pure_file_state_t meta_json, pure_meta_tmp_t meta_tmp) {
+  if (meta_json == PURE_FILE_PRESENT) return PURE_SWEEP_KEEP;
+  if (meta_json != PURE_FILE_ABSENT) return PURE_SWEEP_STOP;
+  switch (meta_tmp) {
+    case PURE_META_TMP_WHOLE: return PURE_SWEEP_RESTORE;
+    case PURE_META_TMP_ABSENT:
+    case PURE_META_TMP_TORN: return PURE_SWEEP_REMOVE;
+    default: return PURE_SWEEP_STOP;
+  }
+}
+
+bool pure_api_origin(const char *base, char *out, size_t cap) {
+  if (out == NULL || cap == 0) return false;
+  out[0] = '\0';
+  if (!pure_api_base_ok(base)) return false;
+  const bool tls = strncmp(base, "https://", 8) == 0;
+  const char *host = base + (tls ? 8 : 7);
+  const char *colon = strchr(host, ':');
+  const size_t host_len = colon != NULL ? (size_t)(colon - host) : strlen(host);
+  unsigned long port = tls ? 443 : 80;
+  if (colon != NULL) {
+    port = 0;
+    for (const char *c = colon + 1; *c != '\0'; c++) {
+      port = port * 10 + (unsigned long)(*c - '0');
+      if (port > 65535) return false;
+    }
+    if (port == 0) return false;
+  }
+  const int head = snprintf(out, cap, "%s", tls ? "https://" : "http://");
+  if (head < 0 || (size_t)head + host_len >= cap) {
+    out[0] = '\0';
+    return false;
+  }
+  for (size_t i = 0; i < host_len; i++) {
+    const char c = host[i];
+    out[head + i] = (c >= 'A' && c <= 'Z') ? (char)(c - 'A' + 'a') : c;
+  }
+  const size_t at = (size_t)head + host_len;
+  const int tail = snprintf(out + at, cap - at, ":%lu", port);
+  if (tail < 0 || (size_t)tail >= cap - at) {
+    out[0] = '\0';
+    return false;
+  }
+  return true;
+}
+
+bool pure_api_same_origin(const char *a, const char *b) {
+  char oa[PURE_API_ORIGIN_MAX], ob[PURE_API_ORIGIN_MAX];
+  return pure_api_origin(a, oa, sizeof oa) && pure_api_origin(b, ob, sizeof ob) &&
+         strcmp(oa, ob) == 0;
+}
+
+bool pure_api_origin_keeps(const char *issued, const char *now) {
+  if (issued == NULL || now == NULL || issued[0] == '\0') return false;
+  return strcmp(issued, now) == 0;
 }

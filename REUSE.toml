@@ -14,14 +14,15 @@ path = [
   ".gitattributes",
   ".dockerignore",
   ".npmrc",
+  ".nvmrc",
   ".github/**",
   "apps/**",
   "packages/**",
   "infra/**",
   "firmware/**",
   "firmware-contract/**",
-  "kino_dev_spec_pack/**",
-  "kino_twin_spec/**",
+  "docs/specs/platform/**",
+  "docs/specs/twin/**",
   "docs/**",
   "hardware/**",
   "scripts/**",
@@ -29,14 +30,7 @@ path = [
   # Same kind of file, same grant; they were simply never listed, which left
   # them with no declared license at all.
   "tools/**",
-  "e2e/**",
-  "playwright.config.ts",
-  # One critique file is tracked even though `.gitignore` ignores
-  # `.impeccable/` — gitignore does not apply to files already tracked, so the
-  # rule there gives false confidence. Covered here because it IS in the tree
-  # and had no declared license; whether it should be tracked at all is a
-  # separate decision for whoever added it.
-  ".impeccable/**",
+  "eslint.config.mjs",
 ]
 precedence = "override"
 SPDX-FileCopyrightText = "2026 KINO contributors <https://github.com/b5463/kino-d4/graphs/contributors>"
@@ -46,8 +40,8 @@ SPDX-License-Identifier = "MIT"
 path = [
   "hardware/**",
   "docs/HARDWARE.md",
-  "kino_twin_spec/component-manifest.json",
-  "kino_twin_spec/SOURCES.md",
+  "docs/specs/twin/component-manifest.json",
+  "docs/specs/twin/SOURCES.md",
 ]
 precedence = "override"
 SPDX-FileCopyrightText = "2026 KINO contributors <https://github.com/b5463/kino-d4/graphs/contributors>"
@@ -61,7 +55,6 @@ path = [
   # brand rasters. Same artwork, same reserved terms — the surrounding MIT
   # grant on apps/** must not swallow them.
   "apps/studio/src/assets/**",
-  "apps/twin/src/assets/**",
   "apps/roll-web/src/assets/**",
   # prusa-print-98 arrived without these lines, so the apps/** MIT grant was
   # swallowing its wordmark exactly as the note above says it must not.
@@ -82,9 +75,7 @@ path = [
   "firmware/p4/main/ui_mark_odd_jobs.h",
   # The app icons are the D4 badge lifted out of the same wordmarks.
   "apps/studio/public/icon-*.png",
-  "apps/twin/public/icon-*.png",
   "apps/roll-web/public/icon-*.png",
-  "archive/**",
 ]
 precedence = "override"
 SPDX-FileCopyrightText = "2026 KINO contributors <https://github.com/b5463/kino-d4/graphs/contributors>"

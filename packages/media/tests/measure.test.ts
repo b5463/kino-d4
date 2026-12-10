@@ -201,3 +201,17 @@ describe('movesToOffsets', () => {
     expect(Math.abs(sum)).toBeLessThan(1e-9);
   });
 });
+
+describe('measureFrameMoves numerics', () => {
+  // Pinned to the last digit: the window weights are cached per sweep, and the
+  // cache must hand back the same vectors the uncached code computed. The full
+  // window makes every shifted position clip differently, the hard case.
+  it('returns the same moves bit for bit', () => {
+    const base = scene(3);
+    const frames = [render(base, -9.3, 4.1, 0.6), base, render(base, 11.2, -3.4, -0.8)].map(plane);
+    const moves = measureFrameMoves(frames, { ref: 1, window: 1 });
+    expect(JSON.stringify(moves)).toBe(PINNED_MOVES);
+  });
+});
+
+const PINNED_MOVES = '[{"dx":-9.23632875316164,"dy":4.218403177805505,"rotDeg":0.6080144964924089,"confidence":0.9297673854076679},{"dx":0,"dy":0,"rotDeg":0,"confidence":1},{"dx":11.275122139001002,"dy":-3.3237332470778678,"rotDeg":-0.7890802416160522,"confidence":0.9154525993930356}]';

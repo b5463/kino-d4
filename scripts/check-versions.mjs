@@ -30,16 +30,17 @@ async function exists(relative) {
 }
 
 /**
- * The file as the last commit has it, or null.
+ * The file as `ref` has it, or null.
  *
  * Null covers every reason git cannot answer — no git on PATH, an export with
- * no history, a file that did not exist at HEAD, a shallow or unborn branch.
- * A missing baseline must not fail the run: this check compares against
- * history, and a checkout with no history has nothing to disagree with.
+ * no history, a file that did not exist at the ref, a shallow or unborn branch.
+ * Against HEAD a missing baseline must not fail the run: a checkout with no
+ * history has nothing to disagree with. A baseline named by
+ * KINO_VERSION_BASE is different; see where it is read.
  */
-async function committed(relative) {
+async function committed(relative, ref = 'HEAD') {
   try {
-    const { stdout } = await run('git', ['show', `HEAD:${relative}`], {
+    const { stdout } = await run('git', ['show', `${ref}:${relative}`], {
       cwd: root,
       maxBuffer: 32 * 1024 * 1024,
     });
@@ -154,7 +155,7 @@ const protocolMatch = commands.match(/PROTOCOL_VERSION\s*=\s*(\d+)/);
 check(protocolMatch !== null, 'PROTOCOL_VERSION was not found');
 check(Number(protocolMatch?.[1]) === versions.protocol.kdp, `KDP protocol: versions.json=${versions.protocol.kdp}, source=${protocolMatch?.[1] ?? 'missing'}`);
 
-const types = await text('packages/kdp/src/protocol/types.ts');
+const types = await text('packages/kdp/src/protocol/types/config.ts');
 const configMatch = types.match(/CONFIG_SCHEMA_VERSION\s*=\s*(\d+)/);
 check(configMatch !== null, 'CONFIG_SCHEMA_VERSION was not found');
 check(Number(configMatch?.[1]) === versions.protocol.configEnvelope, `config envelope: versions.json=${versions.protocol.configEnvelope}, source=${configMatch?.[1] ?? 'missing'}`);
@@ -208,11 +209,28 @@ for (const [enumName, cPrefix] of [['Cmd', 'KDP_CMD_'], ['Evt', 'KDP_EVT_']]) {
 // firmware version bump without a profile mapping silently breaks that
 // emulation (issue #90).
 const profiles = await text('packages/test-fixtures/src/firmwareProfiles.ts');
-const profileMapBody = profiles.match(/export const PROFILE_FOR_VERSION[^=]*=\s*\{([\s\S]*?)\}/)?.[1] ?? '';
-const mappedVersions = [...profileMapBody.matchAll(/'([^']+)':/g)].map((m) => m[1]);
+// The table is ranges: each row names the first release a profile describes,
+// so a bump needs no new row. What can still go wrong is a row out of order
+// (every later version then resolves to the wrong profile) or a current
+// version that falls outside the newest range. That range is open along its
+// own minor line only: a new minor needs its own row, and usually a profile.
+const profileMapBody = profiles.match(/export const PROFILE_FOR_VERSION[^=]*=\s*\[([\s\S]*?)\n\];/)?.[1] ?? '';
+const profileRows = [...profileMapBody.matchAll(/\{\s*from:\s*'([^']+)',\s*profile:\s*'([^']+)'\s*\}/g)].map((m) => ({ from: m[1], profile: m[2] }));
+const versionKey = (v) => {
+  const m = /^(\d+)\.(\d+)\.(\d+)$/.exec(v);
+  return m ? Number(m[1]) * 1e6 + Number(m[2]) * 1e3 + Number(m[3]) : NaN;
+};
+check(profileRows.length > 0, 'PROFILE_FOR_VERSION has no { from, profile } rows that this check can read');
 check(
-  mappedVersions.includes(versions.firmware.version),
-  `PROFILE_FOR_VERSION has no entry for firmware ${versions.firmware.version} (has: ${mappedVersions.join(', ') || 'none'})`,
+  profileRows.every((row, i) => Number.isFinite(versionKey(row.from)) && (i === 0 || versionKey(row.from) > versionKey(profileRows[i - 1].from))),
+  `PROFILE_FOR_VERSION rows are not ascending major.minor.patch (${profileRows.map((r) => r.from).join(', ')})`,
+);
+const currentRange = profileRows.findLast((row) => versionKey(row.from) <= versionKey(versions.firmware.version));
+const minorLine = (v) => v.split('.').slice(0, 2).join('.');
+check(
+  profileRows.length === 0 ||
+    (currentRange === profileRows.at(-1) && minorLine(currentRange.from) === minorLine(versions.firmware.version)),
+  `PROFILE_FOR_VERSION has no range for firmware ${versions.firmware.version}: the newest row is ${profileRows.at(-1)?.from} ${profileRows.at(-1)?.profile} and covers ${minorLine(profileRows.at(-1)?.from ?? '')}.x only. Add a { from, profile } row in packages/test-fixtures/src/firmwareProfiles.ts`,
 );
 
 if (!firmwareOnly) {
@@ -226,9 +244,7 @@ check(latestMigration === versions.database.latestMigration, `database: versions
 // duplicate index, and pass.
 //
 // This does not catch a schema edit with no generated migration at all — that
-// needs `drizzle-kit generate` and a diff, which is a CI step (see
-// .github/workflows/ci.yml, "migration drift"), not something to run inside a
-// version check.
+// needs `drizzle-kit generate` and a diff, and no gate runs one yet.
 const migrationsDirectory = path.dirname(path.dirname(versions.database.journal)).replaceAll('\\', '/');
 const indices = new Set();
 for (const entry of journal.entries) {
@@ -293,7 +309,18 @@ for (const [name, artifact] of Object.entries(hardware.artifacts)) {
 //
 // The baseline is the committed HEAD copy of versions.json. Equal is fine — most
 // commits do not bump anything. Lower is the failure.
-const headManifest = await committed('versions.json');
+//
+// On a CI runner the tree IS HEAD, so that comparison is the file against
+// itself. The workflow names what the change lands on in KINO_VERSION_BASE
+// (the pull request's base, or the commit before a push). A base that was
+// named and cannot be read is an error: skipping it is how the check passed
+// on every CI run without comparing anything.
+const baseRef = (process.env.KINO_VERSION_BASE ?? '').trim();
+const noBase = baseRef === '' || /^0+$/.test(baseRef); // all zeros: a branch's first push
+const headManifest = await committed('versions.json', noBase ? 'HEAD' : baseRef);
+if (headManifest === null && !noBase) {
+  errors.push(`KINO_VERSION_BASE=${baseRef}: git cannot read versions.json there. The checkout needs that commit (fetch-depth: 0).`);
+}
 if (headManifest !== null) {
   let previous = null;
   try {

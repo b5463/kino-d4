@@ -6,7 +6,7 @@
 import { create } from 'zustand';
 import { getDevice, onCaptureEvent } from '../app/session';
 import { downloadCaptureSet, TransferHandle } from './media';
-import { downloadText } from '../utils/download';
+import { downloadBlob, downloadText } from '../utils/download';
 
 interface TetherState {
   enabled: boolean;
@@ -73,12 +73,7 @@ async function writeToFolder(captureId: string, files: { name: string; data: Uin
 
 function saveViaDownloads(captureId: string, files: { name: string; data: Uint8Array }[], metaJson: string) {
   for (const file of files) {
-    const url = URL.createObjectURL(new Blob([file.data as BlobPart], { type: 'image/jpeg' }));
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${captureId}_${file.name}`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    downloadBlob(`${captureId}_${file.name}`, new Blob([file.data as BlobPart], { type: 'image/jpeg' }));
   }
   downloadText(`${captureId}_META.JSON`, metaJson, 'application/json');
 }

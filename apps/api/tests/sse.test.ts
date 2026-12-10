@@ -16,6 +16,12 @@ import {
 import { openRollEventFeed } from '../src/events/feed';
 import { VIEWER_STALE_MS, countRollViewers, rollViewersKey } from '../src/events/viewers';
 import { SSE_RETRY_MS, guestEventRoutes } from '../src/routes/guest-events';
+import {
+  MAX_STREAMS_PER_IP,
+  MAX_STREAMS_PER_PROCESS,
+  MAX_STREAMS_PER_ROLL,
+  StreamRegistry,
+} from '../src/events/streams';
 import { JOB_NAMES, jobKeyFor } from '../src/uploads/uploads';
 import { createProcessingQueue, jobKeyToJobId } from '../src/queue/producer';
 import * as schema from '../src/db/schema';
@@ -693,18 +699,22 @@ describe('GET /api/rolls/:slug/events (03 §7)', () => {
     const second = await openStream(`/api/rolls/${roll.slug}/events`, {
       'last-event-id': lastEventId,
     });
-    const frames = await second.awaitFrames(2);
-    await sleep(250); // a duplicate would have arrived by now
+    const replayed = await second.awaitFrames(2);
+    expect(replayed.map((frame) => frame.name)).toEqual(['capture.updated', 'processing.completed']);
 
-    expect(frames.map((frame) => frame.name)).toEqual(['capture.updated', 'processing.completed']);
+    // Flush instead of sleeping: one live event goes down the same stream
+    // after the replay, so any duplicate of a replayed or already-seen event
+    // is written ahead of it. Seeing it third proves there was none.
+    await publishRollEvent(app.redis, roll.rollId, { type: 'capture.deleted', captureId });
+    const frames = await second.awaitFrames(3);
+    expect(frames.map((frame) => frame.name)).toEqual([
+      'capture.updated',
+      'processing.completed',
+      'capture.deleted',
+    ]);
     // The event the client already had is not sent again.
     expect(frames.some((frame) => frame.id === lastEventId)).toBe(false);
-    expect(second.frames).toHaveLength(2);
-
-    // Live delivery continues on the reconnected stream.
-    await publishRollEvent(app.redis, roll.rollId, { type: 'capture.deleted', captureId });
-    const after = await second.awaitFrames(3);
-    expect(after[2]?.name).toBe('capture.deleted');
+    expect(second.frames).toHaveLength(3);
 
     second.close();
   });
@@ -886,5 +896,93 @@ describe('GET /api/host/rolls/:rollId/events (host dashboard)', () => {
     });
     expect(response.status).toBe(403);
     expect(((await response.json()) as { code?: string }).code).toBe('INVALID_HOST_TOKEN');
+  });
+});
+
+describe('open stream caps and access changes (audit finding 9)', () => {
+  it('refuses a stream past the per-address, per-roll and per-process ceilings', () => {
+    const registry = new StreamRegistry({ perIp: 2, perRoll: 3, perProcess: 12 });
+    const open = (ip: string, rollId: string): (() => void) | null =>
+      registry.admit({ ip, rollId, audience: 'guest', close: () => {} });
+
+    const a1 = open('ip-a', 'roll-1');
+    expect(a1).not.toBeNull();
+    expect(open('ip-a', 'roll-2')).not.toBeNull();
+    expect(open('ip-a', 'roll-3')).toBeNull(); // per address
+    expect(open('ip-b', 'roll-1')).not.toBeNull();
+    expect(open('ip-c', 'roll-1')).not.toBeNull();
+    expect(open('ip-d', 'roll-1')).toBeNull(); // per roll
+    // Fill the process: 4 open, 8 more on other rolls and addresses.
+    for (let n = 0; n < 8; n += 1) expect(open(`ip-x${n}`, `roll-x${n}`)).not.toBeNull();
+    expect(open('ip-d', 'roll-9')).toBeNull(); // per process
+    a1?.();
+    a1?.(); // a second release is harmless
+    expect(registry.size).toBe(11);
+    expect(open('ip-a', 'roll-9')).not.toBeNull();
+  });
+
+  it('holds one roll to a quarter of the process cap, whatever perRoll says', () => {
+    const registry = new StreamRegistry({ perIp: 100, perRoll: 100, perProcess: 8 });
+    const open = (ip: string, rollId: string): (() => void) | null =>
+      registry.admit({ ip, rollId, audience: 'guest', close: () => {} });
+
+    expect(open('ip-a', 'roll-1')).not.toBeNull();
+    expect(open('ip-b', 'roll-1')).not.toBeNull();
+    expect(open('ip-c', 'roll-1')).toBeNull(); // 2 of 8 is the roll's quarter
+    expect(open('ip-c', 'roll-2')).not.toBeNull(); // other rolls still get in
+  });
+
+  it('ships the caps the README states', () => {
+    expect(MAX_STREAMS_PER_IP).toBe(40);
+    expect(MAX_STREAMS_PER_PROCESS).toBe(4_000);
+    expect(MAX_STREAMS_PER_ROLL).toBe(1_000);
+    // A hundred full addresses fill the process, not twenty.
+    expect(MAX_STREAMS_PER_PROCESS / MAX_STREAMS_PER_IP).toBe(100);
+  });
+
+  it('caps host streams per address apart from guest streams', () => {
+    const registry = new StreamRegistry({ perIp: 2, perHostIp: 1, perRoll: 10, perProcess: 40 });
+    const open = (audience: 'guest' | 'host'): (() => void) | null =>
+      registry.admit({ ip: 'ip-a', rollId: 'roll-1', audience, close: () => {} });
+
+    expect(open('guest')).not.toBeNull();
+    expect(open('guest')).not.toBeNull();
+    expect(open('guest')).toBeNull(); // guest cap reached
+    expect(open('host')).not.toBeNull(); // the host still gets in
+    expect(open('host')).toBeNull(); // host cap
+  });
+
+  it('answers 429 once this address holds its ceiling of open streams', async () => {
+    const roll = await createRoll();
+    const full = new StreamRegistry({ perIp: 0, perRoll: 10, perProcess: 40 });
+    const real = app.sseStreams;
+    Object.assign(app, { sseStreams: full });
+    try {
+      const response = await fetch(`${base}/api/rolls/${roll.slug}/events`, {
+        headers: { accept: 'text/event-stream' },
+      });
+      expect(response.status).toBe(429);
+      expect(((await response.json()) as { code?: string }).code).toBe('TOO_MANY_STREAMS');
+    } finally {
+      Object.assign(app, { sseStreams: real });
+    }
+  });
+
+  it('ends the roll’s guest streams when the host regenerates the link, not the host’s', async () => {
+    const roll = await createRoll();
+    const guest = await openStream(`/api/rolls/${roll.slug}/events`);
+    const host = await openStream(`/api/host/rolls/${roll.rollId}/events`, bearer(roll.hostToken));
+    await eventually(() => guest.retry !== null && host.retry !== null, 'both streams to open');
+
+    const rotated = await app.inject({
+      method: 'POST',
+      url: `/api/host/rolls/${roll.rollId}/regenerate-slug`,
+      headers: bearer(roll.hostToken),
+    });
+    expect(rotated.statusCode).toBe(200);
+
+    await guest.awaitEnd();
+    expect(host.ended).toBe(false);
+    host.close();
   });
 });

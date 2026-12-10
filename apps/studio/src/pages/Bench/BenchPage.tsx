@@ -104,7 +104,7 @@ export function BenchPage() {
       {notice ? <p className="notice">{notice}</p> : null}
       <p className="notice notice--warn">
         Everything that still needs physical hardware, in one place. Stages mirror
-        firmware/BENCH_M1B.md — record each stage&apos;s verdicts in HARDWARE_VALIDATION.md and issue
+        firmware/docs/history/BENCH_M1B.md — record each stage&apos;s verdicts in HARDWARE_VALIDATION.md and issue
         #66. The measurements table is derived from the hardware-profile data: recording a real
         measurement removes its own row.
       </p>

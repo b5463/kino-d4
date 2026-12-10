@@ -1,0 +1,4 @@
+dependencies:
+  # Pinned exactly, like the radio components: a signature verifier that
+  # changes under a caret is a change nobody reviewed.
+  espressif/libsodium: "==1.0.22~1"

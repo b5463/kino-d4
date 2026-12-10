@@ -3,12 +3,10 @@
 # safety property and not an omission.
 set(kino_srcs
   "main.c" "usb_link.c" "storage.c" "cam_link.c" "kdp_server.c" "hardware_validation.c"
+    "kdp_server_tx.c" "kdp_cmd_bench.c" "kdp_cmd_camera.c" "kdp_cmd_camera_test.c"
+    "kdp_cmd_config.c" "kdp_cmd_device.c" "kdp_cmd_diag.c" "kdp_cmd_fw.c" "kdp_cmd_media.c"
+    "kdp_cmd_network.c" "kdp_cmd_soak.c" "kdp_media_store.c"
     "hwv_rules.c"
-  # mesh3d.c is NOT here: 493 lines that no translation unit calls. Nothing
-  # includes mesh3d.h any more (ui.c's include went in #234) and nothing
-  # references a symbol from it, so the object was compiled, linked and then
-  # dropped by --gc-sections at best. The source stays on disk; it is not in
-  # the image, the host renderer or the Twin.
   "klog.c" "display.c" "touch.c" "ui.c" "gfx.c" "board_i2c.c"
   "audio.c" "config_store.c" "power.c" "lid.c" "viewfinder.c" "buttons.c" "clock.c" "capture.c"
   "pure.c" "faces.c" "taskmon.c" "meta.c" "thumb.c" "gallery.c" "gallery_index.c" "net_link.c"
@@ -16,7 +14,9 @@ set(kino_srcs
   "roll_queue.c" "upload_queue.c" "upload_store.c" "roll_state.c" "kdp_net.c" "qr.c"
   "roll_api.c" "roll_client.c" "bench_c6.c" "radio_recovery.c" "cam_sched.c"
   "kdp_recipes.c" "kdp_sounds.c" "kdp_ui.c" "recipe_rules.c" "wav_probe.c" "isr_watch.c"
-  "fw_update.c" "maint.c" "safe_mode.c" "factory_reset.c" "storage_watch.c")
+  "fw_update.c" "maint.c" "safe_mode.c" "factory_reset.c" "storage_watch.c"
+  # Decisions with no ESP-IDF in them, each held by a host suite.
+  "fw_rules.c" "capture_rules.c" "link_rules.c" "upload_rules.c")
 
 set(kino_reqs kdp_core node_link json nvs_flash fatfs sdmmc esp_driver_sdmmc
               esp_driver_uart esp_driver_usb_serial_jtag esp_driver_tsens esp_timer
@@ -46,6 +46,20 @@ set(kino_reqs kdp_core node_link json nvs_flash fatfs sdmmc esp_driver_sdmmc
 set(KINO_RADIO_BUILD 0)
 if(SDKCONFIG_DEFAULTS MATCHES "sdkconfig\.radio")
   set(KINO_RADIO_BUILD 1)
+endif()
+
+# The signed variant:
+#
+#   idf.py -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.radio;<path>/sdkconfig.signed" build
+#
+# The fragment sets CONFIG_KINO_FW_SIGN_PUBKEY (scripts/kino-fw-keygen.mjs
+# writes one beside the key it makes). Read from SDKCONFIG_DEFAULTS for the
+# reason given above for the radio: fw_sig must be in REQUIRES in the first
+# pass. Cross-checked against the Kconfig value after registration.
+set(KINO_SIGNED_BUILD 0)
+if(SDKCONFIG_DEFAULTS MATCHES "sdkconfig\\.signed")
+  set(KINO_SIGNED_BUILD 1)
+  list(APPEND kino_reqs fw_sig)
 endif()
 
 # `esp_wifi_remote` is NOT a REQUIRES name — requiring it fails with "Failed to
@@ -115,6 +129,32 @@ if(NOT CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH)
           "CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH is not set, so a panic is not "
           "recorded. Delete the build's sdkconfig and build again so "
           "sdkconfig.defaults is read.")
+endif()
+
+# Image signing: the fragment and the key must agree, both ways. A key with no
+# verifier would be an image that reports signed and checks nothing; a
+# verifier with no key would refuse every update.
+string(LENGTH "${CONFIG_KINO_FW_SIGN_PUBKEY}" kino_pubkey_len)
+string(LENGTH "${CONFIG_KINO_FW_SIGN_PUBKEY_NEXT}" kino_pubkey_next_len)
+if(KINO_SIGNED_BUILD)
+  if(NOT kino_pubkey_len EQUAL 64 OR NOT CONFIG_KINO_FW_SIGN_PUBKEY MATCHES "^[0-9a-fA-F]+$")
+    message(FATAL_ERROR
+            "sdkconfig.signed was named but CONFIG_KINO_FW_SIGN_PUBKEY is not 64 hex "
+            "characters. Check the fragment and delete the build's sdkconfig.")
+  endif()
+  if(NOT kino_pubkey_next_len EQUAL 0 AND
+     (NOT kino_pubkey_next_len EQUAL 64 OR
+      NOT CONFIG_KINO_FW_SIGN_PUBKEY_NEXT MATCHES "^[0-9a-fA-F]+$"))
+    message(FATAL_ERROR
+            "CONFIG_KINO_FW_SIGN_PUBKEY_NEXT must be empty or 64 hex characters.")
+  endif()
+  target_compile_definitions(${COMPONENT_LIB} PRIVATE KINO_FW_SIGNING=1)
+  message(STATUS "KINO: signed image, updates need an Ed25519 signature")
+elseif(NOT kino_pubkey_len EQUAL 0 OR NOT kino_pubkey_next_len EQUAL 0)
+  message(FATAL_ERROR
+          "CONFIG_KINO_FW_SIGN_PUBKEY is set but no sdkconfig.signed fragment is in "
+          "SDKCONFIG_DEFAULTS, so the verifier is not in this build. Name the "
+          "fragment, or delete the build's sdkconfig.")
 endif()
 
 if(KINO_RADIO_BUILD)

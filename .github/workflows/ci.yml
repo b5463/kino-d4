@@ -2,27 +2,84 @@ name: ci
 on:
   push: { branches: [main] }
   pull_request:
+
+permissions:
+  contents: read
+
+# A newer push to a pull request replaces the run in progress. Each push
+# to main is its own group, so none is cancelled or left pending.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: true
+
 jobs:
   build-test:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
+      # Full history: version:check compares versions.json with the commit
+      # this change lands on, and a shallow clone does not have it.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0 }
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with: { node-version: 22, cache: npm }
       - run: npm ci
-      - run: npm run version:check
-      - run: npm run license:check
-      - run: npm run copy:check
-      - run: npm run palette:check
-      - run: npm run ui:doc:check
-      - run: npm run twin:body:check
-      - run: npm run lint
-      # service-free suites; add new workspaces here
-      - run: npm run test -w @kino/studio -w @kino/kdp -w @kino/schemas -w @kino/test-fixtures -w @kino/hardware-profiles -w @kino/simulator-engine -w @kino/three-assets -w @kino/twin -w @kino/design-system -w @kino/media -w @kino/roll-web
+      # The version baseline: the pull request's base, or the commit before
+      # this push. A force push can name a `before` the clone does not have,
+      # and a new branch sends all zeros; then HEAD~1, else no base compare.
+      - name: Resolve version baseline
+        id: version-base
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [ "$EVENT_NAME" = pull_request ]; then
+            echo "ref=origin/$BASE_REF" >> "$GITHUB_OUTPUT"
+          elif [ -n "$BEFORE" ] && ! printf '%s' "$BEFORE" | grep -qE '^0+$'               && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            echo "ref=$BEFORE" >> "$GITHUB_OUTPUT"
+          elif git cat-file -e 'HEAD~1^{commit}' 2>/dev/null; then
+            echo "::warning::push base '$BEFORE' is not in the clone; comparing versions with HEAD~1"
+            echo "ref=HEAD~1" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::push base '$BEFORE' is not in the clone and HEAD has no parent; version base compare skipped"
+            echo "ref=" >> "$GITHUB_OUTPUT"
+          fi
+      # The gates, the type-checks and ESLint (`npm run lint` is tsc per
+      # workspace, then eslint.config.mjs from the root), as one script so a
+      # developer and scripts/release.mjs run the same list (package.json,
+      # "check").
+      - run: npm run check
+        env:
+          # Empty: the "no version goes backwards" check compares HEAD with itself.
+          KINO_VERSION_BASE: ${{ steps.version-base.outputs.ref }}
+      # The suites that need no service. A new workspace is added to
+      # "test:unit" in package.json. @kino/api and @kino/worker run in
+      # api-test; @kino/print (Python, Windows only) runs in print-test.
+      - run: npm run test:unit
       - run: npm run build
+
+  # KINO Print is a Windows program: the worker calls kernel32 to hold the PC
+  # awake during a print, so its suite runs on a Windows runner. No npm ci:
+  # the tests use Python, pyserial and Node built-ins only.
+  print-test:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with: { node-version: 22 }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: { python-version: '3.12' }
+      - run: python -m pip install pyserial==3.5
+      - run: npm test
+        working-directory: apps/prusa-print-98
 
   api-test:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      MINIO_TAG: RELEASE.2025-04-22T22-12-26Z
     services:
       postgres:
         image: postgres:16-alpine
@@ -49,23 +106,26 @@ jobs:
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with: { node-version: 22, cache: npm }
       - run: npm ci
-      # MinIO built from its source at the pinned release tag, not pulled as an
-      # image. Docker Hub and then quay.io both started refusing this exact tag
-      # (`unauthorized`, #240): MinIO no longer serves free community images.
-      # Building the tag keeps the server and version under test unchanged and
-      # depends on no registry but Docker Hub's official golang image.
-      # Measured: about 75 s to build, ready about 2 s after start.
+      # MinIO is built from source at the pinned tag: MinIO no longer serves
+      # free community images, and Docker Hub and quay.io refuse this tag
+      # (#240). The build takes about 75 s, so the binary is cached by tag.
+      - name: Restore the MinIO binary
+        id: minio
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/minio-bin
+          key: minio-${{ runner.os }}-${{ runner.arch }}-${{ env.MINIO_TAG }}
       - name: Build pinned MinIO
-        env:
-          MINIO_TAG: RELEASE.2025-04-22T22-12-26Z
+        if: steps.minio.outputs.cache-hit != 'true'
         run: |
-          docker run --rm -v "$RUNNER_TEMP:/out" -e MINIO_TAG golang:1.24 sh -ec '
+          mkdir -p "$HOME/minio-bin"
+          docker run --rm -v "$HOME/minio-bin:/out" -e MINIO_TAG golang:1.24 sh -ec '
             git clone --quiet --depth 1 --branch "$MINIO_TAG" https://github.com/minio/minio.git /src
             cd /src
             CGO_ENABLED=0 go build -trimpath -ldflags "$(go run buildscripts/gen-ldflags.go)" -o /out/minio .'
-          "$RUNNER_TEMP/minio" --version
       - name: Start pinned MinIO
         run: |
+          "$HOME/minio-bin/minio" --version
           generated_secret="$(openssl rand -hex 24)"
           echo "::add-mask::$generated_secret"
           export MINIO_ROOT_PASSWORD="$generated_secret"
@@ -75,18 +135,16 @@ jobs:
             echo "S3_SECRET_KEY=$generated_secret"
           } >> "$GITHUB_ENV"
           mkdir -p "$RUNNER_TEMP/minio-data"
-          MINIO_ROOT_USER=kino nohup "$RUNNER_TEMP/minio" server "$RUNNER_TEMP/minio-data" \
+          MINIO_ROOT_USER=kino nohup "$HOME/minio-bin/minio" server "$RUNNER_TEMP/minio-data" \
             --address :9000 --console-address :9001 > "$RUNNER_TEMP/minio.log" 2>&1 &
           echo $! > "$RUNNER_TEMP/minio.pid"
-      # The readiness gate for MinIO, and a real existence check for the bucket.
+      # The readiness gate for MinIO, and an existence check for the bucket.
       #
-      # `s3api head-bucket` signs with the root credentials and exits non-zero
-      # unless the bucket exists AND is reachable with them — the same HeadBucket
-      # call /api/healthz makes. An HTTP probe cannot substitute: MinIO evaluates
-      # policy before existence, so an anonymous GET answers 403 for a MISSING
-      # bucket exactly as it does for an existing one (measured against the dev
-      # stack: both return 403). Such a probe is a liveness check wearing a
-      # bucket-check label.
+      # `s3api head-bucket` signs with the root credentials and fails unless
+      # the bucket exists and is readable with them: the same HeadBucket call
+      # /api/healthz makes. An HTTP probe cannot replace it. MinIO evaluates
+      # policy before existence, so an anonymous GET answers 403 for a missing
+      # bucket and for an existing one.
       #
       # The AWS CLI is preinstalled on ubuntu-latest runners.
       - name: Wait for MinIO bucket kino-media
@@ -119,10 +177,8 @@ jobs:
           aws --endpoint-url http://localhost:9000 s3api head-bucket --bucket kino-media
           echo "head-bucket succeeded: kino-media exists and is readable"
       # The route tests hit real tables through `app.db`, so the CI database
-      # must carry the committed migrations before they run. (`db.test.ts`
-      # migrates its own throwaway `kino_test` database and is unaffected —
-      # this step is for every other suite.) The postgres service has a
-      # health check, so it is ready by the time this executes.
+      # carries the committed migrations before they run. `db.test.ts`
+      # migrates its own throwaway `kino_test` database and does not need this.
       - name: Apply database migrations
         run: npm run db:migrate -w @kino/api
         env:
@@ -136,10 +192,9 @@ jobs:
           S3_BUCKET: kino-media
           S3_ACCESS_KEY: kino
           PUBLIC_BASE_URL: https://kino.acronym.sk
-      # The worker's suite needs the same three services and the same migrated
-      # database, so it runs in this job rather than the service-free one. After
-      # the API's, not before: these two write to the same tables, and a failure
-      # here should be readable as the worker's own.
+      # The worker's suite needs the same services and the same migrated
+      # database. It runs after the API's because both write the same tables,
+      # and a failure here should read as the worker's own.
       - run: npm run test -w @kino/worker
         env:
           DATABASE_URL: postgres://kino:kino@localhost:5432/kino

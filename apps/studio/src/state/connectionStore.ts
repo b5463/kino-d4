@@ -22,7 +22,15 @@ export type ConnectionPhase =
  * problem: one needs a different build of Studio or of the firmware, the
  * other needs someone to look at the cable. A bare ERROR lamp said neither.
  */
-export type ConnectionFault = 'protocol-mismatch' | 'hardware';
+export type ConnectionFault = 'protocol-mismatch' | 'hardware' | 'port-busy';
+
+/**
+ * A port that would not open is nearly always held by something else: a
+ * second Studio tab, a serial monitor, an IDE. Sending the owner to the
+ * cable for that was wrong advice.
+ */
+export const PORT_IN_USE_SENTENCE = "Another program or browser tab is using KINO's USB port.";
+export const PORT_IN_USE_ACTION = 'Close it, then connect again.';
 
 interface ConnectionState {
   phase: ConnectionPhase;
@@ -58,9 +66,13 @@ export const PHASE_LABEL: Record<ConnectionPhase, string> = {
   'error': 'ERROR',
 };
 
+/** A live session whose last read timed out. Not a phase: the link is up. */
+export const NOT_ANSWERING_LABEL = 'KINO NOT ANSWERING. CHECKING…';
+
 export const FAULT_LABEL: Record<ConnectionFault, string> = {
   'protocol-mismatch': 'PROTOCOL MISMATCH',
   'hardware': 'HARDWARE ERROR',
+  'port-busy': 'PORT IN USE',
 };
 
 /**
@@ -71,7 +83,15 @@ export const FAULT_LABEL: Record<ConnectionFault, string> = {
 export function connectionStrip(
   phase: ConnectionPhase,
   fault: ConnectionFault | null,
+  /** `usePollStore` poll.unanswered: reads in a row that timed out. */
+  unanswered = 0,
 ): { label: string; led: LedState } {
+  // The link is still open and the disconnect rule (three in a row) has not
+  // fired, but READY would be a claim nobody can back. Cleared by the next
+  // poll that lands.
+  if (unanswered > 0 && (phase === 'connected' || phase === 'maintenance')) {
+    return { label: NOT_ANSWERING_LABEL, led: 'warn' };
+  }
   const led: LedState =
     phase === 'connected' ? 'ok'
     : phase === 'maintenance' || phase === 'updating' ? 'warn'
@@ -85,9 +105,8 @@ export function connectionStrip(
 /**
  * Whether a new connection can be started. There is no live session to
  * disturb in exactly three states, and `recovery` is one of them: a board
- * that never came back is the state a user is most likely to want a
- * simulated camera from. This also gates the Twin discovery probe, so it is
- * about the phase, not about any one connect button.
+ * that never came back is the state a user most likely reconnects from. It
+ * is about the phase, not about any one connect button.
  */
 export function canStartConnection(phase: ConnectionPhase): boolean {
   return phase === 'disconnected' || phase === 'error' || phase === 'recovery';
@@ -125,6 +144,9 @@ export function connectionNotice(
         'Update whichever is older — Studio from the build you installed, the camera from Updates.',
       detail: error,
     };
+  }
+  if (fault === 'port-busy') {
+    return { title: FAULT_LABEL['port-busy'], body: `${PORT_IN_USE_SENTENCE} ${PORT_IN_USE_ACTION}`, detail: error };
   }
   return {
     title: FAULT_LABEL.hardware,

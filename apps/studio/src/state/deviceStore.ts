@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { useShallow } from 'zustand/react/shallow';
 import type {
   CalibrationData,
   Capabilities,
@@ -33,6 +34,12 @@ export interface PollHealth {
   failures: number;
   /** Why the most recent poll failed; null when it did not. */
   lastError: string | null;
+  /**
+   * Reads in a row that timed out with no answer at all. A NACK is an answer
+   * and resets it. Above zero the strip says NOT ANSWERING; the third one is
+   * the disconnect (`SILENT_POLLS_LIMIT`).
+   */
+  unanswered: number;
   /** Label of the operation holding the exclusive claim, when standing down. */
   pausedBy: string | null;
 }
@@ -94,11 +101,16 @@ export interface DeviceState {
   limits: DeviceLimits | null;
   firmwareLabel: string | null;
   configRevision: number;
-  /** Freshness of everything above that the poller owns. */
-  poll: PollHealth;
 }
 
-const freshPoll: PollHealth = { lastOkAt: null, failures: 0, lastError: null, pausedBy: null };
+const freshPoll: PollHealth = { lastOkAt: null, failures: 0, lastError: null, unanswered: 0, pausedBy: null };
+
+/**
+ * Freshness of everything in `useDeviceStore` that the poller owns. Its own
+ * store: it changes on every 4 s tick, and inside the device store that
+ * re-rendered every page reading the whole store, open dialogs included.
+ */
+export const usePollStore = create<{ poll: PollHealth }>(() => ({ poll: { ...freshPoll } }));
 
 const initial: DeviceState = {
   info: null,
@@ -120,46 +132,102 @@ const initial: DeviceState = {
   limits: null,
   firmwareLabel: null,
   configRevision: 0,
-  poll: freshPoll,
 };
 
 export const useDeviceStore = create<DeviceState>(() => initial);
+
+/**
+ * The named fields of the device store, as one object. The component
+ * re-renders when one of them changes and not when another field does:
+ * `useDeviceStore()` with no selector re-rendered a page on every write to
+ * the store, the poller's power, storage and stats included. The gates below
+ * (`supports`, `allRecipes`, ...) take the result when it carries their fields.
+ */
+export function useDeviceFields<K extends keyof DeviceState>(...keys: K[]): Pick<DeviceState, K> {
+  return useDeviceStore(
+    useShallow((s) => {
+      const out = {} as Pick<DeviceState, K>;
+      for (const k of keys) out[k] = s[k];
+      return out;
+    }),
+  );
+}
+
+/** What the capability gates read. */
+export type CapabilityFields = Pick<DeviceState, 'capabilities' | 'capabilitiesState'>;
+/** What the recipe lookups read. */
+export type RecipeFields = Pick<DeviceState, 'factoryRecipes' | 'customRecipes'>;
 
 export function setDeviceState(patch: Partial<DeviceState>) {
   useDeviceStore.setState(patch);
 }
 
+/** Plain JSON data, compared by value. */
+function sameData(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  const ka = Object.keys(a);
+  const kb = Object.keys(b);
+  if (ka.length !== kb.length) return false;
+  return ka.every((k) => sameData((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]));
+}
+
+/**
+ * A poller write. A value that reads the same as the one held keeps the held
+ * object, and a tick where nothing moved writes nothing: every poll answer is
+ * a fresh object, and storing it re-rendered every page on the store.
+ */
+export function setPolledState(patch: Partial<DeviceState>) {
+  const held = useDeviceStore.getState() as unknown as Record<string, unknown>;
+  const changed: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(patch)) {
+    if (!sameData(held[k], v)) changed[k] = v;
+  }
+  if (Object.keys(changed).length > 0) useDeviceStore.setState(changed as Partial<DeviceState>);
+}
+
 export function clearDeviceState() {
-  useDeviceStore.setState({ ...initial, poll: { ...freshPoll } });
+  useDeviceStore.setState({ ...initial });
+  usePollStore.setState({ poll: { ...freshPoll } });
 }
 
 /** A poll finished: the values on screen are current again. */
 export function pollSucceeded() {
-  useDeviceStore.setState({
-    poll: { lastOkAt: Date.now(), failures: 0, lastError: null, pausedBy: null },
+  usePollStore.setState({
+    poll: { lastOkAt: Date.now(), failures: 0, lastError: null, unanswered: 0, pausedBy: null },
   });
 }
 
-/** A poll failed. The values stay — they are all there is — but not silently. */
-export function pollFailed(reason: string) {
-  const poll = useDeviceStore.getState().poll;
-  useDeviceStore.setState({
-    poll: { ...poll, failures: poll.failures + 1, lastError: reason, pausedBy: null },
+/**
+ * A poll failed. The values stay — they are all there is — but not silently.
+ * `timedOut` is a read nobody answered, as opposed to one that was refused.
+ */
+export function pollFailed(reason: string, timedOut = false) {
+  const poll = usePollStore.getState().poll;
+  usePollStore.setState({
+    poll: {
+      ...poll,
+      failures: poll.failures + 1,
+      lastError: reason,
+      unanswered: timedOut ? poll.unanswered + 1 : 0,
+      pausedBy: null,
+    },
   });
 }
 
 /** The poller stood down because `label` holds the exclusive claim. */
 export function pollPaused(label: string) {
-  const poll = useDeviceStore.getState().poll;
+  const poll = usePollStore.getState().poll;
   if (poll.pausedBy === label) return;
-  useDeviceStore.setState({ poll: { ...poll, pausedBy: label } });
+  usePollStore.setState({ poll: { ...poll, pausedBy: label } });
 }
 
-export function allRecipes(state: DeviceState): Recipe[] {
+export function allRecipes(state: RecipeFields): Recipe[] {
   return [...state.factoryRecipes, ...state.customRecipes];
 }
 
-export function recipeName(state: DeviceState, id: string): string {
+export function recipeName(state: RecipeFields, id: string): string {
   return allRecipes(state).find((r) => r.id === id)?.name ?? id;
 }
 
@@ -227,7 +295,7 @@ const CAPABILITY_DEFAULTS: Partial<Record<keyof Capabilities, boolean>> = {
  *   full surface to a device that never answered is how a flaky link
  *   impersonates a full-featured camera — gate closed.
  */
-export function supports(state: DeviceState, name: keyof Capabilities): boolean {
+export function supports(state: CapabilityFields, name: keyof Capabilities): boolean {
   if (state.capabilitiesState === 'legacy') return true;
   if (!state.capabilities) return false;
   // Read through `unknown`: a device may report a flag under a name
@@ -247,7 +315,7 @@ export function supports(state: DeviceState, name: keyof Capabilities): boolean 
  * reach into the untyped reported object with its own copy of the three-state
  * rule, which is one gate with two implementations waiting to disagree.
  */
-export function supportsRollUpload(state: DeviceState): boolean {
+export function supportsRollUpload(state: CapabilityFields): boolean {
   return supports(state, 'rollUpload');
 }
 
@@ -260,7 +328,7 @@ export const MEDIA_PIVOT_FIRMWARE = '0.4.73';
  * firmware NACKs UNSUPPORTED_COMMAND; Studio pins locally on those and
  * sends nothing. Nothing connected is nothing to send to.
  */
-export function supportsMediaPivot(state: DeviceState): boolean {
+export function supportsMediaPivot(state: Pick<DeviceState, 'info'>): boolean {
   const version = state.info?.p4Firmware;
   if (!version) return false;
   return compareVersions(version, MEDIA_PIVOT_FIRMWARE) >= 0;

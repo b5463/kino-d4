@@ -24,7 +24,7 @@ const KDP_TO_MEDIA: Record<KdpWiggleLoop, LoopMode> = {
  * default wiggle rather than a dead render.
  */
 export function kdpLoopToMediaLoop(loop: unknown): LoopMode {
-  if (typeof loop === 'string' && loop in KDP_TO_MEDIA) {
+  if (typeof loop === 'string' && Object.hasOwn(KDP_TO_MEDIA, loop)) {
     return KDP_TO_MEDIA[loop as KdpWiggleLoop];
   }
   // A caller may also hand over a value already in this package's vocabulary

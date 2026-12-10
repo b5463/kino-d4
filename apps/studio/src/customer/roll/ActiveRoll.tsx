@@ -6,7 +6,7 @@ import { codeSizePx, uploadDetail } from './rollCopy';
 
 /**
  * Active Roll: the one inverted page. It is shown to a room, often a dark
- * one, so the QR sits on a paper tile on ink with the code under it, and
+ * one, so the page is black and the QR sits on an ink plate with the code under it, and
  * the host's facts (the count, the upload state, the PIN if there is one)
  * sit beside it.
  */
@@ -37,7 +37,7 @@ export function ActiveRoll({
   onEnd: () => Promise<void>;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<'guest' | 'host' | null>(null);
   const [confirm, setConfirm] = useState(false);
   const count = queue?.uploaded ?? 0;
   const [settling, setSettling] = useState(false);
@@ -58,7 +58,8 @@ export function ActiveRoll({
     let cancelled = false;
     void import('qrcode').then(({ default: QRCode }) => {
       if (cancelled) return;
-      return QRCode.toCanvas(canvas, guestUrl, { width: 440, margin: 0, color: { dark: '#191816', light: '#f4f2ec' } });
+      // As on the ROLL screen: K_GROUND modules on a K_INK plate.
+      return QRCode.toCanvas(canvas, guestUrl, { width: 440, margin: 0, color: { dark: '#1a22e0', light: '#f1ece2' } });
     });
     return () => {
       cancelled = true;
@@ -66,7 +67,12 @@ export function ActiveRoll({
   }, [guestUrl]);
 
   const detail = uploadDetail(queue, network);
-  const link = hostUrl ?? guestUrl;
+  const copy = (which: 'guest' | 'host', url: string) => {
+    void navigator.clipboard
+      .writeText(url)
+      .then(() => setCopied(which))
+      .catch(() => setCopied(null));
+  };
 
   return (
     <section className="c-active" aria-label="Roll">
@@ -108,19 +114,17 @@ export function ActiveRoll({
               {downloadsOn !== null ? ` · Downloads ${downloadsOn ? 'on' : 'off'}` : ''}
             </p>
           ) : null}
-          <p>
-            <button
-              type="button"
-              onClick={() => {
-                void navigator.clipboard
-                  .writeText(link)
-                  .then(() => setCopied(true))
-                  .catch(() => setCopied(false));
-              }}
-            >
-              {copied ? 'Copied' : 'Copy link'}
+          <p className="c-pair" style={{ gap: 24 }}>
+            <button type="button" onClick={() => copy('guest', guestUrl)}>
+              {copied === 'guest' ? 'Guest link copied' : 'Copy guest link'}
             </button>
+            {hostUrl ? (
+              <button type="button" onClick={() => copy('host', hostUrl)}>
+                {copied === 'host' ? 'Host link copied' : 'Copy host link'}
+              </button>
+            ) : null}
           </p>
+          {hostUrl ? <p>The host link controls this Roll: it hides, deletes and downloads photos. Keep it, and do not share it.</p> : null}
         </div>
         <div className="c-active-end">
           <button type="button" className="c-button c-button--outline" disabled={busy} onClick={() => setConfirm(true)}>

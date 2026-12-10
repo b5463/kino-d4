@@ -13,11 +13,13 @@ import { isDevEnvironment, loadConfig, type ApiConfig } from './config';
 import { buildLoggerOptions } from './logging';
 import { dbPlugin } from './plugins/db';
 import { redisPlugin } from './plugins/redis';
-import { rateLimitsPlugin } from './plugins/rateLimits';
+import { healthRateLimit, rateLimitsPlugin } from './plugins/rateLimits';
 import { metricsPlugin } from './plugins/metrics';
 import { eventsPlugin } from './plugins/events';
 import { s3Plugin } from './plugins/s3';
+import { queuePlugin } from './plugins/queue';
 import { authPlugin } from './auth/plugins';
+import { PinVerifierBusyError } from './auth/pins';
 import { InternalError, fail } from './routes/errors';
 import { robotsPlugin } from './rolls/robots';
 import { securityHeadersPlugin } from './plugins/securityHeaders';
@@ -25,6 +27,8 @@ import { studioDeviceRoutes } from './routes/studio-devices';
 import { deviceRollRoutes } from './routes/device-rolls';
 import { deviceCaptureRoutes } from './routes/device-captures';
 import { hostRollRoutes } from './routes/host-rolls';
+import { hostSessionRoutes } from './routes/host-session';
+import { hostCameraRoutes } from './routes/host-cameras';
 import { hostCaptureRoutes } from './routes/host-captures';
 import { hostExportRoutes } from './routes/host-export';
 import { hostEventRoutes } from './routes/host-events';
@@ -144,6 +148,14 @@ export function buildServer(config: ApiConfig = loadConfig()): FastifyInstance {
 
   app.decorate('config', config);
 
+  // Behind a proxy with TRUST_PROXY=false every client is the proxy's address:
+  // one rate-limit bucket, one slug-miss count and one stream cap for everyone.
+  if (config.TRUST_PROXY === false && config.NODE_ENV === 'production') {
+    app.log.warn(
+      'TRUST_PROXY is false in production: if a proxy sits in front, every client shares its address',
+    );
+  }
+
   /**
    * Every error answers the one `{code, message}` envelope (`routes/errors.ts`).
    *
@@ -167,6 +179,12 @@ export function buildServer(config: ApiConfig = loadConfig()): FastifyInstance {
    * and the reqId it sent.
    */
   app.setErrorHandler((err: FastifyError, request, reply) => {
+    // Hashing a PIN (roll create, PIN change) found every scrypt slot and the
+    // whole waiting line taken. Same answer the PIN route gives.
+    if (err instanceof PinVerifierBusyError) {
+      reply.header('retry-after', '2');
+      return fail(reply, 503, 'PIN_VERIFIER_BUSY', 'too many PIN checks at once; retry shortly');
+    }
     const status = statusOf(err);
     if (status >= 500) {
       const detail = err instanceof InternalError ? err.detail : {};
@@ -193,7 +211,7 @@ export function buildServer(config: ApiConfig = loadConfig()): FastifyInstance {
 
   /**
    * Studio talks to the Roll server cross-origin (it is a device tool, not a
-   * page this API serves), and dev tooling runs Studio/Twin/roll-web on assorted
+   * page this API serves), and dev tooling runs Studio/roll-web on assorted
    * localhost ports. The configured public base is always reflected; localhost
    * is reflected **only outside production** (issue #86).
    *
@@ -244,6 +262,7 @@ export function buildServer(config: ApiConfig = loadConfig()): FastifyInstance {
   // The roll event subscriber; duplicates the client above, so it comes after.
   app.register(eventsPlugin);
   app.register(s3Plugin, { config });
+  app.register(queuePlugin);
   app.register(metricsPlugin);
 
   /**
@@ -252,7 +271,7 @@ export function buildServer(config: ApiConfig = loadConfig()): FastifyInstance {
    * added after it — so every route plugin belongs *after* this line.
    *
    * Note the asymmetry: `app.register(...)` is deferred until boot, but a bare
-   * `app.get(...)` on this instance (like `/api/healthz` below) is added
+   * `app.get(...)` on this instance is added
    * immediately, before any plugin runs, and is therefore invisible to the
    * hook. Authenticated routes go in a plugin, never inline here.
    *
@@ -275,6 +294,8 @@ export function buildServer(config: ApiConfig = loadConfig()): FastifyInstance {
   app.register(deviceRollRoutes);
   app.register(deviceCaptureRoutes);
   app.register(hostRollRoutes);
+  app.register(hostSessionRoutes);
+  app.register(hostCameraRoutes);
   app.register(hostCaptureRoutes);
   app.register(hostExportRoutes);
   app.register(hostEventRoutes);
@@ -291,21 +312,25 @@ export function buildServer(config: ApiConfig = loadConfig()): FastifyInstance {
    */
   if (config.NODE_ENV === 'test') app.register(diagnosticRoutes);
 
-  app.get('/api/healthz', async (request, reply) => {
-    const [db, redis, storage] = await Promise.all([
-      probe(request.log, 'db', () => app.db.execute(sql`select 1`)),
-      probe(request.log, 'redis', async () => {
-        const pong = await app.redis.ping();
-        if (pong !== 'PONG') throw new Error(`unexpected PING reply: ${pong}`);
-      }),
-      probe(request.log, 'storage', () =>
-        app.s3.send(new HeadBucketCommand({ Bucket: config.S3_BUCKET })),
-      ),
-    ]);
+  // In a registered plugin, not a bare `app.get`: a bare route is added
+  // before the limiter's onRoute hook exists, so its `config` was ignored.
+  app.register(async (scope) => {
+    scope.get('/api/healthz', { config: healthRateLimit }, async (request, reply) => {
+      const [db, redis, storage] = await Promise.all([
+        probe(request.log, 'db', () => app.db.execute(sql`select 1`)),
+        probe(request.log, 'redis', async () => {
+          const pong = await app.redis.ping();
+          if (pong !== 'PONG') throw new Error(`unexpected PING reply: ${pong}`);
+        }),
+        probe(request.log, 'storage', () =>
+          app.s3.send(new HeadBucketCommand({ Bucket: config.S3_BUCKET })),
+        ),
+      ]);
 
-    const ok = db && redis && storage;
-    reply.code(ok ? 200 : 503);
-    return { ok, db, redis, storage };
+      const ok = db && redis && storage;
+      reply.code(ok ? 200 : 503);
+      return { ok, db, redis, storage };
+    });
   });
 
   return app;

@@ -132,10 +132,6 @@ void gfx_slide_show(int o, int b, bool from_right) {
  * render below is the first pass-counting stub in the file. */
 static uint32_t s_pass;
 static uint16_t *g_stash;
-void gfx_stash(void) {
-  if (g_stash == NULL) g_stash = calloc((size_t)UI_W * UI_H, sizeof(uint16_t));
-  if (g_stash != NULL) memcpy(g_stash, g_canvas, (size_t)UI_W * UI_H * sizeof(uint16_t));
-}
 void gfx_render_stash(gfx_draw_fn draw, void *ctx) {
   if (g_stash == NULL) g_stash = calloc((size_t)UI_W * UI_H, sizeof(uint16_t));
   if (g_stash == NULL) return;
@@ -163,50 +159,10 @@ void gfx_render(gfx_draw_fn draw, void *ctx) {
 /* GET_SCREEN's canvas generation (#246): the pass count, which moves whenever
  * anything is drawn here. Never 0. */
 uint32_t gfx_canvas_gen(void) { return s_pass + 1; }
-void gfx_stash_blit(int dx, int dy, int sx, int sy, int w, int h) {
-  if (g_stash == NULL) return;
-  if (dx < 0) { w += dx; sx -= dx; dx = 0; }
-  if (dy < 0) { h += dy; sy -= dy; dy = 0; }
-  if (sx < 0) { w += sx; dx -= sx; sx = 0; }
-  if (sy < 0) { h += sy; dy -= sy; sy = 0; }
-  if (dx + w > UI_W) w = UI_W - dx;
-  if (sx + w > UI_W) w = UI_W - sx;
-  if (dy + h > UI_H) h = UI_H - dy;
-  if (sy + h > UI_H) h = UI_H - sy;
-  if (w <= 0 || h <= 0) return;
-  for (int r = 0; r < h; r++) {
-    memcpy(g_canvas + (size_t)(dy + r) * UI_W + dx, g_stash + (size_t)(sy + r) * UI_W + sx,
-           (size_t)w * sizeof(uint16_t));
-  }
-}
-/* The retained layer, same as the device's: a picture that only translates,
- * drawn once and blitted per frame. */
-static uint16_t *g_layer;
-void gfx_layer_keep(void) {
-  if (g_layer == NULL) g_layer = calloc((size_t)UI_W * UI_H, sizeof(uint16_t));
-  if (g_layer != NULL) memcpy(g_layer, g_canvas, (size_t)UI_W * UI_H * sizeof(uint16_t));
-}
-void gfx_layer_blit(int dx, int dy, int sx, int sy, int w, int h) {
-  if (g_layer == NULL) return;
-  if (dx < 0) { w += dx; sx -= dx; dx = 0; }
-  if (dy < 0) { h += dy; sy -= dy; dy = 0; }
-  if (sx < 0) { w += sx; dx -= sx; sx = 0; }
-  if (sy < 0) { h += sy; dy -= sy; sy = 0; }
-  if (dx + w > UI_W) w = UI_W - dx;
-  if (sx + w > UI_W) w = UI_W - sx;
-  if (dy + h > UI_H) h = UI_H - dy;
-  if (sy + h > UI_H) h = UI_H - sy;
-  if (w <= 0 || h <= 0) return;
-  for (int r = 0; r < h; r++) {
-    memcpy(g_canvas + (size_t)(dy + r) * UI_W + dx, g_layer + (size_t)(sy + r) * UI_W + sx,
-           (size_t)w * sizeof(uint16_t));
-  }
-}
 void gfx_stats(uint32_t *f, uint32_t *ms) {
   if (f) *f = 0;
   if (ms) *ms = 0;
 }
-uint64_t gfx_present_us_total(void) { return 0; }
 void gfx_pass_split(uint64_t *d, uint64_t *x, uint64_t *v) {
   if (d) *d = 0;
   if (x) *x = 0;
@@ -298,7 +254,10 @@ static bool g_calibrated = false;
 /* A body that has seen the first-start note and runs the version it last
  * ran: the start runs that land on the menu, not on a note. */
 static bool g_first_seen;
+/* shoot.attachedLight: the SHOOT button on the finder, and DISPLAY's row on. */
+static bool g_attached_light;
 bool config_bool(const char *path, bool fallback) {
+  if (strcmp(path, "shoot.attachedLight") == 0) return g_attached_light;
   if (g_first_seen && strcmp(path, "body.firstRunSeen") == 0) return true;
   if (!g_sounds_ui && strcmp(path, "body.sounds.ui") == 0) return false;
   if (g_calibrated && strcmp(path, "body.calibration.done") == 0) return true;
@@ -325,7 +284,11 @@ static const char *g_hand = "right";
  * default unless a scene sets it. */
 static const char *g_resolution = "1600x1200";
 
+/* shoot.finder: the view SHOOT is drawn in. The firmware's default. */
+static const char *g_finder = "one";
+
 const char *config_str(const char *path, const char *fallback) {
+  if (strcmp(path, "shoot.finder") == 0) return g_finder;
   if (g_first_seen && strcmp(path, "body.lastVersion") == 0) return KINO_FW_VERSION;
   if (strcmp(path, "body.name") == 0) return g_body_name;
   if (strcmp(path, "wiggle.resolution") == 0) return g_resolution;
@@ -631,6 +594,9 @@ static bool g_fw_open;
 static fw_target_t g_fw_target = FW_T_P4;
 static int g_fw_pct;
 bool fw_update_busy(void) { return g_fw_open; }
+/* fw_update.c's gate, as far as this renderer has state for it. */
+static bool g_maint;
+bool restart_safe_now(void) { return !g_fw_open && !g_maint; }
 bool fw_update_progress(fw_target_t *target, int *percent) {
   if (!g_fw_open) return false;
   if (target != NULL) *target = g_fw_target;
@@ -639,7 +605,6 @@ bool fw_update_progress(fw_target_t *target, int *percent) {
 }
 /* Maintenance, the same way: out unless a scene puts the body in. */
 #include "maint.h"
-static bool g_maint;
 bool maint_active(void) { return g_maint; }
 void maint_poll(void) {}
 
@@ -702,7 +667,9 @@ int gallery_capture_files(const char *id, bool *has_thumb, uint8_t *slots, int c
  * anything else draws. */
 static int g_page = 1;
 int gallery_page(void) { return g_page; }
-int gallery_pages(void) { return 3; }
+/* gallery.c's own arithmetic. It was a fixed 3, so an empty gallery read
+ * 0 PHOTOS beside 2 / 3. */
+int gallery_pages(void) { return g_fake_total > 0 ? (g_fake_total + GALLERY_PAGE - 1) / GALLERY_PAGE : 1; }
 void gallery_turn(int delta) {
   int want = g_page + delta;
   if (want < 0) want = 0;
@@ -1509,6 +1476,7 @@ static const struct {
   const char *what;
 } HAND_SIDE[] = {
     {SCR_SHOOT, SH_IT_BACK, "SHOOT back"},
+    {SCR_SHOOT, SH_IT_FIRE, "SHOOT shutter"},
     /* A dead pane's RESTART THE CAMERAS is that pane's content, centred on
      * it wherever it is, not chrome on the hand's side. */
     {SCR_PHOTO, IT_BACK, "PHOTO back"},
@@ -1521,6 +1489,10 @@ static const struct {
     {SCR_GALLERY, G_IT_NEXT, "GALLERY page on"},
     {SCR_LOOK, LK_IT_PREV, "LOOK previous"},
     {SCR_LOOK, LK_IT_NEXT, "LOOK next"},
+    {SCR_SOUND, SN_IT_PREV, "SOUND previous"},
+    {SCR_SOUND, SN_IT_NEXT, "SOUND next"},
+    {SCR_CONNECTION, CN_IT_TZ_MINUS, "TIME ZONE minus"},
+    {SCR_CONNECTION, CN_IT_TZ_PLUS, "TIME ZONE plus"},
 };
 
 /* Previous/next pairs: PREV's centre left of NEXT's, whichever hand. */
@@ -1532,6 +1504,8 @@ static const struct {
     {SCR_PHOTO, P_IT_PREV, P_IT_NEXT, "PHOTO pair"},
     {SCR_GALLERY, G_IT_PREV, G_IT_NEXT, "GALLERY pair"},
     {SCR_LOOK, LK_IT_PREV, LK_IT_NEXT, "LOOK pair"},
+    {SCR_SOUND, SN_IT_PREV, SN_IT_NEXT, "SOUND pair"},
+    {SCR_CONNECTION, CN_IT_TZ_MINUS, CN_IT_TZ_PLUS, "TIME ZONE pair"},
 };
 
 #define FINDING_MAX 96
@@ -1704,7 +1678,7 @@ static int g_ppm_n;
  * reviewer approves, the way the golden hashes are (make check). CI checks
  * the files on disk against `preview --ppms`, which is twice this.
  */
-#define PPMS_PER_HAND 267
+#define PPMS_PER_HAND 285
 /* Set when the capture landing under the review move is not in the shade
  * when it should be (scenes(), capture_review_stash). Fails the run. */
 static bool g_land_failed;
@@ -1781,15 +1755,20 @@ void ui_audit_edge(int x) {
 static const struct {
   screen_t sc;
   int max;
+  bool left_only; /* the allowance holds for the left hand alone */
   const char *why;
 } EDGE_ALLOW[] = {
-    {SCR_LOOK, 5, "the title, the card's type, and two or three control columns, each with a caption"},
+    {SCR_LOOK, 5, false, "the title, the card's type, and two or three control columns, each with a caption"},
+    /* The right hand is on three: the title, the type at 34, the notes at
+     * the margin. For the left the picker pair takes the row's near end, so
+     * SHUTTER SOUND starts past it, as LOOK's name does. */
+    {SCR_SOUND, 4, true, "left hand: SHUTTER SOUND starts past the picker pair"},
 };
 
 static void edges_judge(const char *name) {
   int max = EDGES_MAX;
   for (size_t i = 0; i < sizeof EDGE_ALLOW / sizeof EDGE_ALLOW[0]; i++) {
-    if (EDGE_ALLOW[i].sc == s_screen) max = EDGE_ALLOW[i].max;
+    if (EDGE_ALLOW[i].sc == s_screen && !(EDGE_ALLOW[i].left_only && s_right_hand)) max = EDGE_ALLOW[i].max;
   }
   if (g_edge_n > max && s_dialog == DLG_NONE) {
     char msg[96];
@@ -3855,8 +3834,8 @@ typedef struct {
 } start_case_t;
 
 static void start_run(const start_case_t *c) {
-  static const char *const OPN[] = {"fill", "rrect", "routl", "cut", "disc", "scrim", "text",
-                                    "shblit", "shblit1", "blit", "bits", "focus", "mask", "half"};
+  static const char *const OPN[] = {"fill", "scrim", "text", "shblit", "shblit1",
+                                    "blit", "bits", "focus", "mask", "half"};
   _Static_assert(sizeof OPN / sizeof OPN[0] == DL_OPS, "one name per display-list op");
   for (int i = 0; i < 3; i++)
     if (g_start_ring[i] == NULL) g_start_ring[i] = calloc((size_t)UI_W * UI_H, sizeof(uint16_t));
@@ -4119,19 +4098,9 @@ static void scenes(void) {
   s_focus[SCR_MENU] = 0;
   SHOT(SCR_MENU, "menu");
 
-  /*
-   * The focus ring, which no screenshot has ever contained.
-   *
-   * s_focus_shown is false until a physical key is used, and this harness has
-   * never set it - so "menu_settings_focus" was a picture of the menu with
-   * nothing focused, and every dotted rectangle in the firmware was unreviewed
-   * on every screen. It is set for the shots that are about focus and cleared
-   * again afterwards, so the plain shots stay plain.
-   */
-  s_focus_shown = true;
-  s_focus[SCR_MENU] = 4;
-  SHOT(SCR_MENU, "menu_settings_focus");
-  s_focus_shown = false;
+  /* No menu focus scene. Focus is not a state on this body: nothing moves it
+   * (UI_FOCUS_VISIBLE is 0 until BTN_FN has a pin), the menu draws no ring,
+   * and "menu_settings_focus" was the menu pixel for pixel. */
 
   /* The card's four-mark with three cameras answering: CAM3's cell is an
    * outline. The snapshot is refilled by hand, because cams_refresh() keeps
@@ -4243,6 +4212,51 @@ static void scenes(void) {
   SHOT(SCR_SHOOT, "shoot_studio");
   SHOT(SCR_CONNECTION, "settings_connection_studio");
   g_usb_link = false;
+
+  /* The finder's other two views, and the pin box with each depth word.
+   * The measurement is set the way finder_measure_poll() leaves it: the
+   * measuring task does not run here. */
+  /* VIEW sits beside MENU in the hand's corner and says what a tap does. */
+  s_pressed = SH_IT_VIEW;
+  SHOT(SCR_SHOOT, "shoot_view_pressed");
+  s_pressed = -1;
+  {
+    const int vx = sh_view_x(), bx = sh_back_x();
+    review_expect(hit_test(vx + SH_VIEW_W / 2, SH_VIEW_Y + SH_VIEW_H / 2) == SH_IT_VIEW, "VIEW's face is not VIEW's target");
+    review_expect(hit_test(bx + SH_BACK_W / 2, SH_BACK_Y + SH_BACK_H / 2) == SH_IT_BACK, "VIEW took MENU's face");
+    review_expect(s_right_hand ? vx >= UI_W / 2 && vx + SH_VIEW_W <= bx : vx + SH_VIEW_W <= UI_W / 2 && vx >= bx + SH_BACK_W,
+                  "VIEW is not in the hand's corner, inward of MENU");
+    int lo, hi;
+    sh_top_band(&lo, &hi);
+    review_expect(hi - lo >= text_w(K_TYPE_CAPTION, "CARD FULL. DELETE PHOTOS OR CHANGE THE CARD") + 2 * GRID,
+                  "the top band is too short for the longest card pill");
+  }
+  g_finder = "four";
+  SHOT(SCR_SHOOT, "shoot_view_four");
+  {
+    const fm_t fm0 = s_fm;
+    s_fm = (fm_t){.valid = true, .at_us = esp_timer_get_time(), .took_ms = 180, .ref = match_ref(),
+                  .win = {112, 64, 208, 176}, .face = true, .have = 0xE, .depth_ok = true,
+                  .near_dx = 4.0f, .far_dx = 22.0f, .conf = 0.9f};
+    s_fm.have = (uint8_t)(0xF & ~(1u << s_fm.ref)); /* the other three matched */
+    g_finder = "live";
+    SHOT(SCR_SHOOT, "shoot_view_live");
+    /* VIEW swaps 1 LENS and 4 LENSES; LIVE is config-only and VIEW leaves it. */
+    review_expect(finder_next(FINDER_ONE) == FINDER_FOUR && finder_next(FINDER_FOUR) == FINDER_ONE &&
+                      finder_next(FINDER_LIVE) == FINDER_ONE,
+                  "VIEW steps into LIVE, or does not leave it");
+    g_finder = "one";
+    s_fm.at_us = esp_timer_get_time();
+    SHOT(SCR_SHOOT, "shoot_depth_good");
+    s_fm.far_dx = 6.0f; /* 2 px of depth: under FM_FLAT_PX */
+    s_fm.at_us = esp_timer_get_time();
+    SHOT(SCR_SHOOT, "shoot_depth_flat");
+    s_fm.conf = 0.0f; /* the box's plane did not match */
+    s_fm.depth_ok = false;
+    s_fm.at_us = esp_timer_get_time();
+    SHOT(SCR_SHOOT, "shoot_nothing_to_pin");
+    s_fm = fm0;
+  }
 
   /* The back button held down, over a bright scene. It is the only control on
    * the screen and its press was an ink change on a fade until 0.4.17. */
@@ -4357,6 +4371,48 @@ static void scenes(void) {
   g_look = "abcdefghij-abcdefghij-abcdefghij-abcdefg";
   SHOT(SCR_SHOOT, "shoot_long_look");
   g_look = "party-neg";
+
+  /* ATTACHED LIGHT on: the SHOOT button on the hand's edge, at rest and
+   * held, on the one view and the four. A tap is the key: a photograph with
+   * the timer off, the count with TIMER 10 S, and the cancel while it runs.
+   * Off, nothing is drawn and nothing is hit. */
+  g_attached_light = true;
+  SHOT(SCR_SHOOT, "shoot_light");
+  {
+    const int fx = sh_fire_x();
+    review_expect(hit_test(fx + SH_FIRE_W / 2, SH_FIRE_Y + SH_FIRE_H / 2) == SH_IT_FIRE,
+                  "the SHOOT button's face is not its target");
+    review_expect(s_right_hand ? fx >= UI_W / 2 : fx + SH_FIRE_W <= UI_W / 2,
+                  "the SHOOT button is not on the hand's side");
+    review_expect(SH_FIRE_W >= 96 && SH_FIRE_H >= 96, "the SHOOT button is under 96 px");
+    const int n0 = g_shutter_n;
+    const bool acc0 = g_capture_accept;
+    g_capture_accept = true;
+    activate(SH_IT_FIRE);
+    review_expect(g_shutter_n == n0 + 1, "the SHOOT button took no photograph");
+    g_stage = CAPTURE_IDLE;
+    s_timer_on = true;
+    activate(SH_IT_FIRE);
+    review_expect(s_timer_end_us != 0 && g_shutter_n == n0 + 1,
+                  "the SHOOT button with TIMER 10 S did not start the count");
+    activate(SH_IT_FIRE);
+    review_expect(s_timer_end_us == 0 && strcmp(s_toast, "Timer cancelled") == 0,
+                  "the SHOOT button did not cancel the count");
+    s_toast[0] = '\0';
+    s_timer_on = false;
+    g_capture_accept = acc0;
+  }
+  s_pressed = SH_IT_FIRE;
+  SHOT(SCR_SHOOT, "shoot_light_pressed");
+  s_pressed = -1;
+  g_finder = "four";
+  SHOT(SCR_SHOOT, "shoot_light_four");
+  g_finder = "one";
+  g_attached_light = false;
+  s_screen = SCR_SHOOT;
+  draw_screen();
+  review_expect(!s_sh_fire && hit_test(sh_fire_x() + SH_FIRE_W / 2, SH_FIRE_Y + SH_FIRE_H / 2) != SH_IT_FIRE,
+                "ATTACHED LIGHT off still offers the SHOOT button");
 
   /* ---- capture feedback, over the viewfinder it will most often cover ---- */
   s_screen = SCR_SHOOT;
@@ -4811,7 +4867,72 @@ static void scenes(void) {
   SHOT(SCR_DISPLAY, "settings_display_hold_never");
   g_after_shot_s = 2;
   g_cam_idle_s = 300;
+  /* ATTACHED LIGHT on, and its OFF segment under a finger. */
+  g_attached_light = true;
+  SHOT(SCR_DISPLAY, "settings_display_light");
+  s_pressed = DSP_IT_LIGHT;
+  SHOT(SCR_DISPLAY, "settings_display_light_pressed");
+  s_pressed = -1;
+  g_attached_light = false;
   SHOT(SCR_SOUND, "settings_sound");
+  /* A pressed control beside selected ones: the picker's button under a
+   * finger is K_ON, the two switches and the live segment K_SEL. On no start
+   * are the two one colour; on row 0 they were. */
+  s_pressed = SN_IT_NEXT;
+  SHOT(SCR_SOUND, "settings_sound_pressed");
+  s_pressed = -1;
+  for (unsigned i = 0; i < K_LAUNCH_N; i++) {
+    ui_set_launch_index(i);
+    review_expect(K_SEL != K_ON && K_SEL != K_GROUND && K_SEL != K_OFF, "selected and pressed are one colour on a launch row");
+  }
+  ui_set_launch_index(0);
+  /* On a launch row other than 0: K_SEL is acid on every start, so these
+   * differ from row 0 by nothing a segment or a switch shows. */
+  ui_set_launch_index(1);
+  SHOT(SCR_SOUND, "settings_sound_launch_1");
+  SHOT(SCR_DISPLAY, "settings_display_launch_1");
+  SHOT(SCR_LOOK, "look_launch_1");
+  ui_set_launch_index(0);
+  /* The header chip under a finger, and its target: it opens STATUS. */
+  s_pressed = IT_CHIP;
+  SHOT(SCR_SETTINGS, "settings_chip_pressed");
+  s_pressed = -1;
+  review_expect(s_chip_x1 > s_chip_x0 && hit_test((s_chip_x0 + s_chip_x1) / 2, HEAD_H / 2) == IT_CHIP,
+                "the header chip is not a target");
+  review_expect(hit_test(hd_btn_x() + HD_BTN_W / 2, HEAD_H / 2) == IT_BACK, "the chip's target took Back");
+  /* Back from a STATUS the chip opened is the screen the chip was on; from
+   * the SETTINGS row it is SETTINGS; and LOOK opened from the finder still
+   * goes back to the finder after the detour. */
+  {
+    g_audit_off = true;
+    s_screen = SCR_GALLERY;
+    activate(IT_CHIP);
+    s_anim.kind = ANIM_NONE;
+    review_expect(s_screen == SCR_STATUS && s_status_from == SCR_GALLERY, "the chip on GALLERY did not open STATUS");
+    go_back();
+    s_anim.kind = ANIM_NONE;
+    review_expect(s_screen == SCR_GALLERY && s_status_from == SCR_COUNT, "Back from the chip's STATUS did not return to GALLERY");
+    s_screen = SCR_SETTINGS;
+    activate(IT_CHIP);
+    s_anim.kind = ANIM_NONE;
+    go_back();
+    s_anim.kind = ANIM_NONE;
+    review_expect(s_screen == SCR_SETTINGS && s_focus[SCR_SETTINGS] == 5, "Back from STATUS off SETTINGS did not land on its STATUS row");
+    s_screen = SCR_LOOK;
+    s_look_from_shoot = true;
+    activate(IT_CHIP);
+    s_anim.kind = ANIM_NONE;
+    go_back();
+    s_anim.kind = ANIM_NONE;
+    review_expect(s_screen == SCR_LOOK && s_look_from_shoot, "the chip's detour made LOOK forget the finder");
+    go_back();
+    s_anim.kind = ANIM_NONE;
+    review_expect(s_screen == SCR_SHOOT && !s_look_from_shoot, "LOOK after the chip's detour did not go back to SHOOT");
+    s_screen = SCR_SETTINGS;
+    s_focus[SCR_SETTINGS] = 0;
+    s_pressed = -1;
+    g_audit_off = false;
+  }
   /* A custom clip in the picker: the longest name the row has to fit, and the
    * only proof the card's clips reach the built-ins' list at all. */
   g_shutter_sound = "snd-polaroid";
@@ -4905,7 +5026,45 @@ static void scenes(void) {
   draw_screen();
   shot("power_factory_confirm");
   s_dialog = DLG_NONE;
+  /* A restart confirmed while a photograph is being taken: refused, said. */
+  {
+    const capture_stage_t st0 = g_stage;
+    g_stage = CAPTURE_READING;
+    s_dialog = DLG_RESTART;
+    dialog_commit();
+    review_expect(strcmp(s_toast, "Wait for the photo to save") == 0, "RESTART mid-capture was not refused");
+    s_toast[0] = '\0';
+    s_dialog = DLG_FACTORY;
+    dialog_commit();
+    review_expect(strcmp(s_toast, "Wait for the photo to save") == 0, "FACTORY RESET mid-capture was not refused");
+    s_toast[0] = '\0';
+    g_stage = st0;
+    /* And during an update or maintenance: the update's own line. */
+    g_fw_open = true;
+    s_dialog = DLG_RESTART;
+    dialog_commit();
+    review_expect(strcmp(s_toast, "Updating. Keep the camera on.") == 0, "RESTART during an update was not refused");
+    s_toast[0] = '\0';
+    g_fw_open = false;
+    g_maint = true;
+    s_dialog = DLG_FACTORY;
+    dialog_commit();
+    review_expect(strcmp(s_toast, "Updating. Keep the camera on.") == 0, "FACTORY RESET in maintenance was not refused");
+    s_toast[0] = '\0';
+    g_maint = false;
+  }
+  /* The two notes: one row each, nothing to cancel. */
+  s_screen = SCR_MENU;
+  scan_conditions();
+  dialog_open(DLG_WELCOME);
+  draw_screen();
+  shot("dialog_first_start");
+  dialog_open(DLG_UPDATED);
+  draw_screen();
+  shot("dialog_updated");
+  s_dialog = DLG_NONE;
   s_screen = SCR_STORAGE;
+  scan_conditions();
   dialog_open(DLG_FORMAT);
   draw_screen();
   shot("settings_storage_format_confirm");
@@ -5195,23 +5354,55 @@ static void scenes(void) {
   }
 
   /* ---- a toast, which every screen can raise ---- */
-  /* On the menu it is the status bar's message. It used to float 44 px off the
-   * bottom, which put it across the SETTINGS tile's label - a tooltip covering
-   * the control that raised it, and this shot is the one that showed it. */
+  /* On the menu it stands in the plate's status line, which yields while it
+   * is up. Every other place on the menu is a row: it sat on the POWER row's
+   * right half, and before that across the SETTINGS row's label. */
   s_screen = SCR_MENU;
-  toast("Mode: Quad");
+  toast("Card ready, 4571 left");
   scan_conditions();
   draw_screen();
   shot("toast");
+  {
+    int tx, ty, tw, th, mx, my;
+    toast_rect(&tx, &ty, &tw, &th);
+    card_mark_at(0, 0, UI_W, &mx, &my);
+    review_expect(ty >= 0 && ty + th <= MZ_CARD_H && tx >= 0 && tx + tw <= mx - GRID,
+                  "the menu's toast is not in the plate's status line");
+    review_expect(toast_owns_readings(SCR_MENU), "the plate's status line did not yield to the toast");
+  }
+  /* The longest line a toast may carry: it still clears the plate's four-mark. */
+  toast("Card taken out. Photos cannot be saved");
+  draw_screen();
+  shot("toast_menu_long");
+  {
+    int tx, ty, tw, th, mx, my;
+    toast_rect(&tx, &ty, &tw, &th);
+    card_mark_at(0, 0, UI_W, &mx, &my);
+    review_expect(tx + tw <= mx - GRID, "the menu's longest toast reaches the plate's four-mark");
+  }
 
-  /* The same band on the gallery, where the footer's two buttons sit. Every
-   * message this screen raises is "Card busy", and the point of the shot is
-   * that it lands between PREV and NEXT rather than on either. */
+  /* On the gallery it stands in the header's readings, against the page
+   * pair: over the lower tiles it lay on a picture. Its undo target stays
+   * 52 px tall inside the band. */
   s_screen = SCR_GALLERY;
-  toast("Card busy");
+  toast("Card busy. Try again");
   scan_conditions();
   draw_screen();
   shot("toast_gallery");
+  {
+    int tx, ty, tw, th;
+    toast_rect(&tx, &ty, &tw, &th);
+    review_expect(ty >= 0 && ty + th <= HEAD_H - 2, "the gallery's toast leaves the header band");
+    review_expect(tx + tw <= head_state_right(SCR_GALLERY) && tx >= hd_plate_x(SCR_GALLERY) + 2 + text_w(K_TYPE_TITLE, SCREEN_NAME[SCR_GALLERY]),
+                  "the gallery's toast reaches the page pair or the title");
+    review_expect(th + 16 >= BTN_SQ && ty - 8 >= 0, "the gallery's undo target is under 52 px");
+    review_expect(s_chip_x0 == s_chip_x1, "the header chip stayed a target under the gallery's toast");
+    /* The longest line still fits between the title and the pair. */
+    toast("Card taken out. Photos cannot be saved");
+    toast_rect(&tx, &ty, &tw, &th);
+    review_expect(tw >= text_w(K_TYPE_CAPTION, s_toast) + 2 * 4, "the gallery's longest toast is cut");
+    toast("Card busy. Try again");
+  }
 
   /* ---- an update, mid-way (#242) ----
    * The working banner in ink over whatever is up: the body's own image on

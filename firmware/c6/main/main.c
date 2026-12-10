@@ -16,7 +16,8 @@
 // Modelled on esp_hosted 3.0.6,
 // examples/mcu_hosted_sdio_sdmmc_combined/cp/main/main.c.
 //
-// State on hardware: never flashed. See ../README.md before writing C6 flash.
+// State on hardware: running on KD4-D121BC since 2026-08-29. See ../README.md
+// before writing C6 flash on any other board.
 #include <stdio.h>
 
 #include "esp_event.h"

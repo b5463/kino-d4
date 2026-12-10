@@ -8,6 +8,7 @@
  *
  *   make -C firmware/p4/host_tests test
  */
+#include <errno.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -152,6 +153,24 @@ static void test_frame_quality(void) {
 /* ------------------------------------------------------------------ */
 /* pure_ev_to_ae_level                                                 */
 /* ------------------------------------------------------------------ */
+
+static void test_num_i64(void) {
+  volatile double zero = 0.0;
+  const double inf = 1.0 / zero;
+  const double nan = zero / zero;
+  CHECK(pure_num_i64(5.9, 0, 10) == 5, "5.9 truncates to 5");
+  CHECK(pure_num_i64(-3.0, 0, 10) == 0, "below the range lands on lo");
+  CHECK(pure_num_i64(11.0, 0, 10) == 10, "above the range lands on hi");
+  CHECK(pure_num_i64(1e300, 0, INT32_MAX) == INT32_MAX, "1e300 saturates at hi");
+  CHECK(pure_num_i64(-1e300, INT32_MIN, INT32_MAX) == INT32_MIN, "-1e300 saturates at lo");
+  CHECK(pure_num_i64(inf, 0, UINT32_MAX) == UINT32_MAX, "infinity saturates at hi");
+  CHECK(pure_num_i64(-inf, -7, 7) == -7, "-infinity saturates at lo");
+  CHECK(pure_num_i64(nan, 3, 9) == 3, "NaN lands on lo");
+  CHECK(pure_num_i64(1e19, INT64_MIN, INT64_MAX) == INT64_MAX, "past int64 saturates");
+  CHECK(pure_num_i64(-1e19, INT64_MIN, INT64_MAX) == INT64_MIN, "past -int64 saturates");
+  CHECK(pure_num_i64(1700000000000.0, INT64_MIN, INT64_MAX) == 1700000000000LL,
+        "an epoch in ms passes through");
+}
 
 static void test_ev_to_ae_level(void) {
   /* The slider's own steps. Studio sends -2.0..2.0 in 0.1, so these are the
@@ -1137,6 +1156,35 @@ static void test_align(void) {
   pure_crop_t zc = pure_align_plan(1600, 1200, none4, 4, zxf);
   CHECK(zc.x == 2 && zc.y == 2, "zero-offset crop keeps only the 2 px pad (x %d y %d)", zc.x, zc.y);
   CHECK(zxf[3].dx == 0 && zxf[3].dy == 0, "zero-offset frame does not move");
+
+  /* A rotation of 1e30, infinity or NaN used to spin align_sin's range
+   * reduction for ever, on the gallery task with the card held. The plan must
+   * return, with a crop inside the frame and moves an int can hold. */
+  volatile double zero = 0.0;
+  const double inf = 1.0 / zero;
+  const double nan = zero / zero;
+  const double bad[5] = {1e30, -1e30, inf, -inf, nan};
+  for (int b = 0; b < 5; b++) {
+    const pure_cam_offset_t o[4] = {{0, 0, 0}, {bad[b], bad[b], bad[b]}, {0, 0, 0}, {0, 0, 0}};
+    pure_frame_xform_t bx[4];
+    pure_crop_t bc = pure_align_plan(800, 600, o, 4, bx);
+    CHECK(bc.w >= 16 && bc.w <= 800 && bc.h >= 16 && bc.h <= 600, "bad offset %d: crop %dx%d", b,
+          bc.w, bc.h);
+    CHECK(bc.x >= 0 && bc.y >= 0 && bc.x + bc.w <= 800 && bc.y + bc.h <= 600,
+          "bad offset %d: crop at %d,%d stays in the frame", b, bc.x, bc.y);
+    CHECK(bx[1].dx >= -PURE_ALIGN_MAX_SHIFT_PX && bx[1].dx <= PURE_ALIGN_MAX_SHIFT_PX &&
+              bx[1].dy >= -PURE_ALIGN_MAX_SHIFT_PX && bx[1].dy <= PURE_ALIGN_MAX_SHIFT_PX,
+          "bad offset %d: the move is bounded", b);
+    CHECK(bx[1].rot_deg >= -PURE_ALIGN_MAX_ROT_DEG && bx[1].rot_deg <= PURE_ALIGN_MAX_ROT_DEG,
+          "bad offset %d: the rotation is bounded", b);
+    CHECK(!pure_cam_offset_ok(&o[1]), "bad offset %d is refused", b);
+  }
+  const pure_cam_offset_t edge = {PURE_ALIGN_MAX_SHIFT_PX, -PURE_ALIGN_MAX_SHIFT_PX,
+                                  PURE_ALIGN_MAX_ROT_DEG};
+  CHECK(pure_cam_offset_ok(&edge), "an offset at the limits is accepted");
+  const pure_cam_offset_t past = {0, 0, 45.5};
+  CHECK(!pure_cam_offset_ok(&past), "a rotation past 45 degrees is refused");
+  CHECK(!pure_cam_offset_ok(NULL), "NULL offset is refused");
 }
 
 static void test_json_depth(void) {
@@ -1626,6 +1674,32 @@ static void test_maint_deadline(void) {
   CHECK((int64_t)PURE_FW_IDLE_MS < (int64_t)PURE_MAINT_HOLD_MS, "the session idle is not shorter than the hold");
 }
 
+static void test_restart_refused(void) {
+  const int64_t t0 = S_US(1000);
+  const int64_t hold = (int64_t)PURE_RESTART_STAGE_HOLD_MS * 1000;
+  CHECK(PURE_RESTART_STAGE_HOLD_MS == 30000, "the hold is %d ms, not 30 s", PURE_RESTART_STAGE_HOLD_MS);
+  CHECK(!pure_restart_refused(false, t0, t0, false), "refused with no capture running");
+  CHECK(pure_restart_refused(true, t0, t0, false), "not refused as the stage starts");
+  CHECK(pure_restart_refused(true, t0, t0 + hold - 1, false), "not refused a microsecond inside the hold");
+  CHECK(!pure_restart_refused(true, t0, t0 + hold, false), "still refused at 30 s: a hung capture blocks REBOOT");
+  CHECK(!pure_restart_refused(true, t0, t0 + S_US(3600), false), "still refused an hour on");
+  CHECK(!pure_restart_refused(true, t0, t0, true), "force refused");
+  CHECK(pure_restart_refused(true, t0 + S_US(5), t0, false), "a stage time ahead of now not counted as fresh");
+
+  /* The whole gate: update, then maintenance, then the capture. */
+  CHECK(pure_restart_gate(false, t0, t0, false, false, false) == PURE_RESTART_OK, "an idle body refused a restart");
+  CHECK(pure_restart_gate(false, t0, t0, true, false, false) == PURE_RESTART_UPDATE, "a restart allowed during an update");
+  CHECK(pure_restart_gate(false, t0, t0, false, true, false) == PURE_RESTART_MAINT, "a restart allowed in maintenance");
+  CHECK(pure_restart_gate(true, t0, t0, false, false, false) == PURE_RESTART_CAPTURE, "a restart allowed mid-capture");
+  CHECK(pure_restart_gate(true, t0, t0, true, true, false) == PURE_RESTART_UPDATE, "the update is not the first reason given");
+  CHECK(pure_restart_gate(true, t0, t0, false, true, false) == PURE_RESTART_MAINT, "maintenance is not named before the capture");
+  CHECK(pure_restart_gate(true, t0, t0 + hold, false, false, false) == PURE_RESTART_OK, "a hung capture still blocks the restart");
+  /* force lifts the capture and nothing else. */
+  CHECK(pure_restart_gate(true, t0, t0, false, false, true) == PURE_RESTART_OK, "force did not lift the capture refusal");
+  CHECK(pure_restart_gate(false, t0, t0, true, false, true) == PURE_RESTART_UPDATE, "force restarted through an update");
+  CHECK(pure_restart_gate(false, t0, t0, false, true, true) == PURE_RESTART_MAINT, "force restarted through maintenance");
+}
+
 /* ------------------------------------------------------------------ */
 /* pure_screen_page, pure_screen_tap_ok (#246)                          */
 /* ------------------------------------------------------------------ */
@@ -1690,6 +1764,118 @@ static void test_screen_tap(void) {
   CHECK(PURE_SCREEN_TAP_HOLD_MS < PURE_TAP_MAX_MS, "the default hold is not a tap");
 }
 
+/* ------------------------------------------------------------------ */
+/* 0.4.77: image confirmation, bank idle clamp, orphan sweep, origin    */
+/* ------------------------------------------------------------------ */
+
+static void test_fw_confirm(void) {
+  CHECK(PURE_FW_CONFIRM_MS == 45000, "the confirm delay is %d ms, not 45 s", PURE_FW_CONFIRM_MS);
+  CHECK(!pure_fw_confirm_due(2000, false, true, 1), "confirmed 2 s into boot");
+  CHECK(!pure_fw_confirm_due(44999, false, true, 100), "confirmed a millisecond early");
+  CHECK(pure_fw_confirm_due(45000, false, true, 1), "not confirmed at 45 s with a frame drawn");
+  CHECK(!pure_fw_confirm_due(45000, false, true, 0), "confirmed with a panel and no frame");
+  CHECK(!pure_fw_confirm_due(3600000, false, true, 0), "an hour without a frame confirmed");
+  CHECK(pure_fw_confirm_due(45000, false, false, 0), "a body with no panel never confirms");
+  CHECK(!pure_fw_confirm_due(44999, false, false, 0), "a body with no panel confirmed early");
+  CHECK(pure_fw_confirm_due(1500, true, true, 0), "a host HELLO did not confirm");
+  CHECK(pure_fw_confirm_due(1500, true, false, 0), "a host HELLO did not confirm a headless body");
+}
+
+static void test_cam_idle(void) {
+  CHECK(pure_cam_idle_s(0) == 0, "0 (never) became a timeout");
+  CHECK(pure_cam_idle_s(-5) == 0, "a negative value became a timeout");
+  CHECK(pure_cam_idle_s(1) == 30, "1 s not raised to 30");
+  CHECK(pure_cam_idle_s(29) == 30, "29 s not raised to 30");
+  CHECK(pure_cam_idle_s(30) == 30, "30 s changed");
+  CHECK(pure_cam_idle_s(300) == 300, "the 300 s default changed");
+}
+
+static void test_sweep_decide(void) {
+  CHECK(pure_file_state(true, 0) == PURE_FILE_PRESENT, "a file that opened is not present");
+  CHECK(pure_file_state(true, ENOENT) == PURE_FILE_PRESENT, "a stale errno outvoted success");
+  CHECK(pure_file_state(false, ENOENT) == PURE_FILE_ABSENT, "ENOENT is not absence");
+  CHECK(pure_file_state(false, EIO) == PURE_FILE_UNKNOWN, "EIO read as absence");
+  CHECK(pure_file_state(false, ENOMEM) == PURE_FILE_UNKNOWN, "ENOMEM read as absence");
+  CHECK(pure_file_state(false, 0) == PURE_FILE_UNKNOWN, "a failure with no errno read as absence");
+
+  /* META.JSON present: never touched, whatever META.TMP is. */
+  for (int t = PURE_META_TMP_ABSENT; t <= PURE_META_TMP_UNKNOWN; t++) {
+    CHECK(pure_sweep_decide(PURE_FILE_PRESENT, (pure_meta_tmp_t)t) == PURE_SWEEP_KEEP,
+          "a finished capture not kept (tmp %d)", t);
+    /* META.JSON unreadable: nothing is proved, nothing is deleted. */
+    CHECK(pure_sweep_decide(PURE_FILE_UNKNOWN, (pure_meta_tmp_t)t) == PURE_SWEEP_STOP,
+          "a failed stat did not stop the sweep (tmp %d)", t);
+  }
+  CHECK(pure_sweep_decide(PURE_FILE_ABSENT, PURE_META_TMP_WHOLE) == PURE_SWEEP_RESTORE,
+        "a whole META.TMP not restored");
+  CHECK(pure_sweep_decide(PURE_FILE_ABSENT, PURE_META_TMP_ABSENT) == PURE_SWEEP_REMOVE,
+        "a folder with neither document not removed");
+  CHECK(pure_sweep_decide(PURE_FILE_ABSENT, PURE_META_TMP_TORN) == PURE_SWEEP_REMOVE,
+        "a torn META.TMP not removed");
+  CHECK(pure_sweep_decide(PURE_FILE_ABSENT, PURE_META_TMP_UNKNOWN) == PURE_SWEEP_STOP,
+        "an unreadable META.TMP deleted the capture");
+}
+
+static void test_api_origin(void) {
+  char o[PURE_API_ORIGIN_MAX];
+  CHECK(pure_api_origin("https://roll.example.com", o, sizeof o) &&
+            strcmp(o, "https://roll.example.com:443") == 0, "https default port: %s", o);
+  CHECK(pure_api_origin("http://192.168.1.20", o, sizeof o) &&
+            strcmp(o, "http://192.168.1.20:80") == 0, "http default port: %s", o);
+  CHECK(pure_api_origin("https://Roll.Example.COM:0443", o, sizeof o) &&
+            strcmp(o, "https://roll.example.com:443") == 0, "case and leading zero: %s", o);
+  CHECK(!pure_api_origin("https://a.example:65536", o, sizeof o) && o[0] == '\0', "port 65536 accepted");
+  CHECK(!pure_api_origin("https://a.example:0", o, sizeof o), "port 0 accepted");
+  CHECK(pure_api_origin("https://a.example:65535", o, sizeof o), "port 65535 refused");
+  CHECK(!pure_api_origin("https://a.example/api", o, sizeof o), "a base with a path accepted");
+  CHECK(!pure_api_origin("ftp://a.example", o, sizeof o), "ftp accepted");
+  CHECK(!pure_api_origin("", o, sizeof o), "an empty base accepted");
+  CHECK(!pure_api_origin(NULL, o, sizeof o), "NULL accepted");
+  char small[12];
+  CHECK(!pure_api_origin("https://roll.example.com", small, sizeof small) && small[0] == '\0',
+        "an origin written into a buffer it does not fit");
+  CHECK(!pure_api_origin("https://a.example", NULL, 0), "a NULL buffer accepted");
+
+  /* The longest valid base still fits. */
+  char longest[PURE_API_BASE_MAX + 1];
+  memset(longest, 'a', sizeof longest);
+  memcpy(longest, "https://", 8);
+  longest[PURE_API_BASE_MAX] = '\0';
+  CHECK(pure_api_base_ok(longest) && pure_api_origin(longest, o, sizeof o) &&
+            strlen(o) == PURE_API_BASE_MAX + 4, "the longest base has no origin");
+
+  CHECK(pure_api_same_origin("https://roll.example.com", "https://roll.example.com:443"),
+        "the default port is a different origin");
+  CHECK(pure_api_same_origin("https://roll.example.com", "https://ROLL.example.com"),
+        "host case is a different origin");
+  CHECK(pure_api_same_origin("http://10.0.0.2:3000", "http://10.0.0.2:3000"), "identical bases differ");
+  CHECK(!pure_api_same_origin("https://roll.example.com", "http://roll.example.com"),
+        "http and https are one origin");
+  CHECK(!pure_api_same_origin("https://roll.example.com", "https://roll.example.com:8443"),
+        "another port is the same origin");
+  CHECK(!pure_api_same_origin("https://roll.example.com", "https://roll.example.com.evil.test"),
+        "a longer host is the same origin");
+  CHECK(!pure_api_same_origin("https://roll.example.com", "https://evil.test"), "another host is the same origin");
+  CHECK(!pure_api_same_origin("http://10.0.0.2:80", "https://10.0.0.2:80"), "scheme ignored on one port");
+  CHECK(!pure_api_same_origin("", ""), "two empty bases are an origin");
+  CHECK(!pure_api_same_origin(NULL, "https://roll.example.com"), "NULL is an origin");
+  CHECK(!pure_api_same_origin("https://roll.example.com/", "https://roll.example.com"),
+        "an invalid base matched");
+}
+
+static void test_api_origin_keeps(void) {
+  const char *a = "https://roll.example.com:443";
+  CHECK(pure_api_origin_keeps(a, "https://roll.example.com:443"), "the issuing origin refused");
+  CHECK(!pure_api_origin_keeps(a, "https://evil.test:443"), "a base that moved kept the token");
+  CHECK(!pure_api_origin_keeps(a, "http://roll.example.com:443"), "another scheme kept the token");
+  CHECK(!pure_api_origin_keeps(a, "https://roll.example.com:8443"), "another port kept the token");
+  CHECK(!pure_api_origin_keeps(a, ""), "no base in effect kept the token");
+  CHECK(!pure_api_origin_keeps(a, NULL), "a NULL base kept the token");
+  CHECK(!pure_api_origin_keeps("", ""), "a request with no origin kept the token");
+  CHECK(!pure_api_origin_keeps(NULL, a), "a NULL issuing origin kept the token");
+  CHECK(!pure_api_origin_keeps("", a), "an empty issuing origin kept the token");
+}
+
 int main(void) {
   test_sync_classify();
   test_quality();
@@ -1715,6 +1901,7 @@ int main(void) {
   test_wiggle_words();
   test_wiggle_period();
   test_align();
+  test_num_i64();
   test_match();
   test_json_depth();
   test_lid();
@@ -1724,8 +1911,14 @@ int main(void) {
   test_still();
   test_fw_session();
   test_maint_deadline();
+  test_restart_refused();
   test_screen_page();
   test_screen_tap();
+  test_fw_confirm();
+  test_cam_idle();
+  test_sweep_decide();
+  test_api_origin();
+  test_api_origin_keeps();
 
   if (failures != 0) {
     printf("p4 host tests: %d of %d checks FAILED\n", failures, checks);

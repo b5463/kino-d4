@@ -36,7 +36,7 @@ const FIELD_LABELS: Record<string, string> = {
   brightness: 'Brightness',
   autoDimS: 'Auto-dim',
   sleepS: 'Sleep',
-  camIdleTimeoutS: 'Cam bank idle off',
+  camIdleTimeoutS: 'Lenses power down after',
   startup: 'Startup sound',
   ui: 'UI sounds',
   save: 'Save-complete sound',

@@ -106,4 +106,12 @@ describe('findFaces', () => {
     const plane: LumaPlane = { w, h, data };
     expect(findFaces(plane, parseFaceCascade(cascadeBytes()), { minScore: 3 })).toEqual([]);
   });
+
+  it('ends when asked for a scale step that cannot grow', () => {
+    const plane: LumaPlane = { w: 48, h: 48, data: new Uint8ClampedArray(48 * 48).fill(128) };
+    const cascade = parseFaceCascade(cascadeBytes());
+    for (const scaleStep of [1, 0.5, 0, Number.NaN]) {
+      expect(findFaces(plane, cascade, { scaleStep })).toEqual([]);
+    }
+  });
 });

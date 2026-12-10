@@ -4,9 +4,15 @@ import { submitNetwork } from '../../roll/rollOps';
 import type { NetworkStatus, NetworkView } from '../../roll/rollTypes';
 import { useReadOnly } from '../useReadOnly';
 
-/** Signal as one word. Never a number. */
+/** Signal as one word, or what went wrong. Never a number. */
 export function signalWord(status: NetworkStatus | null): string {
-  if (!status || status.state !== 'connected') return status?.state === 'connecting' ? 'Connecting' : 'Not in range';
+  if (!status || status.state !== 'connected') {
+    if (status?.state === 'connecting') return 'Connecting';
+    // The network answered and refused the password: not a range problem.
+    if (status?.reason === 'AUTH_FAILED') return 'Wrong password. Add the network again with the right one.';
+    if (!status?.reason || status.reason === 'NONE' || status.reason === 'NETWORK_NOT_FOUND') return 'Not in range';
+    return 'Not connected';
+  }
   const rssi = status.rssi;
   if (rssi === null) return 'Connected';
   if (rssi >= -60) return 'Strong';

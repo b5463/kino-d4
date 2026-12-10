@@ -2,9 +2,10 @@ import { useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 
 /**
- * One question, two buttons. Paper on a dimmed page, no title bar. Cancel is
- * focused; the confirming button is warning red only when the action cannot
- * be undone for someone else (End Roll).
+ * One question, two buttons. The page in a 2 px frame on a scrim, 24 px off a
+ * block of acid, as a dialog is on the glass; no title bar. Cancel is
+ * focused; the confirming button is in the fault colour only when the action
+ * cannot be undone for someone else (End Roll).
  */
 export function ConfirmSheet({
   open,

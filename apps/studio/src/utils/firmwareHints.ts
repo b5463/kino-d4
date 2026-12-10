@@ -10,12 +10,13 @@
 export const HINT_FIRMWARE_VERSION = '0.4.56';
 
 /**
- * A stored setting no firmware reads yet. Pass the connected firmware label
- * when it is known; an older build did not read it either, so the sentence
- * stays true.
+ * A stored setting no firmware reads yet. The operator needs the consequence,
+ * not the mechanism: the firmware version and where the value is kept said
+ * nothing about what the control does. The parameter stays for the callers
+ * that pass the connected firmware label.
  */
-export function notReadByFirmwareHint(firmware?: string | null): string {
-  return `Not read by firmware ${firmware ?? HINT_FIRMWARE_VERSION} — stored on the camera for a later build.`;
+export function notReadByFirmwareHint(_firmware?: string | null): string {
+  return 'Does nothing on this KINO yet.';
 }
 
 /** Join a control's own hint with the not-read note, when it has one. */
@@ -29,5 +30,4 @@ export function withNotReadHint(hint: string | undefined, firmware?: string | nu
  * switch, and the firmware reads neither key. The selects stay so the choice
  * survives for a body that has them, disabled so nobody waits for it to work.
  */
-export const NOT_WIRED_D4V1_HINT =
-  'Not wired on D4-V1 — no function button or slide switch GPIO (ECN-0003). Stored for a later body.';
+export const NOT_WIRED_D4V1_HINT = 'Does nothing on this KINO yet.';

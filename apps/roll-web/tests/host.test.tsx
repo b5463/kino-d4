@@ -4,11 +4,6 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  HOST_TOKEN_STORAGE_KEY,
-  consumeHostToken,
-  hostLinkUrl,
-  isHostTokenRemembered,
-  rememberHostToken,
   type HostApi,
   type HostCameraView,
   type HostCaptureView,
@@ -16,17 +11,14 @@ import {
   type HostRollView,
 } from '../src/api/hostClient';
 import { ApiError } from '../src/api/client';
-import {
-  EXPORT_WAIT_FLOOR_MS,
-  HostDashboard,
-  exportWording,
-  formatBytes,
-  waitedFor,
-} from '../src/pages/HostDashboard';
-import { HostDashboardPage } from '../src/pages/HostDashboardPage';
+import { hostLinkUrl } from '../src/api/hostSession';
+import { HostDashboard } from '../src/pages/HostDashboardView';
+import { EXPORT_WAIT_FLOOR_MS, exportWording, formatBytes, waitedFor } from '../src/host/format';
 import { cameraReport, relativeTime, worstCamera } from '../src/components/host/CameraPanel';
 import { stuckItems } from '../src/components/host/StatusStrip';
 import { matchesFilter } from '../src/components/host/CaptureGrid';
+import { LINK_LOST_LINE } from '../src/components/OfflineBanner';
+import { LINK_LOST_GRACE_MS } from '../src/hooks/useRollEvents';
 
 vi.mock('qrcode', () => ({ default: { toDataURL: vi.fn().mockResolvedValue('data:image/png;base64,qr') } }));
 
@@ -98,10 +90,14 @@ function fakeApi(overrides: Partial<HostApi> = {}): HostApi {
       .mockResolvedValue({ captureId: 'cap_1', visible: true, deletedAt: null, purgeAfter: null }),
     clearRoll: vi.fn().mockResolvedValue({ cleared: 1 }),
     regenerateSlug: vi.fn(),
+    setKeepSignedIn: vi.fn().mockResolvedValue(roll),
+    replaceHostLink: vi.fn().mockResolvedValue({ hostToken: 'hrt_new', hostUrl: 'https://roll.test/host#token=hrt_new' }),
+    removeCamera: vi.fn().mockResolvedValue(roll),
+    allowCamera: vi.fn().mockResolvedValue(roll),
     startExport: vi.fn(),
+    latestExport: vi.fn().mockResolvedValue(null),
     getExport: vi.fn(),
     exportEstimate: vi.fn().mockRejectedValue(new ApiError(404, 'NOT_FOUND', 'no estimate')),
-    exportBlob: vi.fn().mockResolvedValue(new Blob(['zip'])),
     assetBlob: vi.fn(() => Promise.resolve(new Blob(['jpeg'], { type: 'image/jpeg' }))),
     events: vi.fn(() => vi.fn()),
     ...overrides,
@@ -135,42 +131,26 @@ describe('host dashboard', () => {
   const button = (label: string): HTMLButtonElement | undefined =>
     [...container.querySelectorAll('button')].find((item) => item.textContent === label);
 
-  it('moves the deep-link token into session storage and strips the hash', () => {
-    const session = { getItem: vi.fn(() => null), setItem: vi.fn(), removeItem: vi.fn() };
-    const local = { getItem: vi.fn(() => null), setItem: vi.fn(), removeItem: vi.fn() };
-    const history = { replaceState: vi.fn() };
-    const token = consumeHostToken(
-      { hash: '#token=hrt_secret-token', pathname: '/host', search: '?from=studio' },
-      history,
-      session,
-      local,
-    );
+  /**
+   * Waits for a condition, one timer turn at a time, instead of sleeping a
+   * guessed 10 to 30 ms and hoping the promise chain had finished by then.
+   */
+  async function waitFor(check: () => boolean, what: string, timeoutMs = 2_000): Promise<void> {
+    const deadline = Date.now() + timeoutMs;
+    while (!check()) {
+      if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
+      await turns(1);
+    }
+  }
 
-    expect(token).toBe('hrt_secret-token');
-    expect(session.setItem).toHaveBeenCalledWith(HOST_TOKEN_STORAGE_KEY, 'hrt_secret-token');
-    // Default off: nothing is written to the device store unless asked for.
-    expect(local.setItem).not.toHaveBeenCalled();
-    expect(history.replaceState).toHaveBeenCalledWith(null, '', '/host?from=studio');
-  });
-
-  it('survives a tab close only when the host asked it to', () => {
-    const empty = { getItem: vi.fn(() => null), setItem: vi.fn(), removeItem: vi.fn() };
-    const local = new Map<string, string>();
-    const localStore = {
-      getItem: (key: string) => local.get(key) ?? null,
-      setItem: (key: string, value: string) => void local.set(key, value),
-      removeItem: (key: string) => void local.delete(key),
-    };
-
-    rememberHostToken('hrt_kept', true, localStore);
-    expect(isHostTokenRemembered(localStore)).toBe(true);
-    // A brand-new tab: session storage is empty, and the device store answers.
-    expect(consumeHostToken({ hash: '', pathname: '/host', search: '' }, { replaceState: vi.fn() }, empty, localStore)).toBe('hrt_kept');
-
-    rememberHostToken('hrt_kept', false, localStore);
-    expect(isHostTokenRemembered(localStore)).toBe(false);
-    expect(consumeHostToken({ hash: '', pathname: '/host', search: '' }, { replaceState: vi.fn() }, empty, localStore)).toBeNull();
-  });
+  /** Lets `count` timer turns pass, with React flushed after each. */
+  async function turns(count: number): Promise<void> {
+    for (let turn = 0; turn < count; turn += 1) {
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+    }
+  }
 
   it('rebuilds the whole host link from the token the tab is holding', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
@@ -181,7 +161,49 @@ describe('host dashboard', () => {
     await act(async () => button('Copy host link')?.click());
     expect(writeText).toHaveBeenCalledWith(hostLinkUrl('hrt_abc'));
     // And the one-line warning is there on a device that has not seen it.
-    expect(container.querySelector('[role="note"]')?.textContent).toContain('only copy');
+    expect(container.querySelector('[role="note"]')?.textContent).toContain('This browser does not keep it');
+  });
+
+  it('says the connection is lost while the stream retries, then clears it and re-reads the roll', async () => {
+    let onLink: ((up: boolean) => void) | undefined;
+    const getRoll = vi.fn().mockResolvedValue(roll);
+    const api = fakeApi({
+      getRoll,
+      events: vi.fn((_rollId, _handler, link) => {
+        onLink = link;
+        return vi.fn();
+      }),
+    });
+    await render(api);
+    expect(onLink).toBeDefined();
+    const line = (): boolean => container.textContent?.includes(LINK_LOST_LINE) === true;
+
+    vi.useFakeTimers();
+    try {
+      // A drop that reconnects inside the grace says nothing.
+      act(() => onLink?.(false));
+      await act(async () => vi.advanceTimersByTimeAsync(LINK_LOST_GRACE_MS - 500));
+      act(() => onLink?.(true));
+      await act(async () => vi.advanceTimersByTimeAsync(LINK_LOST_GRACE_MS));
+      expect(line()).toBe(false);
+      expect(getRoll).not.toHaveBeenCalled();
+
+      // A server restart: the stream stays down past the grace.
+      act(() => onLink?.(false));
+      act(() => onLink?.(false));
+      await act(async () => vi.advanceTimersByTimeAsync(LINK_LOST_GRACE_MS));
+      expect(line()).toBe(true);
+
+      // It answers again: the line goes and the roll is read once.
+      await act(async () => {
+        onLink?.(true);
+        await Promise.resolve();
+      });
+      expect(line()).toBe(false);
+      expect(getRoll).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('hides optimistically and reconciles the moderation grid from the event stream', async () => {
@@ -319,69 +341,133 @@ describe('host dashboard', () => {
 
   it('says what the ZIP will cost before the button, in words', async () => {
     const exportEstimate = vi.fn().mockResolvedValue({ files: 9400, bytes: 17_600_000_000 });
-    const startExport = vi.fn().mockResolvedValue({ jobId: 'export_1' });
+    const startExport = vi.fn().mockResolvedValue({ jobId: 'export_1', reused: false });
     const getExport = vi
       .fn()
-      .mockResolvedValueOnce({ status: 'queued' })
-      .mockResolvedValueOnce({ status: 'done', url: 'https://storage.test/export.zip' });
+      .mockResolvedValueOnce({ jobId: 'export_1', status: 'queued' })
+      .mockResolvedValue({ jobId: 'export_1', status: 'done', url: 'https://storage.test/export.zip' });
     await render(fakeApi({ exportEstimate, startExport, getExport }));
 
     expect(container.querySelector('.host-estimate')?.textContent).toBe('≈17.6 GB, 9,400 files');
 
-    await act(async () => {
-      button('Prepare ZIP')?.click();
-      const deadline = Date.now() + 2000;
-      while (getExport.mock.calls.length < 2 && Date.now() < deadline) {
-        await new Promise((resolve) => setTimeout(resolve, 5));
-      }
-      await new Promise((resolve) => setTimeout(resolve, 5));
-    });
+    await act(async () => button('Get all photos')?.click());
+    await waitFor(() => button('Download ZIP') !== undefined, 'the finished ZIP');
 
-    expect(startExport).toHaveBeenCalledWith('roll_1');
+    // Not a fresh build: the server decides whether the stored ZIP still stands.
+    expect(startExport).toHaveBeenCalledWith('roll_1', false);
     expect(getExport).toHaveBeenCalledTimes(2);
-    // And it says another export is another ZIP, not a replacement.
-    expect(container.textContent).toContain('Preparing it again builds another one');
+    expect(container.textContent).toContain('reuses a ZIP made in the last 24 hours');
   });
 
   /**
-   * Production runs `OBJECT_DELIVERY: proxy`, so the URL the poll route hands
-   * back is the API's own `/export/:jobId/content`, which is behind
-   * `requireHost` and reads the bearer token and nothing else. This used to be
-   * a plain `<a href download>`: the browser sent no Authorization header, the
-   * route answered 401, and the page said nothing at all. Confirmed against
-   * the running dev API — 200 with the header, 401 without it.
+   * The ZIP used to be fetched into the page and saved from a blob: a 17 GB
+   * roll does not fit in a tab. The poll route now answers a link signed for
+   * ten minutes, and the browser follows it and streams the file to disk.
    */
-  it('fetches the ZIP with the host token rather than linking at it', async () => {
-    const exportBlob = vi.fn().mockResolvedValue(new Blob(['zip']));
-    const startExport = vi.fn().mockResolvedValue({ jobId: 'export_1' });
-    const url = 'https://roll.test/api/host/rolls/roll_1/export/export_1/content';
-    const getExport = vi.fn().mockResolvedValue({ status: 'done', url });
+  it('points the browser at a freshly signed link instead of pulling the ZIP into the page', async () => {
+    const first = 'https://roll.test/api/host/rolls/roll_1/export/export_1/content?expires=1&signature=aa';
+    const fresh = 'https://roll.test/api/host/rolls/roll_1/export/export_1/content?expires=2&signature=bb';
+    const getExport = vi
+      .fn()
+      .mockResolvedValueOnce({ jobId: 'export_1', status: 'done', url: first })
+      .mockResolvedValue({ jobId: 'export_1', status: 'done', url: fresh });
     await render(
       fakeApi({
-        startExport,
+        startExport: vi.fn().mockResolvedValue({ jobId: 'export_1', reused: true }),
         getExport,
-        exportBlob,
         exportEstimate: vi.fn().mockResolvedValue({ files: 4, bytes: 900 }),
       }),
     );
 
-    await act(async () => {
-      button('Prepare ZIP')?.click();
-      await new Promise((resolve) => setTimeout(resolve, 10));
-    });
+    await act(async () => button('Get all photos')?.click());
+    await waitFor(() => button('Download ZIP') !== undefined, 'the finished ZIP');
 
-    // No bare link to the authenticated route — that is the whole bug.
-    expect(container.querySelector(`a[href="${url}"]`)).toBeNull();
-    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
-    URL.createObjectURL = vi.fn(() => 'blob:zip');
-    URL.revokeObjectURL = vi.fn();
-    await act(async () => {
-      button('Download ZIP')?.click();
-      await new Promise((resolve) => setTimeout(resolve, 10));
-    });
-    expect(exportBlob).toHaveBeenCalledWith(url);
-    expect(click).toHaveBeenCalled();
-    click.mockRestore();
+    const followed: string[] = [];
+    const click = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(function (this: HTMLAnchorElement) {
+        followed.push(this.href);
+      });
+    const createObjectURL = vi.fn(() => 'blob:zip');
+    URL.createObjectURL = createObjectURL;
+    try {
+      await act(async () => button('Download ZIP')?.click());
+      await waitFor(() => followed.length > 0, 'the download to start');
+    } finally {
+      click.mockRestore();
+    }
+
+    // The link asked for at the click, not the one from the watch: a host may
+    // press Download an hour after the ZIP was made.
+    expect(followed).toEqual([fresh]);
+    // No bytes passed through the page.
+    expect(createObjectURL).not.toHaveBeenCalled();
+    expect(container.textContent).toContain('Download started.');
+  });
+
+  it('says the ZIP is gone, and what to press, when the server no longer stores it', async () => {
+    const getExport = vi
+      .fn()
+      .mockResolvedValueOnce({ jobId: 'export_1', status: 'done', url: 'https://roll.test/zip' })
+      .mockResolvedValue({ jobId: 'export_1', status: 'done' });
+    await render(
+      fakeApi({
+        startExport: vi.fn().mockResolvedValue({ jobId: 'export_1' }),
+        getExport,
+        exportEstimate: vi.fn().mockResolvedValue({ files: 4, bytes: 900 }),
+      }),
+    );
+    await act(async () => button('Get all photos')?.click());
+    await waitFor(() => button('Download ZIP') !== undefined, 'the finished ZIP');
+
+    await act(async () => button('Download ZIP')?.click());
+    await waitFor(() => button('Download ZIP') === undefined, 'the dead ZIP to be withdrawn');
+
+    const line = container.querySelector('.host-export-state');
+    expect(line?.textContent).toContain('That ZIP is no longer stored. Press Get all photos to make it again.');
+    expect(line?.getAttribute('data-tone')).toBe('bad');
+  });
+
+  /**
+   * A host who pressed the button, closed the tab and came back found an empty
+   * panel and started a second build of the same roll.
+   */
+  it('goes on watching a ZIP that was already building when the page opened', async () => {
+    const startExport = vi.fn();
+    const getExport = vi
+      .fn()
+      .mockResolvedValueOnce({ jobId: 'export_9', status: 'running' })
+      .mockResolvedValue({ jobId: 'export_9', status: 'done', url: 'https://roll.test/zip' });
+    await render(
+      fakeApi({
+        latestExport: vi.fn().mockResolvedValue({ jobId: 'export_9', status: 'running' }),
+        startExport,
+        getExport,
+        exportEstimate: vi.fn().mockResolvedValue({ files: 4, bytes: 900 }),
+      }),
+    );
+
+    await waitFor(() => button('Download ZIP') !== undefined, 'the resumed ZIP');
+    expect(getExport).toHaveBeenCalledWith('roll_1', 'export_9');
+    // Nobody pressed anything, and no second job was asked for.
+    expect(startExport).not.toHaveBeenCalled();
+  });
+
+  it('builds a new ZIP only when the host asks for one by name', async () => {
+    const startExport = vi.fn().mockResolvedValue({ jobId: 'export_1' });
+    await render(
+      fakeApi({
+        startExport,
+        getExport: vi.fn().mockResolvedValue({ jobId: 'export_1', status: 'done', url: 'https://roll.test/zip' }),
+        exportEstimate: vi.fn().mockResolvedValue({ files: 4, bytes: 900 }),
+      }),
+    );
+    await act(async () => button('Get all photos')?.click());
+    await waitFor(() => button('Make a new ZIP') !== undefined, 'the finished ZIP');
+
+    await act(async () => button('Make a new ZIP')?.click());
+    await waitFor(() => startExport.mock.calls.length === 2, 'the second request');
+    expect(startExport).toHaveBeenLastCalledWith('roll_1', true);
   });
 
   /**
@@ -391,7 +477,7 @@ describe('host dashboard', () => {
    */
   it('says how long an export has been queued, and lets the host stop watching', async () => {
     const startExport = vi.fn().mockResolvedValue({ jobId: 'export_1' });
-    const getExport = vi.fn().mockResolvedValue({ status: 'queued' });
+    const getExport = vi.fn().mockResolvedValue({ jobId: 'export_1', status: 'queued' });
     await render(
       fakeApi({
         startExport,
@@ -400,10 +486,11 @@ describe('host dashboard', () => {
       }),
     );
 
-    await act(async () => {
-      button('Prepare ZIP')?.click();
-      await new Promise((resolve) => setTimeout(resolve, 10));
-    });
+    await act(async () => button('Get all photos')?.click());
+    await waitFor(
+      () => container.querySelector('.host-export-state')?.textContent?.includes('Queued') === true,
+      'the queued line',
+    );
     const line = container.querySelector('.host-export-state');
     expect(line?.textContent).toContain('Queued. The server is getting to it.');
     // ...but NOT "Waiting 0 s.", which is the page talking for the sake of it.
@@ -412,19 +499,19 @@ describe('host dashboard', () => {
     // `EXPORT_WAIT_FLOOR_MS`.
     expect(line?.textContent).not.toContain('Waiting');
     expect(line?.getAttribute('data-tone')).toBe('busy');
-    await act(async () => button('Stop watching')?.click());
+    await act(async () => button('Stop waiting')?.click());
     expect(container.querySelector('.host-export-state')).toBeNull();
   });
 
   /**
    * A failed export used to be told twice and told wrong: the page-wide alert
    * said "The export failed. Try again." while the panel's own line kept the
-   * blue in-progress rule, a live "Waiting 0 s." and a Stop watching button
+   * blue in-progress rule, a live "Waiting 0 s." and a Stop waiting button
    * for a job that had already stopped.
    */
   it('says a failed export failed once, in the panel that started it', async () => {
     const startExport = vi.fn().mockResolvedValue({ jobId: 'export_1' });
-    const getExport = vi.fn().mockResolvedValue({ status: 'failed' });
+    const getExport = vi.fn().mockResolvedValue({ jobId: 'export_1', status: 'failed' });
     await render(
       fakeApi({
         startExport,
@@ -433,29 +520,159 @@ describe('host dashboard', () => {
       }),
     );
 
-    await act(async () => {
-      button('Prepare ZIP')?.click();
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    });
+    await act(async () => button('Get all photos')?.click());
+    await waitFor(
+      () => container.querySelector('.host-export-state')?.getAttribute('data-tone') === 'bad',
+      'the failed line',
+    );
 
     const line = container.querySelector('.host-export-state');
-    expect(line?.textContent).toContain('The export failed. Prepare it again.');
-    expect(line?.getAttribute('data-tone')).toBe('bad');
+    expect(line?.textContent).toContain('The ZIP failed. Press Get all photos again.');
     // Not a wait any more, and nothing left to stop watching.
     expect(line?.textContent).not.toContain('Waiting');
-    expect(button('Stop watching')).toBeUndefined();
+    expect(button('Stop waiting')).toBeUndefined();
     // And the sentence is in one place, not in a page-wide alert as well.
     expect(container.querySelector('.roll-alert')).toBeNull();
-    expect(container.textContent?.match(/The export failed/g)?.length).toBe(1);
+    expect(container.textContent?.match(/The ZIP failed/g)?.length).toBe(1);
     // The button that caused it is still the way out.
-    expect(button('Prepare ZIP')?.disabled).toBe(false);
+    await waitFor(() => button('Get all photos')?.disabled === false, 'the button to come back');
+  });
+
+  /**
+   * The watch ran inside `run()`, so `busy` stayed true for as long as the ZIP
+   * took: up to ten minutes with Close Roll and every Hide button dead.
+   */
+  it('leaves the rest of the dashboard usable while a ZIP is being built', async () => {
+    await render(
+      fakeApi({
+        startExport: vi.fn().mockResolvedValue({ jobId: 'export_1' }),
+        getExport: vi.fn().mockResolvedValue({ jobId: 'export_1', status: 'queued' }),
+        exportEstimate: vi.fn().mockResolvedValue({ files: 4, bytes: 900 }),
+      }),
+    );
+
+    await act(async () => button('Get all photos')?.click());
+    await waitFor(
+      () => container.querySelector('.host-export-state')?.textContent?.includes('Queued') === true,
+      'the queued line',
+    );
+    expect(button('Close Roll…')?.disabled).toBe(false);
+    expect(button('Hide')?.disabled).toBe(false);
+    // Only the button that started the watch waits for it.
+    expect(button('Get all photos')?.disabled).toBe(true);
+    await act(async () => button('Stop waiting')?.click());
+  });
+
+  /** "Stop waiting" only hid the line; the loop went on and still set the URL. */
+  it('stops asking about the export when the host stops watching', async () => {
+    const getExport = vi.fn().mockResolvedValue({ jobId: 'export_1', status: 'queued' });
+    await render(
+      fakeApi({
+        startExport: vi.fn().mockResolvedValue({ jobId: 'export_1' }),
+        getExport,
+        exportEstimate: vi.fn().mockResolvedValue({ files: 4, bytes: 900 }),
+      }),
+    );
+
+    await act(async () => button('Get all photos')?.click());
+    await waitFor(() => getExport.mock.calls.length >= 2, 'the watch to be running');
+    await act(async () => button('Stop waiting')?.click());
+    const asked = getExport.mock.calls.length;
+    getExport.mockResolvedValue({ jobId: 'export_1', status: 'done', url: 'https://roll.test/zip' });
+    // The loop sleeps one timer turn between asks (`pollMs` is 0 here), so a
+    // live loop would have asked ten more times by the end of this.
+    await turns(10);
+
+    // One request may already have been in flight when the button was pressed.
+    expect(getExport.mock.calls.length).toBeLessThanOrEqual(asked + 1);
+    expect(button('Download ZIP')).toBeUndefined();
+    expect(button('Get all photos')?.disabled).toBe(false);
+  });
+
+  it('stops asking about the export when the dashboard goes away', async () => {
+    const getExport = vi.fn().mockResolvedValue({ jobId: 'export_1', status: 'queued' });
+    const host = document.createElement('div');
+    const own = createRoot(host);
+    const api = fakeApi({
+      startExport: vi.fn().mockResolvedValue({ jobId: 'export_1' }),
+      getExport,
+      exportEstimate: vi.fn().mockResolvedValue({ files: 4, bytes: 900 }),
+    });
+    await act(async () => {
+      own.render(<HostDashboard api={api} pollMs={0} />);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    await act(async () =>
+      [...host.querySelectorAll('button')].find((item) => item.textContent === 'Get all photos')?.click(),
+    );
+    await waitFor(() => getExport.mock.calls.length >= 2, 'the watch to be running');
+    await act(async () => own.unmount());
+    const asked = getExport.mock.calls.length;
+    await turns(10);
+    expect(getExport.mock.calls.length).toBeLessThanOrEqual(asked + 1);
+  });
+
+  /** A failed Hide restored a snapshot of the whole list taken before the click. */
+  it('rolls back only the capture whose moderation failed', async () => {
+    let eventHandler: ((event: HostRollEvent) => void) | undefined;
+    let hideReject: ((reason: Error) => void) | undefined;
+    const arrived: HostCaptureView = { ...capture, captureId: 'cap_9', capturedAt: '2026-08-20T12:02:00.000Z' };
+    const api = fakeApi({
+      hide: vi.fn(() => new Promise<never>((_resolve, reject) => { hideReject = reject; })),
+      getCapture: vi.fn().mockResolvedValue(arrived),
+      events: vi.fn((_rollId, handler) => {
+        eventHandler = handler;
+        return vi.fn();
+      }),
+    });
+    await render(api);
+
+    await act(async () => button('Hide')?.click());
+    // A new photograph lands while the Hide request is still out.
+    await act(async () => {
+      eventHandler?.({ type: 'capture.created', captureId: 'cap_9' });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(container.querySelector('[data-capture-id="cap_9"]')).not.toBeNull();
+
+    await act(async () => {
+      hideReject?.(new Error('hide refused'));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    // What to do, then the server's words in small print.
+    expect(container.querySelector('.roll-alert')?.textContent).toContain('Something went wrong. Try again.');
+    expect(container.querySelector('.roll-alert small')?.textContent).toBe('hide refused');
+    expect(container.querySelector('[data-capture-id="cap_1"]')?.getAttribute('aria-label')).not.toContain('Hidden');
+    expect(container.querySelector('[data-capture-id="cap_9"]')).not.toBeNull();
+  });
+
+  it('offers a retry when the first read of the roll fails', async () => {
+    const resolveSession = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('Failed to fetch'))
+      .mockResolvedValue(roll);
+    await render(fakeApi({ resolveSession }));
+    expect(container.querySelector('[role="status"]')?.textContent).toBe('The roll did not load. Try again.');
+    expect(container.querySelector('.host-detail')?.textContent).toBe('Failed to fetch');
+
+    await act(async () => {
+      button('Try again')?.click();
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(resolveSession).toHaveBeenCalledTimes(2);
+    expect(container.querySelector('h1')?.textContent).toBe('Launch party');
   });
 
   /** Nothing on the roll is not "0 B, 0 files"; it is nothing to download. */
   it('offers no ZIP of an empty roll', async () => {
     await render(fakeApi({ exportEstimate: vi.fn().mockResolvedValue({ files: 0, bytes: 0 }) }));
     expect(container.querySelector('.host-estimate')?.textContent).toBe('Nothing to download yet.');
-    expect(button('Prepare ZIP')?.disabled).toBe(true);
+    expect(button('Get all photos')?.disabled).toBe(true);
   });
 
   it('asks before closing the roll, which stops the camera mid-party', async () => {
@@ -465,7 +682,10 @@ describe('host dashboard', () => {
     await act(async () => button('Close Roll…')?.click());
     expect(updateRoll).not.toHaveBeenCalled();
     const confirm = container.querySelector('[aria-label="Close roll"]');
-    expect(confirm?.textContent).toContain('stops the camera uploading');
+    expect(confirm?.textContent).toContain('stops new photos being added');
+    // Guests keep the roll (`RollClosed`), and a closed roll goes back to live.
+    expect(confirm?.textContent).toContain('Guests can still look and save');
+    expect(confirm?.textContent).toContain('You can reopen it');
 
     await act(async () => button('Cancel')?.click());
     expect(updateRoll).not.toHaveBeenCalled();
@@ -475,12 +695,31 @@ describe('host dashboard', () => {
     expect(updateRoll).toHaveBeenCalledWith('roll_1', { status: 'closed' });
   });
 
+  it('asks before removing the PIN, and shows the PIN field on request', async () => {
+    const withPin = { ...roll, hasPin: true };
+    const updateRoll = vi.fn().mockResolvedValue({ ...roll, hasPin: false });
+    await render(fakeApi({ resolveSession: vi.fn().mockResolvedValue(withPin), updateRoll }));
+
+    await act(async () => button('Remove PIN…')?.click());
+    expect(updateRoll).not.toHaveBeenCalled();
+    await act(async () => button('Remove the PIN')?.click());
+    expect(updateRoll).toHaveBeenCalledWith('roll_1', { pin: null });
+
+    const field = container.querySelector<HTMLInputElement>('#host-pin');
+    expect(field?.type).toBe('password');
+    await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="Show PIN"]')?.click());
+    expect(field?.type).toBe('text');
+    expect(container.textContent).toContain('Tell them the new one first.');
+  });
+
   it('opens the guest view and the TV display in new tabs', async () => {
     await render(fakeApi());
     const guest = container.querySelector<HTMLAnchorElement>('a[href="https://roll.test/r/ABC234"]');
     expect(guest?.target).toBe('_blank');
     const display = container.querySelector<HTMLAnchorElement>('a[href="https://roll.test/r/ABC234/display?qr=1"]');
     expect(display?.target).toBe('_blank');
+    // The address to type on the TV, and how much of the roll it shows.
+    expect(container.textContent).toContain('open roll.test/r/ABC234/display. Shows the newest 12.');
   });
 
   it('names the QR by its code and offers it as a file', async () => {
@@ -525,7 +764,7 @@ describe('host dashboard', () => {
     expect(tiles.length).toBe(3);
     expect(tiles[0]?.textContent).toContain('ONLINE');
     expect(tiles[0]?.textContent).toContain('6 waiting to upload');
-    expect(tiles[1]?.textContent).toContain('2 photographs the camera gave up sending');
+    expect(tiles[1]?.textContent).toContain("2 photos did not upload. They are safe on the camera's card.");
     expect(tiles[2]?.textContent).toContain('214');
     expect(tiles[2]?.textContent).toContain('PHOTOS');
     expect(tiles[2]?.textContent).toContain('41 guests');
@@ -563,7 +802,7 @@ describe('host dashboard', () => {
     expect(tile?.getAttribute('data-tone')).toBe('bad');
     expect(tile?.textContent).toContain('KINO NOT ANSWERING');
     expect(tile?.textContent).toContain('31 waiting to upload');
-    expect(tile?.textContent).toContain('They go when KINO answers');
+    expect(tile?.textContent).toContain('Nothing to do.');
     // It is the first thing under the header, and there is only one of it.
     expect(container.querySelector('.host-now')?.firstElementChild).toBe(tile);
     expect(container.querySelectorAll('.host-alarm').length).toBe(0);
@@ -643,7 +882,7 @@ describe('host dashboard', () => {
     expect(tile?.textContent).toContain('Saved safely on camera');
     expect(tile?.textContent).toContain('Check the roll in Studio.');
     // What is at stake, and that waiting is not a plan.
-    expect(tile?.textContent).toContain('nothing will upload until that is fixed');
+    expect(tile?.textContent).toContain('nothing uploads until it is set up again');
     expect(tile?.textContent).toContain('Waiting will not clear it.');
 
     // `null` is "this firmware does not report it" and must not read as a
@@ -681,7 +920,7 @@ describe('host dashboard', () => {
     );
     const tiles = [...container.querySelectorAll('.host-now .host-now-tile')];
     expect(tiles[1]?.textContent).toBe(
-      'StuckNothing stuck on the server. The camera is — read the Camera tile.',
+      'StuckPhotos here are fine. The camera needs you: see Camera.',
     );
     expect(tiles[1]?.getAttribute('data-tone')).toBe('warn');
 
@@ -772,8 +1011,8 @@ describe('host dashboard', () => {
     const onSignOut = vi.fn();
     const api = fakeApi({ resolveSession: vi.fn().mockRejectedValue(new ApiError(401, 'UNAUTHORIZED', 'host token expired')) });
     await render(api, { onSignOut });
-    expect(container.querySelector('[role="alert"]')?.textContent).toContain('no longer accepted');
-    await act(async () => button('Paste a different host token')?.click());
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain('no longer signed in');
+    await act(async () => button('Paste a host link')?.click());
     expect(onSignOut).toHaveBeenCalled();
   });
 
@@ -793,9 +1032,9 @@ describe('host dashboard', () => {
     await act(async () => button('Clear roll…')?.click());
 
     const form = container.querySelector('form[aria-label="Clear roll"]');
-    expect(form?.textContent).toContain('all 1 captures');
+    expect(form?.textContent).toContain('all 1 photos');
     expect(form?.textContent).toContain('ABC234');
-    expect(button('Clear 1 captures')?.disabled).toBe(true);
+    expect(button('Clear 1 photos')?.disabled).toBe(true);
     const input = container.querySelector<HTMLInputElement>('#host-clear-code');
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
     const type = async (value: string): Promise<void> => {
@@ -805,12 +1044,12 @@ describe('host dashboard', () => {
       });
     };
     await type('ABC999');
-    expect(button('Clear 1 captures')?.disabled).toBe(true);
+    expect(button('Clear 1 photos')?.disabled).toBe(true);
     expect(clearRoll).not.toHaveBeenCalled();
 
     // Case does not matter — the card prints capitals, thumbs do not.
     await type('abc234');
-    expect(button('Clear 1 captures')?.disabled).toBe(false);
+    expect(button('Clear 1 photos')?.disabled).toBe(false);
     await act(async () => {
       form?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
       await Promise.resolve();
@@ -819,7 +1058,7 @@ describe('host dashboard', () => {
 
     expect(clearRoll).toHaveBeenCalledWith('roll_1');
     expect(container.querySelector('#host-clear-code')).toBeNull();
-    expect(container.querySelector('.host-danger [role="status"]')?.textContent).toContain('Cleared 1 capture');
+    expect(container.querySelector('.host-danger [role="status"]')?.textContent).toContain('Cleared 1 photo');
     expect(container.querySelector('[data-capture-id="cap_1"]')?.getAttribute('aria-label')).toContain('In trash');
   });
 
@@ -960,7 +1199,7 @@ describe('camera panel', () => {
     expect(paused.queue).toBe('6 waiting to upload');
     expect(paused.line2).toBe('Saved safely on camera');
     expect(paused.note).toContain('Check the roll in Studio.');
-    expect(paused.note).toContain('refused its upload credential');
+    expect(paused.note).toContain('Photos stay safe on the camera meanwhile');
 
     // A pause with an empty queue is still an alarm: nothing shot from now on
     // will leave the camera either.
@@ -1007,7 +1246,7 @@ describe('camera panel', () => {
       await Promise.resolve();
     });
     expect(container.querySelector('.host-camera-failed')?.textContent).toBe(
-      'Gave up sending 4 photographs',
+      "4 photos did not upload. Safe on the camera's card.",
     );
     // The word "failed" on its own belonged to two different numbers.
     expect(container.querySelector('.host-camera-failed')?.textContent).not.toContain('failed');
@@ -1017,7 +1256,7 @@ describe('camera panel', () => {
     const never = cameraReport(camera({ lastSeenAt: null, pending: null, uploading: null, failed: null, serverState: null, firmware: '0.3.9' }), now);
     expect(never.word).toBe('NOT REPORTING');
     expect(never.word).not.toBe('OFFLINE');
-    expect(never.note).toContain('does not report at all');
+    expect(never.note).toContain('It may still be uploading');
     expect(never.seen).toBe('never');
     // No counters are invented for a camera that has never sent any.
     expect(never.queue).toBe('');
@@ -1030,7 +1269,7 @@ describe('camera panel', () => {
       await Promise.resolve();
       await Promise.resolve();
     });
-    expect(container.textContent).toContain('does not report camera status');
+    expect(container.textContent).toContain('Camera state is not shown here');
   });
 
   it('shows serial, lamp, waiting count and last seen for each camera', async () => {
@@ -1051,9 +1290,9 @@ describe('camera panel', () => {
     expect(rows.length).toBe(2);
     expect(rows[0]?.textContent).toContain('KINO-D4-001');
     expect(rows[0]?.textContent).toContain('3 waiting to upload');
-    expect(rows[0]?.textContent).toContain('firmware 0.4.43');
+    expect(rows[0]?.textContent).toContain('software 0.4.43');
     expect(rows[1]?.getAttribute('data-word')).toBe('NOT REPORTING');
-    expect(rows[1]?.textContent).toContain('Last status never');
+    expect(rows[1]?.textContent).toContain('Last heard from never');
   });
 });
 
@@ -1066,9 +1305,9 @@ describe('host helpers', () => {
 
   it('turns export enum values into sentences', () => {
     expect(exportWording('queued')).toContain('Queued');
-    expect(exportWording('running')).toContain('Building the ZIP');
+    expect(exportWording('running')).toContain('Making the ZIP');
     expect(exportWording('done')).toBe('Ready.');
-    expect(exportWording('failed')).toBe('The export failed. Prepare it again.');
+    expect(exportWording('failed')).toBe('The ZIP failed. Press Get all photos again.');
     // An unknown state is still shown rather than swallowed.
     expect(exportWording('reticulating')).toBe('Export: reticulating');
   });
@@ -1112,8 +1351,8 @@ describe('host helpers', () => {
     // never left the card has no row in this list to jump to.
     expect(items[0]?.filter).toBeNull();
     // Each label names who counted it. "failed" on its own belonged to both.
-    expect(items[0]?.label).toBe('photographs the camera gave up sending');
-    expect(items[1]?.label).toBe('photograph the server could not process');
+    expect(items[0]?.label).toBe("photos did not upload. They are safe on the camera's card. Copy them off with a computer after the party.");
+    expect(items[1]?.label).toBe('photo could not be finished. The original is kept. Tap to see it.');
     expect(items[1]?.filter).toBe('failed');
     expect(items[2]?.filter).toBe('pending');
     // A trashed capture is not stuck; it is thrown away.
@@ -1133,44 +1372,5 @@ describe('host helpers', () => {
     // A trashed capture is in the trash and nowhere else, whatever it was.
     expect(matchesFilter(trashed, 'hidden')).toBe(false);
     expect(matchesFilter(trashed, 'pending')).toBe(false);
-  });
-});
-
-describe('host token gate', () => {
-  let container: HTMLDivElement;
-  let root: Root;
-
-  beforeEach(() => {
-    window.localStorage.clear();
-    window.sessionStorage.clear();
-    container = document.createElement('div');
-    document.body.append(container);
-    root = createRoot(container);
-  });
-
-  afterEach(() => {
-    act(() => root.unmount());
-    container.remove();
-  });
-
-  it('says why a rejected token was rejected instead of doing nothing', async () => {
-    // The button used to appear to work: a token the client refused left the
-    // page exactly as it was, with no message and no navigation.
-    await act(async () => root.render(<HostDashboardPage />));
-
-    const input = container.querySelector<HTMLInputElement>('#host-token');
-    const form = container.querySelector('form');
-    input!.value = '   ';
-    await act(async () => form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
-
-    const alert = container.querySelector('[role="alert"]');
-    expect(alert?.textContent).toContain('host token');
-  });
-
-  it('offers "keep me signed in", default off', async () => {
-    await act(async () => root.render(<HostDashboardPage />));
-    const keep = container.querySelector<HTMLInputElement>('#host-remember');
-    expect(keep?.checked).toBe(false);
-    expect(container.textContent).toContain('cannot be re-issued');
   });
 });

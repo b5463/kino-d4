@@ -55,6 +55,28 @@ interface CreatedRollResponse {
   hostToken: string;
 }
 
+/**
+ * The cookie header of a guest who opened the roll this asset belongs to.
+ *
+ * An asset id opens nothing on its own: delivery wants the access stamp the
+ * roll read hands out. The slug is looked up from the asset so a call site
+ * needs only the id it already has. Empty for an unknown asset, and for a PIN
+ * roll, whose read is refused before any stamp is issued.
+ */
+async function stampFor(assetId: string): Promise<Record<string, string>> {
+  const [row] = await app.db
+    .select({ slug: schema.rolls.slug })
+    .from(schema.assets)
+    .innerJoin(schema.captures, eq(schema.captures.id, schema.assets.captureId))
+    .innerJoin(schema.rolls, eq(schema.rolls.id, schema.captures.rollId))
+    .where(eq(schema.assets.id, assetId))
+    .limit(1);
+  if (row === undefined) return {};
+  const opened = await app.inject({ method: 'GET', url: `/api/rolls/${row.slug}` });
+  const stamp = opened.cookies.find((c) => c.name === 'kino_rolls');
+  return stamp === undefined ? {} : { cookie: `kino_rolls=${stamp.value}` };
+}
+
 async function createRoll(body: Record<string, unknown> = {}): Promise<CreatedRollResponse> {
   const res = await app.inject({
     method: 'POST',
@@ -551,6 +573,31 @@ describe('GET /api/rolls/:slug/captures — visibility (03 §11)', () => {
     expect(page).toEqual({ items: [], nextCursor: null, hasMore: false });
   });
 
+  it('reports no further page when the roll holds exactly `limit` captures', async () => {
+    const roll = await createRoll({ title: `Exact page ${RUN}` });
+    const limit = 5;
+    const base = Date.parse('2026-08-01T12:00:00.000Z');
+    await insertCaptures(
+      roll.rollId,
+      Array.from({ length: limit }, (_unused, n) => ({
+        id: newId('cap'),
+        createdAt: new Date(base + n * 1_000),
+      })),
+    );
+
+    // The query reads limit + 1 rows to know; five rows is not six.
+    const exact = await feed(roll.slug, `?limit=${limit}`);
+    expect(exact.items).toHaveLength(limit);
+    expect(exact.hasMore).toBe(false);
+    expect(exact.nextCursor).toBeNull();
+
+    // One fewer per page and the same roll does have more.
+    const short = await feed(roll.slug, `?limit=${limit - 1}`);
+    expect(short.items).toHaveLength(limit - 1);
+    expect(short.hasMore).toBe(true);
+    expect(short.nextCursor).not.toBeNull();
+  });
+
   it('carries X-Robots-Tag like the rest of the guest URL space', async () => {
     const roll = await createRoll({ title: `Robots ${RUN}` });
     const res = await app.inject({ method: 'GET', url: `/api/rolls/${roll.slug}/captures` });
@@ -647,6 +694,7 @@ describe('GET /api/rolls/:slug/captures/:captureId', () => {
       const asset = await app.inject({
         method: 'GET',
         url: `/api/assets/${thumb.assetId}/content`,
+        headers: await stampFor(thumb.assetId),
       });
       expect([200, 302]).toContain(asset.statusCode);
     }
@@ -772,10 +820,15 @@ describe('the PIN gate covers the feed, the detail and the asset (03 §9)', () =
     const cookie = unlock.cookies.find((c) => c.name === `kino_pin_${roll.rollId}`);
     const headers = { cookie: `${cookie?.name ?? ''}=${cookie?.value ?? ''}` };
 
+    // In the order a browser makes them: the roll read hands out the access
+    // stamp, and the asset read needs it beside the PIN cookie.
+    let jar = headers.cookie;
     for (const url of urls) {
-      const res = await app.inject({ method: 'GET', url, headers });
+      const res = await app.inject({ method: 'GET', url, headers: { cookie: jar } });
       // The asset route redirects; the two JSON routes answer 200.
       expect([200, 302]).toContain(res.statusCode);
+      const stamp = res.cookies.find((c) => c.name === 'kino_rolls');
+      if (stamp !== undefined) jar = `${headers.cookie}; kino_rolls=${stamp.value}`;
     }
   });
 
@@ -822,6 +875,7 @@ describe('GET /api/assets/:assetId/content', () => {
     const res = await app.inject({
       method: 'GET',
       url: `/api/assets/${ids['thumb'] ?? ''}/content`,
+      headers: await stampFor(ids['thumb'] ?? ''),
     });
 
     expect(res.statusCode).toBe(302);
@@ -868,6 +922,7 @@ describe('GET /api/assets/:assetId/content', () => {
     const res = await app.inject({
       method: 'GET',
       url: `/api/assets/${ids['thumb'] ?? ''}/content`,
+      headers: await stampFor(ids['thumb'] ?? ''),
     });
     expect(res.statusCode).toBe(302);
 
@@ -887,6 +942,7 @@ describe('GET /api/assets/:assetId/content', () => {
     const response = await proxyApp.inject({
       method: 'GET',
       url: `/api/assets/${ids['thumb'] ?? ''}/content`,
+      headers: await stampFor(ids['thumb'] ?? ''),
     });
     expect(response.statusCode).toBe(200);
     expect(response.headers['location']).toBeUndefined();
@@ -915,6 +971,7 @@ describe('GET /api/assets/:assetId/content', () => {
     const trashed = await app.inject({
       method: 'GET',
       url: `/api/assets/${gone['thumb'] ?? ''}/content`,
+      headers: await stampFor(gone['thumb'] ?? ''),
     });
     expect(trashed.statusCode).toBe(404);
     expect(trashed.json()).toMatchObject({ code: 'ASSET_NOT_FOUND' });
@@ -922,6 +979,7 @@ describe('GET /api/assets/:assetId/content', () => {
     const unready = await app.inject({
       method: 'GET',
       url: `/api/assets/${pending['thumb'] ?? ''}/content`,
+      headers: await stampFor(pending['thumb'] ?? ''),
     });
     expect(unready.statusCode).toBe(409);
     expect(unready.json()).toMatchObject({ code: 'ASSET_NOT_READY' });
@@ -936,6 +994,7 @@ describe('GET /api/assets/:assetId/content', () => {
     const res = await app.inject({
       method: 'GET',
       url: `/api/assets/${ids['thumb'] ?? ''}/content`,
+      headers: await stampFor(ids['thumb'] ?? ''),
     });
     expect(res.statusCode).toBe(404);
   });
@@ -1006,6 +1065,7 @@ describe('which asset roles a guest may see (05 \u00a76)', () => {
       const res = await app.inject({
         method: 'GET',
         url: `/api/assets/${ids[role] ?? ''}/content`,
+        headers: await stampFor(ids[role] ?? ''),
       });
       expect(res.statusCode).toBe(404);
       expect(res.json()).toMatchObject({ code: 'ASSET_NOT_FOUND' });
@@ -1017,6 +1077,7 @@ describe('which asset roles a guest may see (05 \u00a76)', () => {
       const res = await app.inject({
         method: 'GET',
         url: `/api/assets/${ids[role] ?? ''}/content`,
+        headers: await stampFor(ids[role] ?? ''),
       });
       expect(res.statusCode, `role ${role} was not deliverable`).toBe(302);
     }
@@ -1075,6 +1136,26 @@ describe('POST /api/host/rolls/:rollId/regenerate-slug revokes asset access', ()
     expect((await app.inject({ method: 'GET', url: assetUrl, headers: stale })).statusCode).toBe(
       302,
     );
+
+    // The id alone opens nothing, on a roll whose link was never regenerated:
+    // a photo link pasted into a chat is not a way in.
+    const bare = await app.inject({ method: 'GET', url: assetUrl });
+    expect(bare.statusCode).toBe(403);
+    expect(bare.json()).toMatchObject({ code: 'ACCESS_REVOKED' });
+    // Nor does a stamp for a different roll.
+    const elsewhere = await createRoll({ title: `Elsewhere ${RUN}` });
+    const other = (await app.inject({ method: 'GET', url: `/api/rolls/${elsewhere.slug}` })).cookies.find(
+      (c) => c.name === 'kino_rolls',
+    );
+    expect(
+      (
+        await app.inject({
+          method: 'GET',
+          url: assetUrl,
+          headers: { cookie: `kino_rolls=${other?.value ?? ''}` },
+        })
+      ).statusCode,
+    ).toBe(403);
 
     // The host regenerates the link.
     const regenerated = await app.inject({
@@ -1136,7 +1217,11 @@ describe('downloads by host permission (03 \u00a725)', () => {
   }
 
   const content = async (assetId: string, query = ''): Promise<ReturnType<typeof app.inject>> =>
-    app.inject({ method: 'GET', url: `/api/assets/${assetId}/content${query}` });
+    app.inject({
+      method: 'GET',
+      url: `/api/assets/${assetId}/content${query}`,
+      headers: await stampFor(assetId),
+    });
 
   it('refuses an original frame while the thumb still serves', async () => {
     const { ids } = await rollWithAssets(false);

@@ -597,7 +597,7 @@ async function main(): Promise<void> {
       headless: !options.headed,
       // A throttled tab would produce late DOM timestamps and a latency shape
       // that looks like buffering. The confound is removed rather than argued
-      // about; these are the same flags playwright.config.ts uses.
+      // about.
       args: ['--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding'],
     });
     const page = await browser.newPage({

@@ -4,8 +4,19 @@ import { auditEvents } from '../db/schema';
 import { newId } from '../ids';
 import { errorFields, log } from '../log';
 import type { MediaEraser } from '../storage/eraser';
-import { purgeExpiredDerivatives, type DerivedPurgeResult } from './purgeDerivatives';
-import { reapStaleUploads, type UploadReapResult } from './purgeUploads';
+import {
+  DERIVED_PURGE_BATCH,
+  DERIVED_RETENTION_HOURS,
+  purgeExpiredDerivatives,
+  type DerivedPurgeResult,
+} from './purgeDerivatives';
+import {
+  reapStaleUploads,
+  UPLOAD_REAP_BATCH,
+  UPLOAD_SESSION_TIMEOUT_HOURS,
+  type UploadReapResult,
+} from './purgeUploads';
+import { expireClosedRolls, ROLL_RETENTION_MAX_PER_RUN, type RollRetentionResult } from './retainRolls';
 import type { JobCtx, JobHandler, JobPayload, WorkerDatabase } from './types';
 
 /**
@@ -98,6 +109,13 @@ export interface PurgeResult {
   derived: DerivedPurgeResult;
   /** Abandoned upload sessions reaped this run (`reapStaleUploads`). */
   uploads: UploadReapResult;
+  /** Captures of long-closed rolls moved to the trash this run (`expireClosedRolls`). */
+  retention: RollRetentionResult;
+}
+
+export interface PurgeOptions {
+  /** `ROLL_RETENTION_DAYS`. 0 or absent: closed rolls are kept forever. */
+  rollRetentionDays?: number;
 }
 
 interface ExpiredCapture {
@@ -127,18 +145,33 @@ async function expiredCaptures(
   db: WorkerDatabase,
   rollId: string | null,
   limit: number,
+  skip: ReadonlySet<string>,
 ): Promise<ExpiredCapture[]> {
+  // The ids this run already gave up on are excluded in the query. Filtered
+  // afterwards, 100 stuck captures at the head filled every batch and nothing
+  // newer was ever purged.
+  const skipped =
+    skip.size === 0
+      ? sql``
+      : sql`and id not in (${sql.join(
+          [...skip].map((id) => sql`${id}`),
+          sql`, `,
+        )})`;
   const rows = await db.execute<ExpiredCapture>(sql`
     select id, roll_id
       from captures
      where deleted_at is not null
        and deleted_at < now() - (${TRASH_GRACE_DAYS} * interval '1 day')
        ${rollId === null ? sql`` : sql`and roll_id = ${rollId}`}
+       ${skipped}
      order by deleted_at asc
      limit ${limit}
   `);
   return Array.from(rows);
 }
+
+/** Row-level statements only: the caller owns the transaction. */
+type PurgeTx = Pick<WorkerDatabase, 'execute' | 'insert'>;
 
 /**
  * Drops every row that belongs to a capture, and records the purge, atomically.
@@ -153,43 +186,41 @@ async function expiredCaptures(
  * spelling those through the query builder would mean mirroring four more tables
  * into this workspace's schema to no benefit.
  */
-async function dropCaptureRows(db: WorkerDatabase, capture: ExpiredCapture): Promise<void> {
-  await db.transaction(async (tx) => {
-    await tx.execute(sql`
-      delete from upload_parts
-       where upload_id in (
-         select us.id from upload_sessions us
-           join assets a on a.id = us.asset_id
-          where a.capture_id = ${capture.id})
-    `);
-    await tx.execute(sql`
-      delete from upload_sessions
-       where asset_id in (select id from assets where capture_id = ${capture.id})
-    `);
-    await tx.execute(sql`delete from reactions where capture_id = ${capture.id}`);
-    await tx.execute(sql`delete from processing_events where capture_id = ${capture.id}`);
-    await tx.execute(sql`delete from assets where capture_id = ${capture.id}`);
+async function dropCaptureRows(tx: PurgeTx, capture: ExpiredCapture): Promise<void> {
+  await tx.execute(sql`
+    delete from upload_parts
+     where upload_id in (
+       select us.id from upload_sessions us
+         join assets a on a.id = us.asset_id
+        where a.capture_id = ${capture.id})
+  `);
+  await tx.execute(sql`
+    delete from upload_sessions
+     where asset_id in (select id from assets where capture_id = ${capture.id})
+  `);
+  await tx.execute(sql`delete from reactions where capture_id = ${capture.id}`);
+  await tx.execute(sql`delete from processing_events where capture_id = ${capture.id}`);
+  await tx.execute(sql`delete from assets where capture_id = ${capture.id}`);
 
-    /*
-     * The audit row is written in the same transaction as the deletions, for the
-     * same reason `claimExportJob` does it: a trail that can lose entries when a
-     * later statement fails reads as authoritative while being incomplete.
-     *
-     * `target` is the capture id — the only durable name the capture has left
-     * once its rows are gone. The object count goes in the action's payload
-     * position, which `audit_events` does not have, so it goes to the log instead
-     * of being smuggled into a text column nobody parses.
-     */
-    await tx.insert(auditEvents).values({
-      id: newId('aud'),
-      rollId: capture.roll_id,
-      actor: 'system',
-      action: PURGE_AUDIT_ACTION,
-      target: capture.id,
-    });
-
-    await tx.execute(sql`delete from captures where id = ${capture.id}`);
+  /*
+   * The audit row is written in the same transaction as the deletions, for the
+   * same reason `claimExportJob` does it: a trail that can lose entries when a
+   * later statement fails reads as authoritative while being incomplete.
+   *
+   * `target` is the capture id — the only durable name the capture has left
+   * once its rows are gone. The object count goes in the action's payload
+   * position, which `audit_events` does not have, so it goes to the log instead
+   * of being smuggled into a text column nobody parses.
+   */
+  await tx.insert(auditEvents).values({
+    id: newId('aud'),
+    rollId: capture.roll_id,
+    actor: 'system',
+    action: PURGE_AUDIT_ACTION,
+    target: capture.id,
   });
+
+  await tx.execute(sql`delete from captures where id = ${capture.id}`);
 }
 
 /**
@@ -221,20 +252,44 @@ async function dropCaptureRows(db: WorkerDatabase, capture: ExpiredCapture): Pro
  * `PURGE_MAX_PER_RUN` still bounds the run. A failure here costs one capture a
  * day, not the platform its retention.
  *
- * @returns the objects erased, or `null` when this capture could not be erased.
+ * ## Claimed before it is erased
+ *
+ * The batch was selected before the run started on it, and a host can restore
+ * a capture in between (`restoreCapture` sets `deleted_at` back to null). The
+ * capture row is therefore locked and re-checked against the grace period in
+ * the same transaction that erases and deletes it. A restore that lands first
+ * makes the re-check miss, and the capture is left alone; one that lands after
+ * the lock waits, then finds no row.
+ *
+ * @returns the objects erased, `'restored'` when the capture left the trash
+ *          before it was claimed, or `null` when it could not be erased.
  */
 async function purgeOneCapture(
   eraser: MediaEraser,
   db: WorkerDatabase,
   capture: ExpiredCapture,
-): Promise<number | null> {
+): Promise<number | 'restored' | null> {
   try {
-    // Objects first. If this throws, the rows stay and the next run tries
-    // again — see the re-entrancy note above.
-    const objects = await eraser.eraseCapture(capture.roll_id, capture.id);
-    await dropCaptureRows(db, capture);
-    log.debug('purged capture', { captureId: capture.id, rollId: capture.roll_id, objects });
-    return objects;
+    return await db.transaction(async (tx) => {
+      const claimed = await tx.execute(sql`
+        select id from captures
+         where id = ${capture.id}
+           and deleted_at is not null
+           and deleted_at < now() - (${TRASH_GRACE_DAYS} * interval '1 day')
+         for update
+      `);
+      if (Array.from(claimed).length === 0) return 'restored' as const;
+
+      // Objects first. If this throws, the transaction rolls back, the rows
+      // stay and the next run tries again; see the re-entrancy note above.
+      // Erasing inside the row lock is a trade: it closes the restore race,
+      // and a slow S3 call holds one pool connection meanwhile. The eraser's
+      // client is bounded by S3_REQUEST_TIMEOUT_MS (60 s) x S3_MAX_ATTEMPTS.
+      const objects = await eraser.eraseCapture(capture.roll_id, capture.id);
+      await dropCaptureRows(tx, capture);
+      log.debug('purged capture', { captureId: capture.id, rollId: capture.roll_id, objects });
+      return objects;
+    });
   } catch (err) {
     log.error('could not purge capture; its rows are kept for the next run', {
       captureId: capture.id,
@@ -257,72 +312,113 @@ export async function runPurge(
   eraser: MediaEraser,
   ctx: JobCtx,
   rollId: string | null,
+  options: PurgeOptions = {},
 ): Promise<PurgeResult> {
   const result: PurgeResult = {
-      captures: 0,
-      objects: 0,
-      failures: 0,
-      derived: { exports: 0, recaps: 0, objects: 0, failures: 0 },
-      uploads: { aborted: 0, multiparts: 0, failures: 0 },
-    };
+    captures: 0,
+    objects: 0,
+    failures: 0,
+    derived: { exports: 0, recaps: 0, objects: 0, failures: 0 },
+    uploads: { aborted: 0, multiparts: 0, failures: 0 },
+    retention: { rolls: 0, captures: 0 },
+  };
 
-    /*
-     * The captures this run has already given up on. Without it the loop cannot
-     * terminate: a failed capture keeps its rows, so it is still expired, so the
-     * very next `expiredCaptures` returns it first — and the pass would try the
-     * same stuck key until the process was killed.
-     */
-    const skip = new Set<string>();
-
-    while (result.captures + result.failures < PURGE_MAX_PER_RUN) {
-      const batch = await expiredCaptures(
+  /*
+   * Roll retention goes first. What it trashes carries `deleted_at = now()`, so
+   * the erase loop below cannot select it for another TRASH_GRACE_DAYS. Wrapped
+   * like the two sweeps at the end: a failure here must not cost the purge its
+   * run.
+   */
+  const retentionDays = options.rollRetentionDays ?? 0;
+  if (retentionDays > 0) {
+    try {
+      result.retention = await expireClosedRolls(
         ctx.db,
+        retentionDays,
+        ROLL_RETENTION_MAX_PER_RUN,
         rollId,
-        Math.min(PURGE_BATCH, PURGE_MAX_PER_RUN - result.captures - result.failures),
       );
-      const todo = batch.filter((capture) => !skip.has(capture.id));
-      // Either nothing is expired, or everything still expired is something this
-      // run has already failed on. Both mean this pass is finished.
-      if (todo.length === 0) break;
+    } catch (err) {
+      log.error('roll retention pass failed', errorFields(err, log.level === 'debug'));
+    }
+  }
 
-      for (const capture of todo) {
-        const objects = await purgeOneCapture(eraser, ctx.db, capture);
-        if (objects === null) {
-          result.failures += 1;
-          skip.add(capture.id);
-          continue;
-        }
-        result.captures += 1;
-        result.objects += objects;
+  /*
+   * The captures this run has already given up on. Without it the loop cannot
+   * terminate: a failed capture keeps its rows, so it is still expired, so the
+   * very next `expiredCaptures` returns it first — and the pass would try the
+   * same stuck key until the process was killed.
+   */
+  const skip = new Set<string>();
+
+  while (result.captures + result.failures < PURGE_MAX_PER_RUN) {
+    const todo = await expiredCaptures(
+      ctx.db,
+      rollId,
+      Math.min(PURGE_BATCH, PURGE_MAX_PER_RUN - result.captures - result.failures),
+      skip,
+    );
+    // Either nothing is expired, or everything still expired is something this
+    // run has already failed on. Both mean this pass is finished.
+    if (todo.length === 0) break;
+
+    for (const capture of todo) {
+      const objects = await purgeOneCapture(eraser, ctx.db, capture);
+      if (objects === 'restored') {
+        skip.add(capture.id);
+        continue;
       }
+      if (objects === null) {
+        result.failures += 1;
+        skip.add(capture.id);
+        continue;
+      }
+      result.captures += 1;
+      result.objects += objects;
     }
+  }
 
-    /*
-     * The two roll-level sweeps ride the same schedule rather than becoming job
-     * names of their own. `JOB_NAMES` is a contract mirrored by the API
-     * (`apps/api/src/uploads/uploads.ts`), and this is retention — the same
-     * concern, the same daily cron, the same "delete what the grace period says
-     * is over". Both are wrapped so neither can cost the capture purge its run.
-     */
-    try {
-      result.derived = await purgeExpiredDerivatives(ctx);
-    } catch (err) {
-      log.error('roll derivative purge failed', errorFields(err, log.level === 'debug'));
-    }
-    try {
-      result.uploads = await reapStaleUploads(ctx);
-    } catch (err) {
-      log.error('upload session reap failed', errorFields(err, log.level === 'debug'));
-    }
+  /*
+   * The two roll-level sweeps ride the same schedule rather than becoming job
+   * names of their own. `JOB_NAMES` is a contract mirrored by the API
+   * (`apps/api/src/uploads/uploads.ts`), and this is retention — the same
+   * concern, the same daily cron, the same "delete what the grace period says
+   * is over". Both are wrapped so neither can cost the capture purge its run.
+   *
+   * Both take the run's `rollId`. The scheduled run has none and sweeps every
+   * roll; a run that names a roll touches that roll's rows only, in all three
+   * passes.
+   */
+  try {
+    result.derived = await purgeExpiredDerivatives(
+      ctx,
+      DERIVED_RETENTION_HOURS,
+      DERIVED_PURGE_BATCH,
+      new Date(),
+      rollId,
+    );
+  } catch (err) {
+    log.error('roll derivative purge failed', errorFields(err, log.level === 'debug'));
+  }
+  try {
+    result.uploads = await reapStaleUploads(
+      ctx,
+      UPLOAD_SESSION_TIMEOUT_HOURS,
+      UPLOAD_REAP_BATCH,
+      rollId,
+    );
+  } catch (err) {
+    log.error('upload session reap failed', errorFields(err, log.level === 'debug'));
+  }
 
   return result;
 }
 
-export function purgeTrash(eraser: MediaEraser): JobHandler {
+export function purgeTrash(eraser: MediaEraser, options: PurgeOptions = {}): JobHandler {
   return async (payload: JobPayload, ctx: JobCtx): Promise<void> => {
     const rollId =
       typeof payload.rollId === 'string' && payload.rollId !== '' ? payload.rollId : null;
-    const result = await runPurge(eraser, ctx, rollId);
+    const result = await runPurge(eraser, ctx, rollId, options);
 
     const touched =
       result.captures +
@@ -331,7 +427,8 @@ export function purgeTrash(eraser: MediaEraser): JobHandler {
       result.derived.recaps +
       result.uploads.aborted +
       result.derived.failures +
-      result.uploads.failures;
+      result.uploads.failures +
+      result.retention.captures;
     if (touched > 0) {
       log.info('purge-trash finished', {
         captures: result.captures,
@@ -343,6 +440,8 @@ export function purgeTrash(eraser: MediaEraser): JobHandler {
         derivedFailures: result.derived.failures,
         uploadsAborted: result.uploads.aborted,
         uploadFailures: result.uploads.failures,
+        retentionRolls: result.retention.rolls,
+        retentionCaptures: result.retention.captures,
       });
     }
   };

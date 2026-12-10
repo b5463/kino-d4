@@ -40,7 +40,7 @@ compose exec -T postgres sh -eu -c \
 compose run --rm --no-deps \
   -v "$BACKUP_DIR/objects:/backup:ro" \
   --entrypoint /bin/sh createbucket -eu -c '
-    mc alias set restored http://object-storage:9000 "$S3_ACCESS_KEY" "$S3_SECRET_KEY" >/dev/null
+    mc alias set restored http://object-storage:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null
     mc mirror --overwrite /backup/"$S3_BUCKET" restored/"$S3_BUCKET"
     mc mirror --overwrite /backup/"$S3_FIRMWARE_BUCKET" restored/"$S3_FIRMWARE_BUCKET"
   '

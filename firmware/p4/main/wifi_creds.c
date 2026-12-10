@@ -8,6 +8,8 @@
 #include <string.h>
 
 #include "esp_log.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
 #include "nvs.h"
 #include "nvs_flash.h"
 #include "pure.h"
@@ -111,7 +113,22 @@ static esp_err_t open_ns(nvs_open_mode_t mode, nvs_handle_t *out) {
 /* Public API                                                         */
 /* ------------------------------------------------------------------ */
 
+/* One writer at a time. Every change is read a slot, alter it, write it
+ * back; SET_NETWORK on the KDP task and mark_connected on the event task did
+ * that to the same slot at once, and the later write put the old passphrase
+ * back over the new one. Readers need no lock: a slot is one NVS blob. */
+static SemaphoreHandle_t s_write_lock;
+
+static void write_lock(void) {
+  if (s_write_lock != NULL) xSemaphoreTake(s_write_lock, portMAX_DELAY);
+}
+
+static void write_unlock(void) {
+  if (s_write_lock != NULL) xSemaphoreGive(s_write_lock);
+}
+
 esp_err_t wifi_creds_init(void) {
+  if (s_write_lock == NULL) s_write_lock = xSemaphoreCreateMutex();
   /* nvs_flash_init() is main.c's job and has already run by the time this is
    * called; opening the namespace here only proves it is reachable. A failure
    * costs remembered networks, never a photograph, so it is logged and
@@ -128,8 +145,8 @@ esp_err_t wifi_creds_init(void) {
   return ESP_OK;
 }
 
-esp_err_t wifi_creds_set(const char *ssid, const char *passphrase, net_security_t security,
-                         bool auto_join) {
+static esp_err_t creds_set(const char *ssid, const char *passphrase, net_security_t security,
+                           bool auto_join) {
   if (ssid == NULL || !pure_wifi_ssid_valid(ssid)) return ESP_ERR_INVALID_ARG;
 
   nvs_handle_t h;
@@ -179,13 +196,35 @@ esp_err_t wifi_creds_set(const char *ssid, const char *passphrase, net_security_
   memset(&slot, 0, sizeof slot);
 
   /* Deliberately no passphrase, and no length, in the log line. A length is
-   * not nothing. */
-  ESP_LOGI(TAG, "saved network %s (%s, autoJoin=%d)", ssid, net_security_name(security),
-           auto_join ? 1 : 0);
+   * not nothing. Only once the write has landed: this said "saved" for a
+   * network NVS had refused. */
+  if (err == ESP_OK) {
+    ESP_LOGI(TAG, "saved network %s (%s, autoJoin=%d)", ssid, net_security_name(security),
+             auto_join ? 1 : 0);
+  } else {
+    ESP_LOGW(TAG, "network %s not saved: %s", ssid, esp_err_to_name(err));
+  }
   return err;
 }
 
+esp_err_t wifi_creds_set(const char *ssid, const char *passphrase, net_security_t security,
+                         bool auto_join) {
+  write_lock();
+  const esp_err_t err = creds_set(ssid, passphrase, security, auto_join);
+  write_unlock();
+  return err;
+}
+
+static esp_err_t creds_delete(const char *ssid);
+
 esp_err_t wifi_creds_delete(const char *ssid) {
+  write_lock();
+  const esp_err_t err = creds_delete(ssid);
+  write_unlock();
+  return err;
+}
+
+static esp_err_t creds_delete(const char *ssid) {
   if (ssid == NULL) return ESP_ERR_INVALID_ARG;
 
   nvs_handle_t h;
@@ -271,7 +310,11 @@ bool wifi_creds_has_password(const char *ssid) {
 void wifi_creds_mark_connected(const char *ssid, int64_t epoch_ms) {
   if (ssid == NULL) return;
   nvs_handle_t h;
-  if (open_ns(NVS_READWRITE, &h) != ESP_OK) return;
+  write_lock();
+  if (open_ns(NVS_READWRITE, &h) != ESP_OK) {
+    write_unlock();
+    return;
+  }
 
   const int found = slot_find(h, ssid, NULL);
   slot_t slot;
@@ -281,6 +324,7 @@ void wifi_creds_mark_connected(const char *ssid, int64_t epoch_ms) {
   }
   memset(&slot, 0, sizeof slot);
   nvs_close(h);
+  write_unlock();
 }
 
 bool wifi_creds_auto_join_target(char *ssid_out, size_t cap) {
@@ -345,11 +389,20 @@ esp_err_t wifi_creds_apply_to(const char *ssid,
 
 esp_err_t wifi_creds_erase_all(void) {
   nvs_handle_t h;
+  write_lock();
   esp_err_t err = open_ns(NVS_READWRITE, &h);
-  if (err != ESP_OK) return err;
+  if (err != ESP_OK) {
+    write_unlock();
+    return err;
+  }
   err = nvs_erase_all(h);
   if (err == ESP_OK) err = nvs_commit(h);
   nvs_close(h);
-  ESP_LOGI(TAG, "erased all saved networks");
+  write_unlock();
+  if (err == ESP_OK) {
+    ESP_LOGI(TAG, "erased all saved networks");
+  } else {
+    ESP_LOGW(TAG, "saved networks not erased: %s", esp_err_to_name(err));
+  }
   return err;
 }

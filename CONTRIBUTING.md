@@ -6,10 +6,10 @@ KINO spans a browser workbench, a binary device protocol, a backend, and unfinis
 
 | Work | Read first |
 |---|---|
-| Studio behavior | [`PRODUCT.md`](PRODUCT.md) and [`kino_dev_spec_pack/02_KINO_STUDIO_SPEC.md`](kino_dev_spec_pack/02_KINO_STUDIO_SPEC.md) |
+| Studio behavior | [`PRODUCT.md`](PRODUCT.md) and [`docs/specs/platform/02_KINO_STUDIO_SPEC.md`](docs/specs/platform/02_KINO_STUDIO_SPEC.md) |
 | Device protocol | [`firmware-contract/README.md`](firmware-contract/README.md) and `packages/kdp/src/protocol/` |
 | Portable documents | `packages/schemas/src/` and [`firmware-contract/schemas.md`](firmware-contract/schemas.md) |
-| API and Roll | [`apps/api/README.md`](apps/api/README.md) and `kino_dev_spec_pack/` |
+| API and Roll | [`apps/api/README.md`](apps/api/README.md) and `docs/specs/platform/` |
 | D4 hardware | [`docs/HARDWARE.md`](docs/HARDWARE.md) and [`hardware/README.md`](hardware/README.md) |
 | Documentation authority | [`docs/README.md`](docs/README.md) |
 
@@ -21,14 +21,23 @@ KINO requires Node.js 22 or newer.
 
 ```bash
 npm ci
-npm run version:check
-npm run license:check
-npm run lint
-npm run test -w @kino/studio -w @kino/kdp -w @kino/schemas -w @kino/test-fixtures -w @kino/hardware-profiles -w @kino/simulator-engine -w @kino/three-assets -w @kino/twin -w @kino/design-system -w @kino/media -w @kino/roll-web
+npm run check
+npm run test:unit
 npm run build
 ```
 
-That test line is every workspace whose suite runs without Docker, and it is the same line `.github/workflows/ci.yml` runs. A new workspace goes in both.
+That is the `build-test` job in `.github/workflows/ci.yml`, in order. `npm run check` runs these in sequence and stops at the first failure:
+
+| Script | Fails when |
+|---|---|
+| `version:check` | a version in `versions.json` differs from its source |
+| `license:check` | the license boundary in `LICENSE` and `REUSE.toml` is broken or a license text changed |
+| `copy:check` | a line the camera can draw is missing from `docs/DEVICE_COPY.md`, or the table quotes one it cannot draw |
+| `palette:check` | `ui_palette.h` is stale against `packages/design-system/kino-device-palette.json` |
+| `ui:doc:check` | `firmware/UI_DIRECTION.md` names a constant or value the code does not hold |
+| `lint` | `tsc --noEmit` fails in any workspace, or ESLint (`eslint.config.mjs`) reports a problem |
+
+`npm run test:unit` is every workspace whose suite runs without Docker. A new workspace is added to `test:unit` in `package.json`.
 
 The API and worker tests need PostgreSQL, Redis, and MinIO:
 
@@ -65,7 +74,7 @@ Generated build output, local environment files, Graphify output, and captured t
 A protocol change is complete when all affected layers agree:
 
 1. Update numeric values or flags in `packages/kdp/src/protocol/commands.ts`.
-2. Update wire types in `packages/kdp/src/protocol/types.ts`.
+2. Update wire types under `packages/kdp/src/protocol/types/` (one file per topic; `types.ts` re-exports them).
 3. Update the client or transport.
 4. Update `MockKinoDevice` and its failure scenarios.
 5. Add packet, decoder, client, or job tests.
@@ -90,6 +99,8 @@ Hardware claims carry a confidence label. Use the labels defined in [`docs/HARDW
 - `SELLER_SPEC`
 - `PROVISIONAL`
 - `CONFLICT`
+- `MEASURE_REQUIRED`
+- `PACKAGE_MEASURE_REQUIRED`
 
 Record the tool, date, part, and conditions for a new measurement. Keep conflicting source values visible until the physical part settles the question. Final GPIO assignments remain unknown until hardware validation; do not turn `GPIO_TBD` into a plausible-looking pin number.
 
@@ -107,7 +118,7 @@ Read [`docs/VERSIONING.md`](docs/VERSIONING.md) before changing a package, proto
 
 Name the part. State what it does. Include the unit. Say what remains unknown.
 
-Use KINO D4, KINO Studio, KINO Roll, KINO Twin, and KINO Device Protocol consistently. Avoid launch copy, fake certainty, and assistant-style filler. Public screenshots must come from the real application or physical camera. Label simulator output as simulated.
+Use KINO D4, KINO Studio, KINO Roll, and KINO Device Protocol consistently. Avoid launch copy, fake certainty, and assistant-style filler. Public screenshots must come from the real application or physical camera. Label simulator output as simulated.
 
 ## Pull requests
 

@@ -108,12 +108,15 @@ export function isExpired(finishedAt: Date | null, now: Date, hours: number): bo
  * Only `done` and `failed` rows: a row still `queued` or `running` belongs to a
  * job that may yet write the object, and deleting it under a running export is
  * how a host gets a ZIP with no row to describe it.
+ *
+ * `rollId` narrows the scan to one roll; `null` adds no condition.
  */
 async function expiredJobRows(
   db: WorkerDatabase,
   table: typeof exportJobs | typeof recapJobs,
   hours: number,
   limit: number,
+  rollId: string | null,
 ): Promise<ExpiredJobRow[]> {
   return db
     .select({ id: table.id, rollId: table.rollId, finishedAt: table.finishedAt })
@@ -122,6 +125,7 @@ async function expiredJobRows(
       and(
         or(eq(table.status, 'done'), eq(table.status, 'failed')),
         lt(table.finishedAt, sql`now() - (${hours} * interval '1 hour')`),
+        rollId === null ? undefined : eq(table.rollId, rollId),
       ),
     )
     .orderBy(asc(table.finishedAt))
@@ -180,8 +184,9 @@ async function purgeOne(
   hours: number,
   limit: number,
   now: Date,
+  rollId: string | null,
 ): Promise<{ rows: number; objects: number; failures: number }> {
-  const rows = await expiredJobRows(ctx.db, table, hours, limit);
+  const rows = await expiredJobRows(ctx.db, table, hours, limit, rollId);
   if (rows.length === 0) return { rows: 0, objects: 0, failures: 0 };
 
   const keyByRow = new Map<string, string>();
@@ -220,12 +225,15 @@ async function purgeOne(
  * Bounded per run for the same reason the capture purge is: the selection is
  * re-derived from `finished_at` every time, so what does not fit today is picked
  * up tomorrow, and no single run can hold a BullMQ lock for an hour.
+ *
+ * `rollId` limits the pass to one roll's rows. The scheduled purge passes none.
  */
 export async function purgeExpiredDerivatives(
   ctx: JobCtx,
   hours: number = DERIVED_RETENTION_HOURS,
   limit: number = DERIVED_PURGE_BATCH,
   now: Date = new Date(),
+  rollId: string | null = null,
 ): Promise<DerivedPurgeResult> {
   const result: DerivedPurgeResult = { exports: 0, recaps: 0, objects: 0, failures: 0 };
 
@@ -234,7 +242,7 @@ export async function purgeExpiredDerivatives(
     [recapJobs, recapObjectKey],
   ] as const) {
     try {
-      const pass = await purgeOne(ctx, table, keyFor, hours, limit, now);
+      const pass = await purgeOne(ctx, table, keyFor, hours, limit, now, rollId);
       if (table === exportJobs) result.exports += pass.rows;
       else result.recaps += pass.rows;
       result.objects += pass.objects;

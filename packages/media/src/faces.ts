@@ -174,7 +174,9 @@ export function findFaces(plane: LumaPlane, cascade: FaceCascade, options: FindF
   const minSize = Math.max(8, options.minSize ?? 20);
   const maxSize = options.maxSize ?? Math.min(plane.w, plane.h);
   const shift = options.shift ?? 0.1;
-  const scaleStep = options.scaleStep ?? 1.1;
+  // A step of 1 or less (or NaN) never reaches maxSize: the scan would not end.
+  const asked = options.scaleStep ?? 1.1;
+  const scaleStep = asked >= 1.01 ? asked : 1.01;
   const dets: Detection[] = [];
   for (let s = minSize; s <= maxSize; s *= scaleStep) {
     const step = Math.max(shift * s, 1);

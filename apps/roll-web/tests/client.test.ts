@@ -155,6 +155,16 @@ describe('createRollApi', () => {
     });
   });
 
+  describe('render requests', () => {
+    it('reads 200 as a file that already exists and 202 as queued', async () => {
+      const api = createRollApi();
+      fetchMock.mockResolvedValueOnce(jsonResponse(200, { role: 'wiggle-mp4', job: 'render-wiggle-mp4' }));
+      await expect(api.requestRender('abc123', 'cap_1', 'wiggle-mp4')).resolves.toBe('ready');
+      fetchMock.mockResolvedValueOnce(jsonResponse(202, { role: 'wiggle-mp4', job: 'render-wiggle-mp4' }));
+      await expect(api.requestRender('abc123', 'cap_1', 'wiggle-mp4')).resolves.toBe('queued');
+    });
+  });
+
   describe('requestJson body handling', () => {
     it('treats a 2xx with an empty body as success rather than a JSON parse failure', async () => {
       const api = createRollApi();

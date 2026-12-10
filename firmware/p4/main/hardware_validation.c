@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "esp_log.h"
+#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "nvs.h"
@@ -157,22 +158,45 @@ void hwv_persist(void) {
   bool any = false;
   for (int i = 0; i < HWV_COUNT && !any; i++) any = s_dirty[i];
   if (!any) return;
+  /* A pass that failed is owed again, but not on the caller's next 100 ms
+   * turn: a full NVS partition would be asked ten times a second. */
+  static int64_t s_retry_at_us;
+  if (esp_timer_get_time() < s_retry_at_us) return;
 
   nvs_handle_t nvs;
-  if (nvs_open("hwv", NVS_READWRITE, &nvs) != ESP_OK) return;
+  if (nvs_open("hwv", NVS_READWRITE, &nvs) != ESP_OK) {
+    s_retry_at_us = esp_timer_get_time() + 60 * 1000000LL;
+    return;
+  }
+  bool sent[HWV_COUNT] = {false};
+  bool failed = false;
   for (int i = 0; i < HWV_COUNT; i++) {
     if (!s_dirty[i]) continue;
+    /* Cleared before the write, so a mark that lands during it is kept. */
     s_dirty[i] = false;
+    sent[i] = true;
     char key[24];
     hwv_status_key(i, key, sizeof key);
     esp_err_t err = nvs_set_u8(nvs, key, HWV_VALIDATED);
     if (err != ESP_OK) ESP_LOGW(TAG, "persist %s failed: %s", ITEM_IDS[i], esp_err_to_name(err));
+    if (err != ESP_OK) failed = true;
     snprintf(key, sizeof key, "d.%d", i);
     err = nvs_set_str(nvs, key, s_detail[i]);
     if (err != ESP_OK) ESP_LOGW(TAG, "persist detail %s failed: %s", ITEM_IDS[i], esp_err_to_name(err));
+    if (err != ESP_OK) failed = true;
   }
-  nvs_commit(nvs);
+  const esp_err_t committed = nvs_commit(nvs);
   nvs_close(nvs);
+  if (committed != ESP_OK) ESP_LOGW(TAG, "persist commit failed: %s", esp_err_to_name(committed));
+  if (failed || committed != ESP_OK) {
+    /* Nothing is known to have reached flash. The marks were dropped here
+     * with the result ignored, and a row earned this boot was unvalidated
+     * again after the next one. Owed again, in a minute. */
+    for (int i = 0; i < HWV_COUNT; i++) {
+      if (sent[i]) s_dirty[i] = true;
+    }
+    s_retry_at_us = esp_timer_get_time() + 60 * 1000000LL;
+  }
 }
 
 hwv_status_t hwv_status(hwv_item_t item) {

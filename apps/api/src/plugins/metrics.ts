@@ -3,12 +3,20 @@ import { ListObjectsV2Command } from '@aws-sdk/client-s3';
 import type { FastifyRequest } from 'fastify';
 import fp from 'fastify-plugin';
 import { sql } from 'drizzle-orm';
-import { createProcessingQueue, type ProcessingQueue } from '../queue/producer';
 import { fail } from '../routes/errors';
 
 const LATENCY_BUCKETS = [0.01, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5] as const;
 const ACTIVE_DEVICE_WINDOW_MS = 15 * 60_000;
 const ACTIVE_DEVICES_KEY = 'kino:metrics:active-devices';
+/**
+ * How long a scrape reuses the bucket listing and the failure count. Listing
+ * both buckets walks every object, 1,000 keys a page, and Prometheus scrapes
+ * every 15 to 60 s; storage totals do not need that resolution.
+ */
+export const METRICS_SLOW_CACHE_MS = 5 * 60_000;
+/** A device's last-seen score is written at most this often per process. */
+export const ACTIVE_DEVICE_WRITE_MS = 60_000;
+const ACTIVE_DEVICE_MEMO_MAX = 10_000;
 
 interface RequestSeries {
   method: string;
@@ -67,17 +75,48 @@ async function bucketUsage(app: Parameters<typeof metricsPlugin>[0], bucket: str
   return { bucket, objects, bytes };
 }
 
+/** The last value of `load`, reused for `ttlMs`. A rejection is not kept. */
+export function cachedFor<T>(ttlMs: number, load: () => Promise<T>): () => Promise<T> {
+  let value: Promise<T> | null = null;
+  let until = 0;
+  return () => {
+    const now = Date.now();
+    if (value !== null && now < until) return value;
+    until = now + ttlMs;
+    const pending = load();
+    value = pending;
+    pending.catch(() => {
+      if (value === pending) value = null;
+    });
+    return pending;
+  };
+}
+
 export const metricsPlugin = fp(
   async (app) => {
     const started = new WeakMap<FastifyRequest, bigint>();
     const series = new Map<string, RequestSeries>();
     let uploadFailures = 0;
     let sseConnections = 0;
-    let queue: ProcessingQueue | null = null;
     const activeDevicesKey =
       app.config.NODE_ENV === 'test'
         ? `${ACTIVE_DEVICES_KEY}:test:${process.pid}:${randomUUID()}`
         : ACTIVE_DEVICES_KEY;
+    /** Device id to the last time this process wrote its score. */
+    const deviceWritten = new Map<string, number>();
+    const objectUsage = cachedFor(METRICS_SLOW_CACHE_MS, () =>
+      Promise.all([
+        bucketUsage(app, app.config.S3_BUCKET),
+        bucketUsage(app, app.config.S3_FIRMWARE_BUCKET),
+      ]),
+    );
+    const workerFailures = cachedFor(METRICS_SLOW_CACHE_MS, () =>
+      app.db.execute<{ failures: string }>(sql`
+        select count(*)::text as failures
+          from processing_events
+         where status in ('failed', 'abandoned')
+      `),
+    );
 
     app.decorate('metrics', {
       sseConnected(): () => void {
@@ -128,10 +167,18 @@ export const metricsPlugin = fp(
         uploadFailures += 1;
       }
 
+      // One ZADD per device per minute, not per request: the window is 15
+      // minutes, and the write sat awaited in every device response.
       if (request.device !== null && reply.statusCode < 500) {
-        await app.redis
-          .zadd(activeDevicesKey, Date.now(), request.device.id)
-          .catch((err: unknown) => app.log.warn({ err }, 'active-device metric was not updated'));
+        const now = Date.now();
+        const last = deviceWritten.get(request.device.id) ?? 0;
+        if (now - last >= ACTIVE_DEVICE_WRITE_MS) {
+          if (deviceWritten.size >= ACTIVE_DEVICE_MEMO_MAX) deviceWritten.clear();
+          deviceWritten.set(request.device.id, now);
+          await app.redis
+            .zadd(activeDevicesKey, now, request.device.id)
+            .catch((err: unknown) => app.log.warn({ err }, 'active-device metric was not updated'));
+        }
       }
     });
 
@@ -148,22 +195,14 @@ export const metricsPlugin = fp(
         return fail(reply, 401, 'METRICS_TOKEN_REQUIRED', 'expected Authorization: Bearer <token>');
       }
 
-      queue ??= createProcessingQueue(app.config);
       const now = Date.now();
       const [queueResult, workerResult, activeResult, objectResult] = await Promise.allSettled([
-        queue.getJobCounts('waiting', 'active', 'delayed', 'failed'),
-        app.db.execute<{ failures: string }>(sql`
-          select count(*)::text as failures
-            from processing_events
-           where status in ('failed', 'abandoned')
-        `),
+        app.processingQueue().getJobCounts('waiting', 'active', 'delayed', 'failed'),
+        workerFailures(),
         app.redis
           .zremrangebyscore(activeDevicesKey, '-inf', now - ACTIVE_DEVICE_WINDOW_MS)
           .then(() => app.redis.zcard(activeDevicesKey)),
-        Promise.all([
-          bucketUsage(app, app.config.S3_BUCKET),
-          bucketUsage(app, app.config.S3_FIRMWARE_BUCKET),
-        ]),
+        objectUsage(),
       ]);
 
       const lines: string[] = [
@@ -234,9 +273,8 @@ export const metricsPlugin = fp(
     });
 
     app.addHook('onClose', async () => {
-      if (queue !== null) await queue.close();
       if (app.config.NODE_ENV === 'test') await app.redis.del(activeDevicesKey).catch(() => 0);
     });
   },
-  { name: 'kino-metrics', dependencies: ['kino-db', 'kino-redis', 'kino-s3'] },
+  { name: 'kino-metrics', dependencies: ['kino-db', 'kino-redis', 'kino-s3', 'kino-queue'] },
 );

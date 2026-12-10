@@ -3,6 +3,8 @@
 //   npm run release                 Studio only (firmware images optional)
 //   npm run release -- --firmware   require both firmware images too
 //   npm run release -- --out DIR    default: dist/release
+//   npm run release -- --skip-build bundle what is already built; the manifest
+//                                   then says `checksRun: false`
 //
 // The bundle is a directory containing the Studio bundle, any firmware
 // images, a machine-readable kino.release manifest, and SHA256SUMS. Every
@@ -39,9 +41,24 @@ function run(commandLine) {
   }
 }
 
+/** stdout, or null when the command failed. Empty output is not a failure. */
 function capture(commandLine) {
   const result = spawnSync(commandLine, { cwd: ROOT, encoding: 'utf8', shell: true });
-  return result.status === 0 ? result.stdout.trim() : '';
+  return result.status === 0 ? result.stdout.trim() : null;
+}
+
+/**
+ * What an ESP-IDF app image says about itself, or null when it is not one.
+ *
+ * esp_app_desc_t starts at byte 32 (24-byte image header, 8-byte segment
+ * header): magic 0xABCD5432, `version[32]` at +16, `project_name[32]` at +48.
+ * `version` is `git describe` of the checkout that built it, cut to 31
+ * characters. It is not firmware/VERSION.
+ */
+function appDescription(image) {
+  if (image.length < 112 || image.readUInt32LE(32) !== 0xabcd5432) return null;
+  const field = (offset) => image.subarray(offset, offset + 32).toString('latin1').replace(/\0[\s\S]*$/, '');
+  return { describe: field(48), project: field(80) };
 }
 
 async function sha256(file) {
@@ -118,10 +135,18 @@ try {
 }
 
 // ---- gates: a release must not be cut from a tree that fails its own checks
+// The same three commands ci.yml's build-test job runs. The
+// API and worker suites are not here: they need live services.
 if (!SKIP_BUILD) {
-  run('npm run version:check');
-  run('npm run license:check');
-  run('npm run lint');
+  // npm 9 exits 0 when a workspace script fails, so the gates below cannot
+  // go red under it. package.json pins npm 10.
+  const npmMajor = Number((capture('npm --version') ?? '0').split('.')[0]);
+  if (npmMajor < 10) {
+    console.error(`[release] npm ${capture('npm --version')} hides failing workspace scripts; install npm 10 (npm i -g npm@10.9.8)`);
+    process.exit(1);
+  }
+  run('npm run check');
+  run('npm run test:unit');
   run('npm run build');
 }
 
@@ -132,7 +157,9 @@ if (!studioVersion) {
   process.exit(1);
 }
 const commit = capture('git rev-parse HEAD') || 'unknown';
-const dirty = capture('git status --porcelain').length > 0;
+// A tree git cannot describe is not known to be clean.
+const status = capture('git status --porcelain');
+const dirty = status === null || status.length > 0;
 
 await rm(OUT, { recursive: true, force: true });
 await mkdir(path.join(OUT, 'studio'), { recursive: true });
@@ -166,6 +193,32 @@ for (const target of firmwareTargets) {
     }
     continue;
   }
+  // build/ holds whatever was built last, experiments included. The image is
+  // stamped with firmware/VERSION below, so it has to be that firmware.
+  const image = await readFile(built);
+  const description = appDescription(image);
+  const project = target.bin.replace(/\.bin$/, '');
+  const refuse = (why) => {
+    console.error(`[release] ${target.bin}: ${why}`);
+    process.exit(1);
+  };
+  if (description === null) refuse('no esp_app_desc at byte 32, so this is not an ESP-IDF app image.');
+  if (description.project !== project) refuse(`built as project "${description.project}", expected "${project}".`);
+  // KINO_FW_VERSION is compiled in as a C string.
+  if (!image.includes(Buffer.from(`${firmwareVersion}\0`, 'latin1'))) {
+    refuse(`does not contain firmware/VERSION ${firmwareVersion}. It was built before the bump; rebuild it.`);
+  }
+  // The commit the build describes itself by. Absent when the build saw no
+  // git, or exactly a tag; then there is nothing to compare.
+  const origin = /(?:^|-g)([0-9a-f]{7,40})(-d[a-z]*)?$/.exec(description.describe);
+  const stale = origin !== null && !commit.startsWith(origin[1]);
+  const builtDirty = origin !== null && origin[2] !== undefined;
+  if (stale || builtDirty) {
+    const why = `built from ${description.describe}${stale ? `, not from ${commit.slice(0, 12)}` : ''}${builtDirty ? ' (uncommitted changes at build time)' : ''}.`;
+    // --firmware is the publishing path. Without it the bundle is for testing.
+    if (REQUIRE_FIRMWARE) refuse(`${why} Rebuild from this commit.`);
+    console.warn(`[release] WARNING ${target.bin}: ${why}`);
+  }
   await mkdir(path.join(OUT, 'firmware'), { recursive: true });
   const dest = path.join(OUT, 'firmware', target.bin);
   await cp(built, dest);
@@ -174,15 +227,17 @@ for (const target of firmwareTargets) {
     sha256: await sha256(dest),
     version: firmwareVersion,
     chip: target.chip,
+    builtFrom: description.describe,
   };
   firmwareIncluded++;
 }
 
 // ---- the machine-readable manifest
 //
-// `compatibleHardware` carries the string devices report in
-// GET_DEVICE_INFO.hardware, not the design-revision label: Studio's
-// compatibility gate compares against what the camera says (issue #90).
+// `compatibleHardware` carries the strings devices report, not the
+// design-revision label: the compatibility gate compares against what the
+// camera says (issue #90). The list and its reasons are DEVICE_HARDWARE in
+// scripts/firmware-daemon.mjs: change both.
 const release = {
   schema: 'kino.release',
   version: 1,
@@ -196,7 +251,7 @@ const release = {
           channel: 'release',
           protocolMin: versions.protocol.kdp,
           protocolMax: versions.protocol.kdp,
-          compatibleHardware: ['V1'],
+          compatibleHardware: ['V1', 'kino-v1', 'D4-V1'],
           targets,
         },
       }
@@ -204,6 +259,8 @@ const release = {
   protocol: versions.protocol,
   hardware: { revision: versions.hardware.revision, designVersion: versions.hardware.designVersion },
   source: { commit, dirty },
+  // false under --skip-build: nothing checked this tree before it was bundled.
+  checksRun: !SKIP_BUILD,
   builtAt: new Date().toISOString(),
   tags: {
     studio: `kino-studio-v${studioVersion}`,
@@ -221,4 +278,5 @@ await writeFile(path.join(OUT, 'SHA256SUMS'), `${sums.join('\n')}\n`);
 console.log(`[release] ${OUT}`);
 console.log(`[release] studio ${studioVersion}${firmwareIncluded > 0 ? `, firmware ${firmwareVersion} (${firmwareIncluded}/2 targets)` : ', no firmware images'}`);
 console.log(`[release] ${files.length} files, commit ${commit.slice(0, 12)}${dirty ? ' (DIRTY — not reproducible from this commit)' : ''}`);
+if (SKIP_BUILD) console.log('[release] --skip-build: no check, test or build ran (checksRun: false)');
 console.log('[release] verify with: sha256sum -c SHA256SUMS');

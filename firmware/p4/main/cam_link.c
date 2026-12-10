@@ -18,7 +18,9 @@
 #include "kdp/packet.h"
 #include "kdp/protocol.h"
 #include "klog.h"
+#include "link_rules.h"
 #include "node_link/node_link.h"
+#include "pure.h"
 
 /* Four chunks deep, not two.
  *
@@ -93,12 +95,12 @@ _Static_assert(NL_CHUNK_MAX + KDP_HEADER_LEN + KDP_CRC_LEN <= LINK_DECODE_BUF,
  * -O2. 8000 ms was exactly the two fb_gets with nothing left for the reply,
  * so a node doing precisely what it was asked to do timed out here.
  *
- * That arithmetic predated the node's freshness retry. node_server.c
- * handle_capture() will discard a frame armed before its own command and
+ * That arithmetic predated the node's freshness retry. node_capture.c
+ * node_handle_capture() will discard a frame armed before its own command and
  * fetch again, so "two fb_gets" was never the node's worst case once that
  * landed: at 4000 ms each, five of them is 20 s against this 12 s. The node
  * now bounds the whole sequence on ITS side with a wall-clock deadline
- * (node_server.c, CAPTURE_BUDGET_MS 3000) rather than a retry count, so its
+ * (node_capture.c, CAPTURE_BUDGET_MS 3000) rather than a retry count, so its
  * worst answer is that plus the CRC and the reply - inside the product path's
  * NODE_CAPTURE_TIMEOUT_MS 4000 (capture.c) and well inside this.
  *
@@ -139,6 +141,10 @@ struct channel_s {
   kdp_decoder_t decoder;
   uint8_t *tx; /* LINK_TX_BUF, PSRAM */
   pending_t pending;
+  /* The seq of the last CAPTURE sent on this channel. Written in request()
+   * under the lock; a frame the node reports for this seq (STATUS frameSeq)
+   * is the one that CAPTURE made, even if its reply was lost. */
+  uint32_t capture_seq;
   /* Timeout log throttling. An absent node is a permanent condition, and the
    * viewfinder asks each camera for a frame several times a second - so an
    * unwired channel produced three log lines a second forever, filling the
@@ -154,9 +160,6 @@ struct channel_s {
   int64_t installed_us;   /* when the driver was last installed */
   uint32_t reinstalls;    /* how many times since boot, for the stats */
 };
-
-/* How long a channel stays quiet about a fault it has already reported. */
-#define TIMEOUT_LOG_QUIET_US (30 * 1000000)
 
 /* 36 KB in PSRAM: touched only from tasks with the cache on, never from an
  * ISR and never while a flash write has the cache off. Internal SRAM is what
@@ -202,39 +205,30 @@ static void on_frame(const kdp_frame_t *frame, void *ctx) {
    * Counted and dropped rather than NACKed: this is the response direction,
    * and a NACK to a reply is not a thing the link has.
    */
-  if (frame->version != NL_PROTOCOL_VERSION) {
-    ch->stats.bad_version++;
-    return;
-  }
-  if ((frame->flags & KDP_FLAG_RESPONSE) == 0) {
-    /* The node sends no events and no requests. Anything without the RESPONSE
-     * flag is framing this link does not have, and the P4 server rejects the
-     * mirror case (kdp_server.c). */
-    ch->stats.bad_type++;
-    return;
-  }
-  if (frame->type != p->cmd) {
-    ch->stats.bad_type++;
-    return;
-  }
-  if (frame->seq != p->seq || p->got) {
-    // A response we no longer wait for: a late reply to a timed-out request
-    // or a genuine duplicate. Counted, never delivered.
-    ch->stats.duplicates++;
-    return;
+  switch (lr_reply_classify(frame->version, NL_PROTOCOL_VERSION,
+                            (frame->flags & KDP_FLAG_RESPONSE) != 0, frame->type, p->cmd,
+                            frame->seq, p->seq, p->got)) {
+    case LR_FRAME_BAD_VERSION:
+      ch->stats.bad_version++;
+      return;
+    case LR_FRAME_BAD_TYPE:
+      /* The node sends no events and no requests, and a reply to another
+       * command must not land in this request's buffer. */
+      ch->stats.bad_type++;
+      return;
+    case LR_FRAME_DUPLICATE:
+      /* A late reply to a timed-out request, or a repeat. Never delivered. */
+      ch->stats.duplicates++;
+      return;
+    case LR_FRAME_DELIVER:
+    default:
+      break;
   }
 
-  if (frame->payload_len > p->dst_cap) {
-    /* Cut short, and SAID SO. This clamp had no counter and no error path: the
-     * caller got truncated JSON, cJSON_Parse failed, and camlink_hello_ch
-     * reported the camera OFFLINE - a wiring answer to a message-size fault,
-     * with nothing anywhere to contradict it. */
-    p->truncated = true;
-    ch->stats.truncated++;
-    p->len = p->dst_cap;
-  } else {
-    p->len = frame->payload_len;
-  }
+  /* A reply that does not fit is cut and counted, and the request fails
+   * REPLY_TRUNCATED: half a JSON document read as "camera offline". */
+  p->len = lr_reply_take(frame->payload_len, p->dst_cap, &p->truncated);
+  if (p->truncated) ch->stats.truncated++;
   memcpy(p->dst, frame->payload, p->len);
   p->nack = (frame->flags & KDP_FLAG_ERROR) != 0;
   if (p->nack) {
@@ -248,9 +242,17 @@ static void on_frame(const kdp_frame_t *frame, void *ctx) {
 
 /* Serialized request/response. Returns ESP_OK on a positive response,
  * ESP_ERR_INVALID_RESPONSE on a NACK, ESP_ERR_TIMEOUT on silence. */
+static esp_err_t request_coded(int cam, uint8_t cmd, uint8_t flags, const uint8_t *payload,
+                               size_t payload_len, uint8_t *resp, size_t resp_cap,
+                               size_t *resp_len, uint32_t timeout_ms, char *code,
+                               size_t code_cap);
+
 static esp_err_t request_raw(int cam, uint8_t cmd, uint8_t flags, const uint8_t *payload,
                              size_t payload_len, uint8_t *resp, size_t resp_cap,
-                             size_t *resp_len, uint32_t timeout_ms);
+                             size_t *resp_len, uint32_t timeout_ms) {
+  return request_coded(cam, cmd, flags, payload, payload_len, resp, resp_cap, resp_len,
+                       timeout_ms, NULL, 0);
+}
 
 /* A JSON request: the shape every command but a firmware chunk has. */
 static esp_err_t request(int cam, uint8_t cmd, const char *json, uint8_t *resp,
@@ -260,14 +262,19 @@ static esp_err_t request(int cam, uint8_t cmd, const char *json, uint8_t *resp,
                      resp_cap, resp_len, timeout_ms);
 }
 
-static esp_err_t request_raw(int cam, uint8_t cmd, uint8_t flags, const uint8_t *payload,
-                             size_t payload_len, uint8_t *resp, size_t resp_cap,
-                             size_t *resp_len, uint32_t timeout_ms) {
+/* `code`, when given, receives the node's NACK reason, or "" when there was
+ * none. Filled under the channel lock: read from ch->pending after the
+ * return, another task's request had already blanked it. */
+static esp_err_t request_coded(int cam, uint8_t cmd, uint8_t flags, const uint8_t *payload,
+                               size_t payload_len, uint8_t *resp, size_t resp_cap,
+                               size_t *resp_len, uint32_t timeout_ms, char *code,
+                               size_t code_cap) {
   /* Before any early return. camlink_read_ch passes the caller's `got`
    * straight through and does not check the channel itself, so on an invalid
    * cam or an encode failure the caller would read an uninitialised size_t and
    * treat that many bytes of its chunk buffer as received JPEG. */
   if (resp_len != NULL) *resp_len = 0;
+  if (code != NULL && code_cap > 0) code[0] = '\0';
   if (!valid_cam(cam)) return ESP_ERR_INVALID_ARG;
   channel_t *ch = &s_ch[cam];
   xSemaphoreTake(ch->lock, portMAX_DELAY);
@@ -284,6 +291,7 @@ static esp_err_t request_raw(int cam, uint8_t cmd, uint8_t flags, const uint8_t 
   ch->pending.cmd = cmd;
   ch->seq = kdp_next_seq(ch->seq);
   ch->pending.seq = ch->seq;
+  if (cmd == NL_CMD_CAPTURE) ch->capture_seq = ch->seq;
   ch->pending.dst = resp;
   ch->pending.dst_cap = resp_cap;
   ch->stats.last_sequence = ch->seq;
@@ -358,7 +366,9 @@ static esp_err_t request_raw(int cam, uint8_t cmd, uint8_t flags, const uint8_t 
   }
 
   esp_err_t result;
-  if (!ch->pending.got) {
+  const lr_result_t outcome =
+      lr_request_result(ch->pending.got, ch->pending.truncated, ch->pending.nack);
+  if (outcome == LR_RESULT_TIMEOUT) {
     /* A timeout that prints only "TIMEOUT" wastes the run it happened on.
      * Silence, a partial transfer and a reply to a request we already gave
      * up on all need different fixes, and these four counters separate
@@ -370,7 +380,7 @@ static esp_err_t request_raw(int cam, uint8_t cmd, uint8_t flags, const uint8_t 
     set_last_error(ch, "TIMEOUT");
     const int64_t now_us = esp_timer_get_time();
     ch->timeout_run++;
-    if (ch->timeout_run == 1 || now_us - ch->timeout_logged_us >= TIMEOUT_LOG_QUIET_US) {
+    if (lr_timeout_log_due(ch->timeout_run, now_us, ch->timeout_logged_us)) {
       /* The counters are per-request on purpose: silence, a stalled transfer
        * and a reply to a request already given up on all look the same
        * without them. `run` says how many failed since the last line, so a
@@ -400,15 +410,16 @@ static esp_err_t request_raw(int cam, uint8_t cmd, uint8_t flags, const uint8_t 
       ch->timeout_logged_us = now_us;
     }
     result = ESP_ERR_TIMEOUT;
-  } else if (ch->pending.truncated) {
+  } else if (outcome == LR_RESULT_TRUNCATED) {
     /* Distinct from a timeout and from a NACK, so the camera is not reported
      * offline for a reply that arrived intact and merely did not fit. */
     set_last_error(ch, "REPLY_TRUNCATED");
     klog(ch->tag, "reply to cmd 0x%02x did not fit %uB, cut short",
          cmd, (unsigned)resp_cap);
     result = ESP_ERR_INVALID_SIZE;
-  } else if (ch->pending.nack) {
+  } else if (outcome == LR_RESULT_NACK) {
     set_last_error(ch, ch->pending.err_code[0] != '\0' ? ch->pending.err_code : "NACK");
+    if (code != NULL && code_cap > 0) strlcpy(code, ch->pending.err_code, code_cap);
     result = ESP_ERR_INVALID_RESPONSE;
   } else {
     ch->info.latency_ms = (uint32_t)((esp_timer_get_time() - start) / 1000);
@@ -477,7 +488,7 @@ static void drain_rx(channel_t *ch) {
  * (2026-12-01), again whenever the camera bank has been power-cycled and
  * whenever a channel has gone a long time without an answer. A node's
  * power cycle holds its TX line, this port's RX, at 0 V for the 1500 ms
- * the bank is off: a continuous break at 921600, the receive FIFO
+ * the bank is off: a continuous break, the receive FIFO
  * overflowing for a second and a half, and when the node came back and
  * answered, the port read nothing, for ever. Every node answered the
  * moment the P4 restarted, which reinstalls the drivers; no node had
@@ -485,22 +496,13 @@ static void drain_rx(channel_t *ch) {
  * a boot does, and costs the channel's 33 KB ring for the duration of the
  * call. Caller holds ch->lock, or is camlink_init.
  *
- * The RX interrupt at 32 of the 128 FIFO bytes, not the driver's 120 (#158):
- * every note in this file about "1.39 ms of FIFO slack" assumed the ISR
- * is asked for the first byte. It is not: UART_FULL_THRESH_DEFAULT is 120
- * (esp_driver_uart/src/uart.c), so on a continuous 8 KB chunk the ISR has
- * 8 bytes - 87 us at 921600 - before the FIFO overflows. Measured with a
- * 1 ms timer probe on this core (isr_watch.c), interrupt gaps of 1.5-2.9 ms
- * happen constantly: a cache writeback for the compositor, a gallery tile
- * decode, a worker's card write, on either core, and none of them can be
- * pinned away because the stall is the shared cache's, not one core's
- * interrupt mask. 32 gives the ISR 96 bytes, ~1.04 ms, and took the
- * four-camera capture burst from ~1 lost chunk tail per capture to 0.15-
- * 0.65. What remains is the >1.4 ms stalls, which capture.c now keeps out
- * of the transfer window entirely. Costs ~2,900 interrupts/s per channel
- * under a full transfer instead of ~770. No event queue, and no IRAM
- * interrupt flag: both were tried on 2026-08-29 and both are worse (see
- * sdkconfig.defaults for the bisect that settled the IRAM one).
+ * The RX interrupt fires at 32 of the 128 FIFO bytes (#158), not the
+ * driver's default 120. That leaves the ISR 96 bytes before an overflow:
+ * 1.04 ms at 921600 baud, 0.32 ms at 3 Mbaud (NL_BAUD_PREFERRED). Longer
+ * stalls come from cache writebacks on either core, so capture.c keeps card
+ * writes and decodes out of the transfer window. Costs ~2,900 interrupts/s
+ * per channel under a full transfer at 921600. No event queue and no IRAM
+ * interrupt flag: both measured worse (sdkconfig.defaults).
  */
 static esp_err_t channel_install(channel_t *ch) {
   const uart_config_t config = {
@@ -536,12 +538,8 @@ static void channel_uninstall(channel_t *ch) {
   ch->installed = false;
 }
 
-/* A channel that has not answered this many requests in a row, with the
- * driver this old, gets its driver put back before the next request. Ten
- * HELLOs at the probe's cadence is a few seconds of silence; a node that is
- * really absent costs one reinstall a minute, nothing more. */
-#define SELF_HEAL_TIMEOUTS 10
-#define SELF_HEAL_MIN_AGE_US (60 * 1000000)
+/* A channel silent for LR_SELF_HEAL_TIMEOUTS requests in a row gets its
+ * driver put back before the next one, at most once a minute (link_rules.h). */
 
 /* Caller holds ch->lock. */
 /* The bank is dark on purpose (power.c's idle cut or the recovery cycle):
@@ -553,10 +551,10 @@ static void channel_heal_if_deaf(channel_t *ch) {
   /* A driver taken down for a dark bank is not deaf. The heal put one back
    * "after 0 silent requests" the moment the sweep knocked, and the knock then
    * waited its whole timeout on a node with no power (0.4.69 bench). */
-  if (s_bank_dark) return;
-  const int64_t now = esp_timer_get_time();
-  if (ch->installed && ch->timeout_run < SELF_HEAL_TIMEOUTS) return;
-  if (ch->installed && now - ch->installed_us < SELF_HEAL_MIN_AGE_US) return;
+  if (!lr_heal_due(s_bank_dark, ch->installed, ch->timeout_run, esp_timer_get_time(),
+                   ch->installed_us)) {
+    return;
+  }
   const esp_err_t err = channel_install(ch);
   ch->reinstalls++;
   klog(ch->tag, "uart%d driver put back after %lu silent requests: %s", (int)ch->uart,
@@ -589,6 +587,10 @@ void camlink_bank_on(void) {
     channel_t *ch = &s_ch[i];
     if (ch->lock == NULL) continue;
     if (xSemaphoreTake(ch->lock, pdMS_TO_TICKS(4000)) != pdTRUE) continue;
+    /* Every node is back at the default rate. A channel camlink_bank_off()
+     * could not take in its 4 s (a node update holds the lock 10-15 s) still
+     * has its old rate; channel_install() replaces a driver that is still in. */
+    ch->baud = NL_DEFAULT_BAUD;
     const esp_err_t err = channel_install(ch);
     ch->timeout_run = 0;
     if (err != ESP_OK) klog(ch->tag, "uart%d did not come back after the bank cycle: %s", (int)ch->uart, esp_err_to_name(err));
@@ -639,23 +641,6 @@ esp_err_t camlink_init(void) {
      * boot failure: three unwired nodes must never stop the one that is
      * wired from working. */
     esp_err_t err = channel_install(ch);
-    /*
-     * The RX interrupt at 32 of the 128 FIFO bytes, not the driver's 120 (#158).
-     *
-     * Every note in this file about "1.39 ms of FIFO slack" assumed the ISR
-     * is asked for the first byte. It is not: UART_FULL_THRESH_DEFAULT is 120
-     * (esp_driver_uart/src/uart.c), so on a continuous 8 KB chunk the ISR has
-     * 8 bytes - 87 us at 921600 - before the FIFO overflows. Measured with a
-     * 1 ms timer probe on this core (isr_watch.c), interrupt gaps of 1.5-2.9 ms
-     * happen constantly: a cache writeback for the compositor, a gallery tile
-     * decode, a worker's card write, on either core, and none of them can be
-     * pinned away because the stall is the shared cache's, not one core's
-     * interrupt mask. 32 gives the ISR 96 bytes, ~1.04 ms, and took the
-     * four-camera capture burst from ~1 lost chunk tail per capture to 0.15-
-     * 0.65. What remains is the >1.4 ms stalls, which capture.c now keeps out
-     * of the transfer window entirely. Costs ~2,900 interrupts/s per channel
-     * under a full transfer instead of ~770.
-     */
     if (err != ESP_OK) {
       klog(ch->tag, "uart%d unavailable: %s", (int)ch->uart, esp_err_to_name(err));
       continue;
@@ -746,8 +731,6 @@ void camlink_note_retry_ch(int cam) {
    * loop; a lost increment on a counter is cheaper than that by any measure. */
   s_ch[cam].stats.retries++;
 }
-
-void camlink_reset_stats(void) { camlink_reset_stats_ch(0); }
 
 static void copy_str(char *dst, size_t cap, const cJSON *item) {
   dst[0] = '\0';
@@ -853,8 +836,6 @@ esp_err_t camlink_ping_ch(int cam, uint32_t *rtt_ms) {
   return ESP_OK;
 }
 
-esp_err_t camlink_ping(uint32_t *rtt_ms) { return camlink_ping_ch(0, rtt_ms); }
-
 esp_err_t camlink_sync_ch(int cam, camlink_sync_t *out) {
   if (out == NULL) return ESP_ERR_INVALID_ARG;
   memset(out, 0, sizeof *out);
@@ -894,17 +875,21 @@ esp_err_t camlink_capture_pll_ch(int cam, const char *resolution, int jpeg_quali
                                  uint32_t timeout_ms, camlink_capture_result_t *out) {
   if (!valid_cam(cam)) return ESP_ERR_INVALID_ARG;
   char req_json[96];
+  int n = 2;
   if (resolution != NULL && jpeg_quality > 0 && pll > 0) {
-    snprintf(req_json, sizeof req_json, "{\"resolution\":\"%s\",\"quality\":%d,\"pll\":%d}",
-             resolution, jpeg_quality, pll);
+    n = snprintf(req_json, sizeof req_json, "{\"resolution\":\"%s\",\"quality\":%d,\"pll\":%d}",
+                 resolution, jpeg_quality, pll);
   } else if (resolution != NULL && jpeg_quality > 0) {
-    snprintf(req_json, sizeof req_json, "{\"resolution\":\"%s\",\"quality\":%d}",
-             resolution, jpeg_quality);
+    n = snprintf(req_json, sizeof req_json, "{\"resolution\":\"%s\",\"quality\":%d}",
+                 resolution, jpeg_quality);
   } else if (resolution != NULL) {
-    snprintf(req_json, sizeof req_json, "{\"resolution\":\"%s\"}", resolution);
+    n = snprintf(req_json, sizeof req_json, "{\"resolution\":\"%s\"}", resolution);
   } else {
     strcpy(req_json, "{}");
   }
+  /* A resolution name long enough to cut the request would send the node
+   * half a JSON object. */
+  if (n < 0 || (size_t)n >= sizeof req_json) return ESP_ERR_INVALID_SIZE;
 
   uint8_t resp[512];
   size_t len = 0;
@@ -1144,19 +1129,12 @@ esp_err_t camlink_read_ch(int cam, uint32_t frame_id, uint32_t offset, uint8_t *
   return request(cam, NL_CMD_READ, req_json, buf, want, got, timeout_ms);
 }
 
-esp_err_t camlink_read(uint32_t frame_id, uint32_t offset, uint8_t *buf, size_t want,
-                       size_t *got) {
-  return camlink_read_ch(0, frame_id, offset, buf, want, DEFAULT_TIMEOUT_MS, got);
-}
-
 esp_err_t camlink_release_ch(int cam, uint32_t frame_id) {
   char req_json[48];
   snprintf(req_json, sizeof req_json, "{\"frameId\":%lu}", (unsigned long)frame_id);
   uint8_t resp[128];
   return request(cam, NL_CMD_RELEASE, req_json, resp, sizeof resp - 1, NULL, DEFAULT_TIMEOUT_MS);
 }
-
-esp_err_t camlink_release(uint32_t frame_id) { return camlink_release_ch(0, frame_id); }
 
 uint32_t camlink_baud_ch(int cam) { return valid_cam(cam) ? s_ch[cam].baud : 0; }
 
@@ -1211,6 +1189,10 @@ static uint32_t s_wanted_baud = NL_DEFAULT_BAUD;
 void camlink_set_wanted_baud(uint32_t baud) { s_wanted_baud = baud; }
 uint32_t camlink_wanted_baud(void) { return s_wanted_baud; }
 
+static volatile bool s_boot_ready;
+bool camlink_boot_ready(void) { return s_boot_ready; }
+void camlink_set_boot_ready(void) { s_boot_ready = true; }
+
 /*
  * Find a node wherever it is and bring it to the wanted rate.
  *
@@ -1237,10 +1219,11 @@ esp_err_t camlink_resync_baud_ch(int cam, uint32_t baud) {
    * where nothing moved - pay exactly one HELLO for this whole function. */
   if (baud_probe(ch, cam, baud)) return ESP_OK;
 
-  for (int i = 0; i < NL_BAUD_SUPPORTED_N; i++) {
-    if (supported[i] == baud) continue;
-    if (!baud_probe(ch, cam, supported[i])) continue;
-    klog(ch->tag, "node found at %lu baud, moving it to %lu", (unsigned long)supported[i],
+  for (int step = 1;; step++) {
+    const uint32_t rate = lr_resync_rate(supported, NL_BAUD_SUPPORTED_N, baud, step);
+    if (rate == 0) break;
+    if (!baud_probe(ch, cam, rate)) continue;
+    klog(ch->tag, "node found at %lu baud, moving it to %lu", (unsigned long)rate,
          (unsigned long)baud);
     const esp_err_t moved = camlink_set_baud_ch(cam, baud);
     if (moved != ESP_OK) {
@@ -1327,31 +1310,35 @@ esp_err_t camlink_set_baud_ch(int cam, uint32_t baud) {
   return hello;
 }
 
-/* Copy the node's NACK reason out for the caller, when there was one. */
-static void take_code(int cam, esp_err_t err, char *code, size_t cap) {
-  if (code == NULL || cap == 0) return;
-  code[0] = '\0';
-  if (err == ESP_ERR_INVALID_RESPONSE) strlcpy(code, s_ch[cam].pending.err_code, cap);
-}
-
 esp_err_t camlink_fw_begin_ch(int cam, uint32_t size, const char *sha256_hex,
                               const char *version, uint32_t *chunk_max, char *code,
                               size_t code_cap) {
   if (!valid_cam(cam) || sha256_hex == NULL) return ESP_ERR_INVALID_ARG;
+  if (code != NULL && code_cap > 0) code[0] = '\0';
   char req_json[160];
-  snprintf(req_json, sizeof req_json, "{\"size\":%lu,\"sha256\":\"%s\",\"version\":\"%s\"}",
-           (unsigned long)size, sha256_hex, version != NULL ? version : "");
+  const int n = snprintf(req_json, sizeof req_json,
+                         "{\"size\":%lu,\"sha256\":\"%s\",\"version\":\"%s\"}",
+                         (unsigned long)size, sha256_hex, version != NULL ? version : "");
+  /* A cut request is not JSON; the node would NACK it with no useful reason. */
+  if (n < 0 || (size_t)n >= sizeof req_json) return ESP_ERR_INVALID_SIZE;
   uint8_t resp[192];
   size_t len = 0;
   /* Erasing a 3 MB slot takes the node a few seconds. */
-  const esp_err_t err = request(cam, NL_CMD_FW_BEGIN, req_json, resp, sizeof resp - 1, &len, 10000);
-  take_code(cam, err, code, code_cap);
+  const esp_err_t err =
+      request_coded(cam, NL_CMD_FW_BEGIN, KDP_FLAG_NONE, (const uint8_t *)req_json, (size_t)n,
+                    resp, sizeof resp - 1, &len, 10000, code, code_cap);
   if (err != ESP_OK) return err;
   resp[len] = '\0';
   cJSON *json = cJSON_Parse((const char *)resp);
   if (json == NULL) return ESP_ERR_INVALID_RESPONSE;
   const cJSON *cs = cJSON_GetObjectItem(json, "chunkSize");
-  if (chunk_max != NULL) *chunk_max = cJSON_IsNumber(cs) ? (uint32_t)cs->valueint : NL_FW_CHUNK_MAX;
+  /* 1..NL_FW_CHUNK_MAX: a zero or negative size from the node reached the
+   * caller as 0 or as four gigabytes. */
+  if (chunk_max != NULL) {
+    *chunk_max = cJSON_IsNumber(cs)
+                     ? (uint32_t)pure_num_i64(cs->valuedouble, 1, NL_FW_CHUNK_MAX)
+                     : NL_FW_CHUNK_MAX;
+  }
   const bool ok = cJSON_IsTrue(cJSON_GetObjectItem(json, "ok"));
   cJSON_Delete(json);
   return ok ? ESP_OK : ESP_ERR_INVALID_RESPONSE;
@@ -1376,10 +1363,8 @@ esp_err_t camlink_fw_chunk_ch(int cam, uint32_t offset, const uint8_t *data, siz
   s_chunk[3] = (uint8_t)(offset >> 24);
   memcpy(s_chunk + 4, data, len);
   uint8_t resp[128];
-  const esp_err_t err = request_raw(cam, NL_CMD_FW_CHUNK, KDP_FLAG_BINARY, s_chunk, 4 + len, resp,
-                                    sizeof resp - 1, NULL, 4000);
-  take_code(cam, err, code, code_cap);
-  return err;
+  return request_coded(cam, NL_CMD_FW_CHUNK, KDP_FLAG_BINARY, s_chunk, 4 + len, resp,
+                       sizeof resp - 1, NULL, 4000, code, code_cap);
 }
 
 esp_err_t camlink_fw_end_ch(int cam, bool *verified, char *code, size_t code_cap) {
@@ -1387,8 +1372,8 @@ esp_err_t camlink_fw_end_ch(int cam, bool *verified, char *code, size_t code_cap
   if (!valid_cam(cam)) return ESP_ERR_INVALID_ARG;
   uint8_t resp[128];
   size_t len = 0;
-  const esp_err_t err = request(cam, NL_CMD_FW_END, "{}", resp, sizeof resp - 1, &len, 15000);
-  take_code(cam, err, code, code_cap);
+  const esp_err_t err = request_coded(cam, NL_CMD_FW_END, KDP_FLAG_NONE, (const uint8_t *)"{}", 2,
+                                      resp, sizeof resp - 1, &len, 15000, code, code_cap);
   if (err != ESP_OK) return err;
   resp[len] = '\0';
   cJSON *json = cJSON_Parse((const char *)resp);
@@ -1407,6 +1392,48 @@ esp_err_t camlink_fw_abort_ch(int cam) {
   if (!valid_cam(cam)) return ESP_ERR_INVALID_ARG;
   uint8_t resp[128];
   return request(cam, NL_CMD_FW_ABORT, "{}", resp, sizeof resp - 1, NULL, DEFAULT_TIMEOUT_MS);
+}
+
+esp_err_t camlink_held_frame_ch(int cam, uint32_t timeout_ms, int attempts, camlink_held_t *out) {
+  if (!valid_cam(cam) || out == NULL || attempts < 1) return ESP_ERR_INVALID_ARG;
+  channel_t *ch = &s_ch[cam];
+  memset(out, 0, sizeof *out);
+  /* Taken before the STATUS goes out: request() moves ch->seq, and only a
+   * CAPTURE moves capture_seq. The capture worker is the only task sending
+   * CAPTURE on this channel while the finder is held. */
+  if (xSemaphoreTake(ch->lock, pdMS_TO_TICKS(timeout_ms)) != pdTRUE) return ESP_ERR_TIMEOUT;
+  out->want_seq = ch->capture_seq;
+  xSemaphoreGive(ch->lock);
+
+  uint8_t resp[512];
+  size_t len = 0;
+  esp_err_t err = ESP_ERR_TIMEOUT;
+  /* A STATUS reply is small, but it crosses the same link that just lost a
+   * reply, so it gets more than one go. */
+  for (int a = 0; a < attempts && err != ESP_OK; a++) {
+    err = request(cam, NL_CMD_STATUS, NULL, resp, sizeof resp - 1, &len, timeout_ms);
+  }
+  if (err != ESP_OK) return err;
+  resp[len] = '\0';
+  cJSON *json = cJSON_Parse((const char *)resp);
+  if (json == NULL) return ESP_ERR_INVALID_RESPONSE;
+  const cJSON *id = cJSON_GetObjectItem(json, "frameId");
+  const cJSON *size = cJSON_GetObjectItem(json, "frameSize");
+  if (cJSON_IsNumber(id) && cJSON_IsNumber(size)) {
+    out->held = true;
+    out->frame_id = (uint32_t)id->valuedouble;
+    out->size = (uint32_t)size->valuedouble;
+  }
+  const cJSON *fseq = cJSON_GetObjectItem(json, "frameSeq");
+  if (cJSON_IsNumber(fseq)) {
+    out->has_seq = true;
+    out->frame_seq = (uint32_t)fseq->valuedouble;
+  }
+  copy_str(out->crc32, sizeof out->crc32, cJSON_GetObjectItem(json, "frameCrc"));
+  const cJSON *fresh = cJSON_GetObjectItem(json, "frameFresh");
+  out->frame_fresh = cJSON_IsBool(fresh) ? cJSON_IsTrue(fresh) : false;
+  cJSON_Delete(json);
+  return ESP_OK;
 }
 
 esp_err_t camlink_release_held_ch(int cam, uint32_t timeout_ms) {

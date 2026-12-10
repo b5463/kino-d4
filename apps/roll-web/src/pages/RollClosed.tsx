@@ -20,7 +20,7 @@ export function RollClosed({ closedAt }: RollClosedProps) {
   return (
     <aside role="status" className="roll-closed">
       <b>Closed{date === '' ? '' : ` · ${date}`}</b>
-      <span>No more photographs are coming. Everything here stays.</span>
+      <span>No more photos are coming. Everything here stays.</span>
     </aside>
   );
 }

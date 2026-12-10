@@ -9,23 +9,20 @@ import {
   canTransition,
   createRoll,
   guestUrlFor,
-  hostRollView,
-  readRollCameras,
   regenerateSlug,
   statusAuditAction,
   statusRollEvent,
   type AuditEntry,
   type HostRollStatus,
-  type HostRollView,
 } from '../rolls/rolls';
-import { rollCaptureCounts } from '../uploads/uploads';
-import { countRollViewers } from '../events/viewers';
-import { auditEvents, devices, rolls } from '../db/schema';
-import { convergeWarning, fail, invalidBody } from './errors';
+import { dashboard } from '../rolls/dashboard';
+import { auditEvents, rolls } from '../db/schema';
+import { fail, invalidBody } from './errors';
 import {
   hostClearRateLimit,
   hostCreateRateLimit,
   hostPatchRateLimit,
+  hostReadRateLimit,
   hostRotateSlugRateLimit,
 } from '../plugins/rateLimits';
 import { trashRollCaptures } from '../captures/moderation';
@@ -33,6 +30,9 @@ import { publishRollEvent } from '../events/publish';
 
 /**
  * The host dashboard's API (03 §10).
+ *
+ * The session routes (sign in, sign out, replace the host link) are in
+ * `host-session.ts`, the camera list's Remove in `host-cameras.ts`.
  *
  * Every route but creation is authenticated by `requireHost`, whose token is
  * per-roll: there are no accounts in V1 (05 §12), so a host token opens exactly
@@ -76,10 +76,6 @@ const patchBody = z
   .strict();
 
 export const hostRollRoutes: FastifyPluginAsync = async (app) => {
-  app.get('/api/host/session', { preHandler: app.requireHostToken }, async (request) =>
-    dashboard(app, rollOf(request)),
-  );
-
   /**
    * Roll creation from the host web (03 §8). Unauthenticated by design: V1 has
    * no accounts, so there is no identity to check — the call *mints* the
@@ -88,8 +84,8 @@ export const hostRollRoutes: FastifyPluginAsync = async (app) => {
    * That means anyone who can reach this endpoint can create rolls, which is a
    * spam/storage-exhaustion surface and not a data-exposure one: a roll created
    * this way is reachable only through the host token in the response, which
-   * the caller already holds. Task 36 bounds the surface at 60 creations per
-   * minute per source IP in shared Redis.
+   * the caller already holds. Bounded at 6 creations per minute per address
+   * (`RATE_LIMITS.hostCreate`): a call with a `pin` runs scrypt.
    */
   app.post('/api/host/rolls', { config: hostCreateRateLimit }, async (request, reply) => {
     const parsed = createBody.safeParse(request.body);
@@ -100,10 +96,11 @@ export const hostRollRoutes: FastifyPluginAsync = async (app) => {
     return reply.code(201).send(created);
   });
 
-  app.get('/api/host/rolls/:rollId', { preHandler: app.requireHost('rollId') }, async (request) => {
-    const roll = rollOf(request);
-    return dashboard(app, roll);
-  });
+  app.get(
+    '/api/host/rolls/:rollId',
+    { preHandler: app.requireHost('rollId'), config: hostReadRateLimit },
+    async (request) => dashboard(app, rollOf(request)),
+  );
 
   app.patch(
     '/api/host/rolls/:rollId',
@@ -212,6 +209,10 @@ export const hostRollRoutes: FastifyPluginAsync = async (app) => {
        * for anyone who loads it, and refusing the host's own state change
        * because Redis blinked is the worse trade.
        */
+      // A new or removed PIN changes who may read: open guest streams end and
+      // reconnect through the gate.
+      if (pin !== undefined) app.sseStreams.closeGuestStreams(roll.id);
+
       const type = movedTo === null ? null : statusRollEvent(movedTo);
       if (type !== null) {
         try {
@@ -238,7 +239,10 @@ export const hostRollRoutes: FastifyPluginAsync = async (app) => {
     '/api/host/rolls/:rollId/regenerate-slug',
     { preHandler: app.requireHost('rollId'), config: hostRotateSlugRateLimit },
     async (request) => {
-      const slug = await regenerateSlug(app.db, rollOf(request));
+      const roll = rollOf(request);
+      const slug = await regenerateSlug(app.db, roll);
+      // Streams opened under the old link end here; they reconnect and 404.
+      app.sseStreams.closeGuestStreams(roll.id);
       return { slug, guestUrl: guestUrlFor(app.config, slug) };
     },
   );
@@ -273,44 +277,6 @@ export const hostRollRoutes: FastifyPluginAsync = async (app) => {
     },
   );
 };
-
-/**
- * The dashboard payload: the roll, its capture counts, its live guest count and
- * the cameras on it.
- *
- * One function for both routes so the GET and the PATCH cannot answer with
- * different shapes — a host UI that re-renders from a PATCH response would
- * otherwise lose whichever number the PATCH forgot.
- *
- * The reads run concurrently: they hit different servers, or at worst different
- * tables, and none depends on another — serialising them would make every
- * dashboard render cost the sum of four round trips instead of the largest one.
- *
- * A Redis failure reports **0 guests** rather than failing the dashboard, and
- * that is an honest degradation rather than a convenient one: the viewer set is
- * maintained only by live SSE connections, which need the same Redis, so if it
- * is unreachable there are no guests connected to count. `/api/healthz` is where
- * the outage itself is visible.
- */
-async function dashboard(app: FastifyInstance, roll: PublicRollRow): Promise<HostRollView> {
-  const [counts, guests, deviceSerial, cameras] = await Promise.all([
-    rollCaptureCounts(app.db, roll.id, convergeWarning(app)),
-    countRollViewers(app.redis, roll.id).catch((err: unknown) => {
-      app.log.warn({ err, rollId: roll.id }, 'guest count unavailable; reporting zero');
-      return 0;
-    }),
-    roll.createdByDeviceId === null
-      ? Promise.resolve(null)
-      : app.db
-          .select({ serial: devices.serial })
-          .from(devices)
-          .where(eq(devices.id, roll.createdByDeviceId))
-          .limit(1)
-          .then(([device]) => device?.serial ?? null),
-    readRollCameras(app.db, roll.id),
-  ]);
-  return hostRollView(app.config, roll, counts, guests, deviceSerial, cameras);
-}
 
 /**
  * Writes the update and its audit rows together, or neither.

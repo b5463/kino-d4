@@ -146,8 +146,16 @@ bool roll_client_ensure_registered(roll_http_out_t *out) {
     const char *token = roll_client_str(reply, "deviceToken");
     if (device_id != NULL && token != NULL) {
       ok = roll_state_set_credential(device_id, token) == ESP_OK;
-      if (ok) snprintf(registered_id, sizeof registered_id, "%s", device_id);
       if (!ok) rq_redact(out->detail, sizeof out->detail, "the credential would not store");
+      /* Bound to the origin the request went to, not the base in effect now:
+       * network.apiBase can change over KDP while the request is in flight.
+       * A base that moved does not get the token; the camera is unregistered. */
+      if (ok && !roll_http_credential_bind_to(out->origin)) {
+        ok = false;
+        out->status = 401;
+        rq_redact(out->detail, sizeof out->detail, "the API base changed during registration");
+      }
+      if (ok) snprintf(registered_id, sizeof registered_id, "%s", device_id);
     }
     cJSON_Delete(reply);
   }

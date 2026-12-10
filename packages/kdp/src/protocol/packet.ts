@@ -139,6 +139,11 @@ export class FrameDecoder {
     this.tail = 0;
   }
 
+  /** True while a magic is waiting for the rest of its frame: what expire() would drop. */
+  get holdingPartial(): boolean {
+    return this.tail - this.head >= 2 && this.buf[this.head] === MAGIC0 && this.buf[this.head + 1] === MAGIC1;
+  }
+
   /**
    * Make room for `need` more bytes: slide the pending bytes down to offset 0,
    * and only allocate when they genuinely do not fit.
@@ -167,17 +172,35 @@ export class FrameDecoder {
   /** Feed raw bytes; returns every complete, CRC-valid frame found. */
   push(data: Uint8Array): Frame[] {
     this.append(data);
+    return this.scan(false);
+  }
 
+  /**
+   * Give up on a partial frame that has stopped growing. A false `KI` in line
+   * noise with a plausible length makes the decoder wait for up to 16 KiB that
+   * never comes, and every real frame behind it is held as that frame's
+   * payload. The decoder has no clock, so the caller decides when the wait is
+   * over; this skips the pending magic and returns whatever frames were
+   * queued behind it. A no-op when nothing is pending behind a magic.
+   */
+  expire(): Frame[] {
+    if (!this.holdingPartial) return [];
+    this.head += 2;
+    this.stats.resyncs++;
+    this.stats.discardedBytes += 2;
+    return this.scan(true);
+  }
+
+  /**
+   * `resyncCounted` is set when the caller, or this pass, has already counted
+   * a resync for a frame it threw away — a garbled length, a failed CRC. The
+   * magic scan below counts a resync when a later magic proves bytes were
+   * skipped, which for a discarded frame is the same event seen twice: one bad
+   * frame would report two resyncs, and kdp-framing.md says one.
+   */
+  private scan(resyncCounted: boolean): Frame[] {
     const frames: Frame[] = [];
     let offset = 0;
-    /**
-     * Set when this pass has already counted a resync for a frame it threw
-     * away — a garbled length, a failed CRC. The magic scan below counts a
-     * resync when a later magic proves bytes were skipped, which for a
-     * discarded frame is the same event seen twice: one bad frame would report
-     * two resyncs, and kdp-framing.md says one.
-     */
-    let resyncCounted = false;
 
     // `offset` and `start` are both relative to `head`, so the arithmetic
     // below reads exactly as it did when the pending bytes were their own

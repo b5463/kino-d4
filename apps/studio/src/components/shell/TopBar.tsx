@@ -28,7 +28,6 @@ export function TopBar({
 }) {
   const phase = useConnectionStore((s) => s.phase);
   const fault = useConnectionStore((s) => s.fault);
-  const transportKind = useConnectionStore((s) => s.transportKind);
   const serialSupported = useConnectionStore((s) => s.serialSupported);
   const serial = useDeviceStore((s) => s.info?.serial);
 
@@ -42,7 +41,7 @@ export function TopBar({
         {serial || phase !== 'disconnected' ? (
           <span className="topbar-chip">
             <ConnectionStrip phase={phase} fault={fault} silentWhenConnected />
-            {serial ? `${serial} · ${transportKind === 'twin' ? 'TWIN' : 'USB'}` : null}
+            {serial ? `${serial} · USB` : null}
           </span>
         ) : null}
         <button

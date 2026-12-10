@@ -18,7 +18,7 @@ hardware task and everything after it is blocked on it.
 | Wi-Fi scan / associate / DHCP | **BENCH DONE 2026-08-29** — six networks scanned, `BRCD` joined at -77 dBm, lease `10.20.80.181`, wrong passphrase refused with `AUTH_FAILED`, reconnect after reboot |
 | SNTP as a clock source | **BENCH DONE 2026-08-29** — `clockSource network` on first association; the stale `CLOCK_UNTRUSTED` hold that would have blocked TLS is released on adoption (`172966f`) |
 | Wi-Fi credential store | CODE DONE |
-| `NETWORK_*` KDP commands | CODE DONE — answer honestly, refuse what needs a radio |
+| `NETWORK_*` KDP commands | CODE DONE — answer with the real state, refuse what needs a radio |
 | `ROLL_*` KDP commands | **BENCH DONE 2026-08-29** — `ROLL_CREATE` registered the device and created roll `RRG8AZ` on the local backend; `ROLL_DEVICE_REGISTER` earned |
 | Durable upload queue | **BENCH DONE 2026-08-30** — a capture reaches a Roll on the LAN backend: document 201, thumbnail first, original byte-identical, one row; survives the API going away (retry landed 13.5 s after it returned) and a P4 reboot with the upload pending (5.9 s, on 0.4.4 — 0.4.3 waited on the previous boot's clock, fixed `ec22ea3`). 34 stale records on the bench card retired, none relabelled. Capture wins the card over an upload. **C6-only reset: on 0.4.5 the link was never re-established (ROLL-C test 3 FAIL); 0.4.6 recovers it without a P4 reboot - `radio_recovery.c`, five consecutive recoveries in 9.8-21.8 s (one 122.9 s in the component's own deinit), and ROLL-C test 3 PASS with the same UUID uploaded once, byte-identical. LOCAL ROLL E2E GO** |
 | Roll HTTP client | **BENCH DONE 2026-08-29** — against the production host: DNS, verified TLS, 404 (not deployed). Against the real backend on the LAN (`network.apiBase`, D18): health 200 with body, register 200, create roll 201. It had never read a response body until `90b8d74` |
@@ -511,8 +511,8 @@ and the queue drives transitions by uploading.
 
 **Untestable on a host, and therefore unproven:** everything in this step. There
 is no server double in this repository that the firmware could be pointed at,
-`apps/twin`'s bridge is the browser's implementation of the same contract rather
-than a mock for this one, and `KINO_ROLL_API_BASE` has no default. The first
+`infra/scripts/test-uploader.ts` is a Node client of the same contract rather
+than a server double for this one, and `KINO_ROLL_API_BASE` has no default. The first
 real evidence will be a bench run against a live API.
 
 ## 8. Gate F — coexistence

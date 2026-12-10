@@ -16,6 +16,3 @@ export * from './transport/SerialTransport';
 // the port object. See the header of NodeSerialTransport.ts.
 export * from './transport/NodeSerialTransport';
 export * from './transport/MockTransport';
-export * from './transport/BroadcastTransport';
-export * from './transport/WebSocketTransport';
-export * from './transport/twinWire';

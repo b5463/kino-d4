@@ -19,7 +19,7 @@ npm run dev -w @kino/studio # terminal 2
 ```
 
 Studio → Updates → FIRMWARE BUILDER (developer mode on). The panel probes the
-daemon every 5 s and says plainly when it is offline.
+daemon every 5 s and says when it is offline.
 
 ## Build pipeline (per target)
 
@@ -52,18 +52,29 @@ session's build history with manifests.
 
 ## Flash
 
-**KINO Twin** — LOAD BUILT PACKAGE assembles both targets (releases must
-match; images re-hashed against their manifests) into the standard update
-package; the existing UPDATE panel then flashes it over KDP
+**Reference device (tests)** — LOAD BUILT PACKAGE assembles both targets
+(releases must match; images re-hashed against their manifests) into the
+standard update package; the UPDATE panel then flashes it over KDP
 `FW_BEGIN/CHUNK/END` with device-side SHA-256 verification, reboot, and
-health check. Installing a `0.1.0` P4 image switches the Twin to the honest
-current-firmware profile (`TWIN_FIRMWARE_MODEL.md`).
+health check. `MockKinoDevice` runs this under the `d4-sim-full` profile, the
+only one whose command list carries `FW_BEGIN`..`FW_STATUS`. Installing an
+image switches it to the profile `PROFILE_FOR_VERSION`
+(`packages/test-fixtures/src/firmwareProfiles.ts`) gives for its version.
 
-**Physical hardware** — BLOCKED_BY_HARDWARE for the in-Studio path: M1B
-firmware has no `FW_*` surface (OTA is milestone 7), and this machine has no
-host esptool. Direct development flashing stays `idf.py -p <port> flash`
-per `firmware/README.md`. When OTA lands, the same package flows through the
-same updater.
+**Physical hardware** — the same package flows through the same updater.
+
+- Since 0.4.58 the P4 answers `FW_BEGIN`, `FW_CHUNK`, `FW_END`, `FW_ABORT` and
+  `FW_STATUS` for `p4` and `cam1`..`cam4` (`firmware/p4/main/fw_update.c`). It
+  writes its own image and forwards a node's image down that node's UART.
+- Since 0.4.62 it also answers `ENTER_MAINTENANCE` and `EXIT_MAINTENANCE`, which
+  the Studio updater sends first. `FW_BEGIN` outside maintenance is still
+  accepted (`firmware-contract/README.md`, D15).
+- A node must already be on `firmware/camnode/partitions.csv` (two OTA slots).
+  A node on the single-app table refuses `FW_BEGIN` with `HARDWARE_ERROR`; its
+  first flash is over its own USB (`firmware/README.md`).
+- The bench path without Studio is `scripts/kino-fw-update.mjs`.
+- A first flash of a blank P4, or a partition-table change, still needs
+  `idf.py -p <port> flash` or esptool per `firmware/README.md`.
 
 ## Failure behavior (brief §39)
 

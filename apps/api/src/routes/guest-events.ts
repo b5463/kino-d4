@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { PassThrough } from 'node:stream';
-import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
+import type { FastifyPluginAsync } from 'fastify';
 import { guestReadRateLimit } from '../plugins/rateLimits';
 import { rollOf } from '../auth/plugins';
-import { isStreamId, readRollHistory, type RollEventDelivery } from '../events/publish';
+import { readRollHistory } from '../events/publish';
+import { frameOf, requestedLastEventId } from '../events/streams';
 import { openRollEventFeed } from '../events/feed';
 import { dropRollViewer, touchRollViewer } from '../events/viewers';
 import { fail } from './errors';
@@ -92,39 +93,6 @@ export interface GuestEventRoutesOptions {
   heartbeatMs?: number;
 }
 
-/** One SSE frame: id, event name, and the event JSON as its data. */
-function frameOf(delivery: RollEventDelivery): string {
-  return [
-    `id: ${delivery.id}`,
-    `event: ${delivery.event.type}`,
-    `data: ${JSON.stringify(delivery.event)}`,
-    '',
-    '',
-  ].join('\n');
-}
-
-/** `Last-Event-ID`, from the header EventSource sends or the query fallback. */
-function requestedLastEventId(request: FastifyRequest): string | null | 'invalid' {
-  const header = request.headers['last-event-id'];
-  const query: unknown = request.query;
-  const fromQuery =
-    typeof query === 'object' && query !== null
-      ? (query as Record<string, unknown>)['lastEventId']
-      : undefined;
-
-  const raw =
-    typeof header === 'string'
-      ? header
-      : Array.isArray(header)
-        ? header[0]
-        : typeof fromQuery === 'string'
-          ? fromQuery
-          : undefined;
-
-  if (raw === undefined || raw.trim() === '') return null;
-  return isStreamId(raw) ? raw : 'invalid';
-}
-
 export const guestEventRoutes: FastifyPluginAsync<GuestEventRoutesOptions> = async (app, opts) => {
   const heartbeatMs = opts.heartbeatMs ?? SSE_HEARTBEAT_MS;
 
@@ -182,6 +150,7 @@ export const guestEventRoutes: FastifyPluginAsync<GuestEventRoutesOptions> = asy
 
     const stream = new PassThrough();
     const connectionId = randomUUID();
+    let releaseSlot: (() => void) | null = null;
     let release: (() => Promise<void>) | null = null;
     let heartbeat: NodeJS.Timeout | null = null;
     let releaseMetric: (() => void) | null = null;
@@ -206,6 +175,8 @@ export const guestEventRoutes: FastifyPluginAsync<GuestEventRoutesOptions> = asy
       }
       releaseMetric?.();
       releaseMetric = null;
+      releaseSlot?.();
+      releaseSlot = null;
 
       void dropRollViewer(app.redis, roll.id, connectionId).catch((err: unknown) => {
         // The viewer's score stops being refreshed either way, so the count
@@ -221,8 +192,23 @@ export const guestEventRoutes: FastifyPluginAsync<GuestEventRoutesOptions> = asy
       boundedWrite(stream, chunk, () => {
         app.log.warn({ rollId: roll.id }, 'dropping an SSE client that stopped reading');
         cleanup();
+        // Ending the PassThrough is not enough: a peer that stopped reading
+        // never drains it, so the socket and its buffer would stay for good.
+        reply.raw.destroy();
       });
     };
+
+    releaseSlot = app.sseStreams.admit({
+      ip: request.ip,
+      rollId: roll.id,
+      audience: 'guest',
+      // Ends the response cleanly, so EventSource reconnects through the gate.
+      close: cleanup,
+    });
+    if (releaseSlot === null) {
+      reply.header('retry-after', '30');
+      return fail(reply, 429, 'TOO_MANY_STREAMS', 'too many open event streams; retry later');
+    }
 
     openConnections.add(cleanup);
     releaseMetric = app.metrics.sseConnected();

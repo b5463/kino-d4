@@ -47,7 +47,7 @@ compose exec -T postgres sh -eu -c \
 compose run --rm --no-deps \
   -v "$partial/objects:/backup" \
   --entrypoint /bin/sh createbucket -eu -c '
-    mc alias set source http://object-storage:9000 "$S3_ACCESS_KEY" "$S3_SECRET_KEY" >/dev/null
+    mc alias set source http://object-storage:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null
     # An empty bucket is a valid state; the snapshot must still contain its directory.
     mkdir -p /backup/"$S3_BUCKET" /backup/"$S3_FIRMWARE_BUCKET"
     mc mirror --overwrite source/"$S3_BUCKET" /backup/"$S3_BUCKET"

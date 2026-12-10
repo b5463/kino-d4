@@ -28,8 +28,8 @@ static int s_dropped;
  * uxTaskGetStackHighWaterMark() once per task, and that walks the unused
  * stack byte by byte looking for the 0xa5 fill — cost proportional to free
  * stack, tens of kilobytes across 20 tasks, on the order of a millisecond.
- * The camera UARTs have 1.39 ms of slack at 921600 baud with a 128-byte FIFO
- * and no flow control (capture.c), and GET_RUNTIME_STATS can arrive from
+ * The camera UARTs have 96 bytes of FIFO slack, 0.19 ms at 5 Mbaud, and no
+ * flow control (cam_link.c), and GET_RUNTIME_STATS can arrive from
  * Studio mid-capture. Interrupts stay enabled here; the mutex only keeps the
  * exited flag and the handle consistent, which is all the lock was ever for.
  *

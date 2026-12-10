@@ -60,7 +60,7 @@ describe('kino.hardware-profile d4-v1', () => {
   it('carries the field body as six shells baked from the released CAD datums (ECN-0004)', () => {
     // The provisional acrylic-and-skeleton box is gone; each shell's box is
     // the assembled bounding box the generator measured, and the placement is
-    // the same half-turn of the body frame scripts/bake-twin-body.mjs applies.
+    // a half-turn of the CAD body frame.
     expect(D4_V1.components.some((c) => c.id === 'enclosure' || c.id === 'enclosure-shell' || c.id === 'enclosure-chassis')).toBe(false);
     const shells = ['chassis-front', 'chassis-rear', 'face-shell', 'lens-cover', 'slider-keeper', 'rear-door'];
     for (const id of shells) {
@@ -104,7 +104,7 @@ describe('referential integrity (audit #146, TW-2)', () => {
   it('refuses a net whose endpoint names a dropped instance', () => {
     const doc = JSON.parse(JSON.stringify({ ...D4_V1 }));
     // Drop one instance but keep its nets — the exact edit that used to crash
-    // the Twin at render instead of failing at load.
+    // a renderer instead of failing at load.
     const victim = doc.nets[0].from.instance;
     doc.instances = doc.instances.filter((i: { id: string }) => i.id !== victim);
     expect(() => parseVersioned(hardwareProfile, doc)).toThrow(/names instance/);
@@ -115,6 +115,22 @@ describe('referential integrity (audit #146, TW-2)', () => {
     doc.instances[0].component = 'does-not-exist';
     // The ZodError text JSON-escapes the quotes (\"), so match around them.
     expect(() => parseVersioned(hardwareProfile, doc)).toThrow(/names component .{1,2}does-not-exist/);
+  });
+
+  it('refuses a power pack that lacks a load the power model reads', () => {
+    for (const key of ['p4Display', 'camIdle', 'camActive', 'wifiTx', 'flash350', 'flash500', 'flash650']) {
+      const doc = JSON.parse(JSON.stringify({ ...D4_V1 }));
+      delete doc.power.loads[key];
+      expect(() => parseVersioned(hardwareProfile, doc), key).toThrow();
+    }
+    // The same rule for a bench pack, and an extra load is still fine.
+    const alt = JSON.parse(JSON.stringify({ ...D4_V1 }));
+    const id = Object.keys(alt.alternatePower)[0]!;
+    delete alt.alternatePower[id].power.loads.wifiTx;
+    expect(() => parseVersioned(hardwareProfile, alt)).toThrow();
+    const extra = JSON.parse(JSON.stringify({ ...D4_V1 }));
+    extra.power.loads.heater = { amps: 0.1, tag: 'ESTIMATED' };
+    expect(() => parseVersioned(hardwareProfile, extra)).not.toThrow();
   });
 
   it('still accepts the shipped profile', () => {

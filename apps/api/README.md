@@ -1,9 +1,15 @@
 # @kino/api
 
-Fastify server behind `https://kino.acronym.sk/api/...`. Currently config, the
-postgres/redis/S3 plugins, `GET /api/healthz`, the database schema, the
-device/host/guest authentication described below, roll lifecycle, and the
-capture + resumable upload pipeline.
+KINO Roll's server: Fastify on Node 22, behind `https://kino.acronym.sk/api/...`
+in production and `http://localhost:3000` in development. It holds rolls and
+their device, host and guest authentication, the camera's capture and
+resumable upload pipeline, guest feeds and live events (SSE), host moderation
+and ZIP export, the firmware catalog, and `GET /api/healthz`. Derivatives are
+the worker's job ([`apps/worker`](../worker/README.md)); the guest and host
+pages are [`apps/roll-web`](../roll-web/README.md).
+
+Version: `apps/api/package.json`, also listed in [`versions.json`](../../versions.json).
+The latest migration is named there too.
 
 ## Test precondition — start the dev services
 
@@ -58,7 +64,7 @@ project `kino-dev`, so it never collides with other stacks on the machine.
 `DATABASE_URL`, `REDIS_URL`, `JOB_QUEUE_PREFIX`, `METRICS_TOKEN`, `S3_ENDPOINT`, `S3_BUCKET`,
 `S3_FIRMWARE_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_REGION`, `PUBLIC_BASE_URL`,
 `TRUST_PROXY`, `OBJECT_DELIVERY`, `DEVICE_REGISTRATION_MODE`, `COOKIE_SECRET`,
-`PROVISIONING_TOKEN`, `NODE_ENV`, `LOG_LEVEL`.
+`PROVISIONING_TOKEN`, `HOST_CREATE_PER_MINUTE`, `NODE_ENV`, `LOG_LEVEL`.
 
 Every key has a dev default matching the compose file, so **no `.env` is needed
 locally** — `METRICS_TOKEN` is the one exception and has no default at all.
@@ -237,7 +243,8 @@ previous run left behind. `kino_test` is dropped again afterwards, and the
 There is deliberately no `build` script. The server is TypeScript run directly
 on Node 22 — nothing bundles it, so a build step would only produce artifacts
 nobody consumes. This matches `@kino/kdp` and `@kino/schemas`; only
-`@kino/studio` builds, because a browser app has to be bundled. Root
+the browser apps (`@kino/studio`, `@kino/roll-web`) build, because a browser
+app has to be bundled. Root
 `npm run build` uses `--if-present` and skips this workspace.
 
 ## Server shape
@@ -288,7 +295,7 @@ hashes PINs, `src/auth/plugins.ts` turns both into Fastify preHandlers.
 | Scope | Credential | preHandler | Sets |
 | --- | --- | --- | --- |
 | device | `Authorization: Bearer kdt_...` | `requireDevice`, `requireDeviceRoll(param)` | `request.device` |
-| host | `Authorization: Bearer hrt_...` | `requireHost(param)`, `requireHostCapture(param)` | `request.roll`, `request.capture` |
+| host | `Authorization: Bearer hrt_...`, or the signed `kino_host` cookie | `requireHost(param)`, `requireHostCapture(param)`, `requireHostToken` | `request.roll`, `request.capture` |
 | guest | anonymous + signed PIN cookie | `guestRollAccess` | `request.roll` |
 
 A token is `<prefix>_<base64url of 32 random bytes>`; only its sha256 hash is
@@ -298,6 +305,48 @@ rather than a slow KDF on purpose: the secret is 256 bits of CSPRNG output, so
 there is nothing to brute-force. PINs are the opposite case and get salted
 scrypt, with the honest caveat that a 4-digit PIN is only ever as safe as the
 rate limiting in front of it (Task 36).
+
+### The host session cookie
+
+The source is split by scope: `auth/hostCredential.ts` (what a host credential
+is), `auth/hostGuards.ts`, `auth/deviceGuards.ts`, `auth/guestGuards.ts`,
+`auth/pinRoute.ts`, `auth/shared.ts`. `auth/plugins.ts` registers them and
+keeps the boot check.
+
+A host link carries the token in its URL fragment. The dashboard sends it once,
+as a bearer, to `POST /api/host/session`; the answer sets `kino_host` and the
+page keeps no copy. Before this the token sat in `localStorage`, where any
+script on the origin could read it.
+
+| Route | Auth | Notes |
+| --- | --- | --- |
+| `GET /api/host/session` | host | the dashboard payload plus `session: {cookie, keepSignedIn}` |
+| `POST /api/host/session` | host | body `{keepSignedIn?}` (default `true`); sets the cookie; same payload |
+| `DELETE /api/host/session` | none | clears the cookie; `204` |
+| `POST /api/host/rolls/:rollId/host-link` | host | replaces the host token → `{hostToken, hostUrl}`, `cache-control: no-store`; 5/min |
+
+- **Flags.** Signed with `COOKIE_SECRET`, `HttpOnly`, `SameSite=Strict`, `Path=/api`,
+  `Secure` whenever the request arrived over HTTPS. Value `p.<token>` lives 30
+  days; `s.<token>` is a browser-session cookie.
+- **The header.** A request authenticated by the cookie whose method is not
+  `GET`/`HEAD` must carry `x-kino-host` (any value) or it answers
+  `403 HOST_HEADER_REQUIRED`. `SameSite=Strict` already keeps the cookie off
+  cross-site requests; the header covers a same-site sibling origin. A bearer
+  request needs no header, and a bearer always wins over a cookie.
+- **The cookie holds the token itself**, not a server-side session id. There is
+  no session table: revoking is replacing the host link, which changes the
+  stored hash and so invalidates every cookie and every copy of the old link at
+  once. The trade is that a stolen cookie database is a stolen host token for
+  up to 30 days; the cookie is unreadable to script, which is the attack the
+  move closes.
+- **Replacing the link** (`reissueHostToken`, `rolls/rolls.ts`) swaps the hash
+  with one conditional UPDATE (`WHERE host_token_hash = <hash of the presented
+  token>`): of two concurrent replaces from one link, one wins and the other
+  answers `409 HOST_LINK_CHANGED` and gets no token. It writes `roll.host-link-reissued` to `audit_events` with no
+  token and no hash, ends the roll's open host event streams, and moves the
+  caller's own cookie to the new token. Any host of the roll can do it; there
+  is no second factor to recover a roll whose only host link is lost and whose
+  every session has ended.
 
 ### Scope separation (07 §25)
 
@@ -343,6 +392,53 @@ token hash and PIN hash. Two diagnostic routes (`/context`) do exactly that
 careless thing, and their tests assert no hash comes back — so reattaching one
 fails the suite instead of shipping.
 
+### Removing a camera from a roll (`roll_devices.removed_at`)
+
+| Route | Auth | Notes |
+| --- | --- | --- |
+| `POST /api/host/rolls/:rollId/cameras/:deviceId/remove` | host | the dashboard payload; `404 CAMERA_NOT_ON_ROLL` |
+| `POST /api/host/rolls/:rollId/cameras/:deviceId/allow` | host | the dashboard payload; `404 CAMERA_NOT_ON_ROLL` |
+
+Per roll, and only per roll (migration `0017`, one nullable column). Removal
+sets `roll_devices.removed_at`; a camera that created the roll and has no row
+yet gets one. While it is set, `requireDeviceRoll` (heartbeat, capture create),
+`requireCapture`/`requireUpload` and `POST /api/device/rolls/join` answer
+`403 DEVICE_NOT_IN_ROLL` for that roll, and `GET /api/device/rolls/current`
+leaves it out. `403 DEVICE_NOT_IN_ROLL` is what the camera's queue halts on
+(`rq_classify_response`, `firmware/p4/main/roll_queue.c`): it shows Paused and
+does not retry. Removal is sticky: the join code does not clear it; only
+`allow` does. The camera's token and its other rolls are untouched. Each call
+that changes something writes `roll.camera-removed` or `roll.camera-allowed`
+with the device id as `target`; a repeat changes nothing and writes nothing.
+The camera list carries `removed` per camera.
+
+No host route touches `devices.token_revoked_at`. A host of one roll has no
+say over a camera's other rolls.
+
+### Revoking a camera's token (`devices.token_revoked_at`)
+
+| Route | Auth | Notes |
+| --- | --- | --- |
+| `POST /api/studio/devices/revoke` | provisioning token | body `{serial}` → `{deviceId, revoked}`; `404 DEVICE_NOT_FOUND` |
+
+Sets `devices.token_revoked_at` (migration `0016`). `requireDevice` then
+answers `401 INVALID_DEVICE_TOKEN`, which is the answer the camera already
+treats as "register again". The token hash is kept, so a revoked row is told
+apart from an unknown token in the logs and nowhere else. `revoked` is `false`
+on a second call: twice is once. The camera list carries `tokenRevoked`.
+
+Registering the serial again clears the mark and issues a new token. Under
+`DEVICE_REGISTRATION_MODE=first-write-wins` a revoked serial is the one case a
+second registration is accepted, and the replacement starts with no access:
+in the same transaction its `roll_devices` rows are deleted (rows a host marked
+removed are kept, so the mark holds) and `rolls.created_by_device_id` is set to
+null on the rolls it created. That column is nullable; a detached roll reads as
+web-created, its host link is unchanged, and only the dashboard's "made by"
+serial goes. Without this, revoke-then-register by any holder of the
+provisioning token would inherit the device id and with it every roll the
+camera was on. Audit: `device.reregistered-after-revoke` (no roll) and one
+`roll.camera-access-reset` per roll it lost, actor `studio`.
+
 ### Device registration — read this before exposing it
 
 `POST /api/studio/devices/register` `{serial, product, hardwareRevision, name?}`
@@ -364,7 +460,7 @@ is *a* provisioning station and never which one, so a leaked bench secret
 registers devices exactly as the bench does. Per-serial HMAC is the follow-up.
 
 Every client that registers a device therefore has to send the header —
-`apps/studio`, `apps/twin`, the P4 firmware's `roll_client.c`, and the
+`apps/studio`, the P4 firmware's `roll_client.c`, and the
 `infra/scripts` benches.
 
 Task 36 made the safe behavior environment-sensitive and fail-closed:
@@ -498,19 +594,58 @@ a deployed token; see the registration section above.
 **3. `POST /api/rolls/:slug/pin` — online PIN guessing.** Two mechanisms, split
 because one number cannot do both jobs.
 
-The *request* limit is 60/minute keyed on **address plus roll**, not 5/minute/IP.
-It was 5/minute/IP, and behind the relay every guest at a venue is one address:
-thirty phones typing the right PIN at the doors is thirty requests from one key,
-and twenty-five of them got a 429 on a PIN they had typed correctly. Keying on
-the roll as well means a party cannot exhaust its own budget by succeeding.
+The *request* limit is 120/minute keyed on the **address alone**, shared across
+rolls. It was 5/minute/IP, and behind the relay every guest at a venue is one
+address: thirty phones typing the right PIN at the doors is thirty requests from
+one key, and twenty-five of them got a 429 on a PIN they had typed correctly.
+It was then keyed on address plus roll, which gave an enumerator a fresh bucket
+per slug guessed; the address alone closes that, and 120 leaves room for a
+crowd.
 
-The *brute-force* limit — the control that actually bounds guessing — is the
-per-roll lockout in `src/auth/pinLockout.ts`: **ten wrong PINs close that roll's
-gate for fifteen minutes**, counted in Redis against the roll and indifferent to
-where the attempts came from, which is what a distributed attacker cannot spread
-its way around. It is read *before* any scrypt runs, so it closes the guessing
-and the CPU burn at the same point, and a guest who gets in clears the counter
-for everybody. scrypt remains defence in depth, not the request budget.
+The *brute-force* limits are three wrong-PIN counters in
+`src/auth/pinLockout.ts`, all checked before any scrypt runs:
+
+- **Per roll and address (IPv4 address or IPv6 /64): 5 wrong PINs in 15
+  minutes.** That address then gets 429 `PIN_LOCKED` on that roll until the
+  window ends. No other address is affected. Guests behind one venue address
+  share the five.
+- **Per roll and IPv6 /48 (`addressGroupKey`): 15 wrong PINs in 15 minutes.**
+  One IPv6 site holds 65 536 /64s; without this one host moving between them
+  gets a fresh five each time. The whole /48 is then refused, and only it.
+  IPv4 has no group counter. Subscribers who share a /48 share the fifteen;
+  that was chosen over letting one /48 trip the roll lock for everyone.
+- **Per roll, all addresses: 50 wrong PINs in 15 minutes**, the backstop
+  against a guesser spread over many networks. The roll then refuses every
+  PIN for 2 minutes, and until the window ends each further wrong PIN locks it
+  for 2 more.
+
+Only verified wrong PINs count: a refused address or /48 adds nothing to the
+roll count. One /48 can put at most 15 into it and one IPv4 address at most 5,
+so tripping the roll lock takes four /48s or ten IPv4 addresses. A correct PIN
+clears its own address count only; the /48 and roll counts keep every wrong
+PIN, so a guest behind a shared address cannot wipe a guesser's failures from
+the backstop. The accepted cost: someone who knows the PIN can mix wrong PINs
+with right ones and still push the roll count to its limit.
+
+The roll counter used to be the only one, at ten, and anyone with the link
+could hold the PIN screen shut for every new guest with ten wrong PINs every
+fifteen minutes. The price of the change is the guess rate against a 4-digit
+PIN (the minimum length): 20 an hour from one IPv4 address or /64, 60 an hour
+from one /48, and at most 228 an hour from four or more /48s or twelve or more
+IPv4 addresses, which is about 14 % of the 10 000 PINs across a six-hour
+evening. A host who needs better sets a longer PIN (up to 64 characters).
+
+An attempt reserves a slot on every counter before scrypt runs and failures +
+in-flight stay under each limit, so a burst of wrong guesses verifies no more
+than the limit allows, while a burst of right ones waits for a slot instead of
+taking a 429. scrypt remains defence in depth, not the request budget.
+
+Slug misses (a 404 for an unknown slug) are counted only on `GET
+/api/rolls/:slug` and the PIN route against the per-slug and per-address page
+counters. The other guest routes honour those locks and count into their own
+per-address counter, 1000 an hour, which locks only those routes. After a slug
+regeneration every open guest tab reconnects with the old slug; on the page
+counters that locked a venue's address out of the new slug.
 
 **6. Expensive and destructive host routes**, all keyed on the host token.
 `PATCH /api/host/rolls/:rollId` is 30/minute because setting a `pin` runs scrypt
@@ -570,10 +705,40 @@ before authentication and hashes whatever bearer is presented, so `deviceUploadM
 resolves the token first: an unknown, revoked or wrong-scope bearer keeps the old
 **60**, which is all that is needed to bound the cost of the 401 it is about to
 get. `POST /api/device/rolls` stays at 60/minute/token. Anonymous
-`POST /api/host/rolls` is limited to 60/minute/IP as a row/storage abuse surface.
+`POST /api/host/rolls` is limited to 6/minute per address: it is a row and
+storage abuse surface, and a call with a `pin` takes a scrypt slot.
+`HOST_CREATE_PER_MINUTE` overrides the number; the test run sets it to 600 in
+`tests/setup-env.ts`.
+
+**Address keys.** Every limit, counter and cap keyed on the client address
+uses `addressKey(request.ip)` (`src/net/addressKey.ts`): an IPv4 address as it
+is, an IPv4-mapped IPv6 address as its IPv4 address, and any other IPv6 address
+as its /64 (`2001:db8:1:2::/64`). One IPv6 subscriber holds a /64 or more, so
+the full address would hand it a fresh bucket per request. The PIN counters
+also use `addressGroupKey`, the /48, for the same reason one level up.
+
+**Open event streams.** `StreamRegistry` (`src/events/streams.ts`) caps open
+SSE streams per process: 40 guest streams per address, 20 host streams per
+address, 1000 per roll (a quarter of the process cap, enforced), 4000 in the
+process. Past a cap the route answers 429 `TOO_MANY_STREAMS` with
+`retry-after: 30`. A 60-guest party on one address gets 40 live streams; for
+the rest roll-web retries with backoff and refetches the head of the feed on
+each retry.
 
 `GET /api/device/rolls/current` also caps its result at 50 rolls: the query was
 unbounded and its consumer is a camera touchscreen that shows a handful.
+
+### Guest asset links are bound to the roll's session
+
+`GET /api/assets/:assetId/content` needs, from a guest, the signed access stamp
+cookie (`kino_rolls`) for the asset's roll: the cookie a browser gets by reading
+the roll through its current link. Without it the answer is
+`403 ACCESS_REVOKED`. Rolls at `access_epoch = 0` used to be exempt, which made
+every asset id a bearer link for as long as the roll lived. The URL is unchanged,
+so the PWA's cache-first asset cache keeps working; a cached picture is served
+from the cache and never reaches this check. Anything that fetches guest assets
+without first reading the roll (a script, a server-side fetch) must carry the
+cookie from that read.
 
 ### Revoking a guest link (`access_epoch`)
 
@@ -1058,9 +1223,10 @@ means there is nobody to count. The outage itself shows up in `/api/healthz`.
 | `POST /api/host/captures/:captureId/restore` | host (capture) | `deleted_at = NULL`, `visible` untouched; `capture.updated` |
 | `GET /api/host/captures/:captureId` | host (capture) | one row in the host list's shape |
 | `PATCH /api/host/captures/:captureId/playback` | host (capture) | `{fps?, loop?, direction?}`, REPLACED whole → `{captureId, playback}`; re-queues `render-wiggle-webp`, and `render-wiggle-mp4` only when that asset already exists; publishes `capture.updated` |
-| `POST /api/host/rolls/:rollId/export` | host | `202 {jobId}`, `Location:` the poll route |
-| `GET /api/host/rolls/:rollId/export/:jobId` | host | `{status, url?}`; the url is presigned, or `/content` when `OBJECT_DELIVERY=proxy` |
-| `GET /api/host/rolls/:rollId/export/:jobId/content` | host | streams the ZIP; `attachment; filename="kino-roll-<slug>-<date>.zip"` |
+| `POST /api/host/rolls/:rollId/export` | host | body `{fresh?}`; `202 {jobId, reused: false}` for a build, `200 {jobId, reused: true}` for a ZIP that still stands; `Location:` the poll route |
+| `GET /api/host/rolls/:rollId/export` | host | the newest job in the poll route's shape; `404 EXPORT_JOB_NOT_FOUND` when there has never been one |
+| `GET /api/host/rolls/:rollId/export/:jobId` | host | `{jobId, status, createdAt, finishedAt, url?}`, `cache-control: no-store`; the url is presigned, or a signed `/content` link when `OBJECT_DELIVERY=proxy` |
+| `GET /api/host/rolls/:rollId/export/:jobId/content` | host, or `?expires&signature` | streams the ZIP; `attachment; filename="kino-roll-<slug>-<date>.zip"`; 6/min |
 | `GET /api/host/rolls/:rollId/export/estimate` | host | `{files, bytes}` over ready assets of live captures |
 | `POST /api/host/rolls/:rollId/clear` | host | `deleted_at = now()` on every live capture; `capture.deleted` audit row per capture + one `roll.cleared`; one `roll.cleared` event |
 
@@ -1199,6 +1365,28 @@ is indistinguishable from one that never existed (`404 EXPORT_JOB_NOT_FOUND`).
 Neither route consults `downloadsEnabled`: that flag governs what **guests** may
 download, and a host who turned it off has not locked themselves out of their own
 photos.
+
+### A link the browser can follow, and a ZIP that is reused
+
+The dashboard no longer fetches the ZIP into the page: a full roll does not fit
+in a tab. In proxy delivery the poll route answers
+`/api/host/rolls/:rollId/export/:jobId/content?expires=<unix>&signature=<hex>`.
+The signature is HMAC-SHA256 over roll id, job id, expiry and the roll's
+current host-token hash, so replacing the host link kills every link signed
+before it. The key is HKDF-SHA256 of `COOKIE_SECRET` (fixed salt, info
+`kino-export-link-v1`), never a value @fastify/cookie would produce as a cookie
+signature (`signedExportContentUrl`, `exports/exports.ts`). It is
+valid 600 s (`EXPORT_LINK_TTL_SECONDS`), opens that one job and nothing else,
+and a bad or expired one answers `403 EXPORT_LINK_EXPIRED`. The dashboard asks
+for a new link at each click. The request log redacts `signature=`
+(`redactSlug`, `logging.ts`).
+
+`POST …/export` returns the newest `done` job instead of queueing a build when
+all of these hold: it finished under 24 h ago (`EXPORT_REUSE_HOURS`), its object
+is in storage, no capture was created after it, and no `capture.deleted`,
+`capture.restored`, `roll.cleared` or `roll.retention-expired` audit row is
+newer than it. `{fresh: true}` skips the check. A hidden photo is still in the
+host's ZIP, so hiding does not invalidate one.
 
 ### Known gap
 

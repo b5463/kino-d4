@@ -65,3 +65,5 @@ Mounts on the P4 inserts and plugs straight onto JP1; A0.2's 26-pin ribbon is no
 Design released for ordering once the three manual checks in the board README are done. Issue #250.
 
 Staged for the next revision, from the first board on the bench (2026-11-27): the three LED resistors (PWR R1002 1k to 10k, CAM R1003 470 ohm to 10k, FLT R1004 1k to 4.7k), so the indicators glow instead of shine; the owner is not happy with the lamp they make now. Nothing else found yet; the hand-fit parts and the bring-up follow.
+
+2026-12-09: the hand-fit parts are on and the stack has run since 2026-12-01 (`firmware/HARDWARE_VALIDATION.md`). The staged resistor values, the Gerbers' `rev?` and the build records are carried by [ECN-0010](ECN-0010-d1-build-records-and-next-revision.md).

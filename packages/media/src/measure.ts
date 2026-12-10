@@ -245,6 +245,29 @@ function weights(from: number, to: number, centre: number): Float32Array {
   return out;
 }
 
+interface WeightSlot {
+  from: number;
+  to: number;
+  centre: number;
+  w: Float32Array;
+}
+
+/**
+ * The last weight vector per axis. A sweep asks for the same clipped span at
+ * almost every position, and it used to allocate two arrays and run a cosine
+ * per row and column each time. Same inputs, same function: the vectors are
+ * the ones the uncached code produced. Callers only read them.
+ */
+const lastWeights: { x: WeightSlot | null; y: WeightSlot | null } = { x: null, y: null };
+
+function cachedWeights(axis: 'x' | 'y', from: number, to: number, centre: number): Float32Array {
+  const hit = lastWeights[axis];
+  if (hit && hit.from === from && hit.to === to && hit.centre === centre) return hit.w;
+  const w = weights(from, to, centre);
+  lastWeights[axis] = { from, to, centre, w };
+  return w;
+}
+
 /** Weighted mean absolute difference of `a` and `b` shifted by (dx, dy), over `rect` of `a`. */
 function sad(a: Plane, b: Plane, rect: Rect, dx: number, dy: number, step: number): number {
   const x0 = Math.max(rect.x0, -dx);
@@ -252,8 +275,8 @@ function sad(a: Plane, b: Plane, rect: Rect, dx: number, dy: number, step: numbe
   const x1 = Math.min(rect.x1, a.w - dx);
   const y1 = Math.min(rect.y1, a.h - dy);
   if (x1 - x0 < 8 || y1 - y0 < 8) return Number.POSITIVE_INFINITY;
-  const wx = weights(x0, x1, (rect.x0 + rect.x1) / 2);
-  const wy = weights(y0, y1, rect.y0 + (rect.y1 - rect.y0) * 0.45);
+  const wx = cachedWeights('x', x0, x1, (rect.x0 + rect.x1) / 2);
+  const wy = cachedWeights('y', y0, y1, rect.y0 + (rect.y1 - rect.y0) * 0.45);
   let sum = 0;
   let n = 0;
   const w = a.w;

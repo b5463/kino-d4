@@ -6,6 +6,8 @@
 
 import type { CamId, CaptureInfo, CaptureSummary, CaptureFile, Pivot } from '@kino/kdp';
 import { CAM_IDS } from '@kino/kdp';
+import { seeded as mulberry32 } from './mock/rng';
+import { sha256Hex } from './sha256';
 
 /**
  * Everything MEDIA_READ will serve out of a capture folder.
@@ -34,27 +36,9 @@ export type MediaFileResult =
   | { ok: true; bytes: Uint8Array }
   | { ok: false; code: 'BAD_REQUEST' | 'NOT_FOUND'; message: string };
 
-/** The device reports a SHA-256 per gallery file so the host can verify a read. */
-async function sha256Hex(data: Uint8Array): Promise<string> {
-  const copy = new Uint8Array(data); // detach from any larger backing buffer
-  const digest = await crypto.subtle.digest('SHA-256', copy);
-  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
-}
-
 const W = 800;
 const H = 600;
 const PARALLAX = 16; // px shift of the nearest layer between adjacent cams
-
-function mulberry32(seed: number) {
-  let a = seed >>> 0;
-  return () => {
-    a |= 0;
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 function hashId(id: string): number {
   let h = 2166136261;
@@ -104,10 +88,60 @@ const FIXTURE_CAPTURES: { id: string; corrupt?: boolean; missingFrameIdx?: numbe
   { id: 'WG999903', missingFrameIdx: 1 }, // missing frame: a mid-sequence gap
 ];
 
+/**
+ * Synthesized frames kept in memory. Synthesis is deterministic per capture,
+ * so an evicted frame comes back byte for byte; without a bound a full pull
+ * of the 2048-capture gallery held 8192 frames.
+ */
+const FILE_CACHE_ENTRIES = 32 * 4;
+const THUMB_CACHE_ENTRIES = 256;
+
+/** Least recently used first: Map keeps insertion order, a hit re-inserts. */
+export class LruCache<K, V> {
+  private readonly map = new Map<K, V>();
+  constructor(private readonly max: number) {}
+  get size(): number {
+    return this.map.size;
+  }
+  get(key: K): V | undefined {
+    const v = this.map.get(key);
+    if (v === undefined) return undefined;
+    this.map.delete(key);
+    this.map.set(key, v);
+    return v;
+  }
+  set(key: K, value: V): void {
+    this.map.delete(key);
+    this.map.set(key, value);
+    while (this.map.size > this.max) {
+      const oldest = this.map.keys().next().value as K;
+      this.map.delete(oldest);
+    }
+  }
+  delete(key: K): void {
+    this.map.delete(key);
+  }
+  clear(): void {
+    this.map.clear();
+  }
+}
+
 export class MockMediaStore {
   private captures: StoredCapture[] | null = null;
-  private fileCache = new Map<string, Uint8Array>();
-  private thumbCache = new Map<string, Uint8Array>();
+  private fileCache = new LruCache<string, Uint8Array>(FILE_CACHE_ENTRIES);
+  private thumbCache = new LruCache<string, Uint8Array>(THUMB_CACHE_ENTRIES);
+  /**
+   * Frames a live capture brought with it (the Twin's renders). They cannot
+   * be synthesized again, so they never go through the bounded cache.
+   */
+  private liveFiles = new Map<string, Uint8Array>();
+  private liveThumbs = new Map<string, Uint8Array>();
+  /** The device's clock, so a seeded device lists the same gallery twice. */
+  private readonly now: () => number;
+
+  constructor(opts?: { now?: () => number }) {
+    this.now = opts?.now ?? Date.now;
+  }
   private count = DEMO_CAPTURES;
   /** On by default — see DEFAULT_SCENARIOS.mediaInfoAsShipped. */
   private asShipped = true;
@@ -139,6 +173,8 @@ export class MockMediaStore {
     this.captures = null; // includes any live captures taken since the last resize
     this.fileCache.clear();
     this.thumbCache.clear();
+    this.liveFiles.clear();
+    this.liveThumbs.clear();
   }
 
   /** Captures the card currently holds, before any live shooting. */
@@ -159,7 +195,7 @@ export class MockMediaStore {
     let lookTagsAssigned = 0;
     // A 2,000-shot card spans more than one night; step back proportionally
     // so timestamps stay ordered and plausible instead of piling up.
-    const partyStart = Date.now() - 1000 * 60 * 60 * 38 - this.count * 8 * 60 * 1000;
+    const partyStart = this.now() - 1000 * 60 * 60 * 38 - this.count * 8 * 60 * 1000;
     let ts = partyStart;
     const fixtureCount = Math.min(FIXTURE_CAPTURES.length, this.count);
     const generatedCount = this.count - fixtureCount;
@@ -236,24 +272,25 @@ export class MockMediaStore {
       for (let cam = 0; cam < 4; cam++) {
         const bytes = assets.frames[cam];
         if (bytes && bytes.length > 0) {
-          this.fileCache.set(`${id}/${cam}`, bytes);
+          this.liveFiles.set(`${id}/${cam}`, bytes);
           totalKB += Math.round(bytes.length / 1024);
         }
       }
     }
-    if (assets?.thumb && assets.thumb.length > 0) this.thumbCache.set(id, assets.thumb);
+    if (assets?.thumb && assets.thumb.length > 0) this.liveThumbs.set(id, assets.thumb);
     list.push({
       summary: {
         id,
         kind,
-        ts: Date.now(),
+        ts: this.now(),
         recipeIds,
         favorite: false,
         resolution: '1600x1200',
         totalKB,
       },
       flash,
-      gpioSkewUs: Math.floor(Math.random() * 380 + 60),
+      // Drawn from the id, not Math.random: a replay has to list the same skew.
+      gpioSkewUs: Math.floor(mulberry32(hashId(id))() * 380 + 60),
     });
     return id;
   }
@@ -305,8 +342,12 @@ export class MockMediaStore {
     const idx = all.findIndex((x) => x.summary.id === id);
     if (idx === -1) return false;
     all.splice(idx, 1);
-    for (const cam of [0, 1, 2, 3]) this.fileCache.delete(`${id}/${cam}`);
+    for (const cam of [0, 1, 2, 3]) {
+      this.fileCache.delete(`${id}/${cam}`);
+      this.liveFiles.delete(`${id}/${cam}`);
+    }
     this.thumbCache.delete(id);
+    this.liveThumbs.delete(id);
     return true;
   }
 
@@ -327,7 +368,7 @@ export class MockMediaStore {
       files.push(
         this.asShipped
           ? { name: `C${cam + 1}.JPG`, sizeBytes: bytes.length }
-          : { name: `C${cam + 1}.JPG`, sizeBytes: bytes.length, sha256: await sha256Hex(bytes) },
+          : { name: `C${cam + 1}.JPG`, sizeBytes: bytes.length, sha256: sha256Hex(bytes) },
       );
     }
     c.summary.totalKB = Math.round(files.reduce((a, f) => a + f.sizeBytes, 0) / 1024);
@@ -438,7 +479,7 @@ export class MockMediaStore {
 
   async fileBytesByIndex(id: string, camIdx: number): Promise<Uint8Array | null> {
     const key = `${id}/${camIdx}`;
-    const cached = this.fileCache.get(key);
+    const cached = this.liveFiles.get(key) ?? this.fileCache.get(key);
     if (cached) return cached;
     const c = this.ensure().find((x) => x.summary.id === id);
     if (!c) return null;
@@ -449,7 +490,7 @@ export class MockMediaStore {
   }
 
   async thumb(id: string): Promise<Uint8Array | null> {
-    const cached = this.thumbCache.get(id);
+    const cached = this.liveThumbs.get(id) ?? this.thumbCache.get(id);
     if (cached) return cached;
     const c = this.ensure().find((x) => x.summary.id === id);
     if (!c) return null;

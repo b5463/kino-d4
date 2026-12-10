@@ -1,6 +1,6 @@
 # Troubleshooting KINO
 
-Start with the failure you can see. Record the Studio version or commit, P4 firmware, four camera firmware versions, browser, operating system, and whether KINO Twin shows the same fault.
+Start with the failure you can see. Record the Studio version or commit, P4 firmware, four camera firmware versions, browser and operating system.
 
 ## Studio does not start
 
@@ -19,8 +19,6 @@ If the page is blank, check the browser console and the terminal running Vite. C
 ## Web Serial is unavailable
 
 Physical camera access needs desktop Chrome or Edge in a secure context. `localhost` qualifies. Firefox and Safari do not expose Web Serial.
-
-A KINO Twin connection should still work. Serve Studio and Twin from one origin with `npm run preview:all`, open Twin at `/dev/twin/`, and press **CONNECT KINO TWIN** in Studio. If that connects, Studio is running and the remaining fault is in browser support, permissions, USB, or the camera.
 
 ## The camera is missing from the port picker
 
@@ -42,8 +40,7 @@ Collect:
 - the exact handshake message;
 - P4 boot output;
 - Studio logs with tokens and private media removed;
-- the claimed KDP protocol range;
-- whether KINO Twin connects.
+- the claimed KDP protocol range.
 
 If Studio says the product is not KINO, stop. Do not run firmware or destructive commands against an unidentified serial device.
 
@@ -105,7 +102,7 @@ Run the skew bench and keep the three timing values separate:
 | VSYNC phase skew | Position of each rolling sensor in its frame cycle |
 | Effective exposure skew | Best measurement or estimate of scene capture time |
 
-A low GPIO number can coexist with a large exposure spread. Check camera order, lens order, per-camera frame identity, VSYNC telemetry, and the physical rigidity of the camera bar. Missing timing data must appear as `null` with a reason.
+A low GPIO number can coexist with a large exposure spread. On D4 V1 it does: the P4 dispatches the four commands within 161 µs (median), and the sensors' frame starts were 42 to 47 ms apart (median), up to 110 ms (KD4-D121BC, 0.4.30 and 0.4.37; [record](../firmware/HARDWARE_VALIDATION.md#synchronization-targets)). A moving subject jumping between frames is that spread, not a fault. Check camera order, lens order, per-camera frame identity, VSYNC telemetry, and the physical rigidity of the camera bar. Missing timing data must appear as `null` with a reason.
 
 ## Flash causes bands or resets
 
@@ -145,17 +142,17 @@ The connection word first. It is the only place that separates a network fault f
 
 | Word on the screen | What it means | What it rules out | Do this |
 |---|---|---|---|
-| **ONLINE** | Wi-Fi is up and the server answered the last request. | The whole network path. The fault is further in — go to step 2. | Go to step 2. |
-| **OFFLINE** | The camera has no network. | The server. Nothing is wrong on the server side that this camera can see. | Venue Wi-Fi, range, router. Photographs are on the card and go when Wi-Fi returns. |
-| **KINO NOT ANSWERING** | Wi-Fi is up; the server did not answer. | The camera's Wi-Fi. Do not go looking at the access point. | The stack, the tunnel or relay, the internet between them. Go to step 4. |
-| **UPLOAD PAUSED** | The queue halted itself: credentials or roll association were refused (HTTP 401 or 403). | A transient fault. It will not clear on its own. | Check the device token and the roll association in Studio. The camera says "Check the roll in Studio." |
+| **Online** | Wi-Fi is up and the server answered the last request. | The whole network path. The fault is further in — go to step 2. | Go to step 2. |
+| **Offline** | The camera has no network. | The server. Nothing is wrong on the server side that this camera can see. | Venue Wi-Fi, range, router. Photographs are on the card and go when Wi-Fi returns. |
+| **KINO not answering** | Wi-Fi is up; the server did not answer. | The camera's Wi-Fi. Do not go looking at the access point. | The stack, the tunnel or relay, the internet between them. Go to step 4. |
+| **Paused** | The queue halted itself: credentials or roll association were refused (HTTP 401 or 403). | A transient fault. It will not clear on its own. | Check the device token and the roll association in Studio. The camera says "Check the roll in Studio." |
 
 Then the three lines under the card count:
 
-- **"COUNTING THE CARD"** — the camera has not finished reading the card since boot. It does not yet know what it owes. Wait for it to settle before believing any count. A zero seen here is not a zero.
-- **"N waiting to upload" / "Saved safely on camera"** — the photographs exist on the SD card. They are not lost. The camera has no way to send them right now; the connection word above says why.
-- **"N waiting to upload"** with a bar — uploads are moving. If N falls, the system is working and the answer is patience.
-- **"All uploaded" / "Last upload Ns ago"** — the camera owes the server nothing. The photographs are on the server. Whatever is wrong is on the server side or in the guest's browser. Go to step 3.
+- **"Counting the card."** — the camera has not finished reading the card since boot. It does not yet know what it owes. Wait for it to settle before believing any count. A zero seen here is not a zero.
+- **"N waiting, saved on the camera."** — the photographs exist on the SD card. They are not lost. The camera has no way to send them right now; the connection word above says why.
+- **"Uploading, N to go."** over a bar — uploads are moving. If N falls, the system is working and the answer is patience.
+- **"All uploaded, 12s ago."** — the camera owes the server nothing. The photographs are on the server. Whatever is wrong is on the server side or in the guest's browser. Go to step 3.
 
 Logs at this step: the camera's own log, `GET_LOGS` over KDP from Studio with the camera on USB-C. The upload queue's decisions are in `firmware/p4/main/upload_queue.c` and `roll_queue.c`.
 
@@ -200,7 +197,7 @@ curl -sS https://<host>/api/healthz
 | `redis` | Redis | The queue is down, so captures stall in `processing`; the guest live feed stops updating and the dashboard reports 0 guests. |
 | `storage` | MinIO, or the `kino-media` bucket is missing | Asset init and part uploads fail. The camera sees 5xx and retries. |
 
-No answer at all, from outside the LAN, with the camera saying **KINO NOT ANSWERING**: the stack is down, the PC is asleep, or the tunnel/relay is not connected. The next section separates those.
+No answer at all, from outside the LAN, with the camera saying **KINO not answering**: the stack is down, the PC is asleep, or the tunnel/relay is not connected. The next section separates those.
 
 Logs at this step: `deploy.ps1 logs -Service api -Relay`, then `-Service worker`, then `-Service proxy`. Container names are `api`, `worker`, `proxy`, `web`, `postgres`, `redis`, `object-storage`, and `relay` on a relay deployment. Drop `-Relay` only on a stack that publishes 80/443 itself.
 
@@ -238,7 +235,7 @@ Not a camera fault, and not a reason to stop the party. The shutter does not wai
 
 What to say and what to look at is one table in [`event-day.md` §2](runbooks/event-day.md), written in the ROLL screen's own words. The two things worth repeating here:
 
-- **UPLOAD PAUSED is the exception.** Every other state clears itself; that one is a credential this server refused and needs Studio over USB. Everything else is patience.
+- **Paused is the exception.** Every other state clears itself; that one is a credential this server refused and needs Studio over USB. Everything else is patience.
 - **Afterwards, prove it with numbers, not impressions.** `deploy.ps1 drain -Roll <slug> -Expect <n>` must show every camera at `waiting 0 uploading 0 failed 0`, seen seconds ago, and the roll holding the expected capture count. A resumed upload cannot duplicate a photograph — `(roll_id, capture_uuid)` is unique and each asset upload carries the idempotency key `<captureUuid>:<role>:<frameIndex>`.
 
 ### The feed freezes, then jumps several photographs at once
@@ -287,7 +284,7 @@ Set a fresh production secret and an explicit environment. Do not weaken the che
 
 ## Before filing an issue
 
-Include the smallest repeatable path, logs with private data removed, exact versions, and the result from KINO Twin. Hardware faults should include voltage readings, the unit record from [`hardware/TESTING.md`](../hardware/TESTING.md), and clear photographs of the affected connection.
+Include the smallest repeatable path, logs with private data removed, exact versions. Hardware faults should include voltage readings, the unit record from [`hardware/TESTING.md`](../hardware/TESTING.md), and clear photographs of the affected connection.
 
 Use the repository issue form that matches the fault. Security failures belong in a private advisory, as described in [`SECURITY.md`](../SECURITY.md).
 

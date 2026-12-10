@@ -75,8 +75,15 @@ rq_disposition_t rq_classify_response(int status, const char *code) {
   if (status >= 200 && status < 300) return RQ_DISP_OK;
 
   switch (status) {
+    case 403:
+      /* DEVICE_NOT_CAPTURE_OWNER names one capture another camera created,
+       * e.g. a card moved between two cameras on the same roll. Only that
+       * job is wrong; the rest of the queue still uploads. */
+      if (code != NULL && strcmp(code, "DEVICE_NOT_CAPTURE_OWNER") == 0) return RQ_DISP_PARK;
+      /* DEVICE_NOT_IN_ROLL, or scope refused: halt, as 401 does. */
+      return RQ_DISP_HALT;
+
     case 401: /* bad or revoked device token */
-    case 403: /* DEVICE_NOT_IN_ROLL, or scope refused */
       /* Fails every job identically. Halting keeps the queue intact and
        * actionable instead of walking it into FAILED one job at a time. */
       return RQ_DISP_HALT;
@@ -735,7 +742,17 @@ char *rq_redact(char *dst, size_t dst_size, const char *src) {
         dst[out++] = redacted[k];
       }
       i += plen;
+      const size_t value = i;
       while (src[i] != '\0' && token_char(src[i])) i++;
+      /* "Authorization: Bearer abc123": the run just swallowed is the scheme
+       * word, and the credential is the run after it. Without this only
+       * "Bearer" went and a token with no kdt_ prefix came through whole. */
+      const size_t run = i - value;
+      if ((run == 6 && starts_with_ci(&src[value], "bearer")) ||
+          (run == 5 && starts_with_ci(&src[value], "basic"))) {
+        while (src[i] == ' ') i++;
+        while (src[i] != '\0' && token_char(src[i])) i++;
+      }
       matched = true;
       break;
     }

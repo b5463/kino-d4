@@ -3,29 +3,22 @@ import { createRoot } from 'react-dom/client';
 import type { ComponentType } from 'react';
 
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { chooseShell, storedShell } from './app/shell';
 
 /**
- * Three ways in, one app.
+ * Three ways in, one app (app/shell.ts decides which).
  *
- * The full Studio — rail, inspector, every page and bench — is the default,
- * as it always was. `?service=1` (or `/service`, and the older `/legacy` and
- * `?legacy=1` spellings) opens the same app under the red SERVICE band.
- * `?customer=1` opens the customer-shell prototype from #230, which loads
- * only its own stylesheets.
+ * The simple shell is the default: photos, the shutter, the update and the
+ * Roll in plain words, loading only its own stylesheets. The full Studio —
+ * rail, inspector, every page and bench — opens from the Developer mode
+ * switch, which this browser remembers, or from `?dev=1`. `?service=1` (or
+ * `/service`, and the older `/legacy` and `?legacy=1` spellings) opens the
+ * full Studio under the red SERVICE band.
  */
-export function wantsService(pathname: string, search: string): boolean {
-  const params = new URLSearchParams(search);
-  if (params.has('service') || params.has('legacy')) return true;
-  return /\/(service|legacy)\/?$/.test(pathname);
-}
-
-export function wantsCustomer(search: string): boolean {
-  return new URLSearchParams(search).has('customer');
-}
-
 async function loadShell(): Promise<ComponentType> {
   const { pathname, search } = window.location;
-  if (wantsCustomer(search) && !wantsService(pathname, search)) {
+  const shell = chooseShell(pathname, search, storedShell());
+  if (shell === 'customer') {
     const { CustomerApp } = await import('./customer/CustomerApp');
     return CustomerApp;
   }
@@ -48,12 +41,14 @@ async function loadShell(): Promise<ComponentType> {
   await import('./styles/pages.css');
   await import('./styles/service.css');
   // The camera's register, on top of the era sheets: same layout, new skin.
+  // Its values are the camera's tokens, copied from the firmware headers.
+  await import('./styles/kino-tokens.css');
   await import('./styles/theme-kino.css');
   // The frame: rail, top bar, workspace, inspector.
   await import('./styles/shell.css');
   const { applyDensityClass } = await import('./state/prefs');
   applyDensityClass();
-  if (wantsService(pathname, search)) {
+  if (shell === 'service') {
     const { ServiceShell } = await import('./app/ServiceShell');
     return ServiceShell;
   }
@@ -67,7 +62,7 @@ if (typeof document !== 'undefined' && document.getElementById('root')) {
     // panel does not take the shell; this one catches anything above that.
     createRoot(document.getElementById('root')!).render(
       <StrictMode>
-        <ErrorBoundary what="KINO Studio">
+        <ErrorBoundary what="KINO Studio" simple={chooseShell(window.location.pathname, window.location.search, storedShell()) === 'customer'}>
           <Shell />
         </ErrorBoundary>
       </StrictMode>,

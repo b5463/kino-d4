@@ -49,6 +49,13 @@ export const devices = pgTable(
     hardwareRevision: text('hardware_revision').notNull(),
     name: text('name'),
     tokenHash: text('token_hash').notNull(), // sha256 hex of device token
+    /**
+     * Set when a host or the provisioning station revoked this camera's token.
+     * `requireDevice` answers 401 while it is set. Registration clears it and
+     * stores a new hash, in `first-write-wins` mode too: a revoked row is the
+     * one case where a second registration of a serial is accepted.
+     */
+    tokenRevokedAt: timestamp('token_revoked_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
@@ -130,6 +137,14 @@ export const rollDevices = pgTable(
       .notNull()
       .references(() => devices.id),
     joinedAt: timestamp('joined_at', { withTimezone: true }).notNull().defaultNow(),
+    /**
+     * The host removed this camera from THIS roll. While set, the camera is
+     * refused on the roll's device routes and the join code does not bring it
+     * back; only the host's "allow again" clears it. A camera that created the
+     * roll has no row until it is removed or sends a heartbeat, so removal
+     * writes one.
+     */
+    removedAt: timestamp('removed_at', { withTimezone: true }),
     /**
      * The camera's last heartbeat (`POST /api/device/rolls/:rollId/heartbeat`),
      * and the queue depth it reported with it.
@@ -225,6 +240,11 @@ export const captures = pgTable(
     uniqueIndex('captures_roll_uuid').on(t.rollId, t.captureUuid), // idempotency anchor
     index('captures_roll_created').on(t.rollId, t.createdAt), // counts, recap windows
     index('captures_roll_captured').on(t.rollId, t.capturedAt), // feed pagination (captured_at, id)
+    // The daily trash purge selects expired rows oldest first; partial, so only
+    // the trash is indexed.
+    index('captures_trash_deleted_at')
+      .on(t.deletedAt)
+      .where(sql`${t.deletedAt} is not null`),
   ],
 );
 
@@ -292,19 +312,29 @@ export const assets = pgTable(
   ],
 );
 
-export const uploadSessions = pgTable('upload_sessions', {
-  id: text('id').primaryKey(), // 'up_' + nanoid
-  assetId: text('asset_id')
-    .notNull()
-    .references(() => assets.id),
-  s3UploadId: text('s3_upload_id'), // S3 multipart upload id
-  bytesExpected: bigint('bytes_expected', { mode: 'number' }).notNull(),
-  sha256Expected: text('sha256_expected').notNull(),
-  partsReceived: integer('parts_received').notNull().default(0),
-  status: text('status').notNull().default('open'), // open|complete|aborted|failed
-  idempotencyKey: text('idempotency_key').notNull().unique(), // <captureUuid>:<role>:<frameIndex> (05§9)
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-});
+export const uploadSessions = pgTable(
+  'upload_sessions',
+  {
+    id: text('id').primaryKey(), // 'up_' + nanoid
+    assetId: text('asset_id')
+      .notNull()
+      .references(() => assets.id),
+    s3UploadId: text('s3_upload_id'), // S3 multipart upload id
+    bytesExpected: bigint('bytes_expected', { mode: 'number' }).notNull(),
+    sha256Expected: text('sha256_expected').notNull(),
+    partsReceived: integer('parts_received').notNull().default(0),
+    status: text('status').notNull().default('open'), // open|complete|aborted|failed
+    idempotencyKey: text('idempotency_key').notNull().unique(), // <captureUuid>:<role>:<frameIndex> (05§9)
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    // The FK check on `delete from assets` and the purge's delete by asset
+    // seq-scanned the table once per purged capture without it.
+    index('upload_sessions_asset').on(t.assetId),
+    // The stale-upload reaper: open sessions older than 24 h, oldest first.
+    index('upload_sessions_status_created').on(t.status, t.createdAt),
+  ],
+);
 
 export const uploadParts = pgTable(
   'upload_parts',
@@ -417,6 +447,10 @@ export const processingEvents = pgTable(
      * first row per job rather than sorting the capture's whole history.
      */
     index('processing_events_capture_job_at').on(t.captureId, t.job, desc(t.at)),
+    // The metrics scrape counts failures; a failed row is rare, so this stays small.
+    index('processing_events_failures')
+      .on(t.status)
+      .where(sql`${t.status} in ('failed', 'abandoned')`),
   ],
 );
 

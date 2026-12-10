@@ -36,19 +36,11 @@ export default defineConfig({
         name: 'KINO Roll',
         short_name: 'KINO Roll',
         description: 'Guest gallery for a KINO Roll',
-        // The GUEST shell, which is what an installed KINO Roll opens on
-        // (`start_url: '/'`). These two colours are the install splash and
-        // the task-switcher card, and they were still the old light design's
-        // — so the app flashed pale blue-grey before painting a near-black
-        // page. `--k-ground` from roll.css, both of them: the splash and the
+        // The install splash and the task-switcher card: the camera's page
+        // blue, `--k-ground` in src/theme.css (K_GROUND). The splash and the
         // page it becomes are the same surface.
-        //
-        // The per-surface value lives in the page, not here: a manifest has
-        // one theme colour, and `/host` is a light operator page. `index.html`
-        // carries the guest `theme-color` and `routes.tsx` swaps it for the
-        // host's, which is the only place that distinction can be made.
-        theme_color: '#0b0b0c',
-        background_color: '#0b0b0c',
+        theme_color: '#1a22e0',
+        background_color: '#1a22e0',
         display: 'standalone',
         // The landing page: an installed app opens on "enter a roll code",
         // not on whatever route it happened to be installed from.
@@ -65,11 +57,11 @@ export default defineConfig({
         ],
       },
       workbox: {
-        // `woff2` is in the list because the two BIZ UDPGothic subsets are
+        // `woff2` is in the list because the Oxanium and Inter subsets are
         // part of the app SHELL, not content: every line of guest chrome is
         // set in them. Precached they arrive with the build; left out they
         // were fetched at runtime, so the first offline paint fell back to
-        // system-ui and the interface changed shape. ~56 kB for both.
+        // system-ui and the interface changed shape. ~66 kB for the four.
         globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
         /**
          * Three files in that glob are never rendered on a roll visit, and a
@@ -142,7 +134,7 @@ export default defineConfig({
   ],
   server: {
     // Fixed port so docs, PUBLIC_BASE_URL and QR base URLs stay true across
-    // restarts: roll-web 5173, twin 5174, studio 5175 (issue #86).
+    // restarts: roll-web 5173, studio 5175 (issue #86).
     port: 5173,
     proxy: {
       // Without this, `npm run dev` serves the SPA on Vite's own port with

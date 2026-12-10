@@ -1219,7 +1219,7 @@ the next entry.
 - "made for bad ideas." and any other line under 4 mm of cap height.
 - The C6 service header.
 - An interference gate against the carrier's own part model
-  (`outputs/D1-print.stl`): the dummy here carries the sockets, modules, the
+  (`outputs/fit-prints/D1-print.stl`): the dummy here carries the sockets, modules, the
   carrier's USB-C, the window and the battery bay, not the LINK headers, the
   XH housings or the test pads.
 - One `hand` parameter driving the four mirrored numbers and the

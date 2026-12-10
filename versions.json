@@ -11,49 +11,43 @@
     },
     {
       "name": "kino-studio",
-      "version": "0.10.4",
+      "version": "0.12.0",
       "package": "apps/studio/package.json",
       "tagPrefix": "kino-studio-v"
     },
     {
-      "name": "kino-twin",
-      "version": "0.1.0",
-      "package": "apps/twin/package.json",
-      "tagPrefix": "kino-twin-v"
-    },
-    {
       "name": "kino-api",
-      "version": "0.3.0",
+      "version": "0.4.0",
       "package": "apps/api/package.json",
       "tagPrefix": "kino-api-v"
     },
     {
       "name": "kino-worker",
-      "version": "0.2.0",
+      "version": "0.4.0",
       "package": "apps/worker/package.json",
       "tagPrefix": "kino-worker-v"
     },
     {
       "name": "kino-roll-web",
-      "version": "0.6.0",
+      "version": "0.7.0",
       "package": "apps/roll-web/package.json",
       "tagPrefix": "kino-roll-web-v"
     },
     {
       "name": "kino-kdp",
-      "version": "0.2.1",
+      "version": "0.3.0",
       "package": "packages/kdp/package.json",
       "tagPrefix": "kino-kdp-v"
     },
     {
       "name": "kino-media",
-      "version": "0.3.0",
+      "version": "0.3.1",
       "package": "packages/media/package.json",
       "tagPrefix": "kino-media-v"
     },
     {
       "name": "kino-hardware-profiles",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "package": "packages/hardware-profiles/package.json",
       "tagPrefix": "kino-hardware-profiles-v"
     },
@@ -65,21 +59,15 @@
     },
     {
       "name": "kino-simulator-engine",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "package": "packages/simulator-engine/package.json",
       "tagPrefix": "kino-simulator-engine-v"
     },
     {
       "name": "kino-test-fixtures",
-      "version": "0.1.1",
+      "version": "0.2.0",
       "package": "packages/test-fixtures/package.json",
       "tagPrefix": "kino-test-fixtures-v"
-    },
-    {
-      "name": "kino-three-assets",
-      "version": "0.1.0",
-      "package": "packages/three-assets/package.json",
-      "tagPrefix": "kino-three-assets-v"
     },
     {
       "name": "kino-design-system",
@@ -137,19 +125,14 @@
       "name": "kino.measured-overrides",
       "version": 1,
       "source": "packages/hardware-profiles/src/overrides.ts"
-    },
-    {
-      "name": "kino.sim-session",
-      "version": 1,
-      "source": "packages/simulator-engine/src/recorder.ts"
     }
   ],
   "database": {
     "journal": "apps/api/drizzle/meta/_journal.json",
-    "latestMigration": "0014_roll_device_upload_paused"
+    "latestMigration": "0017_roll_device_removed"
   },
   "firmware": {
-    "version": "0.4.74",
+    "version": "0.4.82",
     "source": "firmware/VERSION",
     "protocolHeader": "firmware/components/kdp_core/include/kdp/protocol.h",
     "tagPrefix": "kino-fw-v"

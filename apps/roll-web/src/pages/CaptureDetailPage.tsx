@@ -1,3 +1,4 @@
+/** Route `/r/:slug/c/:captureId`: loads the roll and the photo, handles the PIN gate, 404s and live events. The page it draws is `CaptureDetailView`. */
 import { useCallback, useEffect, useState } from 'react';
 import {
   apiFailureMessage,
@@ -9,7 +10,9 @@ import {
   type RollView,
 } from '../api/client';
 import { evictCaptureAssets } from '../cache/assets';
-import { CaptureDetail, clockOf, heroStill } from './CaptureDetail';
+import { heroStill } from '../capture/assets';
+import { clockMark } from '../clock';
+import { CaptureDetail } from './CaptureDetailView';
 import { LoadFailure } from '../components/LoadFailure';
 import { OfflineBanner } from '../components/OfflineBanner';
 import { rollLabel } from '../components/SiteHeader';
@@ -39,8 +42,8 @@ export function CaptureDetailPage({ slug, captureId }: CaptureDetailPageProps) {
     if (roll === null || capture === null) return;
     const still = heroStill(capture);
     setRouteMeta({
-      title: `${rollLabel(roll.title, slug)} · ${clockOf(capture.capturedAt)} — KINO Roll`,
-      description: `One capture from a KINO D4, ${capture.frameCount === 1 ? 'single frame' : `${String(capture.frameCount)} frames`}.`,
+      title: `${rollLabel(roll.title, slug)} · ${clockMark(capture.capturedAt)} — KINO Roll`,
+      description: `One photo from a KINO D4, ${capture.frameCount === 1 ? 'single frame' : `${String(capture.frameCount)} frames`}.`,
       image: still === undefined ? undefined : absoluteUrl(rollApi.assetUrl(still.assetId)),
     });
   }, [capture, roll, slug]);
@@ -102,10 +105,37 @@ export function CaptureDetailPage({ slug, captureId }: CaptureDetailPageProps) {
     setGone(true);
   }, []);
 
-  useRollEvents(
+  /**
+   * What the stream missed while it was shut.
+   *
+   * The event hook closes its EventSource while the tab is hidden and calls
+   * `refetchHead` when it comes back. This page passed none, so a
+   * `processing.completed` that fired while the phone was locked never
+   * arrived and the page said "processing" until a reload. Read behind what
+   * is on screen: a failed read leaves the photograph where it is.
+   */
+  const rereadCapture = useCallback(async (): Promise<void> => {
+    let next: CaptureDetailView;
+    try {
+      next = await rollApi.getCapture(slug, captureId);
+    } catch (caught) {
+      // Hidden or deleted while the tab was away: the same exit as the event.
+      if (isMissingCaptureError(caught)) dropCapture();
+      // The slug was regenerated or the roll is gone: show that, which also
+      // turns the event stream off instead of retrying the old slug.
+      else if (isNoRollError(caught)) setError(caught as Error);
+      return;
+    }
+    // Only over a capture that is already shown. The first load and the
+    // removed state belong to the effect above and to `dropCapture`.
+    setCapture((current) => (current === null ? current : next));
+  }, [captureId, dropCapture, slug]);
+
+  const linkLost = useRollEvents(
     slug,
     {
       wants: (id) => id === captureId,
+      refetchHead: rereadCapture,
       replace: (next) => {
         if (next.captureId === captureId) setCapture(next);
       },
@@ -130,15 +160,16 @@ export function CaptureDetailPage({ slug, captureId }: CaptureDetailPageProps) {
   return (
     <>
       <div className="k-app">
-        <OfflineBanner />
+        <OfflineBanner lost={linkLost} />
         <div className="k-bar">
           <a className="k-back" href={`/r/${encodeURIComponent(slug)}`} aria-label="Back to the roll">
-            <span aria-hidden="true">&#8249;</span>
+            {/* The camera's Back: an arrow in a framed square at the thumb's edge. */}
+            <span aria-hidden="true">&lt;-</span>
           </a>
           <span className="k-who">{rollLabel(roll?.title, slug)}</span>
           {/* The window carries when this frame was taken — the one fact that
               is about this photograph rather than about the roll. */}
-          {capture === null ? null : <span className="k-count">{clockOf(capture.capturedAt)}</span>}
+          {capture === null ? null : <span className="k-count">{clockMark(capture.capturedAt)}</span>}
         </div>
         {error !== null ? (
           <LoadFailure
@@ -156,7 +187,7 @@ export function CaptureDetailPage({ slug, captureId }: CaptureDetailPageProps) {
           ? error !== null
             ? null
             : online
-              ? <p className="k-note">Reading roll…</p>
+              ? <p className="k-note">Loading photo…</p>
               : <p className="k-note" role="status">You&#39;re offline. This photo has not been loaded yet.</p>
           : null}
         {capture !== null && roll !== null ? (

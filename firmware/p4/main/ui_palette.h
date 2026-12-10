@@ -37,7 +37,7 @@
  */
 #define K_EDGE RGB(0xb9, 0xbc, 0xff) /* 0xBDFF */
 /* The light ink: every word on the dark grounds, the marks, the star, SENT, a
- * selected segment's fill.
+ * pressed control's fill.
  */
 #define K_INK RGB(0xf1, 0xec, 0xe2) /* 0xF77C */
 /* The quiet ink: captions and second lines, 4.5:1 or more on the ground and on
@@ -97,11 +97,13 @@ static const uint16_t K_LAUNCH_INK[K_LAUNCH_INK_N] = {
 };
 
 /* What is selected, per launch shade: a switch that is on, the live cell of a
- * segment row. Acid, but ink on the start whose plate is acid.
+ * segment row. Acid on every start, so it is never the pressed fill (K_ON, the
+ * ink). It was the ink on the start whose plate is acid, and selected and
+ * pressed were one colour there.
  */
 #define K_LAUNCH_SEL_N 4
 static const uint16_t K_LAUNCH_SEL[K_LAUNCH_SEL_N] = {
-    RGB(0xf1, 0xec, 0xe2), RGB(0xd4, 0xff, 0x00), RGB(0xd4, 0xff, 0x00), RGB(0xd4, 0xff, 0x00),
+    RGB(0xd4, 0xff, 0x00), RGB(0xd4, 0xff, 0x00), RGB(0xd4, 0xff, 0x00), RGB(0xd4, 0xff, 0x00),
 };
 
 /* The shade as a mark on the ground: a landed four-mark cell, a dialog's offset

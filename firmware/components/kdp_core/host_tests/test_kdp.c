@@ -263,6 +263,48 @@ static int test_empty_payload_frame(void) {
   return 0;
 }
 
+// A frame cut short, then silence, then a good frame. Without the drop the
+// good frame is swallowed as the rest of the first one's payload.
+static int test_partial_frame_dropped(void) {
+  uint8_t frame[128];
+  size_t n = make_hello_frame(frame, sizeof frame);
+
+  uint8_t buf[KDP_MAX_FRAME];
+  kdp_decoder_t d;
+  kdp_decoder_init(&d, buf, sizeof buf);
+  reset_capture();
+  CHECK(kdp_decoder_drop_partial(&d) == 0); /* nothing held, nothing counted */
+  CHECK(d.stats.resyncs == 0);
+
+  // A header that promises a 16 KiB payload, and 20 bytes of it.
+  uint8_t cut[14 + 20];
+  memcpy(cut, frame, 14);
+  cut[10] = 0x00;
+  cut[11] = 0x40;
+  cut[12] = 0x00;
+  cut[13] = 0x00;
+  memset(cut + 14, 0x55, 20);
+  size_t emitted = kdp_decoder_push(&d, cut, sizeof cut, on_frame, NULL);
+  CHECK(emitted == 0);
+
+  // The proof of the defect: with the partial still held, a whole frame
+  // decodes to nothing.
+  kdp_decoder_t held = d;
+  uint8_t buf2[KDP_MAX_FRAME];
+  memcpy(buf2, buf, d.len);
+  held.buf = buf2;
+  CHECK(kdp_decoder_push(&held, frame, n, on_frame, NULL) == 0);
+
+  CHECK(kdp_decoder_drop_partial(&d) == sizeof cut);
+  CHECK(d.stats.resyncs == 1);
+  CHECK(d.stats.discarded_bytes == sizeof cut);
+  emitted = kdp_decoder_push(&d, frame, n, on_frame, NULL);
+  CHECK(emitted == 1);
+  CHECK(cap.frames[0].type == KDP_CMD_HELLO);
+  CHECK(d.stats.frames == 1);
+  return 0;
+}
+
 static int test_tiny_buffer_never_stalls(void) {
   // cap < KDP_HEADER_LEN is a misconfiguration; push must still terminate.
   uint8_t frame[128];
@@ -358,6 +400,37 @@ static int test_over_cap_frame_resyncs(void) {
   return 0;
 }
 
+// A header whose length is legal for the protocol but larger than this
+// decoder's buffer. The frame can never complete, so it must be skipped at the
+// header: waiting for it would hold every frame behind it until the buffer
+// filled. Here the whole stream is 32 bytes in a 64-byte buffer, so only the
+// `total > d->cap` check can let the second frame out.
+static int test_over_cap_header_is_not_waited_on(void) {
+  uint8_t head[14] = {0x4b, 0x49, 0x01, 0x01, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+  head[10] = 100; /* payload 100: 14 + 100 + 4 = 118 > 64, and far under KDP_MAX_PAYLOAD */
+  uint8_t small[32];
+  size_t m = kdp_encode_frame(small, sizeof small, KDP_PROTOCOL_VERSION,
+                              KDP_CMD_SAVE_CONFIG, KDP_FLAG_NONE, 9, NULL, 0);
+  uint8_t stream[64];
+  memcpy(stream, head, sizeof head);
+  memcpy(stream + sizeof head, small, m);
+
+  uint8_t buf[64];
+  kdp_decoder_t d;
+  kdp_decoder_init(&d, buf, sizeof buf);
+  reset_capture();
+  size_t emitted = kdp_decoder_push(&d, stream, sizeof head + m, on_frame, NULL);
+
+  CHECK(sizeof head + m <= sizeof buf);
+  CHECK(emitted == 1);
+  CHECK(cap.count == 1);
+  CHECK(cap.frames[0].seq == 9);
+  CHECK(d.stats.resyncs == 1);
+  CHECK(d.stats.discarded_bytes == sizeof head);
+  CHECK(d.stats.crc_failures == 0);
+  return 0;
+}
+
 // Byte accounting on the corrupt-length path, pinned against packet.ts: a
 // declared length that cannot be honored costs exactly 2 discarded bytes (the
 // magic that is skipped past), and the junk between that magic and the next
@@ -431,10 +504,12 @@ int main(void) {
   if (test_trailing_magic_kept()) return 1;
   if (test_split_mid_second_frame()) return 1;
   if (test_empty_payload_frame()) return 1;
+  if (test_partial_frame_dropped()) return 1;
   if (test_tiny_buffer_never_stalls()) return 1;
   if (test_sequence_wrap()) return 1;
   if (test_max_payload_frame()) return 1;
   if (test_over_cap_frame_resyncs()) return 1;
+  if (test_over_cap_header_is_not_waited_on()) return 1;
   if (test_corrupt_length_discard_accounting()) return 1;
   if (test_magic_inside_payload()) return 1;
   printf("kdp_core host tests: %d checks passed\n", checks);

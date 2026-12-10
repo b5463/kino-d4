@@ -280,7 +280,7 @@
 .syncnote {
   flex: none;
   padding: 5px 14px;
-  background: #2a2016;
+  background: var(--panel-inset);
   border-bottom: 1px solid var(--border-mid);
   color: var(--orange);
   font-size: var(--fs-sm);
@@ -355,7 +355,6 @@
 .insp-handle:hover,
 .insp-handle.is-dragging {
   background: var(--blue);
-  box-shadow: 0 0 8px var(--blue);
 }
 
 .insp-handle:focus-visible {

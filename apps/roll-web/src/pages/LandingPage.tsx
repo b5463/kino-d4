@@ -68,6 +68,10 @@ export function LandingPage({ onOpen, lastRoll = readLastRoll() }: LandingPagePr
       </form>
       {error === '' ? null : <p className="k-gate-error" role="alert">{error}</p>}
       <p className="k-gate-foot">Or scan the code on the camera.</p>
+      <p className="k-gate-foot">
+        Hosting? <a className="k-landing-host" href="/host/new">Start a roll</a> ·{' '}
+        <a className="k-landing-host" href="/host">Host sign-in</a>
+      </p>
       {lastRoll === null ? null : (
         <p className="k-gate-foot">
           <a className="k-landing-back" href={`/r/${encodeURIComponent(lastRoll.slug)}`}>

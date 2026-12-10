@@ -2,6 +2,9 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execa } from 'execa';
+import { and, eq } from 'drizzle-orm';
+import { assets } from '../db/schema';
+import { log } from '../log';
 import { loadCapture, requireCaptureId } from './capture';
 import { publishDerived } from './derive';
 import { joinPages, loadWiggleFrames, WIGGLE_MP4_CRF, WIGGLE_MP4_LOOPS } from './wiggle';
@@ -167,10 +170,73 @@ export async function resolveFfmpegPath(env: NodeJS.ProcessEnv = process.env): P
   return bundled;
 }
 
+/** Key order differs between a fresh object and one read back from jsonb. */
+function stable(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stable).join(',')}]`;
+  if (typeof value === 'object' && value !== null) {
+    const entries = Object.entries(value as Record<string, unknown>)
+      .filter(([, v]) => v !== undefined)
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      .map(([k, v]) => `${JSON.stringify(k)}:${stable(v)}`);
+    return `{${entries.join(',')}}`;
+  }
+  return JSON.stringify(value) ?? 'null';
+}
+
+async function alreadyRendered(
+  ctx: JobCtx,
+  captureId: string,
+  producer: Record<string, unknown>,
+): Promise<boolean> {
+  const [existing] = await ctx.db
+    .select({ producer: assets.producer })
+    .from(assets)
+    .where(
+      and(
+        eq(assets.captureId, captureId),
+        eq(assets.role, 'wiggle-mp4'),
+        eq(assets.status, 'ready'),
+      ),
+    )
+    .limit(1);
+  if (existing === undefined || existing.producer === null) return false;
+  // `publishDerived` adds these two on the way in.
+  const { renderer: _renderer, role: _role, ...stored } = existing.producer as Record<string, unknown>;
+  return stable(stored) === stable(producer);
+}
+
 export async function renderWiggleMp4(payload: JobPayload, ctx: JobCtx): Promise<void> {
   const captureId = requireCaptureId(payload);
   const capture = await loadCapture(ctx.db, captureId);
   const wiggle = await loadWiggleFrames(ctx, capture);
+
+  const producer = {
+    job: 'wiggle-mp4',
+    encoder: 'ffmpeg/x264',
+    crf: WIGGLE_MP4_CRF,
+    preset: WIGGLE_MP4_PRESET,
+    profile: WIGGLE_MP4_PROFILE,
+    level: WIGGLE_MP4_LEVEL,
+    loops: WIGGLE_MP4_LOOPS,
+    fps: wiggle.fps,
+    // The frame sequence: loop and direction change it and nothing else here does.
+    order: wiggle.order,
+    // Same calibration identity as the WebP's — the two files must be the
+    // same wigglegram, and this is how a reader checks they were. `look` is
+    // recorded, never applied (the P4 bakes it into the JPEGs).
+    calibrationVersion: wiggle.calibrationVersion,
+    aligned: wiggle.aligned,
+    ...(wiggle.crop === null ? {} : { crop: wiggle.crop }),
+    look: capture.look,
+  };
+
+  // The same render again: skip the encode. A request for an MP4 that already
+  // exists with these exact settings (a duplicate queue entry, a playback PATCH
+  // that changed nothing) would otherwise hold a slot for a `-preset slow` run.
+  if (await alreadyRendered(ctx, captureId, producer)) {
+    log.info('wiggle mp4 already rendered with these settings; skipped', { captureId });
+    return;
+  }
 
   const ffmpegPath = await resolveFfmpegPath();
 
@@ -240,22 +306,6 @@ export async function renderWiggleMp4(payload: JobPayload, ctx: JobCtx): Promise
     body,
     width: wiggle.width,
     height: wiggle.height,
-    producer: {
-      job: 'wiggle-mp4',
-      encoder: 'ffmpeg/x264',
-      crf: WIGGLE_MP4_CRF,
-      preset: WIGGLE_MP4_PRESET,
-      profile: WIGGLE_MP4_PROFILE,
-      level: WIGGLE_MP4_LEVEL,
-      loops: WIGGLE_MP4_LOOPS,
-      fps: wiggle.fps,
-      // Same calibration identity as the WebP's — the two files must be the
-      // same wigglegram, and this is how a reader checks they were. `look` is
-      // recorded, never applied (the P4 bakes it into the JPEGs).
-      calibrationVersion: wiggle.calibrationVersion,
-      aligned: wiggle.aligned,
-      ...(wiggle.crop === null ? {} : { crop: wiggle.crop }),
-      look: capture.look,
-    },
+    producer,
   });
 }

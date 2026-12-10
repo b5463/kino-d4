@@ -102,6 +102,10 @@ export const processingEvents = pgTable(
      * column order is that ORDER BY, `at` descending included.
      */
     index('processing_events_capture_job_at').on(t.captureId, t.job, desc(t.at)),
+    /** The API's metrics failure count. Mirrored from the API (0015). */
+    index('processing_events_failures')
+      .on(t.status)
+      .where(sql`${t.status} in ('failed', 'abandoned')`),
   ],
 );
 
@@ -149,6 +153,10 @@ export const captures = pgTable(
      * `(captured_at, id)` over one roll.
      */
     index('captures_roll_captured').on(t.rollId, t.capturedAt),
+    /** The trash purge's oldest-first scan. Mirrored from the API (0015). */
+    index('captures_trash_deleted_at')
+      .on(t.deletedAt)
+      .where(sql`${t.deletedAt} is not null`),
   ],
 );
 
@@ -209,23 +217,32 @@ export const assets = pgTable(
  * column is fine and this file does it elsewhere; leaving out a required one is
  * a compile-time check thrown away.
  */
-export const uploadSessions = pgTable('upload_sessions', {
-  id: text('id').primaryKey(),
-  assetId: text('asset_id')
-    .notNull()
-    .references(() => assets.id),
-  s3UploadId: text('s3_upload_id'), // S3 multipart upload id
-  /** Declared, never read here — see the note above. */
-  bytesExpected: bigint('bytes_expected', { mode: 'number' }).notNull(),
-  /** Declared, never read here. */
-  sha256Expected: text('sha256_expected').notNull(),
-  /** Declared, never read here. */
-  partsReceived: integer('parts_received').notNull().default(0),
-  status: text('status').notNull().default('open'), // open|complete|aborted|failed
-  /** `<captureUuid>:<role>:<frameIndex>` (05 §9). Declared, never read here. */
-  idempotencyKey: text('idempotency_key').notNull().unique(),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-});
+export const uploadSessions = pgTable(
+  'upload_sessions',
+  {
+    id: text('id').primaryKey(),
+    assetId: text('asset_id')
+      .notNull()
+      .references(() => assets.id),
+    s3UploadId: text('s3_upload_id'), // S3 multipart upload id
+    /** Declared, never read here — see the note above. */
+    bytesExpected: bigint('bytes_expected', { mode: 'number' }).notNull(),
+    /** Declared, never read here. */
+    sha256Expected: text('sha256_expected').notNull(),
+    /** Declared, never read here. */
+    partsReceived: integer('parts_received').notNull().default(0),
+    status: text('status').notNull().default('open'), // open|complete|aborted|failed
+    /** `<captureUuid>:<role>:<frameIndex>` (05 §9). Declared, never read here. */
+    idempotencyKey: text('idempotency_key').notNull().unique(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    /** The purge's delete by asset, and the FK check on `delete from assets`. */
+    index('upload_sessions_asset').on(t.assetId),
+    /** The stale-upload reaper's scan. Mirrored from the API (0015). */
+    index('upload_sessions_status_created').on(t.status, t.createdAt),
+  ],
+);
 
 /* ------------------------------------------------- the roll-scoped tables -- */
 

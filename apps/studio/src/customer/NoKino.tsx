@@ -1,27 +1,13 @@
-import { useEffect, useState } from 'react';
-import { BroadcastTransport, TWIN_WS_URL, WebSocketTransport } from '@kino/kdp';
-import { canStartConnection, useConnectionStore } from '../state/connectionStore';
+import { useConnectionStore } from '../state/connectionStore';
 import { useKnownCameras } from '../state/knownCameras';
-import { connectSerial, connectTwin } from '../app/session';
+import { connectSerial } from '../app/session';
 import { APP_VERSION } from '../app/version';
+import { setDeveloperShell } from '../app/shell';
 import { KinoFront } from './physical/KinoFront';
 import { connectCopy, helpUrl } from './copy';
 
-/** Service builds may reach the simulated camera; a customer build never shows this. */
-function serviceEntry(): boolean {
-  if (import.meta.env.DEV) return true;
-  return typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('service');
-}
-
-const PROBE_MS = 3000;
 /** 5.5 px/mm is the Shoot scale; No KINO draws the same body at the same size. */
 const SCALE = 5.5;
-
-/** The relay a simulated camera is reached over: `?twinWs=ws://host:port`, else the default. */
-function relayUrl(): string {
-  const given = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('twinWs') : null;
-  return given ?? TWIN_WS_URL;
-}
 
 /**
  * No KINO. The front of the camera with its cover closed, one sentence, one
@@ -33,11 +19,15 @@ export function NoKino({
   recognised,
   reduced,
   onOpenFolder,
+  folderNote = null,
 }: {
   /** The camera's name during the recognition beat, else null. */
   recognised: string | null;
   reduced: boolean;
-  onOpenFolder: () => void;
+  /** Null in a browser with no folder picker: the button would do nothing there, so it is not shown. */
+  onOpenFolder: (() => void) | null;
+  /** What the last folder pick found, when it found nothing to show. */
+  folderNote?: string | null;
 }) {
   const phase = useConnectionStore((s) => s.phase);
   const fault = useConnectionStore((s) => s.fault);
@@ -47,29 +37,7 @@ export function NoKino({
   const remembered = known.find((c) => !c.demo) ?? null;
   const copy = connectCopy(phase, fault, error, serialSupported, remembered);
 
-  const service = serviceEntry();
-  const [simulatedAt, setSimulatedAt] = useState<string | null>(null);
   const busy = phase === 'requesting-port' || phase === 'connecting' || phase === 'handshaking';
-
-  useEffect(() => {
-    if (!service || !canStartConnection(phase)) return;
-    let cancelled = false;
-    const relay = relayUrl();
-    const check = () => {
-      void BroadcastTransport.probe().then((present) => {
-        if (!cancelled && present) setSimulatedAt('same-origin');
-      });
-      void WebSocketTransport.probe(relay).then((present) => {
-        if (!cancelled) setSimulatedAt((cur) => (present ? relay : cur === relay ? null : cur));
-      });
-    };
-    check();
-    const timer = setInterval(check, PROBE_MS);
-    return () => {
-      cancelled = true;
-      clearInterval(timer);
-    };
-  }, [service, phase]);
 
   const sentence = recognised ? `This is ${recognised}.` : copy.sentence;
   const body = recognised ? null : copy.body;
@@ -131,22 +99,22 @@ export function NoKino({
             <button type="button" className="c-button" onClick={() => void connectSerial()}>
               {copy.button === 'retry' ? 'Try again' : 'Connect KINO'}
             </button>
-            {service && simulatedAt ? (
-              <p className="c-nokino-service">
-                Service:{' '}
-                <button type="button" onClick={() => void connectTwin(simulatedAt === 'same-origin' ? undefined : simulatedAt)}>
-                  connect the simulated camera
-                </button>
-              </p>
-            ) : null}
           </div>
         ) : null}
       </div>
       <footer className="c-nokino-foot">
         <span>Studio {APP_VERSION}</span>
-        <button type="button" onClick={onOpenFolder}>
-          Open photos from a card or folder.
-        </button>
+        <span className="c-nokino-foot-actions">
+          {onOpenFolder ? (
+            <button type="button" onClick={onOpenFolder}>
+              Open photos from a card or folder.
+            </button>
+          ) : null}
+          {folderNote ? <span role="status">{folderNote}</span> : null}
+          <button type="button" className="c-nokino-dev" title="Opens the full Studio: every setting, bench and diagnostic." onClick={() => setDeveloperShell(true)}>
+            Developer mode
+          </button>
+        </span>
       </footer>
     </div>
   );

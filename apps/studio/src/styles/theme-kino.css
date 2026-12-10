@@ -1,77 +1,97 @@
-/* KINO register for Studio. The camera's own palette and faces
-   (firmware/p4/main/ui.c, "Palette"): a near-black green ground, one warm
-   card, one warm accent, one cool mint, Oxanium for caps and Inter for
-   sentences. Loaded after tokens.css, ui.css and pages.css; it retargets the
-   tokens and flattens what those sheets hard-coded (gradients, bevels, white
-   wells, glass lamps). Layout, density and behaviour are untouched. */
+/* KINO register for the full Studio and Service. The camera's page since
+   #280 (firmware/UI_DIRECTION.md, Colour): square and flat, one blue page,
+   one cream ink, acid for what is selected, a pale salmon for a fault,
+   Oxanium for caps and Inter for sentences. Every value is a token from
+   kino-tokens.css, which tests/kinoTokens.test.ts holds to the firmware
+   headers. Loaded after tokens.css, ui.css and pages.css; it retargets their
+   tokens and flattens what they hard-coded (gradients, bevels, wells, glass
+   lamps, corners). Layout, density and behaviour are untouched. */
 
 :root {
-  /* chrome + surfaces */
-  --chrome-top: #151a17;
-  --chrome-bot: #151a17;
-  --panel: #151a17;        /* W_WINDOW */
-  --panel-inset: #1c241f;  /* W_ROW */
-  --canvas: #0b0d0c;       /* MZ_GROUND */
-  --well: #0e1210;         /* W_FACE */
-  --well-dark: #0b0d0c;
+  /* chrome + surfaces: the page everywhere; K_SURFACE, one step off it,
+     where the era sheets need a field to separate a dense table */
+  --chrome-top: var(--k-ground);
+  --chrome-bot: var(--k-ground);
+  --panel: var(--k-ground);
+  --panel-inset: var(--k-surface);
+  --canvas: var(--k-ground);
+  --well: var(--k-ground);
+  --well-dark: var(--k-scrim);
 
-  /* lines. No bevels: the highlight is the surface. */
-  --border-dark: #5c6c64;  /* W_KEYLINE, 3.4:1 on the face */
-  --border-mid: #27302b;   /* W_RULE */
-  --border-light: #27302b;
-  --line: #27302b;
+  /* lines: ink frames, K_RULE hairlines */
+  --border-dark: var(--k-ink);
+  --border-mid: var(--k-rule);
+  --border-light: var(--k-rule);
+  --line: var(--k-rule);
   --hilite: transparent;
 
   /* text */
-  --text: #ede7dd;         /* W_TEXT, 5.2:1 on the face */
-  --text-mut: #a9b3ac;     /* 7.6:1 on the window */
-  --text-faint: #8a988f;   /* 5.0:1 on the window */
-  --text-inv: #2a140c;     /* W_SELTEXT, ink on the card and the accent */
-  --text-on-dark: #ede7dd;
+  --text: var(--k-ink);
+  --text-mut: var(--k-ink-quiet);
+  --text-faint: var(--k-dim);
+  --text-inv: var(--k-ground);
+  --text-on-dark: var(--k-ink);
 
-  /* brand + status. The old blue becomes the accent. */
-  --blue: #e8734a;         /* W_SEL / MZ_ACCENT */
-  --blue-dark: #c85b33;
-  --blue-hi: #e8a183;      /* MZ_CARD */
-  --green: #86d6b4;        /* MZ_MINT */
-  --green-dark: #86d6b4;
-  --orange: #e8a183;
-  --orange-dark: #e8a183;
-  --orange-border: #e8734a;
-  --yellow: #e8a183;
-  --red: #e06060;
-  --red-dark: #f08a8a;     /* text-weight red on dark */
-  --link: #e8a183;
-  --amber-dark: #e8a183;
+  /* brand + status. The old blue is the selection: acid. A lamp is ink
+     online, salmon on a fault, as ROLL's lamp is on the glass. */
+  --blue: var(--k-sel);
+  --blue-dark: var(--k-accent-down);
+  --blue-hi: var(--k-ink);
+  --green: var(--k-ink);
+  --green-dark: var(--k-ink);
+  --orange: var(--k-edge);
+  --orange-dark: var(--k-edge);
+  --orange-border: var(--k-edge);
+  --yellow: var(--k-edge);
+  --red: var(--k-fault);
+  --red-dark: var(--k-fault-ink);
+  --link: var(--k-ink);
+  --amber-dark: var(--k-edge);
 
-  --sel-top: #e8734a;
-  --sel-bot: #e8734a;
+  --sel-top: var(--k-sel);
+  --sel-bot: var(--k-sel);
 
   /* faces */
-  --sans: 'Inter', 'Segoe UI', Arial, sans-serif;
-  --caps: 'Oxanium', 'Bahnschrift', 'Arial Narrow', sans-serif;
-  --mono: 'Oxanium', 'Bahnschrift', 'Arial Narrow', sans-serif;
+  --sans: var(--k-sans);
+  --caps: var(--k-caps);
+  --mono: var(--k-caps);
 
-  --r: 4px;
+  --r: 0;
   --pad: 12px;
 
-  --focus: #ede7dd;
-  --focus-ring: 0 0 0 1px #0b0d0c;
+  --focus: var(--k-accent);
+  --focus-ring: 0 0 0 1px var(--k-ground);
 
   /* every gradient goes flat */
-  --grad-chrome: #151a17;
-  --grad-btn: #1c241f;
-  --grad-btn-hover: #27302b;
-  --grad-btn-down: #0e1210;
-  --grad-primary: #e8a183;
-  --grad-primary-hover: #f0b092;
-  --grad-red: #b93232;
-  --grad-head: #1c241f;
-  --grad-sel: #e8734a;
-  --grad-sidebar: #0e1210;
-  --grad-toolbar: #151a17;
-  --grad-status: #151a17;
-  --applybar-fill: #2a2016;
+  --grad-chrome: var(--k-ground);
+  --grad-btn: var(--k-ground);
+  --grad-btn-hover: var(--k-row);
+  --grad-btn-down: var(--k-off);
+  --grad-primary: var(--k-accent);
+  --grad-primary-hover: var(--k-accent-down);
+  --grad-red: var(--k-fault);
+  --grad-head: var(--k-ground);
+  --grad-sel: var(--k-sel);
+  --grad-sidebar: var(--k-ground);
+  --grad-toolbar: var(--k-ground);
+  --grad-status: var(--k-ground);
+  --applybar-fill: var(--k-surface);
+
+  color-scheme: dark;
+}
+
+/* No round corner, no shadow anywhere: round_rect() draws every radius as 0
+   on the glass. This sheet loads only in the full Studio and Service. */
+*,
+*::before,
+*::after {
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  text-shadow: none !important;
+}
+
+body {
+  background: var(--k-ground);
 }
 
 /* ---- density ---- */
@@ -124,7 +144,6 @@
 .tool-btn,
 .kino-button {
   text-transform: uppercase;
-  text-shadow: none;
 }
 
 .pagehead h1 { font-size: 15px; letter-spacing: 0.08em; }
@@ -139,18 +158,17 @@
 
 /* ---- frame ---- */
 
-.menubar { border-bottom-color: var(--border-mid); }
+.menubar { border-bottom: 2px solid var(--k-ink); }
 .menu-btn:hover,
 .menu-btn[aria-expanded='true'],
 .menu-item:hover:not(:disabled),
 .menu-item:focus:not(:disabled) {
-  color: var(--text-inv);
+  background: var(--k-on);
+  color: var(--k-on-ink);
 }
 .menu-pop {
-  background: var(--panel);
-  border-color: var(--border-dark);
-  border-radius: var(--r);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 50%);
+  background: var(--k-ground);
+  border: 2px solid var(--k-ink);
 }
 .menu-item:disabled,
 .tool-btn:disabled,
@@ -159,336 +177,331 @@
 .toggle:disabled .toggle-state {
   color: var(--text-faint);
 }
-.tool-btn:hover:not(:disabled),
-.tool-btn:active:not(:disabled) {
-  box-shadow: none;
-}
 .tool-device {
-  background: var(--panel-inset);
-  border-color: var(--border-mid);
-  border-radius: var(--r);
-  box-shadow: none;
+  background: var(--k-ground);
+  border: 2px solid var(--k-ink);
 }
-.tool-sep { box-shadow: none; }
 
-/* The section head is a slim strip under the top bar, not a card: the name
-   in the camera's card colour, the readout beside it, one rule under both. */
+/* The section head: the title in caps on one 2 px rule, as a detail
+   screen's header is on the glass. */
 .pagehead {
   min-height: 32px;
   margin: 0 0 var(--pad);
   padding: 0 0 6px;
   background: transparent;
   border: 0;
-  border-bottom: 1px solid var(--border-mid);
-  border-radius: 0;
+  border-bottom: 2px solid var(--k-ink);
   color: var(--text);
-  box-shadow: none;
 }
-.pagehead h1 { color: var(--blue-hi); }
+.pagehead h1 { color: var(--k-title); font-weight: 700; }
 .pagehead h1 svg { display: none; }
 .pagehead .microlabel,
 .pagehead .dim,
 .pagehead .faint { color: var(--text-mut); }
 
-/* ---- sidebar ---- */
+/* ---- sidebar, rail, top bar ---- */
 
-.sidebar { box-shadow: none; }
 .nav-item {
-  border-radius: var(--r);
   margin-bottom: 4px;
   padding: 8px 10px;
-  background: var(--panel-inset);
+  background: transparent;
+  border: 2px solid var(--k-ink);
 }
-.nav-item:hover { background: var(--border-mid); border-color: transparent; }
+.nav-item:hover { background: var(--k-on); border-color: var(--k-on); color: var(--k-on-ink); }
 .nav-item[aria-current='page'] {
-  background: var(--grad-sel);
-  border-color: transparent;
-  color: var(--text-inv);
-  box-shadow: none;
+  background: var(--k-sel);
+  border-color: var(--k-sel);
+  color: var(--k-sel-ink);
 }
-.nav-item[aria-current='page'] .nav-badge { background: var(--text-inv); color: var(--blue-hi); border-color: transparent; }
-.nav-badge { background: var(--blue-hi); color: var(--text-inv); border-color: transparent; }
-.conn-footer { box-shadow: none; }
+.nav-item[aria-current='page'] .nav-badge { background: var(--k-sel-ink); color: var(--k-sel); border-color: transparent; }
+.nav-badge { background: var(--k-ink); color: var(--k-ground); border-color: transparent; }
+
+/* Doubled class: shell.css loads after this sheet. */
+.rail-item.rail-item[aria-current='page'] {
+  background: var(--k-sel);
+  color: var(--k-sel-ink);
+}
+.rail-item.rail-item[aria-current='page']::before {
+  display: none;
+}
+.rail-item.rail-item:hover:not(:disabled):not([aria-current='page']) {
+  background: var(--k-on);
+  color: var(--k-on-ink);
+}
+.topbtn.topbtn:hover:not(:disabled),
+.topbtn.topbtn.is-open {
+  background: var(--k-on);
+  color: var(--k-on-ink);
+}
+.topbar-chip {
+  background: var(--k-ground);
+  border: 2px solid var(--k-ink);
+}
 
 /* ---- status bar ---- */
 
-.statusbar { border-top-color: var(--border-mid); }
+.statusbar { border-top: 2px solid var(--k-ink); }
 .status-cell {
-  background: var(--panel-inset);
-  border-color: transparent;
-  border-radius: 6px;
-  box-shadow: none;
+  background: var(--k-ground);
+  border: 1px solid var(--k-rule);
 }
-.status-cam .ok { color: var(--green); }
-.status-cam .bad { color: var(--red); }
-.status-cam .warn { color: var(--orange); }
+.status-cam .ok { color: var(--k-ink); }
+.status-cam .bad { color: var(--k-fault-ink); }
+.status-cam .warn { color: var(--k-edge); }
 
 /* ---- lamps: flat squares, as the camera draws them ---- */
 
 .led-dot {
   border: 0;
-  border-radius: 2px;
   background: var(--text-faint);
 }
 .led-dot::after { display: none; }
-.led--ok .led-dot { background: var(--green); }
-.led--warn .led-dot { background: var(--orange); }
-.led--err .led-dot { background: var(--red); }
-.led--busy .led-dot { background: var(--blue); }
-.led--off .led-dot { background: var(--border-dark); }
+.led--ok .led-dot { background: var(--k-ink); }
+.led--warn .led-dot { background: var(--k-edge); }
+.led--err .led-dot { background: var(--k-fault); }
+.led--busy .led-dot { background: var(--k-accent-mark); }
+.led--off .led-dot { background: transparent; outline: 2px solid var(--k-ink-quiet); outline-offset: -2px; }
 .kino-status-symbol { color: var(--text-faint); }
 
-/* ---- panels ---- */
+/* ---- panels: the page inside a 2 px ink frame ---- */
 
-/* Flat: one hairline, 4 px corners, a 28 px head. No bevel, no shadow. */
 .panel,
 .kino-panel {
-  border: 1px solid var(--border-mid);
-  border-radius: 4px;
-  box-shadow: none;
+  background: var(--k-ground);
+  border: 2px solid var(--k-ink);
 }
 .panel-head,
 .kino-panel-head {
   min-height: 28px;
   background: transparent;
-  border-bottom-color: var(--border-mid);
-  border-radius: 4px 4px 0 0;
-  box-shadow: none;
+  border-bottom: 2px solid var(--k-ink);
   padding: 2px 10px;
 }
+.panel-title { font-weight: 700; }
 .panel-title::before {
   width: 6px;
   height: 6px;
   border: 0;
-  background: var(--blue);
-  border-radius: 1px;
+  background: var(--k-accent-mark);
 }
 .datarow {
   min-height: 24px;
   align-items: center;
   padding: 2px 0;
-  border-bottom-style: solid;
-  border-bottom-color: var(--border-mid);
+  border-bottom: 1px solid var(--k-rule);
 }
-.field { border-bottom-style: solid; border-bottom-color: var(--border-mid); }
+.field { border-bottom: 1px solid var(--k-rule); }
 
 /* ---- controls ---- */
 
+/* At rest a 2 px ink frame on the page; under the pointer inverted;
+   primary is the acid plate. */
 .btn,
 .kino-button {
-  border-color: transparent;
-  box-shadow: none;
-  border-radius: 4px;
+  background: var(--k-ground);
+  border: 2px solid var(--k-ink);
+  color: var(--k-ink);
 }
-.btn:hover:not(:disabled) { border-color: transparent; }
-.btn:active:not(:disabled) { box-shadow: none; }
+.btn:hover:not(:disabled),
+.kino-button:hover:not(:disabled) {
+  background: var(--k-on);
+  border-color: var(--k-on);
+  color: var(--k-on-ink);
+}
 .btn:active:not(:disabled) > * { transform: none; }
-.btn:disabled { background: var(--panel-inset); border-color: transparent; }
+.btn:disabled { background: var(--k-ground); border: 1px solid var(--k-rule); }
 .btn--primary,
 .kino-button--primary {
-  color: var(--text-inv);
-  border-color: transparent;
-  text-shadow: none;
-  box-shadow: none;
+  background: var(--k-accent);
+  border-color: var(--k-accent);
+  color: var(--k-accent-ink);
 }
-.btn--primary:hover:not(:disabled) { border-color: transparent; }
-.btn--primary:active:not(:disabled) { background: #d08b6f; }
-.btn.btn--primary:disabled { background: #6b5347; border-color: transparent; color: var(--text-faint); }
-.btn--danger { color: var(--red-dark); }
-.btn--danger:hover:not(:disabled) { border-color: var(--red); }
-.btn--danger-solid { color: var(--text); text-shadow: none; border-color: transparent; }
-.btn--ghost { background: none; }
-.btn--ghost:hover:not(:disabled) { border-color: transparent; background: var(--panel-inset); }
+.btn--primary:hover:not(:disabled),
+.kino-button--primary:hover:not(:disabled) {
+  background: var(--k-accent-down);
+  border-color: var(--k-accent-down);
+  color: var(--k-accent-ink);
+}
+.btn.btn--primary:disabled { background: var(--k-ground); border-color: var(--k-rule); color: var(--text-faint); }
+.btn--danger { color: var(--k-fault-ink); border-color: var(--k-fault-ink); }
+.btn--danger:hover:not(:disabled) { background: var(--k-fault); border-color: var(--k-fault); color: var(--k-ground); }
+.btn--danger-solid { background: var(--k-fault); border-color: var(--k-fault); color: var(--k-ground); }
+.btn--ghost { background: none; border-color: transparent; }
+.btn--ghost:hover:not(:disabled) { background: var(--k-on); color: var(--k-on-ink); }
 
 select.input,
 textarea.input,
 input[type='text'].input,
 input[type='number'].input {
-  background: var(--well);
-  border: 1px solid var(--border-mid);
-  border-radius: 6px;
-  box-shadow: none;
+  background: var(--k-ground);
+  border: 2px solid var(--k-ink);
 }
 select.input:focus-visible,
 textarea.input:focus-visible,
-input.input:focus-visible { border-color: var(--border-dark); }
+input.input:focus-visible { border-color: var(--k-accent); }
 
-/* Segments: the camera's joined pills; the pressed one is the accent. */
-.seg { background: var(--panel-inset); border-radius: 6px; padding: 3px; gap: 2px; }
+/* Segments: LOOK's joined framed cells, the live one acid. */
+.seg { background: transparent; padding: 0; gap: 0; border: 2px solid var(--k-ink); }
 .seg-opt {
   border: 0;
   background: transparent;
-  box-shadow: none;
-  border-radius: 4px;
+  color: var(--k-ink);
   font-weight: 600;
 }
-.seg-opt:first-child, .seg-opt:last-child { border-radius: 4px; }
-.seg-opt:hover { background: var(--border-mid); }
+.seg-opt + .seg-opt { border-left: 2px solid var(--k-ink); }
+.seg-opt:hover { background: var(--k-on); color: var(--k-on-ink); }
 .seg-opt[aria-pressed='true'],
 .seg-opt[aria-checked='true'] {
-  background: var(--grad-sel);
-  color: var(--text-inv);
-  box-shadow: none;
-  text-shadow: none;
+  background: var(--k-sel);
+  color: var(--k-sel-ink);
 }
 .seg-opt:disabled { background: transparent; }
 .seg-opt:disabled[aria-pressed='true'],
-.seg-opt:disabled[aria-checked='true'] { background: #7a4a36; color: var(--text); }
+.seg-opt:disabled[aria-checked='true'] { background: var(--k-off); color: var(--k-ink); }
 
+/* A switch: off is an empty frame, on is acid with the page's blue knob. */
 .toggle-track {
-  background: var(--border-mid);
-  border-color: transparent;
-  box-shadow: none;
+  background: var(--k-ground);
+  border: 2px solid var(--k-edge);
 }
-.toggle-thumb { background: var(--text); border-color: transparent; }
-.toggle[aria-checked='true'] .toggle-track { background: var(--blue); border-color: transparent; }
-.toggle[aria-checked='true'] .toggle-thumb { background: var(--text-inv); }
+.toggle-thumb { background: var(--k-ink); border-color: transparent; }
+.toggle[aria-checked='true'] .toggle-track { background: var(--k-sel); border-color: var(--k-sel); }
+.toggle[aria-checked='true'] .toggle-thumb { background: var(--k-sel-ink); }
 
 input[type='range']::-webkit-slider-runnable-track {
-  background: var(--border-mid);
+  background: var(--k-rule);
   border: 0;
   height: 4px;
-  box-shadow: none;
 }
 input[type='range']::-webkit-slider-thumb {
   width: 16px;
   height: 16px;
   margin-top: -6px;
-  border-radius: 50%;
-  background: var(--text);
+  background: var(--k-ink);
   border: 0;
-  box-shadow: none;
 }
-input[type='range']:hover::-webkit-slider-thumb { background: var(--blue-hi); border: 0; }
-input[type='range']::-moz-range-track { background: var(--border-mid); border: 0; height: 4px; }
-input[type='range']::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; background: var(--text); border: 0; }
+input[type='range']:hover::-webkit-slider-thumb { background: var(--k-accent); border: 0; }
+input[type='range']::-moz-range-track { background: var(--k-rule); border: 0; height: 4px; }
+input[type='range']::-moz-range-thumb { width: 16px; height: 16px; background: var(--k-ink); border: 0; }
 input[type='range']:disabled::-webkit-slider-thumb { background: var(--text-faint); }
 
 /* ---- meters, tables ---- */
 
+/* The storage gauge: ink in a 2 px ink frame. */
 .meter,
 .kino-progress {
-  background: var(--well);
-  border-color: transparent;
-  box-shadow: none;
-  border-radius: 3px;
+  background: var(--k-ground);
+  border: 2px solid var(--k-ink);
 }
-.meter-fill, .kino-progress-fill { background: var(--blue); box-shadow: none; }
-.meter-fill--ok, .kino-progress-fill--ok { background: var(--green); }
-.meter-fill--warn, .kino-progress-fill--warn { background: var(--orange); }
-.meter-fill--err, .kino-progress-fill--err { background: var(--red); }
+.meter-fill, .kino-progress-fill { background: var(--k-ink); }
+.meter-fill--ok, .kino-progress-fill--ok { background: var(--k-ink); }
+.meter-fill--warn, .kino-progress-fill--warn { background: var(--k-edge); }
+.meter-fill--err, .kino-progress-fill--err { background: var(--k-fault); }
 
 .table, .kino-table { background: transparent; }
-.table th, .kino-table th { background: transparent; border: 0; border-bottom: 1px solid var(--border-dark); box-shadow: none; }
-.table td, .kino-table td { border-bottom-color: var(--border-mid); }
-.table tr:nth-child(even) td { background: var(--panel-inset); }
+.table th, .kino-table th { background: transparent; border: 0; border-bottom: 2px solid var(--k-ink); }
+.table td, .kino-table td { border-bottom-color: var(--k-rule); }
+.table tr:nth-child(even) td { background: transparent; }
 
-/* ---- dialogs ---- */
+/* ---- dialogs: the page in a 2 px frame on a scrim ---- */
 
-.overlay { background: rgb(0 0 0 / 55%); }
+.overlay { background: color-mix(in srgb, var(--k-scrim) 60%, transparent); }
 .dialog {
-  border-color: var(--border-dark);
-  border-radius: var(--r);
-  box-shadow: 0 12px 40px rgb(0 0 0 / 60%);
+  background: var(--k-ground);
+  border: 2px solid var(--k-ink);
 }
 .dialog-head {
-  background: var(--blue-hi);
-  color: var(--text-inv);
-  text-shadow: none;
-  border-radius: var(--r) var(--r) 0 0;
+  background: var(--k-ink);
+  color: var(--k-ground);
   padding: 8px 12px;
   font-size: var(--fs);
 }
-.dialog-head--danger { background: var(--red); color: var(--text); }
-.dialog-body strong { color: var(--blue-hi); }
+.dialog-head--danger { background: var(--k-fault); color: var(--k-ground); }
+.dialog-body strong { color: var(--k-ink); }
 
 /* ---- notices, ready bar, apply bar ---- */
 
-.notice { background: var(--panel-inset); border-color: transparent; border-radius: 6px; box-shadow: none; }
-.notice--err { border-color: var(--red); background: #2a1616; }
-.notice--ok { border-color: transparent; background: #14261f; }
-.notice--warn { border-color: transparent; background: #2a2016; }
+/* A note is the page in a frame; a fault has a salmon frame. */
+.notice { background: var(--k-ground); border: 2px solid var(--k-ink); }
+.notice--err { border-color: var(--k-fault); background: var(--k-ground); color: var(--k-fault-ink); }
+.notice--ok { border-color: var(--k-ink); background: var(--k-ground); }
+.notice--warn { border-color: var(--k-edge); background: var(--k-ground); }
 
-.readybar { background: var(--panel-inset); border-color: transparent; }
-.readybar--ok { border-color: transparent; background: #14261f; }
-.readybar--warn { border-color: transparent; background: #2a2016; }
-.readybar--err { border-color: var(--red); background: #2a1616; }
+.readybar { background: var(--k-ground); border: 2px solid var(--k-ink); }
+.readybar--ok { border-color: var(--k-ink); background: var(--k-ground); }
+.readybar--warn { border-color: var(--k-edge); background: var(--k-ground); }
+.readybar--err { border-color: var(--k-fault); background: var(--k-ground); }
 
-/* Sticky at the foot of the workspace: flat, one accent hairline on top. */
+/* Sticky at the foot of the workspace: one acid rule on top. */
 .applybar {
   bottom: 0;
   min-height: 40px;
   padding: 6px 12px;
-  background: var(--panel-inset);
+  background: var(--k-ground);
   border: 0;
-  border-top: 1px solid var(--blue);
-  border-radius: 0;
-  box-shadow: none;
+  border-top: 2px solid var(--k-accent-mark);
 }
-.applybar-label { color: var(--blue-hi); }
+.applybar-label { color: var(--k-ink); }
 .applybar-fields { color: var(--text-mut); }
-.applybar--saved { border-top-color: var(--green); background: #14261f; }
-.applybar--warn { border-top-color: var(--orange); background: #2a2016; }
-.applybar-error { background: #2a1616; border-color: var(--red); color: var(--red-dark); }
+.applybar--saved { border-top-color: var(--k-ink); background: var(--k-ground); }
+.applybar--warn { border-top-color: var(--k-edge); background: var(--k-ground); }
+.applybar-error { background: var(--k-ground); border: 2px solid var(--k-fault); color: var(--k-fault-ink); }
 
 /* ---- wells, scrollbars, selection ---- */
 
-.well { background: var(--well); border-color: var(--border-mid); box-shadow: none; border-radius: 6px; }
-.well--dark { color: var(--text); }
-::selection { background: var(--blue); color: var(--text-inv); }
+.well { background: var(--k-ground); border: 1px solid var(--k-rule); }
+.well--dark { background: var(--k-scrim); color: var(--text); }
+::selection { background: var(--k-sel); color: var(--k-sel-ink); }
 ::-webkit-scrollbar { width: 12px; height: 12px; }
-::-webkit-scrollbar-track { background: var(--canvas); border: 0; }
-::-webkit-scrollbar-thumb { background: var(--border-mid); border: 3px solid var(--canvas); border-radius: 6px; box-shadow: none; }
-::-webkit-scrollbar-thumb:hover { background: var(--border-dark); }
-.skiplink { background: var(--blue-hi); color: var(--text-inv); }
+::-webkit-scrollbar-track { background: var(--k-ground); border: 0; }
+::-webkit-scrollbar-thumb { background: var(--k-rule); border: 3px solid var(--k-ground); }
+::-webkit-scrollbar-thumb:hover { background: var(--k-ink-quiet); }
+.skiplink { background: var(--k-ink); color: var(--k-ground); }
 
 /* ---- connect home ---- */
 
-/* The wordmark asset is ink on transparent; on the ground it is inverted to
+/* The wordmark asset is ink on transparent; on the page it is inverted to
    the text tone rather than shipped twice. */
 .menubar-mark,
 .connect-mark { filter: invert(0.92) sepia(0.08); }
-.connect-card { border: 1px solid var(--border-mid); }
-.connect-card { border-color: transparent; border-radius: var(--r); box-shadow: none; padding: 30px 34px 26px; }
+.connect-card { background: var(--k-ground); border: 2px solid var(--k-ink); padding: 30px 34px 26px; }
 .connect-cam {
   width: 44px;
   height: 44px;
-  border: 0;
-  border-radius: 50%;
-  background: var(--well);
-  box-shadow: inset 0 0 0 1.5px var(--border-dark);
+  border: 2px solid var(--k-ink);
+  background: var(--k-ground);
 }
-.connect-cam::after { width: 14px; height: 14px; border: 0; background: var(--border-dark); }
-.connect-facts { border-top-color: var(--border-mid); }
+.connect-cam::after { width: 14px; height: 14px; border: 0; background: var(--k-ink); }
+.connect-facts { border-top: 2px solid var(--k-ink); }
 
 /* ---- pages.css hard codes ---- */
 
-/* The two modes as one segmented row: joined cells, the pressed one lit. */
+/* The two modes as one segmented row: joined cells, the pressed one acid. */
 .modeselect {
   gap: 0;
-  border: 1px solid var(--border-mid);
-  border-radius: 4px;
+  border: 2px solid var(--k-ink);
   overflow: hidden;
-  background: var(--panel);
+  background: var(--k-ground);
 }
-.modecard { border: 0; border-radius: 0; background: var(--panel); box-shadow: none; padding: 10px 14px 9px; }
-.modecard + .modecard { border-left: 1px solid var(--border-mid); }
-.modecard:hover { background: var(--panel-inset); }
-.modecard[aria-pressed='true'] { background: var(--panel-inset); box-shadow: inset 0 2px 0 var(--blue); }
-.modecard[aria-pressed='true'] .modecard-name { color: var(--blue-hi); }
-.wigglecam { background: var(--well); border-color: var(--border-mid); }
-.recipe-item { background: var(--panel-inset); border-color: transparent; border-radius: 6px; }
-.recipe-item:hover { border-color: var(--border-dark); }
-.recipe-item[aria-pressed='true'] { background: var(--panel-inset); border-color: var(--blue-hi); box-shadow: inset 0 0 0 1px var(--blue-hi); }
-.tag--accent { background: var(--blue); border-color: transparent; color: var(--text-inv); }
-.fwrow { background: transparent; border-bottom-color: var(--border-mid); }
-.recovery .panel-head { background: #2a1616; border-bottom-color: var(--red); }
-.capturecard { background: var(--panel-inset); border-color: transparent; border-radius: 6px; }
-.inspector-strip button:not(.btn) { background: var(--well); border-color: var(--border-mid); }
-.logbody, .selftest-list, .timing-metric, .skew-metric { background: var(--well); }
-.timing-metric, .skew-metric { border-color: transparent; box-shadow: none; }
-.rollqr { border-color: transparent; border-radius: 6px; }
-.reconnectbar { background: var(--blue-hi); color: var(--text-inv); border-color: transparent; border-radius: 6px; }
+.modecard { border: 0; background: var(--k-ground); padding: 10px 14px 9px; }
+.modecard + .modecard { border-left: 2px solid var(--k-ink); }
+.modecard:hover { background: var(--k-row); }
+.modecard[aria-pressed='true'] { background: var(--k-sel); color: var(--k-sel-ink); }
+.modecard[aria-pressed='true'] * { color: var(--k-sel-ink); }
+.wigglecam { background: var(--k-scrim); border: 2px solid var(--k-ink); }
+.recipe-item { background: var(--k-ground); border: 1px solid var(--k-rule); }
+.recipe-item:hover { border-color: var(--k-ink); }
+.recipe-item[aria-pressed='true'] { background: var(--k-sel); border-color: var(--k-sel); color: var(--k-sel-ink); }
+.recipe-item[aria-pressed='true'] * { color: var(--k-sel-ink); }
+.tag--accent { background: var(--k-sel); border-color: transparent; color: var(--k-sel-ink); }
+.fwrow { background: transparent; border-bottom: 1px solid var(--k-rule); }
+.recovery .panel-head { background: var(--k-ground); border-bottom-color: var(--k-fault); color: var(--k-fault-ink); }
+.capturecard { background: var(--k-ground); border: 2px solid var(--k-ink); }
+.inspector-strip button:not(.btn) { background: var(--k-ground); border: 1px solid var(--k-rule); }
+.logbody, .selftest-list, .timing-metric, .skew-metric { background: var(--k-ground); }
+.timing-metric, .skew-metric { border: 2px solid var(--k-ink); }
+.rollqr { border: 2px solid var(--k-ink); }
+.reconnectbar { background: var(--k-ink); color: var(--k-ground); border-color: transparent; }
 
 /* Plain inputs that never took the .input class. */
 input[type='text'],
@@ -498,22 +511,29 @@ input[type='number'],
 input[type='search'],
 select,
 textarea {
-  background: var(--well);
+  background: var(--k-ground);
   color: var(--text);
-  border: 1px solid var(--border-mid);
-  border-radius: 6px;
+  border: 2px solid var(--k-ink);
   color-scheme: dark;
 }
-input:disabled, select:disabled, textarea:disabled { color: var(--text-faint); }
+input:disabled, select:disabled, textarea:disabled { color: var(--text-faint); border-color: var(--k-rule); }
 
 .fwrow:nth-child(even),
-.selftest-row:nth-child(even) { background: var(--panel-inset); }
-.selftest-row { border-bottom-color: var(--border-mid); }
+.selftest-row:nth-child(even) { background: transparent; }
+.selftest-row { border-bottom: 1px solid var(--k-rule); }
 .logline .t { color: var(--text-faint); }
-.logline .src--pwr { color: var(--orange); }
-.logline .src--sd { color: var(--green); }
+.logline .src--pwr { color: var(--k-edge); }
+.logline .src--sd { color: var(--k-ink); }
 .logline .src--proto { color: var(--text-mut); }
-.timing-metric--ok, .skew-metric--ok { border-color: transparent; background: #14261f; }
-.timing-metric--warn, .skew-metric--warn { border-color: transparent; background: #2a2016; }
-.timing-metric--err, .skew-metric--err { border-color: var(--red); background: #2a1616; }
-.logfilter:hover { background: var(--panel-inset); }
+.timing-metric--ok, .skew-metric--ok { border-color: var(--k-ink); background: var(--k-ground); }
+.timing-metric--warn, .skew-metric--warn { border-color: var(--k-edge); background: var(--k-ground); }
+.timing-metric--err, .skew-metric--err { border-color: var(--k-fault); background: var(--k-ground); }
+.logfilter:hover { background: var(--k-on); color: var(--k-on-ink); }
+/* The era sheets set white on the selection fill; on acid that is the blue. */
+.logfilter[aria-pressed='true'],
+.wigglecam--active,
+.kino-tab[aria-selected='true'] {
+  background: var(--k-sel);
+  border-color: var(--k-sel);
+  color: var(--k-sel-ink);
+}

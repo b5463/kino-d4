@@ -2,6 +2,21 @@
 # itself (ACME over 80/443) and forwards everything to the tunnelled PC Caddy
 # on 127.0.0.1:8080, which routes /api/* and / exactly as production does.
 # flush_interval -1: the Roll feed is server-sent events.
+#
+# The global `log` block is the redaction filter: no roll slug, no query string
+# and no Referer in any log line. The reasoning is in infra/Caddyfile; keep the
+# block identical to that one.
+{
+	log {
+		format filter {
+			wrap json
+			request>uri regexp "^(/r/|/api/rolls/)[^/?]+|(\?).*$" "${1}${2}REDACTED"
+			request>headers>Referer replace REDACTED
+			resp_headers>Location regexp "(/r/|/api/rolls/)[^/?]+|(\?).*$" "${1}${2}REDACTED"
+		}
+	}
+}
+
 {$KINO_SITE_ADDRESS} {
 	encode zstd gzip {
 		# An explicit allow list instead of Caddy's default, whose `text/*` entry

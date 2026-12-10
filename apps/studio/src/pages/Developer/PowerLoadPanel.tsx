@@ -1,5 +1,5 @@
 // Power-load bench: drive a ladder of real device activity and read the
-// battery back through GET_POWER_STATUS at every rung, against what the Twin's
+// battery back through GET_POWER_STATUS at every rung, against what the
 // power model predicts for the same activity.
 //
 // The point of the panel is the divergence column. An estimate that has never
@@ -13,7 +13,7 @@ import { Button } from '../../components/Button';
 import { Sparkline } from '../../components/Sparkline';
 import { Unsupported } from '../../components/Unsupported';
 import { getDevice } from '../../app/session';
-import { useDeviceStore, supports } from '../../state/deviceStore';
+import { useDeviceFields, supports } from '../../state/deviceStore';
 import { claimDevice, releaseDevice, useBlockedBy } from '../../state/deviceBusy';
 import {
   benchStamp,
@@ -105,7 +105,7 @@ async function driveRung(
 }
 
 export function PowerLoadPanel() {
-  const state = useDeviceStore();
+  const state = useDeviceFields('info', 'limits', 'firmwareLabel', 'capabilities', 'capabilitiesState');
   const [running, setRunning] = useState(false);
   const [stage, setStage] = useState('');
   const [error, setError] = useState<string | null>(null);

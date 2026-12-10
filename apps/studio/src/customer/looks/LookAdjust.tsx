@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Recipe } from '../../recipes/recipeTypes';
 import { validateRecipe } from '../../recipes/recipeTypes';
 import { getDevice, refreshRecipes } from '../../app/session';
-import { allRecipes, useDeviceStore } from '../../state/deviceStore';
+import { allRecipes, useDeviceFields } from '../../state/deviceStore';
 import { downloadJson } from '../../utils/download';
 import { ConfirmSheet } from '../Dialog';
 import { Overflow } from './Overflow';
@@ -29,7 +29,7 @@ export function LookAdjust({
   onSwapTo: (id: string) => void;
   onDeleted: () => void;
 }) {
-  const state = useDeviceStore();
+  const state = useDeviceFields('factoryRecipes', 'customRecipes');
   const [draft, setDraft] = useState<Recipe>(recipe);
   const [note, setNote] = useState<string | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);

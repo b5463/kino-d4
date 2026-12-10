@@ -25,7 +25,8 @@ services:
       POSTGRES_USER: kino
       POSTGRES_PASSWORD: kino
       POSTGRES_DB: kino
-    ports: ['5435:5432']
+    # Loopback only: these are the published default credentials.
+    ports: ['127.0.0.1:5435:5432']
     volumes: [pgdata:/var/lib/postgresql/data]
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U kino -d kino']
@@ -35,7 +36,7 @@ services:
 
   redis:
     image: redis:7-alpine
-    ports: ['6380:6379']
+    ports: ['127.0.0.1:6380:6379']
     healthcheck:
       test: ['CMD', 'redis-cli', 'ping']
       interval: 5s
@@ -57,6 +58,12 @@ services:
     image: kino-minio:RELEASE.2025-04-22T22-12-26Z
     command: server /data --console-address ":9001"
     environment:
+      # Dev runs the API, the worker and every test suite on the MinIO ROOT
+      # key, on purpose: these are the published defaults in
+      # apps/api/src/config.ts and the ports are loopback only. Production
+      # does not (infra/docker-compose.prod.yml gives each process a scoped
+      # account). A storage call that passes here can still be refused there;
+      # the policies are in infra/minio/init-buckets.sh.
       MINIO_ROOT_USER: kino
       MINIO_ROOT_PASSWORD: kino-secret
       # Same stale-multipart sweep as prod (see the note there): MinIO refuses
@@ -64,7 +71,7 @@ services:
       # the policy. Pinned so dev and prod reclaim orphaned parts on one clock.
       MINIO_API_STALE_UPLOADS_EXPIRY: 24h
       MINIO_API_STALE_UPLOADS_CLEANUP_INTERVAL: 6h
-    ports: ['9000:9000', '9001:9001']
+    ports: ['127.0.0.1:9000:9000', '127.0.0.1:9001:9001']
     volumes: [miniodata:/data]
     healthcheck:
       test: ['CMD', 'mc', 'ready', 'local']

@@ -7,7 +7,7 @@ dist/
 !infra/.env.prod.example
 !infra/.env.staging.example
 coverage/
-# Playwright acceptance-walk output
+# Playwright output
 test-results/
 playwright-report/
 *.local
@@ -68,6 +68,15 @@ firmware/p4/host_tests/test_*
 !firmware/p4/host_tests/test_*.c
 firmware/components/kdp_core/host_tests/test_*
 !firmware/components/kdp_core/host_tests/test_*.c
+firmware/camnode/host_tests/test_*
+!firmware/camnode/host_tests/test_*.c
+# Firmware signing keys never live in the checkout. The public key goes in a
+# local sdkconfig.signed; the private key stays outside the repository.
+*.pem
+*.key
+*signing-key*
+*signing_key*
+sdkconfig.signed
 firmware/*/build-*/
 
 # Device and tool logs, anywhere. There was no rule for these at all: a
@@ -80,10 +89,16 @@ firmware/*/build-*/
 # root is either work in flight or something that belongs under `scripts/`, and
 # ignoring it hides that decision from whoever has to make it.
 *.log
+# Scratch output directories that have appeared at the root.
+/logs/
+/en/
 
-# KINO Twin device screen: the private variant with the Windows 98 artwork (#134) and the toolchain cache
+# Python bytecode, anywhere. scripts/*.py and the CAD generators leave it.
+__pycache__/
+*.pyc
+
+# Local tool caches and worktrees
 .cache/
-firmware/p4/twin_ui/kino-ui.wasm
 
 # Dev carrier D1: design/build.py writes this footprint, a copy of KiCad's PinSocket_2x13 with 1.5 mm pads.
 # Generated, and a KiCad-library derivative (CC-BY-SA-4.0) the repository does not redistribute.
