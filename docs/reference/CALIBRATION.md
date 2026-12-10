@@ -1,6 +1,6 @@
 # Calibration — four cameras, one photograph
 
-Four nominally identical modules never produce identical images. Calibration is stored **per camera**, on the device, with CAM2 as the device-reported reference. Normative: `apps/studio/src/pages/Calibration`, `packages/kdp/src/protocol/types.ts` (`CamCalibration`), device recipes.
+Four nominally identical modules never produce identical images. Calibration is stored **per camera**, on the device, with CAM2 as the device-reported reference. Normative: `apps/studio/src/pages/Calibration`, `packages/kdp/src/protocol/types/calibration.ts` (`CamCalibration`), device recipes.
 
 ## Implemented (verified)
 

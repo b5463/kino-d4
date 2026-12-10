@@ -122,6 +122,7 @@ docs/specs/twin/       digital-twin specification and source data
 docs/                  maintained guides, reference pages, audits, historical plans
 hardware/              boards, printed bodies, BOM, change notices: start at hardware/README.md
 scripts/               gates (check-*.mjs), bench tools (kino-*.mjs), dev and release helpers
+tools/                 one-off generators for firmware headers: brand marks and fonts baked to C arrays (mkbitmap, mkmask, mklogo, mkfont, subset-font)
 e2e/                   Playwright specs for Studio against Twin
 archive/               retained recovery material
 ```

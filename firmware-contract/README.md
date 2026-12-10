@@ -25,7 +25,7 @@ The prose here can rot. These files cannot — they are compiled, tested and shi
 | Client semantics | `packages/kdp/src/protocol/KinoProtocolClient.ts` | Handshake, timeouts, event routing, job lifecycle |
 | Timing vocabulary | `packages/kdp/src/protocol/timing.ts` | The three skew metrics and their grading bands |
 | Portable document schemas | `packages/schemas/src/*.ts` | `kino.*` zod schemas, versions, migrations |
-| Reference device | `packages/test-fixtures/src/MockKinoDevice.ts` | A working device-side implementation of everything below |
+| Reference device | `packages/test-fixtures/src/MockKinoDevice.ts`, command handlers in `packages/test-fixtures/src/mock/` | A working device-side implementation of everything below. [`packages/test-fixtures/README.md`](../packages/test-fixtures/README.md) maps each file to the commands it answers |
 
 **If a payload shape appears in this contract but not in `types.ts`, it is marked "reference mock
 only".** That means the shape is what `MockKinoDevice` produces and what Studio consumes today, but
@@ -860,7 +860,7 @@ conformance suite against real hardware (KD4-D121BC, P4 0.4.17) — the suite
 was browser-only until issue #155 gave it a terminal runner, so nothing had
 compared this reply to the contract since the capture pipeline shipped.
 
-**The shape.** `GetModesResponse` in `packages/kdp/src/protocol/types.ts`
+**The shape.** `GetModesResponse` (now in `packages/kdp/src/protocol/types/config.ts`)
 declared `{ modes: ShootMode[] }`, a bare array of strings. The P4 has answered
 `{ active, modes: [{ id, name, available, unavailableReason }] }` since 0.3.0.
 Nothing caught it: `MockKinoDevice` matched the stale type, so every test
@@ -969,7 +969,7 @@ shutter integrates per row where this firmware cannot observe.
 
 ### D25 — `body.hand` and `body.firstRunSeen` are firmware-only config keys
 
-Firmware 0.4.58 (#177). `BodyConfig` in `packages/kdp/src/protocol/types.ts`
+Firmware 0.4.58 (#177). `BodyConfig` in `packages/kdp/src/protocol/types/config.ts`
 does not declare it, and `kino.device-config` (`packages/schemas/src/config.ts`)
 passes unknown keys through, so it travels in `GET_CONFIG` / `SET_CONFIG`
 untyped. Value `"right"` (default) or `"left"`: which hand holds the body, which

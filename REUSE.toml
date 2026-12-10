@@ -14,6 +14,7 @@ path = [
   ".gitattributes",
   ".dockerignore",
   ".npmrc",
+  ".nvmrc",
   ".github/**",
   "apps/**",
   "packages/**",

@@ -219,7 +219,7 @@ Firmware behavior implements [`firmware-contract/`](../firmware-contract/README.
 
 ## Bench tools
 
-Eight tools under `scripts/` with a root npm script, and three run with `npx tsx`. Most talk KDP over a serial port from a terminal, on the framing and protocol client `packages/kdp` gives Studio — no browser, no Web Serial, no clicking. `KINO_PORT` is the fallback for `--port`.
+Eight tools under `scripts/` with a root npm script, three run with `npx tsx`, and one Python script for the 3D printer. Most talk KDP over a serial port from a terminal, on the framing and protocol client `packages/kdp` gives Studio — no browser, no Web Serial, no clicking. `KINO_PORT` is the fallback for `--port`.
 
 | Script | Tool | What it is for |
 |---|---|---|
@@ -234,6 +234,7 @@ Eight tools under `scripts/` with a root npm script, and three run with `npx tsx
 | `npx tsx scripts/kino-soak.mjs` | `scripts/kino-soak.mjs` | N host captures in one session (`--n`, `--gap` ms), then runtime stats and the log |
 | `npx tsx scripts/kino-baud-ramp.mjs` | `scripts/kino-baud-ramp.mjs` | Measure the camera link at each baud rate it accepts; always ends back on 921600 |
 | `npm run bench:skew` | `scripts/skew-stats.mjs` | Inter-camera **exposure**-skew statistics from hand-entered CSV (M2 measurement) |
+| `python scripts/usb_print.py COM11 job.gcode [baud]` | `scripts/usb_print.py` | Not a camera tool. Streams one G-code file to a Prusa MK3S over USB serial (default 115200 baud) to check the printer answers. Needs Python 3 and `pyserial`. Stops on thermal runaway, MINTEMP or MAXTEMP, but has none of [KINO Print](../apps/prusa-print-98/README.md)'s PETG preflight. Logs to `scripts/usb_print.log` |
 
 Opening a node's own port reboots that node, so `bench:console` is a bring-up instrument, not a monitor for a running rig — diagnose a live camera through the P4 instead.
 

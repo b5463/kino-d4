@@ -11,7 +11,7 @@
     "build": "tsc --noEmit -p tsconfig.app.json && vite --config vite.config.mjs build",
     "dist:win": "npm run build && node scripts/package-win.mjs",
     "lint": "tsc --noEmit -p tsconfig.app.json",
-    "test": "python -m unittest discover -s . -p test_*.py -v && node --test tests/main-guards.test.cjs"
+    "test": "node scripts/python-tests.mjs && node --test tests/main-guards.test.cjs"
   },
   "dependencies": {
     "@radix-ui/react-alert-dialog": "^1.1.15",

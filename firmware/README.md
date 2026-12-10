@@ -21,7 +21,8 @@ and Milestone 1B, which is closed: its plan
 |---|---|
 | `components/kdp_core/` | Portable C99 KDP framing: CRC-32, encoder, stream decoder. No ESP-IDF dependency |
 | `components/kdp_core/host_tests/` | Contract-fixture tests, run under plain gcc |
-| `p4/host_tests/` | Eighteen host test binaries for P4 logic that needs no board, among them pure helpers, the Roll upload queue, the C6 state model, the radio report seam, the QR encoder, the META.JSON and UPLOAD.JSON mappings, `board_d4v1.h` against the measured JP1 header, and the hardware-validation predicates. The Makefile header lists every target |
+| `p4/host_tests/` | 22 host test binaries for P4 logic that needs no board, among them pure helpers, the Roll upload queue, the C6 state model, the radio report seam, the QR encoder, the META.JSON and UPLOAD.JSON mappings, `board_d4v1.h` against the measured JP1 header, the hardware-validation predicates and the four rules modules below. The Makefile header lists every target. To recount, count the prerequisites of `test-all`: `grep '^test-all:' firmware/p4/host_tests/Makefile \| tr ' ' '\n' \| grep -vc ':'` |
+| `camnode/host_tests/` | One host test binary, `test_node_fw_rules`: `make -C firmware/camnode/host_tests test` |
 | `p4/host_preview/` | Renders the P4's UI screens to a file on the host, so layout and the QR can be looked at without a panel |
 | `components/node_link/` | P4↔XIAO command namespace on the same framing |
 | `p4/main/ui.c` + `ui_*.inc.c` | The device UI, one translation unit: `ui.c` includes the parts in order. A screen lives in `ui_screen_<name>.inc.c`; the part list is in [`UI_DIRECTION.md`](UI_DIRECTION.md) |
@@ -32,6 +33,18 @@ and Milestone 1B, which is closed: its plan
 | `VERSION` | The firmware version, checked by `npm run version:check` |
 | `C6_HARDWARE_MAP.md` | The P4↔C6 routing, its evidence chain, and what is still unmeasured |
 | `C6_BRINGUP.md` | The order to bring the radio up in, and the recovery drills that get skipped |
+
+### Rules modules
+
+Decisions lifted out of code that only runs on the board. Each module has no ESP-IDF dependency; the caller does the I/O and asks the module. A change to one of these decisions goes into the module and its host test, not into the caller.
+
+| Module | Decides | Caller | Host test |
+|---|---|---|---|
+| `p4/main/capture_rules.c` | Whether a node's frame is believed, when a chunk is read again (250 ms per read, 4 retries, 12 s per frame), what a set of frames adds up to | `capture.c` | `p4/host_tests/test_capture_rules.c` (`make test-capture`) |
+| `p4/main/link_rules.c` | Which received frame is the awaited reply, what a finished request amounts to, when a silent channel's UART driver is reinstalled, the order baud rates are tried to find a node | `cam_link.c` | `p4/host_tests/test_link_rules.c` (`make test-link`) |
+| `p4/main/fw_rules.c` | What `FW_BEGIN`, `FW_CHUNK` and `FW_END` refuse, how a host chunk is cut for a node, when a restarted node is back or lost, what an image signature must say | `fw_update.c` | `p4/host_tests/test_fw_rules.c` (`make test-fw`) |
+| `p4/main/upload_rules.c` | When the upload worker runs, how long a job waits before its next try, which parked job leaves the RAM window, what a step's reply says about the server. Per-job steps are `roll_queue.c` | `upload_queue.c` | `p4/host_tests/test_upload_rules.c` (`make test-upload`) |
+| `camnode/main/node_fw_rules.c` | What the node's `FW_BEGIN`, `FW_CHUNK` and `FW_END` refuse, which repeated chunk is acknowledged without a second write, when an idle session (60 s) is dropped | `node_fw.c` | `camnode/host_tests/test_node_fw_rules.c` (`make -C firmware/camnode/host_tests test`) |
 
 Pin maps live in exactly two files: `p4/main/board_d4v1.h` and
 `camnode/main/board_xiao_s3.h`. (`p4/main/kino_carrier_a02.h` is an unused

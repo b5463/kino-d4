@@ -45,7 +45,7 @@ Current versions of every package, the firmware and the hardware design are in [
 | Software | Studio, the protocol, the Roll backend and its workers, the guest client, and KINO Twin run against the simulated camera. Their tests need no hardware |
 | Camera firmware | Captures on all four cameras and writes the originals to the card. Draws its own screens. Since 0.4.4 it uploads to a Roll over Wi-Fi from the body. Since 0.4.58 the P4 writes its own updates over KDP and forwards a node's image down its UART |
 | Body | Three printable bodies are in the hardware package. The PETG field body was released at design 0.1.4 and is built on measured inputs |
-| Releases | One tag exists, `kino-fw-v0.4.58` (2026-09-22). Its GitHub release is a draft. Nothing is published |
+| Releases | The current firmware version is in [`firmware/VERSION`](firmware/VERSION) and [`versions.json`](versions.json): 0.4.79 today. The only tag is `kino-fw-v0.4.58` (2026-09-22), and its GitHub release is a draft. Nothing is published |
 
 Not finished:
 
@@ -55,7 +55,7 @@ Not finished:
 
 ## Try Studio
 
-You need Node.js 22 or newer.
+You need Node.js 22 or newer. [`.nvmrc`](.nvmrc) names 22 for `nvm use`.
 
 ```bash
 npm ci
@@ -84,7 +84,7 @@ These are the three commands CI's `build-test` job runs. `check` is the reposito
 Two suites are outside `test:unit`:
 
 - **Firmware, C.** `make -C firmware/p4/host_tests test-all` and `make -C firmware/components/kdp_core/host_tests test`. Neither needs a camera. On Windows run them inside WSL or the IDF container. Four P4 targets link cJSON and need the IDF container: `test-meta`, `test-store`, `test-recipes`, `test-config`.
-- **KINO Print, Python.** `npm run test -w @kino/print`. A bare `npm test` at the root therefore fails on a machine without Python.
+- **KINO Print, Python.** `npm run test -w @kino/print`, which needs Python 3 and `pyserial`. Without Python on `PATH` the Python half prints one line saying it was skipped and the root `npm test` still passes. CI's `print-test` job installs Python 3.12; with `CI` set, a missing Python fails the job instead of skipping.
 
 ## The three tools
 
