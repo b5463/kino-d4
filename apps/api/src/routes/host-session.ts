@@ -108,10 +108,23 @@ export const hostSessionRoutes: FastifyPluginAsync = async (app) => {
     async (request, reply) => {
       const roll = rollOf(request);
       const cookie = hostCookieOf(request);
-      const viaCookie = presentedHostToken(request)?.via === 'cookie';
+      const presented = presentedHostToken(request);
+      // `requireHost` has already accepted it; this is for the type.
+      if (presented === null) return fail(reply, 401, 'HOST_TOKEN_REQUIRED', 'no host token');
+      const viaCookie = presented.via === 'cookie';
 
-      const issued = await reissueHostToken(app, roll.id);
+      const issued = await reissueHostToken(app, roll.id, presented.token);
       if (issued === null) return fail(reply, 404, 'ROLL_NOT_FOUND', 'no such roll');
+      // Another replace from the same link won the race: the token this call
+      // presented is already dead, and this call issues nothing.
+      if (issued === 'stale') {
+        return fail(
+          reply,
+          409,
+          'HOST_LINK_CHANGED',
+          'the host link was replaced by another request; open the new link',
+        );
+      }
 
       app.sseStreams.closeHostStreams(roll.id);
       if (viaCookie) setHostCookie(reply, issued.hostToken, cookie?.keepSignedIn ?? true);

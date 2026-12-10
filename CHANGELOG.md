@@ -32,12 +32,20 @@ KINO has no published release yet. Changes intended for the first release collec
   stored by 0.6.0 is traded for it once. Replace host link, Remove camera, a
   large photo view for hide and delete, "Updated N s ago" with a 15 s
   re-read, and a ZIP download that streams to disk and resumes a running
-  build. api: a host can replace the host link and revoke a camera's token;
-  Studio can revoke by serial; a revoked camera gets `401
-  INVALID_DEVICE_TOKEN` until it registers again. Export hands the browser a
-  10-minute signed link and reuses a ZIP under 24 h old when nothing changed.
+  build. api: a host can replace the host link (two concurrent replaces: one
+  wins, the other gets `409 HOST_LINK_CHANGED`). A host removes a camera from
+  their roll only, and can allow it again: the camera gets `403
+  DEVICE_NOT_IN_ROLL` on that roll, the roll code does not bring it back, and
+  its token and other rolls are untouched. Only Studio revokes a camera's
+  token, by serial; a revoked camera gets `401 INVALID_DEVICE_TOKEN` until it
+  registers again, and under `first-write-wins` it comes back with no roll
+  memberships and detached from the rolls it created. Export hands the browser
+  a 10-minute signed link, bound to the current host link, and reuses a ZIP
+  under 24 h old when nothing changed; the link key is now derived with
+  HKDF-SHA256, so links issued before this deploy stop working (600 s window).
   A guest asset request needs the roll's access-stamp cookie; a bare asset id
-  gets `403 ACCESS_REVOKED`. Migration 0016 adds `devices.token_revoked_at`.
+  gets `403 ACCESS_REVOKED`. Migration 0016 adds `devices.token_revoked_at`;
+  migration 0017 adds `roll_devices.removed_at`.
   The auth and rate-limit plugins are split into modules. worker: optional
   `ROLL_RETENTION_DAYS` moves the photos of a closed roll to the trash after
   N days (off by default); the unused recap, AI-enhance and contact-sheet
@@ -56,7 +64,9 @@ KINO has no published release yet. Changes intended for the first release collec
   again. Pages read the device store through `useDeviceFields`. The
   spec-audit sweep is six test files (81 s to 44 s, same 60 tests). Twin: a
   built Twin registers with Roll using a provisioning token typed at
-  runtime, held in memory and sent only over https or to localhost.
+  runtime, held in memory and sent only over https or to localhost; its
+  device token goes only to the origin that issued it, and a request to
+  another SERVER origin drops the token and registers again.
   test-fixtures: MockKinoDevice is split into `src/mock/` modules (4378 to
   957 lines, no behaviour change); `PROFILE_FOR_VERSION` resolves by range,
   so a patch firmware bump needs no new row. Repo: ESLint (typescript-eslint

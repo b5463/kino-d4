@@ -52,6 +52,22 @@ function paramOf(request: FastifyRequest, name: string): string {
   return typeof value === 'string' ? value : '';
 }
 
+/**
+ * The roll's current host-token hash, which a signed download link is bound
+ * to. Read here rather than carried on `request.roll`, which by design never
+ * holds it (`PublicRollRow`).
+ */
+async function hostGeneration(app: FastifyInstance, rollId: string): Promise<string> {
+  const [row] = await app.db
+    .select({ hostTokenHash: rolls.hostTokenHash })
+    .from(rolls)
+    .where(eq(rolls.id, rollId))
+    .limit(1);
+  // The roll was resolved by the preHandler a moment ago; a roll deleted in
+  // between gets a link that verifies against nothing.
+  return row?.hostTokenHash ?? '';
+}
+
 /** `fresh: true` builds a new ZIP even when a finished one still fits the roll. */
 const startBody = z.object({ fresh: z.boolean().optional() }).strict();
 
@@ -94,7 +110,13 @@ async function exportView(
 
   view.url =
     app.config.OBJECT_DELIVERY === 'proxy'
-      ? signedExportContentUrl(app.config.COOKIE_SECRET, app.config.PUBLIC_BASE_URL, roll.id, job.id)
+      ? signedExportContentUrl(
+          app.config.COOKIE_SECRET,
+          app.config.PUBLIC_BASE_URL,
+          roll.id,
+          job.id,
+          await hostGeneration(app, roll.id),
+        )
       : await signExportUrl(
           app.s3,
           app.config.S3_BUCKET,
@@ -128,7 +150,17 @@ export const hostExportRoutes: FastifyPluginAsync = async (app) => {
 
     const rollId = paramOf(request, 'rollId');
     const jobId = paramOf(request, 'jobId');
-    if (!exportLinkValid(app.config.COOKIE_SECRET, rollId, jobId, expires, signature)) {
+    const [row] = await app.db
+      .select({ ...publicRollColumns, hostTokenHash: rolls.hostTokenHash })
+      .from(rolls)
+      .where(eq(rolls.id, rollId))
+      .limit(1);
+    // The signature covers the roll's current host-token hash, so a link made
+    // before the host link was replaced fails here like an expired one.
+    if (
+      row === undefined ||
+      !exportLinkValid(app.config.COOKIE_SECRET, rollId, jobId, expires, signature, row.hostTokenHash)
+    ) {
       return fail(
         reply,
         403,
@@ -136,12 +168,7 @@ export const hostExportRoutes: FastifyPluginAsync = async (app) => {
         'this download link has expired; press Download ZIP again',
       );
     }
-    const [roll] = await app.db
-      .select(publicRollColumns)
-      .from(rolls)
-      .where(eq(rolls.id, rollId))
-      .limit(1);
-    if (roll === undefined) return fail(reply, 404, 'ROLL_NOT_FOUND', 'no such roll');
+    const { hostTokenHash: _generation, ...roll } = row;
     request.roll = roll;
     return undefined;
   };

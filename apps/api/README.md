@@ -333,7 +333,9 @@ script on the origin could read it.
   up to 30 days; the cookie is unreadable to script, which is the attack the
   move closes.
 - **Replacing the link** (`reissueHostToken`, `rolls/rolls.ts`) swaps the hash
-  under a row lock, writes `roll.host-link-reissued` to `audit_events` with no
+  with one conditional UPDATE (`WHERE host_token_hash = <hash of the presented
+  token>`): of two concurrent replaces from one link, one wins and the other
+  answers `409 HOST_LINK_CHANGED` and gets no token. It writes `roll.host-link-reissued` to `audit_events` with no
   token and no hash, ends the roll's open host event streams, and moves the
   caller's own cookie to the new token. Any host of the roll can do it; there
   is no second factor to recover a roll whose only host link is lost and whose
@@ -383,28 +385,52 @@ token hash and PIN hash. Two diagnostic routes (`/context`) do exactly that
 careless thing, and their tests assert no hash comes back — so reattaching one
 fails the suite instead of shipping.
 
-### Revoking a camera (`devices.token_revoked_at`)
+### Removing a camera from a roll (`roll_devices.removed_at`)
 
 | Route | Auth | Notes |
 | --- | --- | --- |
-| `POST /api/host/rolls/:rollId/cameras/:deviceId/revoke` | host | the dashboard payload; `404 CAMERA_NOT_ON_ROLL` |
+| `POST /api/host/rolls/:rollId/cameras/:deviceId/remove` | host | the dashboard payload; `404 CAMERA_NOT_ON_ROLL` |
+| `POST /api/host/rolls/:rollId/cameras/:deviceId/allow` | host | the dashboard payload; `404 CAMERA_NOT_ON_ROLL` |
+
+Per roll, and only per roll (migration `0017`, one nullable column). Removal
+sets `roll_devices.removed_at`; a camera that created the roll and has no row
+yet gets one. While it is set, `requireDeviceRoll` (heartbeat, capture create),
+`requireCapture`/`requireUpload` and `POST /api/device/rolls/join` answer
+`403 DEVICE_NOT_IN_ROLL` for that roll, and `GET /api/device/rolls/current`
+leaves it out. `403 DEVICE_NOT_IN_ROLL` is what the camera's queue halts on
+(`rq_classify_response`, `firmware/p4/main/roll_queue.c`): it shows Paused and
+does not retry. Removal is sticky: the join code does not clear it; only
+`allow` does. The camera's token and its other rolls are untouched. Each call
+that changes something writes `roll.camera-removed` or `roll.camera-allowed`
+with the device id as `target`; a repeat changes nothing and writes nothing.
+The camera list carries `removed` per camera.
+
+No host route touches `devices.token_revoked_at`. A host of one roll has no
+say over a camera's other rolls.
+
+### Revoking a camera's token (`devices.token_revoked_at`)
+
+| Route | Auth | Notes |
+| --- | --- | --- |
 | `POST /api/studio/devices/revoke` | provisioning token | body `{serial}` → `{deviceId, revoked}`; `404 DEVICE_NOT_FOUND` |
 
-Both set `devices.token_revoked_at` (migration `0016`, one nullable column).
-`requireDevice` then answers `401 INVALID_DEVICE_TOKEN`, which is the answer
-the camera already treats as "register again". The token hash is kept, so a
-revoked row is told apart from an unknown token in the logs and nowhere else.
-`revoked` is `false` on a second call: twice is once.
-
-A device token is not per roll, so a host revoking a camera on their roll stops
-it uploading to **every** roll on the server. That is the intent for a lost
-camera and a cost for a shared one; the host route is limited to cameras that
-created or joined that host's roll, and writes `roll.camera-revoked` with the
-device id as `target`.
+Sets `devices.token_revoked_at` (migration `0016`). `requireDevice` then
+answers `401 INVALID_DEVICE_TOKEN`, which is the answer the camera already
+treats as "register again". The token hash is kept, so a revoked row is told
+apart from an unknown token in the logs and nowhere else. `revoked` is `false`
+on a second call: twice is once. The camera list carries `tokenRevoked`.
 
 Registering the serial again clears the mark and issues a new token. Under
 `DEVICE_REGISTRATION_MODE=first-write-wins` a revoked serial is the one case a
-second registration is accepted.
+second registration is accepted, and the replacement starts with no access:
+in the same transaction its `roll_devices` rows are deleted (rows a host marked
+removed are kept, so the mark holds) and `rolls.created_by_device_id` is set to
+null on the rolls it created. That column is nullable; a detached roll reads as
+web-created, its host link is unchanged, and only the dashboard's "made by"
+serial goes. Without this, revoke-then-register by any holder of the
+provisioning token would inherit the device id and with it every roll the
+camera was on. Audit: `device.reregistered-after-revoke` (no roll) and one
+`roll.camera-access-reset` per roll it lost, actor `studio`.
 
 ### Device registration — read this before exposing it
 
@@ -1338,8 +1364,11 @@ photos.
 The dashboard no longer fetches the ZIP into the page: a full roll does not fit
 in a tab. In proxy delivery the poll route answers
 `/api/host/rolls/:rollId/export/:jobId/content?expires=<unix>&signature=<hex>`.
-The signature is HMAC-SHA256 over roll id, job id and expiry, with a key derived
-from `COOKIE_SECRET` (`signedExportContentUrl`, `exports/exports.ts`). It is
+The signature is HMAC-SHA256 over roll id, job id, expiry and the roll's
+current host-token hash, so replacing the host link kills every link signed
+before it. The key is HKDF-SHA256 of `COOKIE_SECRET` (fixed salt, info
+`kino-export-link-v1`), never a value @fastify/cookie would produce as a cookie
+signature (`signedExportContentUrl`, `exports/exports.ts`). It is
 valid 600 s (`EXPORT_LINK_TTL_SECONDS`), opens that one job and nothing else,
 and a bad or expired one answers `403 EXPORT_LINK_EXPIRED`. The dashboard asks
 for a new link at each click. The request log redacts `signature=`

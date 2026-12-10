@@ -1,4 +1,4 @@
-import { createHmac } from 'node:crypto';
+import { createHmac, hkdfSync } from 'node:crypto';
 import { and, desc, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
 import { GetObjectCommand, HeadObjectCommand, type S3Client } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
@@ -142,16 +142,42 @@ export function exportContentUrl(publicBaseUrl: string, rollId: string, jobId: s
  */
 export const EXPORT_LINK_TTL_SECONDS = 10 * 60;
 
+/**
+ * The export link's own HMAC key, derived from the cookie secret with
+ * HKDF-SHA256 (fixed salt, info `kino-export-link-v1`).
+ *
+ * Not `HMAC(COOKIE_SECRET, "kino-export-link-v1")`: @fastify/cookie signs a
+ * cookie value as `HMAC-SHA256(COOKIE_SECRET, value)`, so that key was exactly
+ * the cookie signature of the string `kino-export-link-v1`, and anyone shown
+ * such a signed cookie would hold the link key. HKDF output is not a value the
+ * cookie signer ever produces. Computed once per secret.
+ */
+const EXPORT_LINK_SALT = Buffer.from('kino-roll-api/export-link/salt/v1');
+let derivedFor: string | undefined;
+let derivedKey: Buffer | undefined;
+function exportLinkKey(secret: string): Buffer {
+  if (derivedFor !== secret || derivedKey === undefined) {
+    derivedKey = Buffer.from(hkdfSync('sha256', secret, EXPORT_LINK_SALT, 'kino-export-link-v1', 32));
+    derivedFor = secret;
+  }
+  return derivedKey;
+}
+
+/**
+ * `hostGeneration` is the roll's current host-token hash. Replacing the host
+ * link changes it, so every download link signed before the replacement stops
+ * verifying: a link copied out of a dead session does not outlive it.
+ */
 function exportLinkSignature(
   secret: string,
   rollId: string,
   jobId: string,
   expires: number,
+  hostGeneration: string,
 ): string {
-  // A key of its own, derived from the cookie secret, so a signature made here
-  // can never be replayed as a signed cookie or the other way round.
-  const key = createHmac('sha256', secret).update('kino-export-link-v1').digest();
-  return createHmac('sha256', key).update(`${rollId}\n${jobId}\n${String(expires)}`).digest('hex');
+  return createHmac('sha256', exportLinkKey(secret))
+    .update(`${rollId}\n${jobId}\n${String(expires)}\n${hostGeneration}`)
+    .digest('hex');
 }
 
 /**
@@ -168,10 +194,11 @@ export function signedExportContentUrl(
   publicBaseUrl: string,
   rollId: string,
   jobId: string,
+  hostGeneration: string,
   now: Date = new Date(),
 ): string {
   const expires = Math.floor(now.getTime() / 1000) + EXPORT_LINK_TTL_SECONDS;
-  const signature = exportLinkSignature(secret, rollId, jobId, expires);
+  const signature = exportLinkSignature(secret, rollId, jobId, expires, hostGeneration);
   return `${exportContentUrl(publicBaseUrl, rollId, jobId)}?expires=${String(expires)}&signature=${signature}`;
 }
 
@@ -182,12 +209,13 @@ export function exportLinkValid(
   jobId: string,
   expires: string,
   signature: string,
+  hostGeneration: string,
   now: Date = new Date(),
 ): boolean {
   if (!/^\d{1,12}$/.test(expires) || !/^[0-9a-f]{64}$/.test(signature)) return false;
   const until = Number(expires);
   if (until * 1000 < now.getTime()) return false;
-  return timingSafeHexEqual(signature, exportLinkSignature(secret, rollId, jobId, until));
+  return timingSafeHexEqual(signature, exportLinkSignature(secret, rollId, jobId, until, hostGeneration));
 }
 
 /** A finished ZIP is offered again for this long before a press builds a new one. */

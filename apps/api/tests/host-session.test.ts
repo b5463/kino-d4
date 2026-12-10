@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { createHmac, hkdfSync, randomBytes } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { eq, inArray } from 'drizzle-orm';
 import { DeleteObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3';
@@ -13,6 +13,7 @@ import {
   signedExportContentUrl,
 } from '../src/exports/exports';
 import { redactSlug } from '../src/logging';
+import { reissueHostToken } from '../src/rolls/rolls';
 import * as schema from '../src/db/schema';
 
 /**
@@ -147,6 +148,16 @@ afterAll(async () => {
     await app.db.delete(schema.rolls).where(inArray(schema.rolls.id, createdRollIds));
   }
   if (createdSerials.length > 0) {
+    // Device-level audit rows (re-registration after a revoke) carry no roll.
+    const deviceIds = (
+      await app.db
+        .select({ id: schema.devices.id })
+        .from(schema.devices)
+        .where(inArray(schema.devices.serial, createdSerials))
+    ).map((row) => row.id);
+    if (deviceIds.length > 0) {
+      await app.db.delete(schema.auditEvents).where(inArray(schema.auditEvents.target, deviceIds));
+    }
     await app.db.delete(schema.devices).where(inArray(schema.devices.serial, createdSerials));
   }
   await Promise.all([app.close(), proxyApp.close(), strictApp.close()]);
@@ -343,6 +354,42 @@ describe('POST /api/host/rolls/:rollId/host-link: replace the host link', () => 
     expect(audit).toEqual([{ action: 'roll.host-link-reissued', target: null }]);
   });
 
+  it('lets one of two concurrent replaces win; the other gets 409 and no token', async () => {
+    const roll = await createRoll();
+    const call = (): Promise<LightMyRequestResponse> =>
+      app.inject({
+        method: 'POST',
+        url: `/api/host/rolls/${roll.rollId}/host-link`,
+        headers: bearer(roll.hostToken),
+      });
+    const results = await Promise.all([call(), call()]);
+    const codes = results.map((res) => res.statusCode).sort();
+    // Either the loser's guard already saw the new hash (403), or it passed the
+    // guard and lost at the conditional update (409). Never two 200s.
+    expect(codes[0]).toBe(200);
+    expect([403, 409]).toContain(codes[1]);
+    const winner = results.find((res) => res.statusCode === 200);
+    const loser = results.find((res) => res.statusCode !== 200);
+    expect(loser?.json<Record<string, unknown>>().hostToken).toBeUndefined();
+    const live = winner?.json<{ hostToken: string }>().hostToken ?? '';
+    const session = await app.inject({ method: 'GET', url: '/api/host/session', headers: bearer(live) });
+    expect(session.statusCode).toBe(200);
+    const audit = await app.db
+      .select({ action: schema.auditEvents.action })
+      .from(schema.auditEvents)
+      .where(eq(schema.auditEvents.rollId, roll.rollId));
+    expect(audit).toHaveLength(1);
+  });
+
+  it('answers 409 when the presented token is no longer the stored one', async () => {
+    const roll = await createRoll();
+    // Swap the hash under a caller that already passed the guard.
+    const issued = await reissueHostToken(app, roll.rollId, roll.hostToken);
+    expect(issued).not.toBe('stale');
+    expect(await reissueHostToken(app, roll.rollId, roll.hostToken)).toBe('stale');
+    expect(await reissueHostToken(app, 'roll_missing', roll.hostToken)).toBeNull();
+  });
+
   it('moves a cookie session to the new token and keeps its lifetime choice', async () => {
     const roll = await createRoll();
     const headers = hostCookie(await signIn(roll, { keepSignedIn: false }));
@@ -390,60 +437,127 @@ describe('POST /api/host/rolls/:rollId/host-link: replace the host link', () => 
   });
 });
 
-describe('removing a camera', () => {
+describe('removing a camera from a roll', () => {
   const current = (device: Device): Promise<LightMyRequestResponse> =>
     app.inject({
       method: 'GET',
       url: '/api/device/rolls/current',
       headers: bearer(device.deviceToken),
     });
-  const revoke = (
+  const heartbeat = (device: Device, roll: Roll): Promise<LightMyRequestResponse> =>
+    app.inject({
+      method: 'POST',
+      url: `/api/device/rolls/${roll.rollId}/heartbeat`,
+      headers: bearer(device.deviceToken),
+      payload: {},
+    });
+  const joinRes = (device: Device, slug: string): Promise<LightMyRequestResponse> =>
+    app.inject({
+      method: 'POST',
+      url: '/api/device/rolls/join',
+      headers: bearer(device.deviceToken),
+      payload: { slug },
+    });
+  const hostCall = (
+    action: 'remove' | 'allow' | 'revoke',
     roll: Roll,
     deviceId: string,
     headers: Record<string, string> = bearer(roll.hostToken),
   ): Promise<LightMyRequestResponse> =>
     app.inject({
       method: 'POST',
-      url: `/api/host/rolls/${roll.rollId}/cameras/${encodeURIComponent(deviceId)}/revoke`,
+      url: `/api/host/rolls/${roll.rollId}/cameras/${encodeURIComponent(deviceId)}/${action}`,
       headers,
     });
+  const remove = (roll: Roll, deviceId: string, headers?: Record<string, string>) =>
+    hostCall('remove', roll, deviceId, headers);
+  const allow = (roll: Roll, deviceId: string, headers?: Record<string, string>) =>
+    hostCall('allow', roll, deviceId, headers);
+  const studioRevoke = (serial: string): Promise<LightMyRequestResponse> =>
+    app.inject({
+      method: 'POST',
+      url: '/api/studio/devices/revoke',
+      headers: bearer(config.PROVISIONING_TOKEN),
+      payload: { serial },
+    });
+  const rollAudit = (roll: Roll) =>
+    app.db
+      .select({ action: schema.auditEvents.action, target: schema.auditEvents.target })
+      .from(schema.auditEvents)
+      .where(eq(schema.auditEvents.rollId, roll.rollId))
+      .orderBy(schema.auditEvents.at);
 
-  it('lists the camera, revokes its token for the host, and the camera gets 401', async () => {
-    const roll = await createRoll();
+  it('removes the camera from this roll only; the host of roll A cannot stop it on roll B', async () => {
+    const rollA = await createRoll();
+    const rollB = await createRoll();
     const serial = `KD4-HS-${RUN}-CAM`;
     const device = (await register(serial)).json<Device>();
-    await join(device, roll.slug);
-    expect((await current(device)).statusCode).toBe(200);
+    await join(device, rollA.slug);
+    await join(device, rollB.slug);
 
     const before = await app.inject({
       method: 'GET',
-      url: `/api/host/rolls/${roll.rollId}`,
-      headers: bearer(roll.hostToken),
+      url: `/api/host/rolls/${rollA.rollId}`,
+      headers: bearer(rollA.hostToken),
     });
     expect(before.json<{ cameras: unknown[] }>().cameras).toEqual([
-      expect.objectContaining({ deviceId: device.deviceId, serial, tokenRevoked: false }),
+      expect.objectContaining({ deviceId: device.deviceId, serial, removed: false, tokenRevoked: false }),
     ]);
 
-    const res = await revoke(roll, device.deviceId);
+    const res = await remove(rollA, device.deviceId);
     expect(res.statusCode).toBe(200);
     expect(res.json<{ cameras: unknown[] }>().cameras).toEqual([
-      expect.objectContaining({ deviceId: device.deviceId, tokenRevoked: true }),
+      expect.objectContaining({ deviceId: device.deviceId, removed: true, tokenRevoked: false }),
     ]);
 
-    const refused = await current(device);
-    expect(refused.statusCode).toBe(401);
-    expect(refused.json()).toMatchObject({ code: 'INVALID_DEVICE_TOKEN' });
+    // Roll A refuses it with the answer the camera's queue halts on.
+    const refused = await heartbeat(device, rollA);
+    expect(refused.statusCode).toBe(403);
+    expect(refused.json()).toMatchObject({ code: 'DEVICE_NOT_IN_ROLL' });
+    // Roll B, and the token, are untouched.
+    expect((await heartbeat(device, rollB)).statusCode).toBe(200);
+    const listed = await current(device);
+    expect(listed.statusCode).toBe(200);
+    expect(listed.json<{ rolls: { rollId: string }[] }>().rolls.map((r) => r.rollId)).toEqual([
+      rollB.rollId,
+    ]);
+    const [row] = await app.db
+      .select({ tokenRevokedAt: schema.devices.tokenRevokedAt })
+      .from(schema.devices)
+      .where(eq(schema.devices.id, device.deviceId));
+    expect(row?.tokenRevokedAt).toBeNull();
 
     // Twice is once: the second call changes nothing and writes no second row.
-    expect((await revoke(roll, device.deviceId)).statusCode).toBe(200);
-    const audit = await app.db
-      .select({ action: schema.auditEvents.action, target: schema.auditEvents.target })
-      .from(schema.auditEvents)
-      .where(eq(schema.auditEvents.rollId, roll.rollId));
-    expect(audit).toEqual([{ action: 'roll.camera-revoked', target: device.deviceId }]);
+    expect((await remove(rollA, device.deviceId)).statusCode).toBe(200);
+    expect(await rollAudit(rollA)).toEqual([
+      { action: 'roll.camera-removed', target: device.deviceId },
+    ]);
+    expect(await rollAudit(rollB)).toEqual([]);
+
+    // Removal is sticky: typing the code again does not bring it back.
+    const roll = rollA;
+    const rejoin = await joinRes(device, roll.slug);
+    expect(rejoin.statusCode).toBe(403);
+    expect(rejoin.json()).toMatchObject({ code: 'DEVICE_NOT_IN_ROLL' });
+    expect((await heartbeat(device, roll)).statusCode).toBe(403);
+
+    const back = await allow(roll, device.deviceId);
+    expect(back.statusCode).toBe(200);
+    expect(back.json<{ cameras: unknown[] }>().cameras).toEqual([
+      expect.objectContaining({ deviceId: device.deviceId, removed: false }),
+    ]);
+    expect((await heartbeat(device, roll)).statusCode).toBe(200);
+    expect((await joinRes(device, roll.slug)).statusCode).toBe(200);
+
+    // Allowing a camera that is not removed changes nothing and is not audited.
+    expect((await allow(roll, device.deviceId)).statusCode).toBe(200);
+    expect(await rollAudit(roll)).toEqual([
+      { action: 'roll.camera-removed', target: device.deviceId },
+      { action: 'roll.camera-allowed', target: device.deviceId },
+    ]);
   });
 
-  it('revokes the camera that created the roll, which has no join row', async () => {
+  it('removes the camera that created the roll, which has no join row', async () => {
     const device = (await register(`KD4-HS-${RUN}-OWN`)).json<Device>();
     const made = await app.inject({
       method: 'POST',
@@ -454,8 +568,16 @@ describe('removing a camera', () => {
     const roll = made.json<Roll>();
     createdRollIds.push(roll.rollId);
 
-    expect((await revoke(roll, device.deviceId)).statusCode).toBe(200);
-    expect((await current(device)).statusCode).toBe(401);
+    expect((await remove(roll, device.deviceId)).statusCode).toBe(200);
+    expect((await heartbeat(device, roll)).statusCode).toBe(403);
+    expect((await joinRes(device, roll.slug)).statusCode).toBe(403);
+    // The token still works; this roll is just no longer its.
+    const listed = await current(device);
+    expect(listed.statusCode).toBe(200);
+    expect(listed.json<{ rolls: unknown[] }>().rolls).toEqual([]);
+
+    expect((await allow(roll, device.deviceId)).statusCode).toBe(200);
+    expect((await heartbeat(device, roll)).statusCode).toBe(200);
   });
 
   it('answers 404 for a camera that is not on the roll, and leaves it working', async () => {
@@ -463,10 +585,17 @@ describe('removing a camera', () => {
     const stranger = (await register(`KD4-HS-${RUN}-OUT`)).json<Device>();
 
     for (const id of [stranger.deviceId, 'dev_nope', 'not-an-id', "dev_x' or 1=1"]) {
-      const res = await revoke(roll, id);
-      expect(res.statusCode, id).toBe(404);
-      expect(res.json()).toMatchObject({ code: 'CAMERA_NOT_ON_ROLL' });
+      for (const call of [remove, allow]) {
+        const res = await call(roll, id);
+        expect(res.statusCode, id).toBe(404);
+        expect(res.json()).toMatchObject({ code: 'CAMERA_NOT_ON_ROLL' });
+      }
     }
+    expect((await current(stranger)).statusCode).toBe(200);
+    // A stranger the host tried to remove can still join with the code.
+    expect((await joinRes(stranger, roll.slug)).statusCode).toBe(200);
+    // And no host route touches the device token: the old revoke is gone.
+    expect((await hostCall('revoke', roll, stranger.deviceId)).statusCode).toBe(404);
     expect((await current(stranger)).statusCode).toBe(200);
   });
 
@@ -476,35 +605,76 @@ describe('removing a camera', () => {
     const device = (await register(`KD4-HS-${RUN}-AUTH`)).json<Device>();
     await join(device, roll.slug);
 
-    expect((await revoke(roll, device.deviceId, {})).statusCode).toBe(401);
-    expect((await revoke(roll, device.deviceId, bearer(other.hostToken))).statusCode).toBe(403);
-    expect((await revoke(roll, device.deviceId, bearer(device.deviceToken))).statusCode).toBe(403);
-    expect((await current(device)).statusCode).toBe(200);
+    for (const call of [remove, allow]) {
+      expect((await call(roll, device.deviceId, {})).statusCode).toBe(401);
+      expect((await call(roll, device.deviceId, bearer(other.hostToken))).statusCode).toBe(403);
+      expect((await call(roll, device.deviceId, bearer(device.deviceToken))).statusCode).toBe(403);
+    }
+    expect((await heartbeat(device, roll)).statusCode).toBe(200);
   });
 
-  it('lets a revoked serial register again where a live one is refused (first-write-wins)', async () => {
-    const roll = await createRoll();
+  it('re-registers a revoked serial with no rolls (first-write-wins)', async () => {
+    const joined = await createRoll();
+    const kept = await createRoll();
     const serial = `KD4-HS-${RUN}-FWW`;
     const first = await register(serial, strictApp);
     expect(first.statusCode).toBe(200);
     const device = first.json<Device>();
-    await join(device, roll.slug);
+    await join(device, joined.slug);
+    await join(device, kept.slug);
+    expect((await remove(kept, device.deviceId)).statusCode).toBe(200);
+    const made = await app.inject({
+      method: 'POST',
+      url: '/api/device/rolls',
+      headers: bearer(device.deviceToken),
+      payload: { title: `Made before revoke ${RUN}` },
+    });
+    const created = made.json<Roll>();
+    createdRollIds.push(created.rollId);
 
     // Live token: production refuses a second registration of the serial.
     expect((await register(serial, strictApp)).statusCode).toBe(409);
     expect((await current(device)).statusCode).toBe(200);
 
-    await revoke(roll, device.deviceId);
+    expect((await studioRevoke(serial)).statusCode).toBe(200);
     expect((await current(device)).statusCode).toBe(401);
 
-    // Revoked: the same call now succeeds, same device id, new token.
+    // Revoked: the same call now succeeds, same device id, new token...
     const back = await register(serial, strictApp);
     expect(back.statusCode).toBe(200);
     const again = back.json<Device>();
     expect(again.deviceId).toBe(device.deviceId);
     expect(again.deviceToken).not.toBe(device.deviceToken);
     expect((await current(device)).statusCode).toBe(401);
-    expect((await current(again)).statusCode).toBe(200);
+
+    // ...and none of the old access comes with it.
+    const listed = await current(again);
+    expect(listed.statusCode).toBe(200);
+    expect(listed.json<{ rolls: unknown[] }>().rolls).toEqual([]);
+    for (const roll of [joined, kept, created]) {
+      expect((await heartbeat(again, roll)).statusCode, roll.rollId).toBe(403);
+    }
+    const [createdRow] = await app.db
+      .select({ createdBy: schema.rolls.createdByDeviceId })
+      .from(schema.rolls)
+      .where(eq(schema.rolls.id, created.rollId));
+    expect(createdRow?.createdBy).toBeNull();
+    expect(await rollAudit(joined)).toEqual([
+      { action: 'roll.camera-access-reset', target: device.deviceId },
+    ]);
+    expect(await rollAudit(created)).toEqual([
+      { action: 'roll.camera-access-reset', target: device.deviceId },
+    ]);
+    const deviceAudit = await app.db
+      .select({ action: schema.auditEvents.action })
+      .from(schema.auditEvents)
+      .where(eq(schema.auditEvents.target, device.deviceId));
+    expect(deviceAudit.map((row) => row.action)).toContain('device.reregistered-after-revoke');
+
+    // The host's removal on `kept` survives the reset: the code does not undo it.
+    expect((await joinRes(again, kept.slug)).statusCode).toBe(403);
+    // A roll it was simply on takes it back with the code, like any camera.
+    expect((await joinRes(again, joined.slug)).statusCode).toBe(200);
 
     // And it is live again, so the next registration is refused again.
     expect((await register(serial, strictApp)).statusCode).toBe(409);
@@ -716,26 +886,71 @@ describe('roll export: resume, reuse, and a link the browser can follow', () => 
     await finish(other, otherJob);
     await refused(`/api/host/rolls/${other.rollId}/export/${otherJob}/content${link.search}`);
     await refused(`/api/host/rolls/${roll.rollId}/export/${otherJob}/content${link.search}`);
+
+    // Replacing the host link kills every download link signed before it.
+    const replaced = await app.inject({
+      method: 'POST',
+      url: `/api/host/rolls/${roll.rollId}/host-link`,
+      headers: bearer(roll.hostToken),
+    });
+    expect(replaced.statusCode).toBe(200);
+    await refused(`${link.pathname}${link.search}`);
+    // A link the new host token asks for works.
+    const repoll = await proxyApp.inject({
+      method: 'GET',
+      url: `/api/host/rolls/${roll.rollId}/export/${jobId}`,
+      headers: bearer(replaced.json<{ hostToken: string }>().hostToken),
+    });
+    const relink = new URL(repoll.json<{ url: string }>().url);
+    caller += 1;
+    const again = await proxyApp.inject({
+      method: 'GET',
+      url: `${relink.pathname}${relink.search}`,
+      remoteAddress: `203.0.113.${String(caller)}`,
+    });
+    expect(again.statusCode).toBe(200);
   });
 
   it('refuses a signed link once its ten minutes are up', () => {
     const secret = config.COOKIE_SECRET;
     const made = new Date('2026-12-09T12:00:00Z');
     const link = new URL(
-      signedExportContentUrl(secret, 'https://roll.example', 'roll_a', 'exp_b', made),
+      signedExportContentUrl(secret, 'https://roll.example', 'roll_a', 'exp_b', 'gen_1', made),
     );
     const expires = link.searchParams.get('expires') ?? '';
     const signature = link.searchParams.get('signature') ?? '';
     expect(Number(expires)).toBe(made.getTime() / 1000 + EXPORT_LINK_TTL_SECONDS);
 
     const at = (seconds: number): Date => new Date(made.getTime() + seconds * 1000);
-    const valid = (when: Date, key = secret): boolean =>
-      exportLinkValid(key, 'roll_a', 'exp_b', expires, signature, when);
+    const valid = (when: Date, key = secret, generation = 'gen_1'): boolean =>
+      exportLinkValid(key, 'roll_a', 'exp_b', expires, signature, generation, when);
     expect(valid(at(0))).toBe(true);
     expect(valid(at(EXPORT_LINK_TTL_SECONDS))).toBe(true);
     expect(valid(at(EXPORT_LINK_TTL_SECONDS + 1))).toBe(false);
     // Another deployment's secret signs nothing here.
     expect(valid(at(0), `${secret}-other`)).toBe(false);
+    // A host link replaced since the link was made: another generation.
+    expect(valid(at(0), secret, 'gen_2')).toBe(false);
+  });
+
+  it('signs with an HKDF key, not the cookie signature of a fixed string', () => {
+    const secret = config.COOKIE_SECRET;
+    const made = new Date('2026-12-09T12:00:00Z');
+    const expires = String(made.getTime() / 1000 + EXPORT_LINK_TTL_SECONDS);
+    // The old key: HMAC(COOKIE_SECRET, "kino-export-link-v1"), which is what
+    // @fastify/cookie would produce when signing that string as a cookie value.
+    const cookieKey = createHmac('sha256', secret).update('kino-export-link-v1').digest();
+    const old = createHmac('sha256', cookieKey)
+      .update(`roll_a\nexp_b\n${expires}\ngen_1`)
+      .digest('hex');
+    expect(exportLinkValid(secret, 'roll_a', 'exp_b', expires, old, 'gen_1', made)).toBe(false);
+    const key = Buffer.from(
+      hkdfSync('sha256', secret, 'kino-roll-api/export-link/salt/v1', 'kino-export-link-v1', 32),
+    );
+    const derived = createHmac('sha256', key)
+      .update(`roll_a\nexp_b\n${expires}\ngen_1`)
+      .digest('hex');
+    expect(exportLinkValid(secret, 'roll_a', 'exp_b', expires, derived, 'gen_1', made)).toBe(true);
   });
 
   it('keeps the signature out of the request log', () => {

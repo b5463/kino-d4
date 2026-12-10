@@ -125,6 +125,11 @@ export function HostDashboard({
     setRoll(await api.removeCamera(roll.rollId, deviceId));
   };
 
+  const allowCamera = async (deviceId: string): Promise<void> => {
+    if (roll === null) return;
+    setRoll(await api.allowCamera(roll.rollId, deviceId));
+  };
+
   if (fatal !== null) {
     return (
       <main className="roll-shell roll-shell--narrow">
@@ -276,6 +281,7 @@ export function HostDashboard({
               now={now}
               busy={busy}
               onRemove={(camera) => removeCamera(camera.deviceId)}
+              onAllow={(camera) => allowCamera(camera.deviceId)}
             />
           ) : null}
 

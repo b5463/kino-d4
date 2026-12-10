@@ -113,6 +113,13 @@
       "when": 1796855939204,
       "tag": "0016_device_token_revoked",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796930049793,
+      "tag": "0017_roll_device_removed",
+      "breakpoints": true
     }
   ]
 }

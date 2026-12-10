@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Panel, StatusLamp, type StatusLampState } from '@kino/design-system';
+import { Button, Panel, StatusLamp, type StatusLampState } from '@kino/design-system';
 import type { HostCameraView } from '../../api/hostClient';
 import { Confirm } from './Confirm';
 
@@ -47,7 +47,8 @@ export type CameraWord =
   | 'KINO NOT ANSWERING'
   | 'UPLOAD PAUSED'
   | 'NOT REPORTING'
-  | 'REMOVED';
+  | 'REMOVED'
+  | 'STOPPED';
 
 export interface CameraReport {
   word: CameraWord;
@@ -89,15 +90,28 @@ export function cameraReport(camera: HostCameraView, now: number = Date.now()): 
   const silent = camera.pending === null && camera.uploading === null;
   const queue = silent ? '' : waiting + inFlight === 0 ? 'All uploaded' : `${String(waiting)} waiting to upload`;
 
-  // The host or the operator removed it. Nothing it last said matters: the
-  // server refuses its credential until it is registered again.
-  if (camera.tokenRevoked === true) {
+  // The host removed it from this roll. Nothing it last said matters: the
+  // server refuses it on this roll until the host allows it again.
+  if (camera.removed === true) {
     return {
       word: 'REMOVED',
       lamp: 'off',
       queue: '',
       line2: '',
-      note: 'Removed from this server. It cannot upload. Photos on its card stay there. To use it again, set Roll up on it again in KINO Studio.',
+      note: 'Removed from this roll. It cannot upload to this roll. Other rolls it is on are not affected. Photos on its card stay there. The roll code does not bring it back; press Allow camera again.',
+      seen: camera.lastSeenAt === null ? 'never' : relativeTime(camera.lastSeenAt, now),
+      alarm: false,
+    };
+  }
+
+  // The operator stopped it in KINO Studio. A host cannot undo that.
+  if (camera.tokenRevoked === true) {
+    return {
+      word: 'STOPPED',
+      lamp: 'off',
+      queue: '',
+      line2: '',
+      note: 'Stopped on this server in KINO Studio. It cannot upload to any roll. Photos on its card stay there. To use it again, set Roll up on it again in KINO Studio.',
       seen: camera.lastSeenAt === null ? 'never' : relativeTime(camera.lastSeenAt, now),
       alarm: false,
     };
@@ -230,7 +244,13 @@ const ALARM_SEVERITY: Record<CameraWord, number> = {
   'NOT REPORTING': 3,
   ONLINE: 4,
   REMOVED: 5,
+  STOPPED: 5,
 };
+
+/** Removed from this roll, or stopped in Studio: either way it uploads nothing here. */
+function isOut(camera: HostCameraView): boolean {
+  return camera.removed === true || camera.tokenRevoked === true;
+}
 
 export function worstCamera(
   cameras: HostCameraView[],
@@ -247,7 +267,7 @@ export function worstCamera(
     const alarm = report.alarm ? ALARM_SEVERITY[report.word] : Number.POSITIVE_INFINITY;
     // A removed camera never speaks for the roll while another one is on it.
     const seen =
-      camera.lastSeenAt === null || camera.tokenRevoked === true
+      camera.lastSeenAt === null || isOut(camera)
         ? Number.NEGATIVE_INFINITY
         : new Date(camera.lastSeenAt).getTime();
 
@@ -265,17 +285,31 @@ function CameraRow({
   now,
   busy,
   onRemove,
+  onAllow,
 }: {
   camera: HostCameraView;
   now: number;
   busy: boolean;
   onRemove?: (camera: HostCameraView) => Promise<void>;
+  onAllow?: (camera: HostCameraView) => Promise<void>;
 }) {
   const report = cameraReport(camera, now);
   const failed = camera.failed ?? 0;
   const [asking, setAsking] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [error, setError] = useState('');
+  const allow = (): void => {
+    if (onAllow === undefined) return;
+    setRemoving(true);
+    setError('');
+    onAllow(camera)
+      .catch((caught: unknown) =>
+        setError(
+          `The camera is still removed from this roll. Try again. (${caught instanceof Error ? caught.message : String(caught)})`,
+        ),
+      )
+      .finally(() => setRemoving(false));
+  };
   return (
     <li className="host-camera" data-word={report.word}>
       <div className="host-camera-head">
@@ -287,7 +321,7 @@ function CameraRow({
           bar a screen below carries a "Failed to process" count from the
           captures table, and the two are different numbers about different
           things — see `stuckItems`. */}
-      {failed > 0 && camera.tokenRevoked !== true ? (
+      {failed > 0 && !isOut(camera) ? (
         <div className="host-camera-failed">
           {String(failed)} {failed === 1 ? 'photo' : 'photos'} did not upload. Safe on the
           camera&#39;s card.
@@ -298,20 +332,28 @@ function CameraRow({
         Last status {report.seen}
         {camera.firmware === null ? '' : ` · firmware ${camera.firmware}`}
       </div>
-      {onRemove === undefined || camera.tokenRevoked === true ? null : (
+      {camera.removed === true && onAllow !== undefined ? (
+        <div className="host-camera-remove">
+          <Button size="sm" disabled={busy || removing} onClick={allow}>
+            Allow camera again
+          </Button>
+          {error === '' ? null : <p className="roll-alert" role="alert">{error}</p>}
+        </div>
+      ) : null}
+      {onRemove === undefined || isOut(camera) ? null : (
         <div className="host-camera-remove">
           <Confirm
             open={asking}
-            title={`Remove camera ${camera.serial}`}
+            title={`Remove camera ${camera.serial} from this roll`}
             body={
               <>
-                Remove {camera.serial}? It stops uploading at once, to every roll on this server.
-                Photos already here stay. Photos still on the camera stay on its card. Use this
-                for a camera that is lost, or is not yours. To use it again, set Roll up on it
-                again in KINO Studio.
+                Remove {camera.serial} from this roll? It stops uploading to this roll at once.
+                Other rolls it is on are not affected. Photos already here stay. Photos still on
+                the camera stay on its card. The roll code does not bring it back; to let it
+                upload here again, press Allow camera again.
               </>
             }
-            confirmLabel="Remove the camera"
+            confirmLabel="Remove from this roll"
             openLabel="Remove camera…"
             size="sm"
             busy={busy || removing}
@@ -342,12 +384,15 @@ export function CameraPanel({
   now = Date.now(),
   busy = false,
   onRemove,
+  onAllow,
 }: {
   cameras: HostCameraView[] | undefined;
   now?: number;
   busy?: boolean;
-  /** Revokes the camera's credential. Absent: the list is read-only. */
+  /** Removes the camera from this roll only. Absent: the list is read-only. */
   onRemove?: (camera: HostCameraView) => Promise<void>;
+  /** Lets a camera removed from this roll upload to it again. */
+  onAllow?: (camera: HostCameraView) => Promise<void>;
 }) {
   return (
     <Panel title={cameras !== undefined && cameras.length > 1 ? 'Cameras' : 'Camera'}>
@@ -361,7 +406,14 @@ export function CameraPanel({
       ) : (
         <ul className="host-cameras">
           {cameras.map((camera) => (
-            <CameraRow key={camera.deviceId} camera={camera} now={now} busy={busy} onRemove={onRemove} />
+            <CameraRow
+              key={camera.deviceId}
+              camera={camera}
+              now={now}
+              busy={busy}
+              onRemove={onRemove}
+              onAllow={onAllow}
+            />
           ))}
         </ul>
       )}

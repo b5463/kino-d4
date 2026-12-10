@@ -106,6 +106,7 @@ function fakeApi(overrides: Partial<HostApi> = {}): HostApi {
     regenerateSlug: vi.fn(),
     replaceHostLink: vi.fn().mockResolvedValue({ hostToken: 'hrt_new', hostUrl: 'https://roll.test/host#token=hrt_new' }),
     removeCamera: vi.fn().mockResolvedValue(roll),
+    allowCamera: vi.fn().mockResolvedValue(roll),
     startExport: vi.fn(),
     latestExport: vi.fn().mockResolvedValue(null),
     getExport: vi.fn(),
@@ -277,6 +278,7 @@ describe('the host token never stays in the browser', () => {
     await api.setKeepSignedIn(true);
     await api.replaceHostLink('roll_1');
     await api.removeCamera('roll_1', 'dev_1');
+    await api.allowCamera('roll_1', 'dev_1');
     await api.startExport('roll_1', true);
     await api.startExport('roll_1');
     await api.assetBlob('asset_1');
@@ -292,13 +294,14 @@ describe('the host token never stays in the browser', () => {
       'POST /api/host/captures/cap_1/hide',
       'POST /api/host/session',
       'POST /api/host/rolls/roll_1/host-link',
-      'POST /api/host/rolls/roll_1/cameras/dev_1/revoke',
+      'POST /api/host/rolls/roll_1/cameras/dev_1/remove',
+      'POST /api/host/rolls/roll_1/cameras/dev_1/allow',
       'POST /api/host/rolls/roll_1/export',
       'POST /api/host/rolls/roll_1/export',
       'GET /api/assets/asset_1/content',
     ]);
-    expect(JSON.parse(String(calls[6]?.init.body))).toEqual({ fresh: true });
-    expect(calls[7]?.init.body).toBeUndefined();
+    expect(JSON.parse(String(calls[7]?.init.body))).toEqual({ fresh: true });
+    expect(calls[8]?.init.body).toBeUndefined();
   });
 
   it('reads "not signed in" as an answer, and a dead server as an error', async () => {
@@ -554,37 +557,53 @@ describe('host dashboard: link, cameras, large view, age', () => {
     expect(container.textContent).toContain('The old one still works');
   });
 
-  it('lists one camera with a Remove button, asks first, and shows it removed', async () => {
+  it('removes a camera from this roll, asks first, and allows it again', async () => {
     const withCamera = { ...roll, cameras: [camera] };
-    const removed = { ...roll, cameras: [{ ...camera, tokenRevoked: true }] };
+    const removed = { ...roll, cameras: [{ ...camera, removed: true }] };
     const removeCamera = vi.fn().mockResolvedValue(removed);
+    const allowCamera = vi.fn().mockResolvedValue(withCamera);
     await dashboard(
       fakeApi({
         resolveSession: vi.fn().mockResolvedValue(withCamera),
         getRoll: vi.fn().mockResolvedValue(withCamera),
         removeCamera,
+        allowCamera,
       }),
     );
     await waitFor(() => button('Remove camera…') !== undefined, 'the camera list');
 
     await act(async () => button('Remove camera…')?.click());
     expect(removeCamera).not.toHaveBeenCalled();
-    expect(container.querySelector('.host-confirm')?.textContent).toContain('It stops uploading at once');
+    const confirm = container.querySelector('.host-confirm')?.textContent;
+    expect(confirm).toContain('from this roll');
+    expect(confirm).toContain('Other rolls it is on are not affected');
 
-    await act(async () => button('Remove the camera')?.click());
+    await act(async () => button('Remove from this roll')?.click());
     await waitFor(() => container.querySelector('.host-camera[data-word="REMOVED"]') !== null, 'the removed row');
     expect(removeCamera).toHaveBeenCalledWith('roll_1', 'dev_1');
-    expect(container.querySelector('.host-camera')?.textContent).toContain('set Roll up on it again in KINO Studio');
-    // Nothing left to press on a camera that is already out.
+    expect(container.querySelector('.host-camera')?.textContent).toContain('Removed from this roll');
+    // Removed already: the only thing to press is the way back.
     expect(button('Remove camera…')).toBeUndefined();
+
+    await act(async () => button('Allow camera again')?.click());
+    await waitFor(() => container.querySelector('.host-camera[data-word="REMOVED"]') === null, 'the allowed row');
+    expect(allowCamera).toHaveBeenCalledWith('roll_1', 'dev_1');
+    expect(button('Remove camera…')).toBeDefined();
+  });
+
+  it('calls a camera the operator stopped in Studio STOPPED, not REMOVED', () => {
+    const stopped = { ...camera, tokenRevoked: true };
+    expect(cameraReport(stopped).word).toBe('STOPPED');
+    expect(cameraReport(stopped).note).toContain('KINO Studio');
   });
 
   it('never lets a removed camera speak for the roll', () => {
-    const gone = { ...camera, deviceId: 'dev_gone', tokenRevoked: true };
+    const gone = { ...camera, deviceId: 'dev_gone', removed: true };
+    const stopped = { ...camera, deviceId: 'dev_stopped', tokenRevoked: true };
     const working = { ...camera, deviceId: 'dev_live', lastSeenAt: new Date(Date.now() - 30_000).toISOString() };
     expect(cameraReport(gone).word).toBe('REMOVED');
     expect(cameraReport(gone).alarm).toBe(false);
-    expect(worstCamera([gone, working])?.deviceId).toBe('dev_live');
+    expect(worstCamera([gone, stopped, working])?.deviceId).toBe('dev_live');
   });
 
   it('opens a photo large, moderates it there, and steps to the next', async () => {

@@ -65,7 +65,11 @@ export function requireDeviceRollGuard(app: FastifyInstance) {
       }
 
       const [row] = await app.db
-        .select({ ...publicRollColumns, joinedBy: rollDevices.deviceId })
+        .select({
+          ...publicRollColumns,
+          joinedBy: rollDevices.deviceId,
+          removedAt: rollDevices.removedAt,
+        })
         .from(rolls)
         .leftJoin(
           rollDevices,
@@ -78,11 +82,15 @@ export function requireDeviceRollGuard(app: FastifyInstance) {
         return fail(reply, 404, 'ROLL_NOT_FOUND', 'no such roll');
       }
 
-      const { joinedBy, ...roll } = row;
+      const { joinedBy, removedAt, ...roll } = row;
 
       // "Operate on assigned/open Rolls" (03 §17): the device either created
-      // the roll or has a `roll_devices` join row. Nothing else counts.
-      if (roll.createdByDeviceId !== device.id && joinedBy === null) {
+      // the roll or has a `roll_devices` join row. Nothing else counts. A
+      // camera the host removed from this roll gets the same answer: 403
+      // DEVICE_NOT_IN_ROLL is what the camera's upload queue halts on
+      // (`rq_classify_response`, firmware/p4/main/roll_queue.c) instead of
+      // retrying, and the roll's creator is not exempt.
+      if ((roll.createdByDeviceId !== device.id && joinedBy === null) || removedAt !== null) {
         return fail(reply, 403, 'DEVICE_NOT_IN_ROLL', 'this device is not part of that roll');
       }
 

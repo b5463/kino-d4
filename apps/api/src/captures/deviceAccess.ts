@@ -30,7 +30,14 @@ export function pathParam(request: FastifyRequest, name: string): string | null 
  * by *capture* and *upload* id, so the roll is something they discover rather
  * than something the path names.
  */
-function deviceMayOperate(roll: PublicRollRow, joinedBy: string | null, deviceId: string): boolean {
+function deviceMayOperate(
+  roll: PublicRollRow,
+  joinedBy: string | null,
+  removedAt: Date | null,
+  deviceId: string,
+): boolean {
+  // Removed by the host from this roll: refused, creator or not.
+  if (removedAt !== null) return false;
   return roll.createdByDeviceId === deviceId || joinedBy !== null;
 }
 
@@ -56,7 +63,12 @@ export async function requireCapture(
 
   const deviceId = deviceOf(request).id;
   const [row] = await app.db
-    .select({ capture: captures, roll: publicRollColumns, joinedBy: rollDevices.deviceId })
+    .select({
+      capture: captures,
+      roll: publicRollColumns,
+      joinedBy: rollDevices.deviceId,
+      removedAt: rollDevices.removedAt,
+    })
     .from(captures)
     .innerJoin(rolls, eq(rolls.id, captures.rollId))
     .leftJoin(
@@ -70,7 +82,7 @@ export async function requireCapture(
     void fail(reply, 404, 'CAPTURE_NOT_FOUND', 'no such capture');
     return null;
   }
-  if (!deviceMayOperate(row.roll, row.joinedBy, deviceId)) {
+  if (!deviceMayOperate(row.roll, row.joinedBy, row.removedAt, deviceId)) {
     void fail(reply, 403, 'DEVICE_NOT_IN_ROLL', 'this device is not part of that roll');
     return null;
   }
@@ -104,6 +116,7 @@ export async function requireUpload(
       capture: captures,
       roll: publicRollColumns,
       joinedBy: rollDevices.deviceId,
+      removedAt: rollDevices.removedAt,
     })
     .from(uploadSessions)
     .innerJoin(assets, eq(assets.id, uploadSessions.assetId))
@@ -120,7 +133,7 @@ export async function requireUpload(
     void fail(reply, 404, 'UPLOAD_NOT_FOUND', 'no such upload session');
     return null;
   }
-  if (!deviceMayOperate(row.roll, row.joinedBy, deviceId)) {
+  if (!deviceMayOperate(row.roll, row.joinedBy, row.removedAt, deviceId)) {
     void fail(reply, 403, 'DEVICE_NOT_IN_ROLL', 'this device is not part of that roll');
     return null;
   }

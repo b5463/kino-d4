@@ -15,7 +15,7 @@ Words used here:
 
 Do these at home. None of them can be fixed at the party.
 
-1. **Set the camera up for Roll.** Plug the camera into a computer with a USB-C data cable. Open KINO Studio, press Connect KINO, open Roll, and follow Set up Roll. It asks for the Wi-Fi network and a setup code. The setup code comes from whoever runs your Roll server. This is done once per camera.
+1. **Set the camera up for Roll.** Plug the camera into a computer with a USB-C data cable. Open KINO Studio, press Connect KINO, open Roll, and follow Set up Roll. It asks for the Wi-Fi network and a setup code. The setup code is the `PROVISIONING_TOKEN` of your Roll server, set in that server's environment by you or whoever hosts it. A camera that came set up for Roll skips this. With no Roll server at all, Roll does not work: see [For whoever runs the server](#for-whoever-runs-the-server). This is done once per camera.
 2. **Save the venue's Wi-Fi on the camera.** Use the network you will have at the party. A network that opens a sign-in page in a browser does not work: the camera has no browser.
 3. **Check the site opens.** On your phone, on mobile data, open your Roll site. You should see "Open a roll".
 
@@ -62,7 +62,7 @@ The camera has no keyboard, so this step uses a computer.
 
 Do the same for a second camera. A camera remembers its roll after a restart.
 
-You can also start a roll from Studio instead of from the website. Studio then shows you the host link. Save it the same way.
+You can also start a roll from Studio instead of from the website. Studio's Roll page then has two buttons: **Copy guest link** for guests and **Copy host link** for you. Only the computer that started the roll has **Copy host link**. Press it and save the link the same way.
 
 **If it goes wrong**
 
@@ -109,21 +109,23 @@ A line above them says how old the numbers are, for example "Updated 12 s ago". 
 | **Online**, "All uploaded, 12s ago." | Everything is on the server. | Nothing. |
 | **Offline**, "3 waiting, saved on the camera." | The camera has no Wi-Fi. The photos are safe on its card. | Move closer to the Wi-Fi, or wait. They upload when Wi-Fi returns. |
 | **KINO not answering** | Wi-Fi works. The server does not answer. | Keep shooting. Tell whoever runs the server. Photos upload when it is back. |
-| **Paused**, "Check the roll in Studio." | The server refused this camera. Waiting does not fix it. | Keep shooting; photos stay on the card. After the party, set Roll up on the camera again in Studio (section 1, step 1). |
+| **Paused**, "Check the roll in Studio." | The server refused this camera. Waiting does not fix it. | Keep shooting; photos stay on the card. If the dashboard shows the camera REMOVED, press **Allow camera again**. Otherwise, after the party, set Roll up on the camera again in Studio (section 1, step 1). |
 | "Counting the card." | The camera has just started and is still counting. | Wait a few seconds. |
 
 The dashboard shows the same camera states in capitals (ONLINE, OFFLINE, KINO NOT ANSWERING, UPLOAD PAUSED).
 
 **A photo is never lost because of the network.** Every photo is saved on the camera's card first. Uploads can be late. They do not go missing.
 
-### Remove a camera
+### Remove a camera from this roll
 
-Use this for a camera that is lost, stolen, or not yours.
+Use this for a camera that is not yours, or should not upload to this roll.
 
 1. Dashboard, **Roll setup**, **Camera**.
-2. Press **Remove camera…** next to it, then **Remove the camera**.
+2. Press **Remove camera…** next to it, then **Remove from this roll**.
 
-The camera stops uploading at once, to every roll on this server. Photos already uploaded stay. Photos still on the camera stay on its card. The camera shows **Paused**. To use it again, set Roll up on it again in Studio.
+The camera stops uploading to this roll at once. Other rolls it is on are not affected. Photos already uploaded stay. Photos still on the camera stay on its card. The camera shows **Paused**, and the dashboard shows it as REMOVED. Typing the roll code on the camera again does not bring it back. To let it upload here again, press **Allow camera again** next to it.
+
+A camera that is lost or stolen is stopped on the whole server by whoever runs it: `POST /api/studio/devices/revoke` with the serial. The dashboard then shows it as STOPPED. To use it again, set Roll up on it again in Studio.
 
 ---
 
@@ -211,7 +213,7 @@ Technical detail the host does not need:
 
 - Starting a roll from the website calls `POST /api/host/rolls`. It needs no token and is limited to 6 a minute per address. Registering a camera is what `PROVISIONING_TOKEN` gates; that is the "setup code" in section 1.
 - The host session is an httpOnly cookie set by `POST /api/host/session`. The browser stores no token. See "The host session cookie" in [`apps/api/README.md`](../../apps/api/README.md).
-- Replacing a host link, removing a camera and the retention sweep each write a row to `audit_events`.
+- Replacing a host link, removing a camera from a roll, allowing it again, and the retention sweep each write a row to `audit_events`.
 - `ROLL_RETENTION_DAYS` is read by the worker. Unset, blank or `0` turns it off. See [`infra/README.md`](../../infra/README.md).
 - A host with no link and no session is recovered by hand, against the database. There is no route for it.
 

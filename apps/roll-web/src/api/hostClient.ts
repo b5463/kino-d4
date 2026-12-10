@@ -29,8 +29,10 @@ export interface HostCameraView {
   firmware: string | null;
   /** True halted, false running, null the camera has not said. */
   uploadPaused: boolean | null;
-  /** The host or the operator removed this camera: the server refuses its token. */
+  /** The operator stopped this camera in Studio: the server refuses its token on every roll. */
   tokenRevoked?: boolean;
+  /** The host removed this camera from this roll. Other rolls are unaffected. */
+  removed?: boolean;
 }
 
 /** One export job as the API describes it. `url` only once the ZIP is stored. */
@@ -139,8 +141,10 @@ export interface HostApi {
    * browser's session moves to the new one. The token is in this answer only.
    */
   replaceHostLink(rollId: string): Promise<{ hostToken: string; hostUrl: string }>;
-  /** Revokes one camera's upload credential. Answers the roll as it now is. */
+  /** Removes one camera from this roll only. Answers the roll as it now is. */
   removeCamera(rollId: string, deviceId: string): Promise<HostRollView>;
+  /** Lets a camera removed from this roll upload to it again. Answers the roll as it now is. */
+  allowCamera(rollId: string, deviceId: string): Promise<HostRollView>;
   /**
    * Asks for the ZIP. The server hands back a finished one when nothing on the
    * roll changed since (`reused`), unless `fresh` asks for a new build.
@@ -261,7 +265,9 @@ export function createHostApi(baseUrl = ''): HostApi {
     regenerateSlug: (rollId) => request(`${rollPath(rollId)}/regenerate-slug`, send('POST')),
     replaceHostLink: (rollId) => request(`${rollPath(rollId)}/host-link`, send('POST')),
     removeCamera: (rollId, deviceId) =>
-      request(`${rollPath(rollId)}/cameras/${encodeURIComponent(deviceId)}/revoke`, send('POST')),
+      request(`${rollPath(rollId)}/cameras/${encodeURIComponent(deviceId)}/remove`, send('POST')),
+    allowCamera: (rollId, deviceId) =>
+      request(`${rollPath(rollId)}/cameras/${encodeURIComponent(deviceId)}/allow`, send('POST')),
     startExport: (rollId, fresh = false) =>
       request(`${rollPath(rollId)}/export`, fresh ? send('POST', { fresh: true }) : send('POST')),
     async latestExport(rollId) {

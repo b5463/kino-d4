@@ -6,7 +6,10 @@ import {
   backoffMs,
   captureDocumentFor,
   detachRollBridge,
+  joinRoll,
   mayReceiveProvisioningToken,
+  serverOrigin,
+  setServerUrl,
   provisioningToken,
   resetRollBridgeForTests,
   setProvisioningToken,
@@ -229,5 +232,93 @@ describe('upload queue', () => {
     emit({ t: 'capture', phase: 'committed', id: 42, capId: 'WG000042', kind: 'wiggle', cams: {} });
     await new Promise((done) => setTimeout(done, 50));
     expect(useRollBridge.getState().queued).toBe(0);
+  });
+});
+
+describe('the device token is bound to the origin that issued it', () => {
+  interface Sent {
+    url: string;
+    authorization: string | undefined;
+  }
+
+  /** A Roll API at any origin: each registration mints a token named for it. */
+  function servers(): Sent[] {
+    const sent: Sent[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const headers = (init?.headers ?? {}) as Record<string, string>;
+        sent.push({ url, authorization: headers.authorization });
+        const reply = (body: unknown): Response =>
+          new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
+        if (url.endsWith('/api/studio/devices/register')) {
+          return reply({ deviceId: 'dev_1', deviceToken: `kdt_${new URL(url).host}` });
+        }
+        return reply({ rollId: 'roll_1', title: 'Party', guestUrl: 'https://kino.test/r/AMBER-042' });
+      }),
+    );
+    return sent;
+  }
+
+  beforeEach(() => {
+    const memory = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => memory.get(key) ?? null,
+      setItem: (key: string, value: string) => memory.set(key, value),
+      removeItem: (key: string) => memory.delete(key),
+    });
+  });
+
+  const carried = (sent: Sent[], origin: string): (string | undefined)[] =>
+    sent.filter((s) => s.url.startsWith(origin) && !s.url.endsWith('/register')).map((s) => s.authorization);
+
+  it('names the origin requests go to', () => {
+    expect(serverOrigin('https://roll.example.org/base/', undefined)).toBe('https://roll.example.org');
+    expect(serverOrigin('', 'http://localhost:4400/dev/twin/')).toBe('http://localhost:4400');
+    expect(serverOrigin('not a url', undefined)).toBeNull();
+  });
+
+  it('never sends the token to a server set later; it registers there instead', async () => {
+    const sent = servers();
+    setServerUrl('http://localhost:3000');
+    await joinRoll('AMBER-042');
+    expect(carried(sent, 'http://localhost:3000')).toEqual(['Bearer kdt_localhost:3000']);
+
+    setServerUrl('https://other.example.org');
+    await joinRoll('AMBER-042');
+    // The old token went nowhere but its issuer; the new server got its own.
+    expect(sent.filter((s) => s.authorization === 'Bearer kdt_localhost:3000').every((s) => s.url.startsWith('http://localhost:3000'))).toBe(true);
+    expect(sent.some((s) => s.url === 'https://other.example.org/api/studio/devices/register')).toBe(true);
+    expect(carried(sent, 'https://other.example.org')).toEqual(['Bearer kdt_other.example.org']);
+
+    // Going back does not revive the first token: it was dropped.
+    setServerUrl('http://localhost:3000');
+    await joinRoll('AMBER-042');
+    expect(sent.filter((s) => s.url === 'http://localhost:3000/api/studio/devices/register')).toHaveLength(2);
+    expect(sent.filter((s) => s.authorization === 'Bearer kdt_other.example.org').every((s) => s.url.startsWith('https://other.example.org'))).toBe(true);
+  });
+
+  it('keeps the token across a path change on the same origin, and while SERVER is being typed', async () => {
+    const sent = servers();
+    setServerUrl('http://localhost:3000');
+    await joinRoll('AMBER-042');
+    setServerUrl('http://localhost:30');
+    setServerUrl('http://localhost:3000/');
+    await joinRoll('AMBER-042');
+    expect(sent.filter((s) => s.url.endsWith('/register'))).toHaveLength(1);
+  });
+
+  it('binds a token stored before origins were recorded to the server it lived under', async () => {
+    const sent = servers();
+    useRollBridge.setState({ serverUrl: 'http://localhost:3000' });
+    localStorage.setItem(
+      'kino-twin-roll-bridge',
+      JSON.stringify({ serverUrl: 'http://localhost:3000', deviceId: 'dev_old', deviceToken: 'kdt_old' }),
+    );
+    setServerUrl('https://other.example.org');
+    await joinRoll('AMBER-042');
+    expect(sent.some((s) => s.authorization === 'Bearer kdt_old')).toBe(false);
+    expect(sent[0]?.url).toBe('https://other.example.org/api/studio/devices/register');
   });
 });

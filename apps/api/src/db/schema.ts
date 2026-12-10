@@ -138,6 +138,14 @@ export const rollDevices = pgTable(
       .references(() => devices.id),
     joinedAt: timestamp('joined_at', { withTimezone: true }).notNull().defaultNow(),
     /**
+     * The host removed this camera from THIS roll. While set, the camera is
+     * refused on the roll's device routes and the join code does not bring it
+     * back; only the host's "allow again" clears it. A camera that created the
+     * roll has no row until it is removed or sends a heartbeat, so removal
+     * writes one.
+     */
+    removedAt: timestamp('removed_at', { withTimezone: true }),
+    /**
      * The camera's last heartbeat (`POST /api/device/rolls/:rollId/heartbeat`),
      * and the queue depth it reported with it.
      *

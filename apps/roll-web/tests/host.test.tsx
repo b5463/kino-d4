@@ -91,6 +91,7 @@ function fakeApi(overrides: Partial<HostApi> = {}): HostApi {
     setKeepSignedIn: vi.fn().mockResolvedValue(roll),
     replaceHostLink: vi.fn().mockResolvedValue({ hostToken: 'hrt_new', hostUrl: 'https://roll.test/host#token=hrt_new' }),
     removeCamera: vi.fn().mockResolvedValue(roll),
+    allowCamera: vi.fn().mockResolvedValue(roll),
     startExport: vi.fn(),
     latestExport: vi.fn().mockResolvedValue(null),
     getExport: vi.fn(),

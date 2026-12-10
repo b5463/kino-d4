@@ -61,6 +61,12 @@ interface Persisted {
   serial?: string;
   deviceId?: string;
   deviceToken?: string;
+  /**
+   * The origin of the server that issued `deviceToken`. The token is sent to
+   * that origin and no other: the same rule as the camera
+   * (`roll_http_credential_allowed`, firmware/p4/main/roll_http.c).
+   */
+  credentialOrigin?: string;
   roll?: RollAssociation | null;
 }
 
@@ -239,12 +245,64 @@ export function mayReceiveProvisioningToken(
   return url.protocol === 'http:' && local;
 }
 
-/** Register once, then reuse; the token never leaves localStorage. */
-async function ensureRegistered(): Promise<{ deviceId: string; deviceToken: string }> {
-  const persisted = loadPersisted();
-  if (persisted.deviceId && persisted.deviceToken) {
-    return { deviceId: persisted.deviceId, deviceToken: persisted.deviceToken };
+/**
+ * The origin requests to `serverUrl` go to, or null when it does not parse.
+ * An empty URL is the page's own origin.
+ */
+export function serverOrigin(
+  serverUrl: string,
+  pageHref: string | undefined = typeof window === 'undefined' ? undefined : window.location.href,
+): string | null {
+  // No page to resolve against (Node, tests): the relative base is one fixed
+  // origin, whatever it turns out to be.
+  if (serverUrl === '' && pageHref === undefined) return 'same-origin';
+  try {
+    const origin = new URL(serverUrl === '' ? '/' : serverUrl, pageHref).origin;
+    return origin === 'null' ? null : origin;
+  } catch {
+    return null;
   }
+}
+
+/**
+ * Forgets the device credential and the roll it was on. The roll belongs to
+ * the server that issued the token, so it goes with it; the serial stays, so
+ * the next registration is the same Twin.
+ */
+function dropCredential(issuedFor: string, now: string | null): void {
+  savePersisted({ deviceId: undefined, deviceToken: undefined, credentialOrigin: undefined, roll: null });
+  queue.length = 0;
+  publishQueue({
+    deviceId: null,
+    roll: null,
+    lastError: `Device credential dropped: it was issued by ${issuedFor}, and SERVER is now ${now ?? 'not a valid URL'}. Register again.`,
+  });
+}
+
+/**
+ * The stored credential, only if it may go to the current server. A token
+ * issued by another origin is dropped, never sent. A token stored before the
+ * origin was recorded belongs to the server in effect now, as on the camera.
+ */
+function storedCredential(): { deviceId: string; deviceToken: string } | null {
+  const persisted = loadPersisted();
+  if (!persisted.deviceId || !persisted.deviceToken) return null;
+  const now = serverOrigin(useRollBridge.getState().serverUrl);
+  if (now === null) throw new Error('SERVER is not a valid URL. Change SERVER, then try again.');
+  if (persisted.credentialOrigin === undefined) {
+    savePersisted({ credentialOrigin: now });
+  } else if (persisted.credentialOrigin !== now) {
+    dropCredential(persisted.credentialOrigin, now);
+    return null;
+  }
+  return { deviceId: persisted.deviceId, deviceToken: persisted.deviceToken };
+}
+
+/** Register once, then reuse at the issuing origin; the token never leaves localStorage. */
+async function ensureRegistered(): Promise<{ deviceId: string; deviceToken: string }> {
+  const stored = storedCredential();
+  if (stored !== null) return stored;
+  const persisted = loadPersisted();
   // Registration is gated (issue #146). The Twin bridge is a dev tool
   // speaking to a dev API; a build without a token does not ask.
   const token = provisioningToken(__KINO_DEV_PROVISIONING_TOKEN__, typedProvisioningToken);
@@ -255,6 +313,10 @@ async function ensureRegistered(): Promise<{ deviceId: string; deviceToken: stri
     throw new Error('The provisioning token is sent only over https://, or over http:// to localhost. Change SERVER, then try again.');
   }
   const serial = persisted.serial ?? `KD4-TWIN-${crypto.randomUUID().slice(0, 12)}`;
+  // Read before the request: the origin that issues the token is the one it
+  // is bound to, even if SERVER changes while the request is in flight.
+  const issuer = serverOrigin(useRollBridge.getState().serverUrl);
+  if (issuer === null) throw new Error('SERVER is not a valid URL. Change SERVER, then try again.');
   const credential = await api<{ deviceId: string; deviceToken: string }>(
     '/api/studio/devices/register',
     json(
@@ -263,14 +325,27 @@ async function ensureRegistered(): Promise<{ deviceId: string; deviceToken: stri
       token,
     ),
   );
-  savePersisted({ serial, ...credential });
+  savePersisted({ serial, ...credential, credentialOrigin: issuer });
   // Used once: the device credential is what every later call carries.
   typedProvisioningToken = null;
   useRollBridge.setState({ deviceId: credential.deviceId, tokenTyped: false });
   return credential;
 }
 
+/**
+ * SERVER is stored as typed, one keystroke at a time, so a half-typed URL
+ * must not cost the credential. The rule is enforced where the token would be
+ * sent (`storedCredential`): a request to an origin other than the issuer's
+ * drops the token instead of carrying it. What happens here is the binding of
+ * a token stored before origins were recorded: it belongs to the server it
+ * lived under, which is the one in effect before this change.
+ */
 export function setServerUrl(url: string): void {
+  const persisted = loadPersisted();
+  const was = serverOrigin(useRollBridge.getState().serverUrl);
+  if (persisted.deviceToken && persisted.credentialOrigin === undefined && was !== null) {
+    savePersisted({ credentialOrigin: was });
+  }
   savePersisted({ serverUrl: url });
   useRollBridge.setState({ serverUrl: url });
 }
