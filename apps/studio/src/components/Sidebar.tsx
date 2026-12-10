@@ -103,7 +103,6 @@ export function Sidebar({
 }) {
   const phase = useConnectionStore((s) => s.phase);
   const fault = useConnectionStore((s) => s.fault);
-  const transportKind = useConnectionStore((s) => s.transportKind);
   const serial = useDeviceStore((s) => s.info?.serial);
   const developerMode = usePrefs((s) => s.developerMode);
   const rollUpload = useDeviceStore(supportsRollUpload);
@@ -142,8 +141,7 @@ export function Sidebar({
         <ConnectionStrip phase={phase} fault={fault} />
         {serial ? (
           <span className="microlabel">
-            {serial}
-            {transportKind === 'twin' ? ' · TWIN' : ' · USB'}
+            {serial} · USB
           </span>
         ) : null}
       </div>

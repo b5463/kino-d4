@@ -24,7 +24,7 @@ State of the guest-facing product against the Roll product brief (guest-first, W
 | Offline resilience: reconnect + head refetch, cached thumbnails | `useRollEvents.ts`, `cache/assets.ts` |
 | Idempotent device upload, weak-network proof | `test:uploader --drop-part --dup-retry` |
 | Load/liveness test | `npm run party:sim` (issue #75) |
-| Twin as a real capture source + camera QR | `docs/roll/ROLL_TWIN_INTEGRATION.md` (issue #75) |
+| Twin as a real capture source + camera QR | `docs/roll/ROLL_TWIN_INTEGRATION.md` (issue #75; removed with KINO Twin, in git history) |
 | No social network (no follows, profiles, DMs) | by omission, deliberate |
 | MY PICKS — local favorites view | Picks tab in `RollFeedPage.tsx`; `apps/roll-web/src/state/picks.ts` mirrors the guest's hearts locally, host moderation drops stale picks (issue #79) |
 | "N new" pill instead of force-prepend | `useRollFeed.buffer`/`flushPending`; a scrolled guest gets the pill, tapping it flushes to the top (issue #79) |

@@ -250,7 +250,7 @@ The build daemon emits one single-target manifest per build (`firmware/<app>/bui
 Five steps. They belong to the release as a whole, not to the firmware catalog upload above.
 
 - Install the published Studio bundle in a clean browser profile.
-- Exercise KINO Twin and one physical camera if hardware support is claimed.
+- Exercise one physical camera if hardware support is claimed.
 - Verify the API health route and a complete upload against the target environment.
 - Confirm links, downloads, checksums, and release notes from a separate machine.
 - Record urgent fixes in the changelog before preparing a patch release.

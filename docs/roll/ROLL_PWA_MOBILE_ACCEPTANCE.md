@@ -2,7 +2,7 @@
 
 The procedure for accepting the guest app on a real phone against `https://kino.acronym.sk`. One operator, one phone, about 25 minutes. Every check below has one expected result and one failure action; nothing here asks for a judgement call.
 
-This is the installed-app and on-device half of acceptance. The end-to-end guest loop with the Twin standing in for the camera is [ROLL_GUEST_ACCEPTANCE_TESTS.md](ROLL_GUEST_ACCEPTANCE_TESTS.md); running a party is [HOST_GUIDE.md](HOST_GUIDE.md). Do not run this instead of those.
+This is the installed-app and on-device half of acceptance. The end-to-end guest loop is [ROLL_GUEST_ACCEPTANCE_TESTS.md](ROLL_GUEST_ACCEPTANCE_TESTS.md); running a party is [HOST_GUIDE.md](HOST_GUIDE.md). Do not run this instead of those.
 
 ## Before you start
 
@@ -15,7 +15,7 @@ This is the installed-app and on-device half of acceptance. The end-to-end guest
 Marks used below:
 
 - **[DEPLOY]** — cannot pass until `https://kino.acronym.sk` is serving.
-- **[CAMERA]** — cannot pass until a real D4 is uploading to production; the Twin does not substitute, because what is being checked is a photograph arriving from the device while the phone is open.
+- **[CAMERA]** — cannot pass until a real D4 is uploading to production; a test upload does not substitute, because what is being checked is a photograph arriving from the device while the phone is open.
 - **[DEVICE]** — cannot be checked in a desktop browser at any URL; it needs the physical phone.
 
 ## Measured facts of the built app
@@ -282,7 +282,7 @@ To rehearse those three anyway, the phone needs an `https` origin. The options a
 
 ### What can be rehearsed today, on the LAN
 
-Checks 1–4, 12–18, 22–27, 32–36 all work over the LAN once the roll and the captures exist, with the Twin ([ROLL_TWIN_INTEGRATION.md](ROLL_TWIN_INTEGRATION.md)) standing in for the camera on 32–34. That is the copy, the layout, the frame strip, the tabs, the hearts, the picks, the PIN gate, the closed banner, the dead ends, the live arrivals and both rotations — most of the procedure.
+Checks 1–4, 12–18, 22–27, 32–36 all work over the LAN once the roll and the captures exist, with `npm run test:uploader` standing in for the camera on 32–34. That is the copy, the layout, the frame strip, the tabs, the hearts, the picks, the PIN gate, the closed banner, the dead ends, the live arrivals and both rotations — most of the procedure.
 
 Check 6 will pass on the LAN and prove nothing: on the LAN the object store *is* reachable, which is precisely the condition that will not hold in production. Re-run 6 against the canonical origin and treat the LAN result as no evidence at all.
 

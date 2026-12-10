@@ -65,19 +65,17 @@ resetAfterEach();
  * Issue #110. Removing Studio's demo device made this load-bearing: the Roll
  * page lets a session create a Roll on the camera alone, with no Roll server,
  * only when it is talking to a simulator — the reference device mints its own
- * guest URL, so the whole QR flow can be shown. That gate used to ask "is
- * this the demo transport", which was false for KINO Twin, so a Twin session
- * silently could not start a Roll at all. It now asks "is this anything other
- * than a camera on a wire".
+ * guest URL, so the whole QR flow can be shown. The gate asks "is this
+ * anything other than a camera on a wire".
  */
-describe('#110 — the device-only Roll gate covers Twin, not just the old demo', () => {
+describe('#110 — the device-only Roll gate', () => {
   afterEach(async () => {
     await disconnect();
   });
 
-  it('reports a Twin session as simulated', async () => {
-    await connectTransport(() => new MockTransport(new MockKinoDevice()), 'twin');
-    expect(useConnectionStore.getState().transportKind).toBe('twin');
+  it('reports a mock session as simulated', async () => {
+    await connectTransport(() => new MockTransport(new MockKinoDevice()), 'mock');
+    expect(useConnectionStore.getState().transportKind).toBe('mock');
     expect(isSimulated()).toBe(true);
   }, 20000);
 

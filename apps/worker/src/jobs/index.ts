@@ -28,8 +28,8 @@ import { exportRoll } from './exportRoll';
  * enqueues it yet, and it is produced on first request (see `wiggleMp4.ts`).
  *
  * `render-contact-sheet`, `generate-recap` and `ai-enhance` are in `JOB_NAMES`
- * and bound nowhere: no producer enqueues them, so their handlers sit in
- * `src/experimental/`. A job under one of those names fails with "no handler
+ * and bound nowhere: no producer enqueues them and no handler exists. A job
+ * under one of those names fails with "no handler
  * registered" (queue.ts).
  */
 export const IMAGE_HANDLERS: Readonly<Partial<Record<JobName, JobHandler>>> = {

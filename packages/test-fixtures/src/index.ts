@@ -12,7 +12,6 @@ export { type TwinTelemetry, type TwinSnapshot } from './telemetry';
 export {
   FIRMWARE_PROFILES,
   FIRMWARE_PROFILE_LIST,
-  profileById,
   M1B_COMMANDS,
   SETTINGS_0_4_9_COMMANDS,
   PROFILE_FOR_VERSION,

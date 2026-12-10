@@ -7,7 +7,7 @@ dist/
 !infra/.env.prod.example
 !infra/.env.staging.example
 coverage/
-# Playwright acceptance-walk output
+# Playwright output
 test-results/
 playwright-report/
 *.local
@@ -97,9 +97,8 @@ firmware/*/build-*/
 __pycache__/
 *.pyc
 
-# KINO Twin device screen: the private variant with the Windows 98 artwork (#134) and the toolchain cache
+# Local tool caches and worktrees
 .cache/
-firmware/p4/twin_ui/kino-ui.wasm
 
 # Dev carrier D1: design/build.py writes this footprint, a copy of KiCad's PinSocket_2x13 with 1.5 mm pads.
 # Generated, and a KiCad-library derivative (CC-BY-SA-4.0) the repository does not redistribute.

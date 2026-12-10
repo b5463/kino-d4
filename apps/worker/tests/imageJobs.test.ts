@@ -13,16 +13,9 @@ import { assets, processingEvents } from '../src/db/schema';
 import { registerImageHandlers } from '../src/jobs';
 import { generateThumbnail } from '../src/jobs/thumbnail';
 import { generateGalleryStill } from '../src/jobs/galleryStill';
-import {
-  CONTACT_SHEET_CELL_WIDTH,
-  CONTACT_SHEET_GUTTER,
-  contactSheetWidth,
-  renderContactSheet,
-} from '../src/experimental/contactSheet';
 import { extractMetadata } from '../src/jobs/metadata';
 import { renderSocialFormats } from '../src/jobs/socialFormats';
 import { MissingCaptureError } from '../src/jobs/capture';
-import { aiEnhance, ENHANCED_ROLES } from '../src/experimental/aiEnhance';
 import {
   GALLERY_STILL_WIDTH,
   SOCIAL_1X1,
@@ -42,7 +35,7 @@ import { rollStreamKey } from '../src/events/publish';
  *
  * These are the first handlers that produce bytes, so the assertions are about
  * the bytes: a thumbnail's actual width and format read back out of storage, a
- * contact sheet's actual geometry, an EXIF block that survived a round trip.
+ * social crop's actual geometry, an EXIF block that survived a round trip.
  * Nothing here trusts a handler's own account of what it wrote.
  *
  * The frames are the committed fixtures in `packages/test-fixtures/media/` at
@@ -760,121 +753,6 @@ describe('render-social-formats', () => {
   });
 });
 
-describe('render-contact-sheet', () => {
-  it('is n cells across with the gutters between them', async () => {
-    const captureId = await newCapture();
-    await renderContactSheet(
-      { captureId, jobKey: `${captureId}:render-contact-sheet` },
-      runtime.ctx,
-    );
-
-    const [row] = await assetsWithRole(captureId, 'contact-sheet');
-    expect(row?.status).toBe('ready');
-    expect(row?.mime).toBe('image/jpeg');
-    expect(row?.objectKey).toBe(
-      `rolls/${rollId}/captures/${captureId}/derived/contact-sheet.jpg`,
-    );
-    if (row !== undefined) writtenKeys.push(row.objectKey);
-
-    const body = await objectBytes(row?.objectKey ?? '');
-    const meta = await sharp(body).metadata();
-    expect(meta.format).toBe('jpeg');
-    // The geometry, spelled out rather than delegated: 4 cells of 320 with
-    // three 8 px gutters between them.
-    expect(meta.width).toBe(4 * 320 + 3 * 8);
-    expect(meta.width).toBe(contactSheetWidth(4));
-    expect(CONTACT_SHEET_CELL_WIDTH).toBe(320);
-    expect(CONTACT_SHEET_GUTTER).toBe(8);
-    // One row: the height is one 4:3 cell, not a grid.
-    expect(meta.height).toBe(240);
-    expect(row?.width).toBe(meta.width);
-    expect(row?.height).toBe(meta.height);
-    expect(await publishedRoles(captureId)).toEqual(['contact-sheet']);
-  });
-
-  it('lays the cameras out left to right in frame order', async () => {
-    const captureId = await newCapture();
-    await renderContactSheet(
-      { captureId, jobKey: `${captureId}:render-contact-sheet` },
-      runtime.ctx,
-    );
-    const [row] = await assetsWithRole(captureId, 'contact-sheet');
-    if (row !== undefined) writtenKeys.push(row.objectKey);
-    const sheet = await objectBytes(row?.objectKey ?? '');
-
-    for (const frameIndex of [1, 2, 3, 4]) {
-      const cell = await sharp(sheet)
-        .extract({
-          left: (frameIndex - 1) * (CONTACT_SHEET_CELL_WIDTH + CONTACT_SHEET_GUTTER),
-          top: 0,
-          width: CONTACT_SHEET_CELL_WIDTH,
-          height: 240,
-        })
-        .jpeg()
-        .toBuffer();
-      expect(await markerFrameIndex(cell)).toBe(frameIndex);
-    }
-  });
-
-  it('scales its width with the frame count', async () => {
-    const captureId = await newCapture({ frameCount: 3, frameIndexes: [1, 2, 3] });
-    await renderContactSheet(
-      { captureId, jobKey: `${captureId}:render-contact-sheet` },
-      runtime.ctx,
-    );
-    const [row] = await assetsWithRole(captureId, 'contact-sheet');
-    if (row !== undefined) writtenKeys.push(row.objectKey);
-    expect((await sharp(await objectBytes(row?.objectKey ?? '')).metadata()).width).toBe(
-      3 * 320 + 2 * 8,
-    );
-  });
-
-  it('labels each cell CAM1..CAMn in its bottom-left corner', async () => {
-    const captureId = await newCapture();
-    await renderContactSheet(
-      { captureId, jobKey: `${captureId}:render-contact-sheet` },
-      runtime.ctx,
-    );
-    const [row] = await assetsWithRole(captureId, 'contact-sheet');
-    if (row !== undefined) writtenKeys.push(row.objectKey);
-    const sheet = await objectBytes(row?.objectKey ?? '');
-
-    // The label is white on a dark plate, drawn over flat fixture colour, so
-    // "is there a label here" is answerable in pixels: the bottom-left corner
-    // of every cell must contain both near-black plate and near-white glyph
-    // pixels, and the same corner of the cell's top half must not.
-    for (const frameIndex of [1, 2, 3, 4]) {
-      const left = (frameIndex - 1) * (CONTACT_SHEET_CELL_WIDTH + CONTACT_SHEET_GUTTER);
-      const corner = await inkCounts(sheet, { left: left + 2, top: 200, width: 90, height: 38 });
-      expect(corner.dark).toBeGreaterThan(100);
-      expect(corner.light).toBeGreaterThan(20);
-
-      const above = await inkCounts(sheet, { left: left + 2, top: 20, width: 90, height: 38 });
-      expect(above.light).toBe(0);
-    }
-  });
-});
-
-async function inkCounts(
-  image: Buffer,
-  region: { left: number; top: number; width: number; height: number },
-): Promise<{ dark: number; light: number }> {
-  const { data, info } = await sharp(image)
-    .extract(region)
-    .removeAlpha()
-    .raw()
-    .toBuffer({ resolveWithObject: true });
-
-  let dark = 0;
-  let light = 0;
-  for (let at = 0; at + info.channels <= data.length; at += info.channels) {
-    const sum = (data[at] ?? 0) + (data[at + 1] ?? 0) + (data[at + 2] ?? 0);
-    if (sum < 90) dark += 1;
-    if (sum > 690) light += 1;
-  }
-  return { dark, light };
-}
-
 describe('extract-metadata', () => {
   it('writes the capture row and frame 1 EXIF as JSON', async () => {
     const captureId = await newCapture({ look: 'kodachrome' });
@@ -965,10 +843,6 @@ describe('a failing job destroys nothing else (07 §26)', () => {
     const queue = newQueue();
     registerImageHandlers(queue);
 
-    // The contact sheet is the job that dies. It is registered last, so
-    // replacing it is the whole of the arrangement.
-    const sheetJob = 'render-contact-sheet';
-
     await generateThumbnail({ captureId, jobKey: `${captureId}:generate-thumbnail` }, runtime.ctx);
     await generateGalleryStill(
       { captureId, jobKey: `${captureId}:generate-gallery-still` },
@@ -977,31 +851,29 @@ describe('a failing job destroys nothing else (07 §26)', () => {
     const before = await assetRows(captureId);
     for (const row of before) if (row.objectKey.includes('/derived/')) writtenKeys.push(row.objectKey);
 
-    // A capture whose contact sheet cannot be rendered: the frame objects are
-    // there, but the sheet handler is handed a capture with a frame row whose
+    // A capture whose thumbnail cannot be rendered: the frame objects are
+    // there, but the handler is handed a capture with a frame row whose
     // object was never written, which is a real production failure mode.
-    const brokenId = await newCapture({ frameIndexes: [1, 2] });
+    const brokenId = await newCapture({ frameIndexes: [1, 3] });
     await runtime.ctx.db.insert(assets).values({
       id: `asset_t23_${RUN}_ghost`,
       captureId: brokenId,
       role: 'original-frame',
-      frameIndex: 3,
+      frameIndex: 2,
       mime: 'image/jpeg',
-      objectKey: originalKeyFor(brokenId, 3),
+      objectKey: originalKeyFor(brokenId, 2),
       status: 'ready',
     });
 
     await expect(
-      renderContactSheet({ captureId: brokenId, jobKey: `${brokenId}:${sheetJob}` }, runtime.ctx),
+      generateThumbnail({ captureId: brokenId, jobKey: `${brokenId}:generate-thumbnail` }, runtime.ctx),
     ).rejects.toThrow();
 
-    // Nothing of the healthy capture moved, and no contact-sheet row was left
-    // behind claiming a derivative that does not exist.
+    // Nothing of the healthy capture moved.
     expect(await assetRows(captureId)).toEqual(before);
-    expect(await assetsWithRole(brokenId, 'contact-sheet')).toEqual([]);
 
     // And every original is still exactly the bytes that were uploaded.
-    for (const frameIndex of [1, 2]) {
+    for (const frameIndex of [1, 3]) {
       const body = await objectBytes(originalKeyFor(brokenId, frameIndex));
       expect(sha256Hex(body)).toBe(sha256Hex(frames[frameIndex - 1] ?? Buffer.alloc(0)));
     }
@@ -1275,81 +1147,5 @@ describe('a job that SUCCEEDS stops blocking its own re-enqueue', () => {
     );
 
     expect(statusesOf(await eventsFor(captureId), sibling)).toEqual(['queued']);
-  });
-});
-
-describe('ai-enhance (audit #62)', () => {
-  const saved = { mode: process.env.AI_MODE, provider: process.env.AI_PROVIDER };
-
-  afterEach(() => {
-    if (saved.mode === undefined) delete process.env.AI_MODE;
-    else process.env.AI_MODE = saved.mode;
-    if (saved.provider === undefined) delete process.env.AI_PROVIDER;
-    else process.env.AI_PROVIDER = saved.provider;
-  });
-
-  it('writes nothing at all with the default OFF gate', async () => {
-    delete process.env.AI_MODE;
-    delete process.env.AI_PROVIDER;
-    const captureId = await newCapture();
-
-    const result = await aiEnhance({ captureId, jobKey: `${captureId}:ai-enhance` }, runtime.ctx);
-
-    expect(result.skipped).toBe('AI_ENHANCE_DISABLED');
-    expect(await publishedRoles(captureId)).toEqual([]);
-    const rows = await assetRows(captureId);
-    expect(rows.every((row) => !ENHANCED_ROLES.includes(row.role as (typeof ENHANCED_ROLES)[number]))).toBe(true);
-  });
-
-  it('SUBTLE on the local provider publishes both roles with full provenance', async () => {
-    process.env.AI_MODE = 'subtle';
-    process.env.AI_PROVIDER = 'local';
-    const captureId = await newCapture();
-
-    const result = await aiEnhance({ captureId, jobKey: `${captureId}:ai-enhance` }, runtime.ctx);
-    expect(result.skipped).toBe('');
-
-    const still = (await assetsWithRole(captureId, 'enhanced-still'))[0];
-    const wiggle = (await assetsWithRole(captureId, 'enhanced-wiggle'))[0];
-    expect(still).toBeDefined();
-    expect(wiggle).toBeDefined();
-    expect(still?.mime).toBe('image/webp');
-    expect(wiggle?.mime).toBe('image/webp');
-
-    // The bytes are real images of the declared size, read back out of storage.
-    const stillMeta = await sharp(await objectBytes(still!.objectKey)).metadata();
-    expect(stillMeta.format).toBe('webp');
-    const wiggleMeta = await sharp(await objectBytes(wiggle!.objectKey)).metadata();
-    expect(wiggleMeta.format).toBe('webp');
-    expect(wiggleMeta.pages).toBeGreaterThan(1);
-
-    // Provenance: which provider, which operations, at which strength.
-    const [producer] = await runtime.ctx.db
-      .select({ producer: assets.producer })
-      .from(assets)
-      .where(and(eq(assets.captureId, captureId), eq(assets.role, 'enhanced-still')));
-    const recorded = producer?.producer as Record<string, unknown> | null;
-    expect(recorded?.job).toBe('ai-enhance');
-    expect(recorded?.mode).toBe('subtle');
-    expect(recorded?.provider).toMatchObject({ kind: 'local', name: 'kino-local-sharp' });
-    expect(recorded?.sourceRole).toBe('original-frame');
-    expect(Array.isArray(recorded?.operations)).toBe(true);
-
-    // The originals and the KINO renders are untouched by the enhancement.
-    const originals = await assetsWithRole(captureId, 'original-frame');
-    expect(originals).toHaveLength(FRAME_COUNT);
-  });
-
-  it('a forbidden CUSTOM operation is refused unrecoverably, and writes nothing', async () => {
-    process.env.AI_MODE = 'custom';
-    process.env.AI_PROVIDER = 'local';
-    process.env.AI_OPERATIONS = 'mild-denoise,face-reconstruction';
-    const captureId = await newCapture();
-
-    await expect(aiEnhance({ captureId, jobKey: `${captureId}:ai-enhance` }, runtime.ctx)).rejects.toBeInstanceOf(
-      UnrecoverableError,
-    );
-    expect(await publishedRoles(captureId)).toEqual([]);
-    delete process.env.AI_OPERATIONS;
   });
 });

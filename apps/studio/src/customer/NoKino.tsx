@@ -1,30 +1,13 @@
-import { TWIN_WS_URL } from '@kino/kdp';
-import { canStartConnection, useConnectionStore } from '../state/connectionStore';
+import { useConnectionStore } from '../state/connectionStore';
 import { useKnownCameras } from '../state/knownCameras';
-import { useTwinProbe } from '../hooks/useTwinProbe';
-import { pageTwinRelayParam } from '../utils/twinRelay';
-import { connectSerial, connectTwin } from '../app/session';
+import { connectSerial } from '../app/session';
 import { APP_VERSION } from '../app/version';
 import { setDeveloperShell } from '../app/shell';
 import { KinoFront } from './physical/KinoFront';
 import { connectCopy, helpUrl } from './copy';
 
-/**
- * The simulated camera (KINO Twin) is offered in a dev build, or at `?twin=1`.
- * A plain visit never shows it: an owner has a camera, not a Twin tab.
- */
-function serviceEntry(): boolean {
-  if (import.meta.env.DEV) return true;
-  return typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('twin');
-}
-
 /** 5.5 px/mm is the Shoot scale; No KINO draws the same body at the same size. */
 const SCALE = 5.5;
-
-/** The relay a simulated camera is reached over: a local `?twinWs=` in a dev build, else the default. */
-function relayUrl(): string {
-  return pageTwinRelayParam() ?? TWIN_WS_URL;
-}
 
 /**
  * No KINO. The front of the camera with its cover closed, one sentence, one
@@ -54,13 +37,7 @@ export function NoKino({
   const remembered = known.find((c) => !c.demo) ?? null;
   const copy = connectCopy(phase, fault, error, serialSupported, remembered);
 
-  const service = serviceEntry();
   const busy = phase === 'requesting-port' || phase === 'connecting' || phase === 'handshaking';
-
-  const relay = relayUrl();
-  const probe = useTwinProbe(service && canStartConnection(phase), relay);
-  // The relay when it answers, else a Twin tab on this origin.
-  const simulatedAt = probe.relay ? relay : probe.sameOrigin ? 'same-origin' : null;
 
   const sentence = recognised ? `This is ${recognised}.` : copy.sentence;
   const body = recognised ? null : copy.body;
@@ -122,14 +99,6 @@ export function NoKino({
             <button type="button" className="c-button" onClick={() => void connectSerial()}>
               {copy.button === 'retry' ? 'Try again' : 'Connect KINO'}
             </button>
-            {service && simulatedAt ? (
-              <p className="c-nokino-service">
-                No camera here:{' '}
-                <button type="button" onClick={() => void connectTwin(simulatedAt === 'same-origin' ? undefined : simulatedAt)}>
-                  connect the simulated camera
-                </button>
-              </p>
-            ) : null}
           </div>
         ) : null}
       </div>

@@ -142,7 +142,7 @@ export default defineConfig({
   ],
   server: {
     // Fixed port so docs, PUBLIC_BASE_URL and QR base URLs stay true across
-    // restarts: roll-web 5173, twin 5174, studio 5175 (issue #86).
+    // restarts: roll-web 5173, studio 5175 (issue #86).
     port: 5173,
     proxy: {
       // Without this, `npm run dev` serves the SPA on Vite's own port with

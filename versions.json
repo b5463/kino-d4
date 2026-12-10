@@ -11,15 +11,9 @@
     },
     {
       "name": "kino-studio",
-      "version": "0.10.5",
+      "version": "0.11.0",
       "package": "apps/studio/package.json",
       "tagPrefix": "kino-studio-v"
-    },
-    {
-      "name": "kino-twin",
-      "version": "0.1.1",
-      "package": "apps/twin/package.json",
-      "tagPrefix": "kino-twin-v"
     },
     {
       "name": "kino-api",
@@ -29,7 +23,7 @@
     },
     {
       "name": "kino-worker",
-      "version": "0.3.0",
+      "version": "0.4.0",
       "package": "apps/worker/package.json",
       "tagPrefix": "kino-worker-v"
     },
@@ -41,7 +35,7 @@
     },
     {
       "name": "kino-kdp",
-      "version": "0.2.2",
+      "version": "0.3.0",
       "package": "packages/kdp/package.json",
       "tagPrefix": "kino-kdp-v"
     },
@@ -65,21 +59,15 @@
     },
     {
       "name": "kino-simulator-engine",
-      "version": "0.1.1",
+      "version": "0.2.0",
       "package": "packages/simulator-engine/package.json",
       "tagPrefix": "kino-simulator-engine-v"
     },
     {
       "name": "kino-test-fixtures",
-      "version": "0.1.2",
+      "version": "0.2.0",
       "package": "packages/test-fixtures/package.json",
       "tagPrefix": "kino-test-fixtures-v"
-    },
-    {
-      "name": "kino-three-assets",
-      "version": "0.1.1",
-      "package": "packages/three-assets/package.json",
-      "tagPrefix": "kino-three-assets-v"
     },
     {
       "name": "kino-design-system",
@@ -137,11 +125,6 @@
       "name": "kino.measured-overrides",
       "version": 1,
       "source": "packages/hardware-profiles/src/overrides.ts"
-    },
-    {
-      "name": "kino.sim-session",
-      "version": 1,
-      "source": "packages/simulator-engine/src/recorder.ts"
     }
   ],
   "database": {

@@ -33,17 +33,14 @@ The following paths are not distributed under MIT or CERN-OHL-S-2.0:
 
   docs/assets/brand/**
   docs/assets/product/**
-  archive/**
 
 The wordmarks and icons the applications ship are the same artwork, trimmed
 and recoloured, so they carry the same terms. The MIT grant on apps/** does
 not reach them:
 
   apps/studio/src/assets/**
-  apps/twin/src/assets/**
   apps/roll-web/src/assets/**
   apps/studio/public/icon-*.png
-  apps/twin/public/icon-*.png
   apps/roll-web/public/icon-*.png
 
 The marks the camera draws are generated coverage tables of the same

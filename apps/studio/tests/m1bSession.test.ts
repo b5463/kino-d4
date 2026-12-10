@@ -5,8 +5,7 @@
 // is flipped to `d4-m1b` mid-session, exactly like plugging in a bench
 // camera after browsing the full-featured profile.
 //
-// Studio itself has no simulator any more (issue #110) — KINO Twin is it —
-// so this file owns the reference device and drives it through the
+// Studio itself has no simulator any more (issue #110), so this file owns the reference device and drives it through the
 // `connectTransport` seam. Reusing one instance across reconnects is the
 // point: the flashed profile must survive the way it does on real hardware.
 import { afterEach, describe, expect, it } from 'vitest';

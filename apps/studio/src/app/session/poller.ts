@@ -69,7 +69,7 @@ export function startPolling() {
       // A timeout also turns the strip to NOT ANSWERING until a poll lands.
       pollFailed(message(err), err instanceof KinoTimeoutError);
       // A run of them is something else. A transport that never closes —
-      // USB CDC on a hung board, a relay whose Twin let go — leaves Studio
+      // USB CDC on a hung board — leaves Studio
       // CONNECTED with every read timing out, indefinitely. Three unanswered
       // polls in a row (the third carries the liveness HELLO) is the link
       // gone, and it is reported as one.

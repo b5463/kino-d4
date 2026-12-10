@@ -135,8 +135,8 @@ try {
 }
 
 // ---- gates: a release must not be cut from a tree that fails its own checks
-// The same three commands ci.yml's build-test job runs. twin:ui:check and the
-// API and worker suites are not here: they need wasi-sdk and live services.
+// The same three commands ci.yml's build-test job runs. The
+// API and worker suites are not here: they need live services.
 if (!SKIP_BUILD) {
   // npm 9 exits 0 when a workspace script fails, so the gates below cannot
   // go red under it. package.json pins npm 10.

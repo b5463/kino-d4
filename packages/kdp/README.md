@@ -42,7 +42,6 @@ is reserved for events; a request sequence wraps to 1.
 | `src/protocol/types/` | typed payloads by group: core, config, capabilities, media, recipes, sounds, firmware, jobs, bench, calibration, screen, session, status |
 | `src/transport/SerialTransport.ts` | Web Serial, for Studio in Chrome or Edge |
 | `src/transport/NodeSerialTransport.ts` | Node serial, for the bench scripts in `scripts/` |
-| `src/transport/WebSocketTransport.ts`, `BroadcastTransport.ts` | KDP over a WebSocket or a `BroadcastChannel` |
 | `src/transport/MockTransport.ts` | the in-process transport the tests use |
 
 There is no build step: workspaces import the TypeScript source.

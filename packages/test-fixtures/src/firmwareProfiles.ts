@@ -93,7 +93,7 @@ const M1B_CAPABILITIES: ProfileCapabilities = {
   manualFocus: false,
   /**
    * All three of the Network/Roll group, spelled out. `roll` was missing here
-   * and inherited by every profile built on this one, so a Twin flashed with
+   * and inherited by every profile built on this one, so a reference device flashed with
    * 0.1.0..0.3.0 answered a capability report with no `roll` key at all —
    * which is the same thing a newer camera's unknown flag looks like on the
    * wire, and Studio's gate could not tell the two apart.
@@ -125,7 +125,7 @@ const M1B_CAPABILITIES: ProfileCapabilities = {
  * The exact KDP surface of `firmware/p4/main/kdp_server.c` at 0.2.0.
  *
  * M1B plus the settings store, power status, shooting modes and the read side
- * of the gallery — the commands Studio and Twin were already calling against a
+ * of the gallery — the commands Studio was already calling against a
  * firmware that answered `UNSUPPORTED_COMMAND` to all of them.
  */
 export const BODY_0_2_COMMANDS: readonly number[] = [
@@ -311,7 +311,7 @@ const LOOKS_0_4_8_CAPABILITIES: ProfileCapabilities = {
  *
  * It gets a profile anyway, because a profile pins capabilities as well as
  * commands, and this firmware is the first to state one: `brightnessControl`.
- * Mapping 0.4.9 onto `d4-looks-0-4-8` would leave a Twin flashed with it
+ * Mapping 0.4.9 onto `d4-looks-0-4-8` would leave a reference device flashed with it
  * reporting no flag at all, and Studio reads a missing flag as "not a gate" —
  * the slider would stay live on a body that cannot dim.
  */
@@ -467,28 +467,8 @@ export const FIRMWARE_PROFILES: Record<FirmwareProfileId, FirmwareProfile> = {
 export const FIRMWARE_PROFILE_LIST: FirmwareProfile[] = Object.values(FIRMWARE_PROFILES);
 
 /**
- * Look up a profile by an id that is only known to be a string.
- *
- * `FIRMWARE_PROFILES` is a `Record<FirmwareProfileId, …>`, and the id callers
- * actually hold comes off the wire — `snapshot.firmwareProfile` is a plain
- * `string`, because a device may report a profile this build has never heard
- * of. Indexing the record with that directly is a `TS7053`, and three Twin
- * call sites did it: `deviceUi.ts`, `Header.tsx` and `RollPanel.tsx`. It broke
- * `tsc -b` and therefore the `npm run build` step in CI.
- *
- * A cast at each site would have silenced it and kept the real hazard, which is
- * that the lookup can genuinely miss. This returns `undefined` instead, which
- * is what every one of those callers was already coded for — each used `?.` or
- * a truthiness check on the result.
- */
-export function profileById(id: string | null | undefined): FirmwareProfile | undefined {
-  if (!id) return undefined;
-  return (FIRMWARE_PROFILES as Record<string, FirmwareProfile | undefined>)[id];
-}
-
-/**
  * Installed-artifact version → profile, by range. Flashing the real
- * repository build (firmware/VERSION) onto the Twin makes it behave like that
+ * repository build (firmware/VERSION) onto MockKinoDevice makes it behave like that
  * firmware — including losing the FW_* surface itself, exactly as the
  * physical M1B build would.
  *

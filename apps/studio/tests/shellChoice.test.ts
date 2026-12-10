@@ -7,7 +7,7 @@ describe('the shell for an address', () => {
   it('opens the simple shell on a plain visit', () => {
     expect(chooseShell('/studio/', '', null)).toBe('customer');
     expect(chooseShell('/', '', null)).toBe('customer');
-    expect(chooseShell('/studio/', '?twinWs=ws://localhost:8787', null)).toBe('customer');
+    expect(chooseShell('/studio/', '?ref=ws://localhost:8787', null)).toBe('customer');
   });
 
   it('opens the full Studio at ?dev=1 without a remembered switch', () => {
@@ -46,8 +46,8 @@ describe('the shell for an address', () => {
   });
 
   it('drops the shell parameters and keeps the rest when the switch reloads the page', () => {
-    expect(withoutShellParams('http://localhost:4400/studio/?dev=1&twinWs=ws%3A%2F%2Flocalhost%3A8787#x')).toBe(
-      'http://localhost:4400/studio/?twinWs=ws%3A%2F%2Flocalhost%3A8787#x',
+    expect(withoutShellParams('http://localhost:4400/studio/?dev=1&ref=ws%3A%2F%2Flocalhost%3A8787#x')).toBe(
+      'http://localhost:4400/studio/?ref=ws%3A%2F%2Flocalhost%3A8787#x',
     );
     expect(withoutShellParams('http://localhost:4400/studio/?customer=1')).toBe('http://localhost:4400/studio/');
   });

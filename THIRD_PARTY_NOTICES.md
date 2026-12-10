@@ -125,7 +125,7 @@ The header is a derivative of the fonts, which the OFL permits, and stays
 under the OFL; the Reserved Font Name clause does not apply because the
 derivative is not distributed under either font's name. The font software
 itself is not redistributed - only the rasterised glyphs, which is what the
-firmware and the Twin's WebAssembly build both embed.
+firmware embeds.
 
 The camera previously set its interface in a 1-bit rendering of Tahoma, baked
 through a headless browser, and its menu in Windows 98 shell icons for which

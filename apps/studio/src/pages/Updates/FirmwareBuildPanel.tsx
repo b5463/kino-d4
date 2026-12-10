@@ -173,7 +173,7 @@ export function FirmwareBuildPanel() {
 
       <p className="dim" style={{ marginTop: 8 }}>
         LOAD BUILT PACKAGE assembles the latest P4 + camnode artifacts (SHA-256 re-verified) into the update
-        package below — the same FW_BEGIN/CHUNK/END path then flashes KINO Twin or, later, physical hardware.
+        package below — the same FW_BEGIN/CHUNK/END path then flashes the camera.
       </p>
     </Panel>
   );

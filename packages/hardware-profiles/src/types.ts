@@ -107,7 +107,7 @@ export type PowerProfile = z.infer<typeof powerProfile>;
 /**
  * A selectable non-production power pack (audit #63). `experimental` is a
  * literal `true` so a "production alternate" is unrepresentable — the only
- * production pack is the top-level `power` block. The Twin never defaults to
+ * production pack is the top-level `power` block. Nothing defaults to
  * one of these; a client must select it by id.
  */
 export const alternatePowerEntry = z.object({
@@ -175,7 +175,7 @@ export const hardwareProfile = defineSchema({
   }).superRefine((doc, ctx) => {
     // Referential integrity (audit #146, TW-2): a net naming a dropped
     // instance, or an instance naming a dropped component, used to survive
-    // parsing and crash at render time in whichever Twin call site touched it
+    // parsing and crash at render time in whichever call site touched it
     // first. An edited profile must fail HERE, at load, with the id named.
     const componentIds = new Set(doc.components.map((c) => c.id));
     const instanceIds = new Set(doc.instances.map((i) => i.id));

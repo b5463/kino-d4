@@ -9,14 +9,13 @@ const port = Number(process.env.PORT ?? 4400);
 // network `0.0.0.0` hands both to anyone on the subnet. Set HOST=0.0.0.0
 // deliberately to reach it from a phone or another machine.
 const host = process.env.HOST ?? '127.0.0.1';
-// Twin's Roll bridge and Studio's Roll panel call same-origin /api — in dev
+// Studio's Roll panel calls same-origin /api — in dev
 // that is the Roll API on :3000 (matches the vite proxies). Issue #86.
 const apiTarget = process.env.KINO_API_URL ?? 'http://localhost:3000';
 // From this file, not the working directory: started elsewhere it served nothing.
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const roots = [
   { prefix: '/studio', directory: join(repo, 'apps', 'studio', 'dist') },
-  { prefix: '/dev/twin', directory: join(repo, 'apps', 'twin', 'dist') },
 ];
 const mime = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
@@ -47,7 +46,7 @@ createServer((request, response) => {
     return;
   }
   const root = roots.find((candidate) => pathname === candidate.prefix || pathname.startsWith(`${candidate.prefix}/`));
-  if (!root) { response.writeHead(404).end('Open /studio/ or /dev/twin/'); return; }
+  if (!root) { response.writeHead(404).end('Open /studio/'); return; }
   if (pathname === root.prefix) { response.writeHead(308, { Location: `${root.prefix}/` }).end(); return; }
   // A malformed escape (`%E0%A4%A`) throws; uncaught, it took the server down.
   let relative;
@@ -65,6 +64,5 @@ createServer((request, response) => {
   createReadStream(file).pipe(response);
 }).listen(port, host, () => {
   console.log(`KINO Studio: http://localhost:${port}/studio/`);
-  console.log(`KINO Twin:   http://localhost:${port}/dev/twin/`);
   if (host !== '127.0.0.1') console.log(`bound to ${host} — reachable from other machines on this network`);
 });

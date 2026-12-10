@@ -44,14 +44,14 @@ Studio has three shells, chosen in `apps/studio/src/app/shell.ts` before anythin
 | `/studio/?dev=0`, `/studio/?customer=1` | The simple shell for this visit, whatever is remembered |
 | `/studio/service`, `/studio/?service=1` | The full Studio under the SERVICE band |
 
-The simple shell offers the simulated camera in a dev build, and in a built bundle at `?twin=1`. The acceptance walk and every tool that drives the rail open `/studio/?dev=1`.
+Every tool that drives the rail opens `/studio/?dev=1`. Studio has no simulated camera: it connects to a real KINO over Web Serial, and its tests drive `MockKinoDevice` (`packages/test-fixtures`) through `MockTransport`.
 
 ## Service-free checks
 
 These need no Docker, and they are what `.github/workflows/ci.yml` runs in its `build-test` job:
 
 ```bash
-npm run check       # version, license, copy, palette, ui:doc and twin:body gates, then lint and lint:e2e
+npm run check       # version, license, copy, palette and ui:doc gates, then lint
 npm run lint        # tsc --noEmit in every workspace, then ESLint from the root
 npm run test:unit   # every workspace suite that needs no service
 npm run build
@@ -59,7 +59,7 @@ npm run build
 
 Add a new workspace to `test:unit` in `package.json`.
 
-ESLint is one flat config, `eslint.config.mjs`: the typescript-eslint recommended set without type information, plus `react-hooks/rules-of-hooks` and `react-hooks/exhaustive-deps`, over `apps/`, `packages/`, `e2e/` and `infra/`. It is a bug net and formats nothing; there is no Prettier. A finding is fixed, or silenced on its own line with `// eslint-disable-next-line <rule> -- <reason>`; an unused directive is itself an error. `npm run lint:eslint` runs it alone.
+ESLint is one flat config, `eslint.config.mjs`: the typescript-eslint recommended set without type information, plus `react-hooks/rules-of-hooks` and `react-hooks/exhaustive-deps`, over `apps/`, `packages/` and `infra/`. It is a bug net and formats nothing; there is no Prettier. A finding is fixed, or silenced on its own line with `// eslint-disable-next-line <rule> -- <reason>`; an unused directive is itself an error. `npm run lint:eslint` runs it alone.
 
 Root `npm run build` uses `--if-present`. Only browser applications currently produce a bundle.
 
@@ -86,10 +86,10 @@ The Compose stack creates `kino-media` and `kino-firmware`. Development defaults
 
 ## Run the Roll stack
 
-One command starts everything in a single terminal — infra services, migration, then api, worker, roll-web, twin and studio with prefixed output:
+One command starts everything in a single terminal — infra services, migration, then api, worker, roll-web and studio with prefixed output:
 
 ```bash
-npm run dev:all                # add --daemon for the firmware builder, --only api,twin to narrow
+npm run dev:all                # add --daemon for the firmware builder, --only api,studio to narrow
 ```
 
 Ctrl+C stops the dev servers; the docker services stay up. The pieces individually (each dev entry `src/dev.ts` loads `infra/.env` if present and defaults `NODE_ENV` to `development`; no shell environment setup is needed on a clean checkout):
@@ -100,11 +100,10 @@ npm run db:migrate -w @kino/api
 npm run dev -w @kino/api        # Roll API on :3000 (PORT overrides)
 npm run dev -w @kino/worker     # derivatives: thumbs, wiggle webp/mp4, metadata
 npm run dev -w @kino/roll-web   # guest app on :5173, /api proxied to :3000
-npm run dev -w @kino/twin       # twin on :5174, /api proxied to :3000
 npm run dev -w @kino/studio     # studio on :5175, /api proxied to :3000
 ```
 
-Built bundles: `npm run preview:all` serves `apps/studio/dist` and `apps/twin/dist` on :4400 and proxies `/api` to :3000 (`KINO_API_URL` overrides). It binds `127.0.0.1`; to open it from a phone on the same network, set `HOST=0.0.0.0` — that also exposes the proxied API, so do it on a network you trust. Load and liveness tooling: `npm run party:sim` (see `docs/roll/ROLL_PARTY_LOAD_TEST.md` — the device upload budget is 120/minute **per route**, 5 calls per capture, so 24 captures a minute) and `npm run test:uploader`. The full Twin→Roll walkthrough is `docs/roll/ROLL_TWIN_INTEGRATION.md`.
+Built bundles: `npm run preview:all` serves `apps/studio/dist` on :4400 and proxies `/api` to :3000 (`KINO_API_URL` overrides). It binds `127.0.0.1`; to open it from a phone on the same network, set `HOST=0.0.0.0` — that also exposes the proxied API, so do it on a network you trust. Load and liveness tooling: `npm run party:sim` (see `docs/roll/ROLL_PARTY_LOAD_TEST.md` — the device upload budget is 120/minute **per route**, 5 calls per capture, so 24 captures a minute) and `npm run test:uploader`, which uploads captures through the device contract the way a camera does.
 
 Stop the services and keep data:
 
@@ -148,11 +147,9 @@ build rather than failing.
 
 ## Tests, and two ways two runs destroy each other
 
-`npm test` runs every workspace suite. Two of them are not safe to run twice at once on one machine.
+`npm test` runs every workspace suite. One of them is not safe to run twice at once on one machine.
 
 **The API database suite takes a fixed database name.** `apps/api/tests/db.test.ts` uses `kino_test` and starts with `drop database ... with (force)`, which terminates whatever is connected — so a second run kills the first run's connections mid-suite and both report failures that have nothing to do with the code. `apps/api/tests/auth.test.ts` shows the fix: it namespaces its database with `randomBytes(4)`. Until the db suite does the same, run one at a time, or point the second run at its own Postgres.
-
-**The acceptance walk serves a build.** `playwright.config.ts` starts `npm run preview:all` on port 4401. `reuseExistingServer` is now `false`, so a second run fails immediately on the busy port instead of silently driving the first checkout's `dist/` and reporting a pass that belongs to neither tree. Run `npm run build` first; the spec drives real KDP against the current build.
 
 `apps/prusa-print-98`'s `test` script is `python -m unittest discover`, so a bare root `npm test` needs Python on PATH.
 
@@ -181,21 +178,6 @@ Change a KDP behavior in this order:
 Do not assign a command value from an empty-looking range without checking the full enum. Do not reuse a portable document field name merely because the same concept has a similar KDP field. A new command id must also land in `firmware/components/kdp_core/include/kdp/protocol.h` — `npm run version:check` diffs every command and event name/value between `commands.ts` and `protocol.h`, plus the protocol version itself.
 
 ## Firmware
-
-```bash
-# KINO Twin's device screen: the P4 firmware's ui.c as WebAssembly. Rebuild after
-# a ui.c change; the check fails CI on drift. One artifact: the interface has no
-# baked artwork left in it, so there is no private variant any more.
-npm run twin:ui:bake
-npm run twin:ui:check
-
-# KINO Twin's body: bake the hardware profile's shells and placements from the
-# released CAD datums (hardware/cad/KINO_FIELD_BODY/twin/). --generate runs the
-# generator and promote first. The check fails CI on drift.
-npm run twin:body:bake
-npm run twin:body:check
-```
-
 
 The D4 firmware lives in `firmware/` (build, flash, and layout details in [`firmware/README.md`](../firmware/README.md)). Building needs no local ESP-IDF install; *flashing* does (the container cannot reach the serial port on Windows/macOS):
 

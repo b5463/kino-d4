@@ -6,6 +6,30 @@ KINO has no published release yet. Changes intended for the first release collec
 
 ### Changed
 
+- **Repository: KINO Twin removed; unused worker jobs, archive and dead
+  config removed (#283).** Gone: `apps/twin`, `packages/three-assets`,
+  `firmware/p4/twin_ui` (the `kino-ui.wasm` build), `scripts/bake-twin-ui.mjs`,
+  `scripts/bake-twin-body.mjs`, the WebSocket relay `scripts/twin-ws-relay.mjs`
+  (only Twin used it), `e2e/`, `playwright.config.ts`, the `acceptance`
+  workflow and the `twin-ui` job in `firmware.yml`, and the `twin:*`,
+  `test:acceptance` and `lint:e2e` scripts. KDP 0.3.0 drops
+  `BroadcastTransport`, `WebSocketTransport`, `TwinBusTransport`, the Twin wire
+  types and the `twin` transport kind. Studio 0.11.0 connects over Web Serial
+  only; the "connect the simulated camera" button and `?twin=1` / `?twinWs=`
+  are gone, and `tests/mockEndToEnd.test.ts` runs the old Twin end-to-end loop
+  (connect, populate, bench, shoot, gallery, upload queue, a device-side
+  fault) against `MockKinoDevice` over raw KDP bytes. Simulator-engine 0.2.0
+  is the power model alone (`computePower`); the Twin simulator, device
+  server, recorder, replay, thermal model and the `kino.sim-session` schema
+  are gone. Test-fixtures 0.2.0 drops `profileById`. Worker 0.4.0 drops the
+  never-registered recap, AI-enhance and contact-sheet handlers
+  (`src/experimental/`), their tests and the `AI_*` settings in the prod
+  compose and env example; the job names and asset roles stay so stored rows
+  parse. Also removed: `archive/` (the original recovery zip; git keeps it),
+  the Twin docs (firmware model, virtual camera, acceptance tests, Roll
+  integration, Twin spec, simulator spec, scene layout, the Twin integration
+  audit), Studio's unused `@fontsource/ibm-plex-mono`, and root `ws`. The
+  firmware bump recipe has no bake step any more.
 - **Roll web: a party host is told what is happening in plain words (#283).**
   When the server drops, host and guest pages show "Lost the connection.
   Trying again." after 3 s and reconnect on their own (1 s backoff doubling

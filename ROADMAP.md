@@ -31,7 +31,7 @@ This file records direction. It does not promise dates. Current behavior is defi
 - Record the device-gated mobile browser acceptance rows on real phones.
 - Resolve the FFmpeg/GPL distribution decision before publishing a worker image.
 
-### Feed the Twin measured reality
+### Measured geometry
 
 - Replace canonical D4 geometry with bench-measured overrides as issue #1 produces them.
 - Complete the enclosure-lock measurement checklist against the physical build.
@@ -40,7 +40,6 @@ This file records direction. It does not promise dates. Current behavior is defi
 
 - Signed release artifacts and a documented trust path.
 - A manufacturing test fixture for assembled D4 units.
-- Twin beyond 0.1: GLB assets from official STEP, DXF/CSV/STEP exports.
 
 ## Landed
 
@@ -51,8 +50,6 @@ These were on the list above and are in the tree. Listed so the sections above s
 - Firmware update over KDP for the P4 and each node, with rollback armed on both images (0.4.58) and maintenance mode (0.4.62).
 - Three printable bodies in [`hardware/cad`](hardware/cad/README.md).
 - Release bundles with a `kino.release` manifest and `SHA256SUMS` over the bytes on disk: `npm run release` (`scripts/release.mjs`). Firmware images are included when the tree has built them. Not yet signed — that is still under Later.
-- The Twin WebSocket bridge, for running Studio and Twin on separate origins: `npm run twin:relay` and `apps/twin/src/bridge/wsBridge.ts`.
-- Playwright acceptance automation of the Twin walk: `e2e/`, `npm run test:acceptance`, and the `acceptance` workflow.
 - Two clean firmware builds of one commit compared by hash in CI, for the P4, the radio variant, and the C6 (the `reproducible` job in `.github/workflows/firmware.yml`).
 
 ## Maybe

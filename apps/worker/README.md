@@ -23,8 +23,9 @@ does not know fails loudly instead of vanishing.
 | `export-roll` | the host's ZIP of a whole roll |
 | `purge-trash` | deletes what has been in the trash past the grace period, and abandoned uploads; first, when `ROLL_RETENTION_DAYS` is set, moves a closed roll's photos to the trash after that many days (0, the default, keeps them) |
 
-`render-contact-sheet`, `generate-recap` and `ai-enhance` are names only: their
-handlers sit in `src/experimental/` and are not registered.
+`render-contact-sheet`, `generate-recap` and `ai-enhance` are names only: no
+producer enqueues them and no handler exists (removed 2026-12; git history
+keeps the code).
 
 The sweeper (`src/sweeper.ts`) closes one gap: the API writes a `queued` row
 before it adds the job, so a job Redis lost would pin its capture in

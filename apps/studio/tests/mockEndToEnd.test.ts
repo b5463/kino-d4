@@ -1,43 +1,27 @@
-// Issue #72: the complete Studio↔Twin loop over the real BroadcastChannel
-// transport — connect, read the whole populateAll surface, shoot, watch the
-// photo land in the gallery with real JPEG bytes, and push it into the Roll
-// upload queue. This is the automated version of "the connection to Studio
-// works, photos flow, and the buttons do things".
+// Issue #72: the complete Studio loop against the reference device over raw
+// KDP bytes (MockTransport + MockKinoDevice): connect, read the whole
+// populateAll surface, run the bench buttons, shoot, watch the photo land
+// in the gallery with real JPEG bytes, and push it into the Roll upload
+// queue. A camera fault set on the device side reaches Studio only through
+// the protocol.
 import { describe, it, expect, afterEach } from 'vitest';
-import { KinoProtocolClient, BroadcastTransport, Cmd } from '@kino/kdp';
-import type { CapabilitiesResponse, MediaListResponse } from '@kino/kdp';
-import { TwinSimulator, TwinDeviceServer } from '@kino/simulator-engine';
+import { KinoProtocolClient, MockTransport, Cmd } from '@kino/kdp';
+import type { CameraInfo, CapabilitiesResponse, MediaListResponse } from '@kino/kdp';
+import { MockKinoDevice } from '@kino/test-fixtures';
 import { KinoDevice } from '../src/device/KinoDevice';
 
-describe('Studio ↔ Twin end to end', () => {
-  let server: TwinDeviceServer;
-  let sim: TwinSimulator;
-  let transport: BroadcastTransport;
+describe('Studio ↔ reference device end to end', () => {
+  let transport: MockTransport | null = null;
 
   afterEach(async () => {
     await transport?.close();
-    server?.stop();
-    sim?.dispose();
+    transport = null;
   });
 
   it('connects, shoots, sees the photo, and queues it for upload', async () => {
-    const chan = `twin-e2e-${Math.random()}`;
-    sim = new TwinSimulator({ seed: 11 });
-    sim.device.setUartBaud(3000000); // keep the simulated transfer short
-    const ready = new Promise<void>((resolve) => {
-      const off = sim.onEvent((e) => {
-        if (e.t === 'boot' && e.stage === 'READY') {
-          off();
-          resolve();
-        }
-      });
-    });
-    sim.powerOn();
-    server = new TwinDeviceServer(sim, { channelName: chan });
-    server.start();
-    await ready; // boot stages → READY
-
-    transport = new BroadcastTransport(chan);
+    const device = new MockKinoDevice({ seed: 11 });
+    device.setUartBaud(3000000); // keep the simulated transfer short
+    transport = new MockTransport(device);
     await transport.open();
     const client = new KinoProtocolClient(transport);
     const dev = new KinoDevice(client);
@@ -46,7 +30,7 @@ describe('Studio ↔ Twin end to end', () => {
     const hello = await client.hello();
     expect(hello.product).toBe('KINO');
     const info = await dev.getDeviceInfo();
-    expect(info.serial).toBe('KD4-SIM-0001');
+    expect(info.serial).toMatch(/^KINO\d+$/);
     const caps = await client.request<CapabilitiesResponse>(Cmd.GET_CAPABILITIES);
     expect(caps.capabilities.gallery).toBe(true);
     expect(caps.capabilities.benchDiagnostics).toBe(true);
@@ -67,7 +51,7 @@ describe('Studio ↔ Twin end to end', () => {
     const hw = await dev.getHwValidation();
     expect(hw.items.length).toBeGreaterThan(0);
 
-    // Shoot: the same CAMERA_CAPTURE the Twin shutter and Shoot page fire.
+    // Shoot: the same CAMERA_CAPTURE the Shoot page fires.
     const before = await dev.mediaList({ cursor: 0, limit: 1 });
     await client.request(Cmd.CAMERA_CAPTURE, {});
     let after: MediaListResponse = before;
@@ -92,6 +76,11 @@ describe('Studio ↔ Twin end to end', () => {
     const enqueue = await dev.uploadEnqueue(captureId);
     expect(enqueue.ok).toBe(true);
     expect(enqueue.queue.pending + enqueue.queue.uploading + enqueue.queue.uploaded).toBeGreaterThan(0);
+
+    // A device-side fault is visible only through the protocol.
+    device.setCamFault('cam3', 'offline');
+    const status = await client.request<CameraInfo>(Cmd.CAMERA_STATUS, { cam: 'cam3' });
+    expect(status.state).toBe('offline');
 
     client.dispose();
   }, 30000);

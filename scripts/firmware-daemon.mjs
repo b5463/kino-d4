@@ -28,7 +28,7 @@ const IDF_IMAGE = 'espressif/idf:v5.5.1';
 const WSL_DISTRO = process.env.KINO_FWD_WSL_DISTRO;
 // Every spelling of this board a device reports. The P4 answers "V1" to
 // GET_DEVICE_INFO (KDP_HARDWARE_REV, firmware/p4/main/kdp_server.h) and
-// "kino-v1" to GET_CAPABILITIES; KINO Twin answers "D4-V1". Studio folds the
+// "kino-v1" to GET_CAPABILITIES; the reference device answers "D4-V1". Studio folds the
 // three together (canonicalHardwareId); the catalog route in apps/api
 // compares the string as given, so a manifest names all three.
 // scripts/release.mjs carries the same list: change both.

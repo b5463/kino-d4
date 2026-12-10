@@ -1,7 +1,7 @@
 // connectWith against a session that was torn down or replaced while it was
-// still opening, and the HELLO budget a Twin gets.
+// still opening.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { KinoProtocolClient, MockTransport } from '@kino/kdp';
+import { MockTransport } from '@kino/kdp';
 import type { Transport, TransportKind } from '@kino/kdp';
 import { MockKinoDevice } from '@kino/test-fixtures';
 import { connectTransport, disconnect, getDevice } from '../src/app/session';
@@ -83,17 +83,5 @@ describe('a session torn down while its transport was opening', () => {
     expect(slow.closed).toBe(1);
     expect(getDevice()).toBe(live);
     expect(useConnectionStore.getState().phase).toBe('connected');
-  });
-});
-
-describe('the HELLO budget', () => {
-  it('gives a Twin 2 s per attempt and leaves every other transport on the client default', async () => {
-    const hello = vi.spyOn(KinoProtocolClient.prototype, 'hello');
-    await connectTransport(() => new MockTransport(new MockKinoDevice()), 'twin');
-    expect(hello.mock.calls[0][0]?.timeoutMs).toBe(2000);
-
-    hello.mockClear();
-    await connectTransport(() => new MockTransport(new MockKinoDevice()), 'mock');
-    expect(hello.mock.calls[0][0]?.timeoutMs).toBeUndefined();
   });
 });

@@ -211,7 +211,7 @@ export function buildServer(config: ApiConfig = loadConfig()): FastifyInstance {
 
   /**
    * Studio talks to the Roll server cross-origin (it is a device tool, not a
-   * page this API serves), and dev tooling runs Studio/Twin/roll-web on assorted
+   * page this API serves), and dev tooling runs Studio/roll-web on assorted
    * localhost ports. The configured public base is always reflected; localhost
    * is reflected **only outside production** (issue #86).
    *

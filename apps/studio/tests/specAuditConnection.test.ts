@@ -125,8 +125,7 @@ describe('02 §6 — recovery phase consumers', () => {
   /**
    * A failed reboot used to land in `error`, where a new connection was
    * offered. Adding a phase silently took that away — from the one state
-   * where a user is most likely to want to reach for a simulated camera.
-   * This also gates Twin discovery, so losing it hides Twin entirely.
+   * where a user is most likely to want to reconnect.
    */
   it('still allows a new connection in recovery', () => {
     expect(canStartConnection('recovery')).toBe(true);

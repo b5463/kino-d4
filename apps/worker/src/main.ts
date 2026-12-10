@@ -20,8 +20,8 @@ import { describeSweep, SWEEP_INTERVAL_MS, sweepQueuedRows } from './sweeper';
  *
  * It registers the capture derivatives, the roll export and the retention
  * purge. A name outside those registries fails loudly rather than reporting work
- * done that nobody did; that includes the three quarantined jobs in
- * `src/experimental/`.
+ * done that nobody did; that includes the three names in `JOB_NAMES`
+ * with no handler.
  */
 async function main(): Promise<void> {
   const config = loadWorkerConfig();

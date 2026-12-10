@@ -3,7 +3,7 @@
 
 import { KinoHandshakeError, KinoProtocolClient, PROTOCOL_VERSION } from '@kino/kdp';
 import type { Transport, TransportKind } from '@kino/kdp';
-import { BroadcastTransport, SerialTransport, WebSocketTransport, webSerialSupported } from '@kino/kdp';
+import { SerialTransport, webSerialSupported } from '@kino/kdp';
 import { KinoDevice } from '../../device/KinoDevice';
 import { clearSoundCache } from '../../device/sounds';
 import { clearThumbCache } from '../../device/media';
@@ -39,7 +39,7 @@ export function waitForPhase(phase: string, timeoutMs: number): Promise<void> {
 
 /**
  * Open a session on a transport this module does not know how to build.
- * Studio's own entry points are `connectSerial` and `connectTwin`; this is
+ * Studio's own entry points are `connectSerial` and `connectSerialPort`; this is
  * the seam the test suites drive a `MockTransport` through, so the reference
  * simulator stays out of the shipped bundle.
  */
@@ -80,31 +80,11 @@ export async function connectSerialPort(port: SerialPort): Promise<void> {
   await connectWith(() => new SerialTransport(port), 'serial');
 }
 
-/**
- * KINO Twin §10 option 2: a Twin in another same-origin tab over
- * BroadcastTransport — or, given a relay URL (issue #29), a Twin in another
- * browser/container/machine over WebSocketTransport. Same
- * connect/handshake/populate path as serial either way; the twin is just
- * another transport kind, not a special case.
- */
-export async function connectTwin(wsUrl?: string): Promise<void> {
-  await connectWith(() => (wsUrl ? new WebSocketTransport(wsUrl) : new BroadcastTransport()), 'twin');
-}
-
-/**
- * HELLO budget per attempt for a Twin. The client's 500 ms default is sized
- * for a UART; a Twin answers from a browser tab's task queue, behind its own
- * rendering, and a late reply is discarded because each attempt has a new
- * nonce. Three attempts at 2 s still fail a dead Twin in about 6 s.
- */
-export const TWIN_HELLO_TIMEOUT_MS = 2000;
-
 /** What each transport kind is called in a "could not open" error. */
 const OPEN_TARGET_LABEL: Record<TransportKind, string> = {
   serial: 'serial port',
   // Reachable only from the test suites; Studio itself never opens one.
   mock: 'simulated device',
-  twin: 'KINO Twin',
 };
 
 /**
@@ -165,7 +145,7 @@ async function connectWith(factory: () => Transport, kind: TransportKind): Promi
 
   if (!session.reconnecting) setConnection({ phase: 'handshaking' });
   try {
-    await handshake(c, kind);
+    await handshake(c);
     await populateAll();
     // HELLO above raises sessionChanged on every reconnect to the same unit.
     // The populate that just ran is the re-read that flag asks for.
@@ -199,12 +179,11 @@ async function connectWith(factory: () => Transport, kind: TransportKind): Promi
  * watchdog/soft restart where the USB CDC endpoint remains open and there is
  * therefore no reconnect on which to run this initial handshake again.
  */
-async function handshake(c: KinoProtocolClient, kind: TransportKind): Promise<void> {
+async function handshake(c: KinoProtocolClient): Promise<void> {
   const hello = await c.hello({
     protocolMin: PROTOCOL_VERSION,
     protocolMax: PROTOCOL_VERSION,
     clientVersion: CLIENT_NAME,
-    ...(kind === 'twin' ? { timeoutMs: TWIN_HELLO_TIMEOUT_MS } : {}),
     // A fresh client per connection would otherwise read every reconnect as
     // a first session and never raise sessionChanged.
     knownSessionId: session.lastSessionId,

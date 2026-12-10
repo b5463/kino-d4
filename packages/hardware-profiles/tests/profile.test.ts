@@ -60,7 +60,7 @@ describe('kino.hardware-profile d4-v1', () => {
   it('carries the field body as six shells baked from the released CAD datums (ECN-0004)', () => {
     // The provisional acrylic-and-skeleton box is gone; each shell's box is
     // the assembled bounding box the generator measured, and the placement is
-    // the same half-turn of the body frame scripts/bake-twin-body.mjs applies.
+    // a half-turn of the CAD body frame.
     expect(D4_V1.components.some((c) => c.id === 'enclosure' || c.id === 'enclosure-shell' || c.id === 'enclosure-chassis')).toBe(false);
     const shells = ['chassis-front', 'chassis-rear', 'face-shell', 'lens-cover', 'slider-keeper', 'rear-door'];
     for (const id of shells) {
@@ -104,7 +104,7 @@ describe('referential integrity (audit #146, TW-2)', () => {
   it('refuses a net whose endpoint names a dropped instance', () => {
     const doc = JSON.parse(JSON.stringify({ ...D4_V1 }));
     // Drop one instance but keep its nets — the exact edit that used to crash
-    // the Twin at render instead of failing at load.
+    // a renderer instead of failing at load.
     const victim = doc.nets[0].from.instance;
     doc.instances = doc.instances.filter((i: { id: string }) => i.id !== victim);
     expect(() => parseVersioned(hardwareProfile, doc)).toThrow(/names instance/);

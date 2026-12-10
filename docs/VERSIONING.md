@@ -51,7 +51,7 @@ The D4 firmware (`firmware/`) carries one semantic version in `firmware/VERSION`
 | `versions.json` (`firmware.version`) | Equal to `firmware/VERSION` |
 | `firmware/components/kdp_core/include/kdp/protocol.h` | `KDP_PROTOCOL_VERSION` matches `versions.json`, and every `KDP_CMD_*`/`KDP_EVT_*` name and value matches `packages/kdp/src/protocol/commands.ts` in both directions |
 
-`packages/test-fixtures/src/firmwareProfiles.ts` is no longer one of them for a patch release. `PROFILE_FOR_VERSION` maps firmware versions to Twin profiles by range: each row names the first release a profile describes, and a newer patch of the last row's minor line (0.4.x today) resolves to the last row. A patch release that adds no KDP command and no capability needs no edit there. A new minor or major needs a row, normally with a new profile — see [`TWIN_FIRMWARE_MODEL.md`](TWIN_FIRMWARE_MODEL.md). `version:check` still reads the table: it fails when the rows are out of order or when `firmware/VERSION` does not resolve to the newest row (#90).
+`packages/test-fixtures/src/firmwareProfiles.ts` is no longer one of them for a patch release. `PROFILE_FOR_VERSION` maps firmware versions to reference-device profiles by range: each row names the first release a profile describes, and a newer patch of the last row's minor line (0.4.x today) resolves to the last row. A patch release that adds no KDP command and no capability needs no edit there. A new minor or major needs a row, normally with a new profile in the same file. `version:check` still reads the table: it fails when the rows are out of order or when `firmware/VERSION` does not resolve to the newest row (#90).
 
 `npm run version:check -- --firmware` scopes the run to exactly these four plus the protocol records, which is the gate the build daemon uses; unrelated backend drift must not block a firmware build.
 
@@ -63,7 +63,6 @@ Every tag form is the `tagPrefix` of an entry in [`versions.json`](../versions.j
 |---|---|
 | Workspace snapshot | `kino-v<VERSION>` |
 | Studio | `kino-studio-v<VERSION>` |
-| Twin | `kino-twin-v<VERSION>` |
 | API | `kino-api-v<VERSION>` |
 | Worker | `kino-worker-v<VERSION>` |
 | Guest PWA (roll-web) | `kino-roll-web-v<VERSION>` |
@@ -73,7 +72,6 @@ Every tag form is the `tagPrefix` of an entry in [`versions.json`](../versions.j
 | Schemas package | `kino-schemas-v<VERSION>` |
 | Simulator-engine package | `kino-simulator-engine-v<VERSION>` |
 | Test-fixtures package | `kino-test-fixtures-v<VERSION>` |
-| Three-assets package | `kino-three-assets-v<VERSION>` |
 | Design-system package | `kino-design-system-v<VERSION>` |
 | D4 firmware | `kino-fw-v<VERSION>` |
 | D4 hardware package | `kino-d4-hw-v<VERSION>` |

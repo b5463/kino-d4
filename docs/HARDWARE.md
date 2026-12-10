@@ -351,13 +351,12 @@ Notes on those rows:
 
 The space above the lens row, centred between CAM2 and CAM3, was the flash position. D4-V1 fits nothing there; the external module has no envelope yet. The 4.3-inch display faces out through the rear.
 
-These values guide the digital twin. Physical measurement still decides the enclosure.
+Physical measurement decides the enclosure.
 
 ## Source trail
 
-- [Twin source notes](specs/twin/SOURCES.md)
-- [Twin component manifest](specs/twin/component-manifest.json)
-- [Full Twin specification](specs/twin/KINO_TWIN_SIMULATOR_SPEC.md)
+- [Dimension source notes](specs/twin/SOURCES.md)
+- [Component manifest](specs/twin/component-manifest.json)
 - [KDP command contract](../firmware-contract/commands.md)
 - [Portable schema contract](../firmware-contract/schemas.md)
 - [Platform overview](specs/platform/01_PLATFORM_OVERVIEW.md)

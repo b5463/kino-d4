@@ -22,7 +22,6 @@ The words on the glass are not here. They are in [`docs/DEVICE_COPY.md`](../docs
 | `firmware/p4/main/kdp_ui.c` | GET_SCREEN, SCREEN_PLATE, UI_TAP and UI_KEY on the KDP task (#246). It asks `ui.c` and never draws. |
 | `firmware/p4/main/conditions.h` | The conditions a screen reports, and their severity. |
 | `firmware/p4/host_preview/preview.c` | Renders every screen for both hands and audits them. |
-| `firmware/p4/twin_ui/twin_ui.c` | The same `ui.c` in KINO Twin. |
 
 ### The parts of `ui.c`
 
@@ -178,7 +177,7 @@ Roles point at a colour; a role changes meaning by pointing somewhere else.
 
 The SHOOT plate changes colour on each start. `K_LAUNCH` holds four shades: acid D4FF00, red FF2D2D, cream F1ECE2 and black 08080A. Each row carries its own ink (`K_LAUNCH_INK`), its selection colour (`K_LAUNCH_SEL`: acid on all four) and its mark on the ground (`K_LAUNCH_MARK`: the shade, or acid where the shade is the ink or does not stand off the ground).
 
-`main.c` owns the boot count and passes it once through `ui_set_launch_index()`; `ui.c` keeps row `boot_count % K_LAUNCH_N` in two halfwords and never reads NVS. `host_preview` and the Twin pass 0, so every render and every Twin picture is row 0. The launch shade colours the SHOOT card, a press, the capture landing and the card at the start.
+`main.c` owns the boot count and passes it once through `ui_set_launch_index()`; `ui.c` keeps row `boot_count % K_LAUNCH_N` in two halfwords and never reads NVS. `host_preview` passes 0, so every render is row 0. The launch shade colours the SHOOT card, a press, the capture landing and the card at the start.
 
 Red FF2D2D is an ordinary start colour, not a fault: row 1 comes up on every fourth start whatever the camera's state. So nothing on the plate is red because of a fault, and the plate's status line never carries PROBLEM (System states, A condition).
 
@@ -337,7 +336,7 @@ The row's wash follows the card, not the clock. By hand, on an open it is gone w
 | `MOTION_START_BUILD_MS` | 1050 ms | The build in all. |
 | `MOTION_START_LATE_FILL_MS` | 120 ms | The shortest fill a camera heard during the build gets. Heard later than that, it lands an outline. |
 | `MOTION_START_CUT_MS` | 300 ms | The rest of the build after a finger lands. |
-| `MOTION_START_LATE_MS` | 5000 ms | A start still running this long had its loop stalled (a Twin in a hidden tab, a held UI task): the menu lands at once with the cameras that answer. |
+| `MOTION_START_LATE_MS` | 5000 ms | A start still running this long had its loop stalled (a held UI task): the menu lands at once with the cameras that answer. |
 | `MOTION_LAND_HOLD_MS` | 120 ms | The landed cells in the launch shade. |
 | `MOTION_LAND_BACK_MS` | 180 ms | And back to ink on `motion_smooth()`. |
 | `MOTION_LAND_MS` | 300 ms | LAND in all. |
@@ -448,7 +447,7 @@ The rules a change must keep:
 - No per-pixel float maths in a hot loop. A fixed picture that moves (a slide, a snapshot) moves in panel orientation.
 - Internal SRAM is the scarce pool: about 74 KB free after boot, and the C6 recovery reserve must read 2/2. No new internal `.bss` or `.data` beyond a few hundred bytes; the third tile buffer (9 KB, #248) was measured in, and the reserve read 2/2 after it. A table goes in flash as `const`, or in PSRAM with EXT_RAM_BSS_ATTR. Nothing goes in IRAM.
 - No camlink lock inside a draw. Screens read the `s_cams` snapshot `ui_pass()` refreshes; the start reads `camlink_online_mask()` between frames.
-- `ui.c` touches no NVS and no filesystem. A new FreeRTOS, heap or ESP-IDF call in `ui.c` needs a stub in `firmware/p4/host_preview/shim` and `firmware/p4/host_preview/preview.c`, and in `firmware/p4/twin_ui/shim` and `firmware/p4/twin_ui/twin_ui.c`.
+- `ui.c` touches no NVS and no filesystem. A new FreeRTOS, heap or ESP-IDF call in `ui.c` needs a stub in `firmware/p4/host_preview/shim` and `firmware/p4/host_preview/preview.c`.
 
 ## Verify a change
 
@@ -458,7 +457,6 @@ On the workstation:
 2. After it: `make -C firmware/p4/host_preview check`. The run fails on any audit fault: type outside `PAGE_M`, a pair under its contrast floor, a target under 52 px, chrome on the wrong side, caps in Inter, a changed scene count. Then it lists every picture that changed. Look at each one, for both hands (`out/` and `out/left/`).
 3. `make -C firmware/p4/host_tests test-theme`, or `test-all` in the `espressif/idf:v5.5.1` container.
 4. `npm run palette:check`, `npm run copy:check`, `npm run ui:doc:check`, `npm run license:check`.
-5. Re-bake the Twin under WSL (`npm run twin:ui:bake`), then `npm run twin:ui:check` and the hand walk, `e2e/twin-hand-walk.spec.ts`.
 
 On the bench, for a change to drawing or memory:
 

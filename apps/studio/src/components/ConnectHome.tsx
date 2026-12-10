@@ -1,28 +1,11 @@
-import { TWIN_WS_URL } from '@kino/kdp';
 import { Button } from './Button';
 import { ConnectionNotice } from './ConnectionNotice';
-import { canStartConnection, PHASE_LABEL, useConnectionStore } from '../state/connectionStore';
-import { connectSerial, connectTwin } from '../app/session';
+import { PHASE_LABEL, useConnectionStore } from '../state/connectionStore';
+import { connectSerial } from '../app/session';
 import { useKnownCameras } from '../state/knownCameras';
 import { usePrefs } from '../state/prefs';
-import { useTwinProbe } from '../hooks/useTwinProbe';
-import { pageTwinRelayParam } from '../utils/twinRelay';
 import { APP_VERSION } from '../app/App';
 import kinoStudio from '../assets/kino-studio.png';
-
-/** Where `npm run preview:all` mounts Twin beside Studio on one origin. */
-const TWIN_PATH = '/dev/twin/';
-
-/**
- * The same-origin bridge is a BroadcastChannel, so it only reaches a Twin
- * served from this origin. `preview:all` does that and mounts Studio under
- * /studio/; the Vite dev servers give each app its own port instead, where
- * the relay is the only route. Deciding on the mount path keeps the advice
- * on this screen true in both setups.
- */
-function twinIsSameOrigin(): boolean {
-  return typeof window !== 'undefined' && window.location.pathname.startsWith('/studio/');
-}
 
 // Disconnected home: one dominant action, honest environment facts below.
 export function ConnectHome({ onWorksheet }: { onWorksheet?: (page: 'bringup' | 'bench') => void }) {
@@ -32,24 +15,10 @@ export function ConnectHome({ onWorksheet }: { onWorksheet?: (page: 'bringup' | 
   const serialSupported = useConnectionStore((s) => s.serialSupported);
   const known = useKnownCameras((s) => s.cameras);
   const developerMode = usePrefs((s) => s.developerMode);
-  // The Twin how-to and the environment table are bench information.
+  // The environment table is bench information.
   const showDevFacts = developerMode || import.meta.env.DEV;
-  // ?twinWs=ws://localhost:5179 offers a Twin reached over the WebSocket
-  // relay (issue #29): another browser or container on this machine. Dev
-  // builds only, local hosts only (utils/twinRelay.ts). In a dev build the
-  // default relay address is probed without asking: `npm run dev:all` puts
-  // Studio and Twin on different ports, where the relay is the only route,
-  // and requiring a query string there made the stack look broken.
-  const twinWsUrl = pageTwinRelayParam() ?? (import.meta.env.DEV ? TWIN_WS_URL : null);
-  const sameOriginTwin = twinIsSameOrigin();
-
   const busy = phase === 'requesting-port' || phase === 'connecting' || phase === 'handshaking';
   const offlineReady = typeof navigator !== 'undefined' && navigator.serviceWorker?.controller != null;
-
-  // Probed in every settled home-screen state (§10 option 2), error and
-  // recovery included: a failed serial connect used to stop the probe for
-  // good, and a Twin opened afterwards was never offered again (issue #86).
-  const { sameOrigin: twinAvailable, relay: twinWsAvailable } = useTwinProbe(canStartConnection(phase), twinWsUrl);
 
   return (
     <div className="connect">
@@ -67,22 +36,6 @@ export function ConnectHome({ onWorksheet }: { onWorksheet?: (page: 'bringup' | 
           <Button variant="primary" size="lg" busy={busy} disabled={!serialSupported} onClick={() => void connectSerial()}>
             CONNECT KINO CAMERA
           </Button>
-          {twinAvailable ? (
-            <div className="connect-twin">
-              <Button disabled={busy} onClick={() => void connectTwin()}>
-                CONNECT KINO TWIN
-              </Button>
-              <p className="connect-twin-hint">Twin tab detected on this origin</p>
-            </div>
-          ) : null}
-          {twinWsUrl && twinWsAvailable ? (
-            <div className="connect-twin">
-              <Button disabled={busy} onClick={() => void connectTwin(twinWsUrl)}>
-                CONNECT KINO TWIN (BRIDGE)
-              </Button>
-              <p className="connect-twin-hint">Twin answering over {twinWsUrl}</p>
-            </div>
-          ) : null}
           {onWorksheet ? (
             <>
               <Button variant="ghost" disabled={busy} onClick={() => onWorksheet('bringup')}>
@@ -106,41 +59,13 @@ export function ConnectHome({ onWorksheet }: { onWorksheet?: (page: 'bringup' | 
         {!serialSupported ? (
           <p className="connect-note">
             No Web Serial in this browser — USB connection is not possible. Use desktop Chrome or
-            Edge, or connect a KINO Twin.
+            Edge.
           </p>
         ) : (
           <p className="connect-note">
             Plug KINO in with the USB-C cable. Press CONNECT and pick KINO D4 in the browser's list.
           </p>
         )}
-
-        {/* Studio has no simulator of its own: Twin is it. With no camera and
-            no Twin answering, this screen would otherwise be one disabled
-            button and no way forward, so say exactly how to get one. The
-            same-origin bridge is a BroadcastChannel, which is why the port
-            each app runs on decides which of the two routes applies.
-            Developer Mode and dev builds only: a first-time owner has a
-            camera, not a simulator. */}
-        {showDevFacts && !twinAvailable && !(twinWsUrl && twinWsAvailable) ? (
-          <p className="connect-note">
-            No KINO Twin is answering. Twin is the simulated camera — it replaces the old built-in
-            demo device.
-            {sameOriginTwin ? (
-              <>
-                {' '}
-                Open <a href={TWIN_PATH} target="_blank" rel="noreferrer">{TWIN_PATH}</a> in another
-                tab and it appears here within a few seconds.
-              </>
-            ) : (
-              <>
-                {' '}
-                Studio and Twin are on different ports here, so the same-origin bridge cannot reach
-                it. Either serve both from one origin with <code>npm run preview:all</code>, or run{' '}
-                <code>npm run twin:relay</code> and open Twin with <code>?ws=1</code>.
-              </>
-            )}
-          </p>
-        ) : null}
 
         {showDevFacts ? (
           <div className="connect-facts">

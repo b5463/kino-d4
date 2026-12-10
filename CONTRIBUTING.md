@@ -35,15 +35,7 @@ That is the `build-test` job in `.github/workflows/ci.yml`, in order. `npm run c
 | `copy:check` | a line the camera can draw is missing from `docs/DEVICE_COPY.md`, or the table quotes one it cannot draw |
 | `palette:check` | `ui_palette.h` is stale against `packages/design-system/kino-device-palette.json` |
 | `ui:doc:check` | `firmware/UI_DIRECTION.md` names a constant or value the code does not hold |
-| `twin:body:check` | the body in `packages/hardware-profiles/src/profiles/d4-v1.json` differs from the released field-body CAD datums |
 | `lint` | `tsc --noEmit` fails in any workspace, or ESLint (`eslint.config.mjs`) reports a problem |
-| `lint:e2e` | `tsc --noEmit -p e2e` fails |
-
-One gate is outside `check`:
-
-| Script | Fails when |
-|---|---|
-| `twin:ui:check` | the committed `kino-ui.wasm` differs from a fresh bake. Runs in `.github/workflows/firmware.yml` on firmware paths only; needs wasi-sdk |
 
 `npm run test:unit` is every workspace whose suite runs without Docker. A new workspace is added to `test:unit` in `package.json`.
 
@@ -126,7 +118,7 @@ Read [`docs/VERSIONING.md`](docs/VERSIONING.md) before changing a package, proto
 
 Name the part. State what it does. Include the unit. Say what remains unknown.
 
-Use KINO D4, KINO Studio, KINO Roll, KINO Twin, and KINO Device Protocol consistently. Avoid launch copy, fake certainty, and assistant-style filler. Public screenshots must come from the real application or physical camera. Label simulator output as simulated.
+Use KINO D4, KINO Studio, KINO Roll, and KINO Device Protocol consistently. Avoid launch copy, fake certainty, and assistant-style filler. Public screenshots must come from the real application or physical camera. Label simulator output as simulated.
 
 ## Pull requests
 

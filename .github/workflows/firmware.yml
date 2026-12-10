@@ -14,8 +14,6 @@ name: firmware
 #                                     PROFILE_FOR_VERSION is checked on a bump
 #   packages/media                    firmware/p4/main/CMakeLists.txt embeds
 #                                     assets/facefinder into the P4 image
-#   apps/twin/src/display/firmware, scripts/bake-twin-ui.mjs
-#                                     the two things the twin-ui job compares
 on:
   push:
     branches: [main]
@@ -26,11 +24,9 @@ on:
       - 'packages/schemas/**'
       - 'packages/test-fixtures/**'
       - 'packages/media/**'
-      - 'apps/twin/src/display/firmware/**'
       - 'versions.json'
       - 'scripts/firmware-daemon.mjs'
       - 'scripts/check-versions.mjs'
-      - 'scripts/bake-twin-ui.mjs'
       - '.github/workflows/firmware.yml'
   pull_request:
     paths:
@@ -40,11 +36,9 @@ on:
       - 'packages/schemas/**'
       - 'packages/test-fixtures/**'
       - 'packages/media/**'
-      - 'apps/twin/src/display/firmware/**'
       - 'versions.json'
       - 'scripts/firmware-daemon.mjs'
       - 'scripts/check-versions.mjs'
-      - 'scripts/bake-twin-ui.mjs'
       - '.github/workflows/firmware.yml'
 
 permissions:
@@ -162,25 +156,6 @@ jobs:
             done
           done
           exit "$missing"
-
-  twin-ui:
-    # The Twin's device screen is ui.c compiled to WebAssembly and committed
-    # into apps/twin. Without a re-bake after a ui.c change the Twin shows the
-    # previous firmware's screen under the new version number.
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with: { node-version: 22 }
-      # The unpacked toolchain, about 190 MB to download. The key is the script
-      # that pins its version and digests; the script verifies a fresh download.
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .cache/wasi-sdk
-          key: wasi-sdk-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/bake-twin-ui.mjs') }}
-      - name: Rebuild kino-ui.wasm and compare with the committed artifact
-        run: npm run twin:ui:check
 
   host-preview:
     # The native UI renderer. It compiles ui.c as a translation unit, so a

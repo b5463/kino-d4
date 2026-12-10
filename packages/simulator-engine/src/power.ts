@@ -1,4 +1,4 @@
-// KINO Twin §7/§15: bus + battery power model. A sample is the sum of
+// Bus + battery power model. A sample is the sum of
 // whatever's currently drawing current (§15's activity states), converted
 // through the boost converter back to what the battery actually has to
 // supply. Battery-side current and voltage are mutually dependent — more
@@ -6,7 +6,7 @@
 // the current needed for the same bus power — so that pair is solved with a
 // short fixed-point relaxation rather than a closed form. Nothing here reads
 // a clock or RNG: `prev` carries whatever timestamp bookkeeping the caller
-// (TwinSimulator) wants evaluated, so replay stays deterministic (§21).
+// wants evaluated, so the result is deterministic.
 import type { CamId } from '@kino/kdp';
 import { CAM_IDS } from '@kino/kdp';
 import type { PowerProfile, ProvenanceTag } from '@kino/hardware-profiles';
@@ -131,7 +131,7 @@ export function computePower(
   // §21/task-7 review finding #1: `fuseBlown` extends the brief's literal
   // `prev` shape (which had no latch slot — ruled a plan defect, since a
   // safety indicator that self-heals every tick is a real correctness bug,
-  // not a stylistic one). The caller (TwinSimulator) threads its own
+  // not a stylistic one). The caller threads its own
   // previously-observed fuse state back in here; computePower still only
   // *evaluates* state, it never mutates or persists anything itself.
   prev?: { overAsinceMs: number | null; nowMs: number; fuseBlown?: boolean; soc?: number },
@@ -139,9 +139,7 @@ export function computePower(
   const { busA, tags: loadTags } = activeLoads(loads, activity);
   const busW = BUS_NOMINAL_V * busA;
 
-  // audit #57: the caller may thread a live state of charge (TwinSimulator
-  // derives it from the device's own draining battery voltage, so the
-  // protocol answer and the engine sample track one source). Absent that,
+  // audit #57: the caller may thread a live state of charge. Absent that,
   // the historical fixed 80% applies.
   const openCircuitV = profile.battery.nominalV * socCurve(prev?.soc ?? START_SOC);
   let batteryV = openCircuitV;
@@ -180,7 +178,7 @@ export function computePower(
   // literal — there's no resettable PTC/polyfuse option to model a cooldown
   // against), so a blown fuse is destroyed, not thermally reversible. Once
   // latched, it stays 'blown' for the rest of this power-on session — only
-  // a power cycle (TwinSimulator.powerOff() -> powerOn()) clears the latch.
+  // a power cycle clears the latch.
   // 'warm' is not latched: it's a live thermal-duress reading, not damage,
   // so it's fine for it to relax back down as the dwell timer resets.
   let fuse: PowerSample['fuse'] = 'ok';

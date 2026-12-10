@@ -226,11 +226,6 @@ export function RollPage() {
    * server to configure either, and the reference device mints its own guest
    * URL, so a simulated session may create the Roll on the camera alone and
    * show the whole QR flow. The seam is untouched: one flag, decided here.
-   *
-   * This asks "is this a simulator" rather than "is this the old demo
-   * device": KINO Twin runs the same reference device and mints the same
-   * guest URL, and gating on the demo transport alone left Twin unable to
-   * start a Roll at all without a live Roll server.
    */
   const allowDeviceOnly = isSimulated() && server instanceof StubRollServerClient;
 

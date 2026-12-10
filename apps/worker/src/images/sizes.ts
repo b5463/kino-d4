@@ -50,25 +50,6 @@ export const GALLERY_STILL_WIDTH = 1280;
  */
 export const GALLERY_STILL_QUALITY = 82;
 
-/** One contact-sheet cell's width. The height follows the frame's aspect ratio. */
-export const CONTACT_SHEET_CELL_WIDTH = 320;
-
-/** The gap between two cells. Enough to read as a gap at a glance, and no more. */
-export const CONTACT_SHEET_GUTTER = 8;
-
-/**
- * JPEG q85 for the sheet, not WebP.
- *
- * A contact sheet is the artifact a host downloads and sends on — into a chat
- * app, a print shop, an email — and JPEG is the format every one of those
- * accepts without a conversation. The stills stay WebP because they are consumed
- * inside the PWA, where the browser is known.
- */
-export const CONTACT_SHEET_QUALITY = 85;
-
-/** The colour behind the cells, which is what the gutters show. */
-export const CONTACT_SHEET_BACKGROUND = '#101010';
-
 /**
  * The social crops (issue #79): story, portrait post, square. 1080 wide is the
  * size every major app renders at; anything larger is recompressed on upload.

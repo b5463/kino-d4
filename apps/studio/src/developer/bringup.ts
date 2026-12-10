@@ -146,7 +146,7 @@ export const CHECKLIST: ChecklistSection[] = [
     items: [
       { id: 'd1', text: 'Front half material and print orientation recorded', record: 'material / orientation' },
       { id: 'd2', text: 'Lens pitch measured as printed — all three gaps, not one doubled', record: 'mm, mm, mm' },
-      { id: 'd3', text: 'Measured pitch entered in Twin and the hardware manifest (#11, #1)' },
+      { id: 'd3', text: 'Measured pitch entered in d4-v1.json and the hardware manifest (#11, #1)' },
       { id: 'd4', text: 'Plate checked for bow across the four-lens span', record: 'mm deviation' },
       { id: 'd5', text: 'All four lens axes parallel within measurement' },
       { id: 'd6', text: 'Camera modules seat without pre-load — no body flex reaches a sensor board' },

@@ -17,7 +17,7 @@ export default defineConfig({
     __APP_VERSION__: JSON.stringify(version),
   },
   server: {
-    // Fixed port so docs stay true: roll-web 5173, twin 5174, studio 5175.
+    // Fixed port so docs stay true: roll-web 5173, studio 5175.
     // /api proxied like the other apps, so the Roll server panel works
     // against a local API with the default same-origin-style URL (issue #86).
     port: 5175,

@@ -11,7 +11,6 @@ import {
   KinoProtocolClient,
   PARTIAL_FRAME_MAX_AGE_MS,
   PROTOCOL_VERSION,
-  TWIN_PARTIAL_FRAME_MAX_AGE_MS,
   encodeFrame,
   encodeJson,
 } from '../src/index';
@@ -159,12 +158,11 @@ describe('partial-frame expiry', () => {
     }
   });
 
-  it('waits the longer twin limit on a twin transport, and the option overrides it', async () => {
+  it('the option turns the quiet-line timer off', async () => {
     vi.useFakeTimers();
     try {
-      const run = (kind: 'mock' | 'twin', options: KinoProtocolClientOptions = {}) => {
+      const run = (options: KinoProtocolClientOptions = {}) => {
         const t = new LoopTransport();
-        Object.defineProperty(t, 'kind', { value: kind });
         const client = new KinoProtocolClient(t, options);
         t.onFrame = (f) => concat(falseMagic(), reply(f, encodeJson({ ok: true })));
         let settled: unknown = null;
@@ -180,12 +178,7 @@ describe('partial-frame expiry', () => {
         return { client, settledAfter };
       };
 
-      const twin = run('twin');
-      expect(await twin.settledAfter(TWIN_PARTIAL_FRAME_MAX_AGE_MS - 100)).toBeNull();
-      expect(await twin.settledAfter(200)).toEqual({ ok: true });
-      twin.client.dispose();
-
-      const off = run('mock', { partialFrameMaxAgeMs: null });
+      const off = run({ partialFrameMaxAgeMs: null });
       expect(await off.settledAfter(PARTIAL_FRAME_MAX_AGE_MS * 4)).toBeNull();
       expect(vi.getTimerCount()).toBe(1); // only the request timeout
       off.client.dispose();

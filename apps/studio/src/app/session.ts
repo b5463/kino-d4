@@ -12,7 +12,6 @@ export {
   connectSerial,
   connectSerialPort,
   connectTransport,
-  connectTwin,
   disconnect,
   factoryResetAndReconnect,
   rebootAndReconnect,

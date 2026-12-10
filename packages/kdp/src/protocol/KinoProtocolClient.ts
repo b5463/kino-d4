@@ -191,18 +191,11 @@ const RETRYABLE_READS: ReadonlySet<Cmd> = new Set([
  * this quiet on a serial line.
  */
 export const PARTIAL_FRAME_MAX_AGE_MS = 250;
-/**
- * The same quiet limit over the Twin bus or WebSocket relay. A relay hop or a
- * busy tab can hold a real frame's tail for longer than 250 ms, and dropping
- * it costs a request timeout.
- */
-export const TWIN_PARTIAL_FRAME_MAX_AGE_MS = 2_000;
 
 export interface KinoProtocolClientOptions {
   /**
    * Quiet time before a partial frame is dropped. `null` turns the timer off.
-   * Default: `TWIN_PARTIAL_FRAME_MAX_AGE_MS` for a `twin` transport,
-   * `PARTIAL_FRAME_MAX_AGE_MS` otherwise.
+   * Default: `PARTIAL_FRAME_MAX_AGE_MS`.
    */
   partialFrameMaxAgeMs?: number | null;
 }
@@ -280,11 +273,7 @@ export class KinoProtocolClient {
   constructor(transport: Transport, options: KinoProtocolClientOptions = {}) {
     this.transport = transport;
     this.partialFrameMaxAgeMs =
-      options.partialFrameMaxAgeMs !== undefined
-        ? options.partialFrameMaxAgeMs
-        : transport.kind === 'twin'
-          ? TWIN_PARTIAL_FRAME_MAX_AGE_MS
-          : PARTIAL_FRAME_MAX_AGE_MS;
+      options.partialFrameMaxAgeMs !== undefined ? options.partialFrameMaxAgeMs : PARTIAL_FRAME_MAX_AGE_MS;
     transport.onData((data) => this.handleData(data));
     // Job events go through the normal event fan-out, so an app can still
     // subscribe to them directly for a raw protocol view.

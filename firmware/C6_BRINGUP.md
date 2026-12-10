@@ -511,8 +511,8 @@ and the queue drives transitions by uploading.
 
 **Untestable on a host, and therefore unproven:** everything in this step. There
 is no server double in this repository that the firmware could be pointed at,
-`apps/twin`'s bridge is the browser's implementation of the same contract rather
-than a mock for this one, and `KINO_ROLL_API_BASE` has no default. The first
+`infra/scripts/test-uploader.ts` is a Node client of the same contract rather
+than a server double for this one, and `KINO_ROLL_API_BASE` has no default. The first
 real evidence will be a bench run against a live API.
 
 ## 8. Gate F — coexistence

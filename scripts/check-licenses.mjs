@@ -62,15 +62,12 @@ for (const marker of [
   'SPDX-License-Identifier = "LicenseRef-KINO-Reserved"',
   '"hardware/**"',
   '"docs/assets/brand/**"',
-  '"archive/**"',
   // The wordmarks each app ships are the reserved artwork, not MIT source.
   // apps/** is MIT one block earlier, so losing these lines would quietly
   // relicense the marks.
   '"apps/studio/src/assets/**"',
-  '"apps/twin/src/assets/**"',
   '"apps/roll-web/src/assets/**"',
   '"apps/studio/public/icon-*.png"',
-  '"apps/twin/public/icon-*.png"',
   '"apps/roll-web/public/icon-*.png"',
   // Espressif's C6 partition table, same shape of override for the same
   // reason: firmware/** is MIT and this file is not ours to give away.
@@ -104,7 +101,6 @@ for (const marker of [
 const license = await text('LICENSE');
 for (const marker of [
   'apps/studio/src/assets/**',
-  'apps/twin/src/assets/**',
   'apps/roll-web/src/assets/**',
   'apps/studio/public/icon-*.png',
   'firmware/p4/main/ui_font.h',
@@ -176,11 +172,9 @@ async function workspaceDirectories() {
 // the npm metadata saying nothing while REUSE.toml says MIT (issue #146).
 const LICENSE_DEBT = new Map([
   ['apps/roll-web', 'SEE LICENSE IN LICENSE'],
-  ['apps/twin', undefined],
   ['apps/worker', undefined],
   ['packages/hardware-profiles', undefined],
   ['packages/simulator-engine', undefined],
-  ['packages/three-assets', undefined],
 ]);
 
 for (const directory of await workspaceDirectories()) {

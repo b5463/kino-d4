@@ -1,4 +1,4 @@
-// Power-load ladder: what the Twin's power model says an activity costs,
+// Power-load ladder: what the power model says an activity costs,
 // next to what the device's own ADC read while that activity ran.
 //
 // There is exactly one power model in this repo — `computePower` in

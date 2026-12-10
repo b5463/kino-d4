@@ -1,4 +1,4 @@
-// Power-load ladder (issue #61): the series builder holds the Twin's power
+// Power-load ladder (issue #61): the series builder holds the power
 // model against the device's own battery reads. The rules it must not break
 // are that the estimate comes from computePower and nowhere else, and that a
 // rung the device never answered for reports nothing rather than zero.

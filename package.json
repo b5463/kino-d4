@@ -13,9 +13,8 @@
     "lint": "npm run lint:types && npm run lint:eslint",
     "lint:types": "npm run lint --workspaces --if-present",
     "lint:eslint": "eslint . --max-warnings 0",
-    "lint:e2e": "tsc --noEmit -p e2e",
-    "test:unit": "npm run test -w @kino/studio -w @kino/kdp -w @kino/schemas -w @kino/test-fixtures -w @kino/hardware-profiles -w @kino/simulator-engine -w @kino/three-assets -w @kino/twin -w @kino/design-system -w @kino/media -w @kino/roll-web",
-    "check": "npm run version:check && npm run license:check && npm run copy:check && npm run palette:check && npm run ui:doc:check && npm run twin:body:check && npm run lint && npm run lint:e2e",
+    "test:unit": "npm run test -w @kino/studio -w @kino/kdp -w @kino/schemas -w @kino/test-fixtures -w @kino/hardware-profiles -w @kino/simulator-engine -w @kino/design-system -w @kino/media -w @kino/roll-web",
+    "check": "npm run version:check && npm run license:check && npm run copy:check && npm run palette:check && npm run ui:doc:check && npm run lint",
     "version:check": "node scripts/check-versions.mjs",
     "license:check": "node scripts/check-licenses.mjs",
     "copy:check": "node scripts/check-device-copy.mjs",
@@ -38,13 +37,7 @@
     "project": "node scripts/kino-project.mjs",
     "preview:all": "node scripts/preview-all.mjs",
     "dev:all": "node scripts/dev-all.mjs",
-    "twin:relay": "node scripts/twin-ws-relay.mjs",
-    "test:acceptance": "playwright test",
-    "release": "node scripts/release.mjs",
-    "twin:ui:bake": "node scripts/bake-twin-ui.mjs",
-    "twin:ui:check": "node scripts/bake-twin-ui.mjs --check",
-    "twin:body:bake": "node scripts/bake-twin-body.mjs",
-    "twin:body:check": "node scripts/bake-twin-body.mjs --check"
+    "release": "node scripts/release.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -55,8 +48,7 @@
     "occt-import-js": "^0.0.23",
     "serialport": "^13.0.0",
     "tsx": "^4.21.0",
-    "typescript-eslint": "^8.75.0",
-    "ws": "^8.19.0"
+    "typescript-eslint": "^8.75.0"
   },
   "optionalDependencies": {
     "@rollup/rollup-linux-x64-gnu": "4.62.4"

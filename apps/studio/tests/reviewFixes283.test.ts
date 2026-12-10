@@ -1,6 +1,6 @@
 // #283 reviewer findings: a failed update check is not "up to date", a
-// camera that misses a poll is not READY, the Twin relay and the Roll server
-// only take local or https addresses, a busy port is not a broken cable, and
+// camera that misses a poll is not READY, the Roll server only takes local or
+// https addresses, a busy port is not a broken cable, and
 // SHOOT takes a photo against the reference device.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MockTransport } from '@kino/kdp';
@@ -24,7 +24,6 @@ import { checkForUpdateAgain, recordUpdateCheck, updateLine, useUpdateCheckStore
 import { UPDATE_SERVER_UNREACHABLE, listFirmwareReleases } from '../src/firmware/catalog';
 import type { CatalogRelease } from '../src/firmware/catalog';
 import { statusBar } from '../src/pages/Overview/inspectorSections';
-import { twinRelayParam } from '../src/utils/twinRelay';
 import {
   HttpRollServerClient,
   INSECURE_SERVER_MESSAGE,
@@ -149,27 +148,6 @@ describe('3. a camera that stops answering, on the real poller', () => {
     }
     expect(useConnectionStore.getState()).toMatchObject({ phase: 'error', fault: 'hardware' });
   }, 30_000);
-});
-
-describe('4. ?twinWs=', () => {
-  const dev = { dev: true, pageHost: 'localhost' };
-
-  it('takes a relay on this machine in a dev build', () => {
-    expect(twinRelayParam('?twinWs=ws://localhost:5180', dev)).toBe('ws://localhost:5180');
-    expect(twinRelayParam('?twinWs=ws://127.0.0.1:5179', dev)).toBe('ws://127.0.0.1:5179');
-    expect(twinRelayParam('?twinWs=ws://[::1]:5179', dev)).toBe('ws://[::1]:5179');
-    expect(twinRelayParam('?twinWs=ws://bench.local:5179', { dev: true, pageHost: 'bench.local' })).toBe('ws://bench.local:5179');
-  });
-
-  it('refuses another host, another scheme, and every address outside a dev build', () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    expect(twinRelayParam('?twinWs=ws://evil.example:5179', dev)).toBeNull();
-    expect(twinRelayParam('?twinWs=wss://localhost.evil.example', dev)).toBeNull();
-    expect(twinRelayParam('?twinWs=http://localhost:5179', dev)).toBeNull();
-    expect(twinRelayParam('?twinWs=not a url', dev)).toBeNull();
-    expect(twinRelayParam('', dev)).toBeNull();
-    expect(twinRelayParam('?twinWs=ws://localhost:5179', { dev: false, pageHost: 'localhost' })).toBeNull();
-  });
 });
 
 describe('5. the Roll server address', () => {

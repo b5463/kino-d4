@@ -65,9 +65,8 @@ export function getDevice(): KinoDevice | null {
 }
 
 /**
- * True for any transport that is not a real camera on a wire. Studio has no
- * simulator of its own any more — KINO Twin is it — but a simulated session
- * still differs from hardware in ways the UI must respect: there is no Roll
+ * True for any transport that is not a real camera on a wire: the test
+ * suites' MockTransport. A simulated session still differs from hardware in ways the UI must respect: there is no Roll
  * server behind it, and the device mints its own guest URL.
  */
 export function isSimulated(): boolean {

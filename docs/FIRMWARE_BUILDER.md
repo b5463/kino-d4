@@ -52,15 +52,14 @@ session's build history with manifests.
 
 ## Flash
 
-**KINO Twin** — LOAD BUILT PACKAGE assembles both targets (releases must
-match; images re-hashed against their manifests) into the standard update
-package; the existing UPDATE panel then flashes it over KDP
+**Reference device (tests)** — LOAD BUILT PACKAGE assembles both targets
+(releases must match; images re-hashed against their manifests) into the
+standard update package; the UPDATE panel then flashes it over KDP
 `FW_BEGIN/CHUNK/END` with device-side SHA-256 verification, reboot, and
-health check. This runs under the `d4-sim-full` profile, the only one whose
-command list carries `FW_BEGIN`..`FW_STATUS`. Installing an image switches the
-Twin to the profile `PROFILE_FOR_VERSION` gives for its version: a `0.1.0`
-P4 image lands on `d4-m1b`, the repository's current build on
-`d4-settings-0-4-9` ([`TWIN_FIRMWARE_MODEL.md`](TWIN_FIRMWARE_MODEL.md)).
+health check. `MockKinoDevice` runs this under the `d4-sim-full` profile, the
+only one whose command list carries `FW_BEGIN`..`FW_STATUS`. Installing an
+image switches it to the profile `PROFILE_FOR_VERSION`
+(`packages/test-fixtures/src/firmwareProfiles.ts`) gives for its version.
 
 **Physical hardware** — the same package flows through the same updater.
 

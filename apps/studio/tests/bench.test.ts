@@ -85,7 +85,7 @@ describe('bench worksheet', () => {
     const placed = measurementTasks(withPart('test-part', true)).find((t) => t.id === 'dims-test-part');
     expect(placed).toBeDefined();
     expect(placed!.current).toMatch(/^PROVISIONAL 10×10×10 mm/);
-    expect(placed!.recordIn).toMatch(/MEASURE ACTUAL PART/);
+    expect(placed!.recordIn).toMatch(/d4-v1\.json/);
   });
 
   it('a measured value removes its own row', () => {

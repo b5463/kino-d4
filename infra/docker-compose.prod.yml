@@ -35,17 +35,8 @@ x-runtime-environment: &runtime-environment
   OBJECT_DELIVERY: proxy
   DEVICE_REGISTRATION_MODE: ${DEVICE_REGISTRATION_MODE:-first-write-wins}
 
-# Read by the worker only (apps/worker/src/ai/provider.ts, jobs/wiggleMp4.ts).
-# Every AI value defaults closed, so an environment file that says nothing about
-# them is a valid production configuration: no enhancement runs, no frame leaves.
+# Read by the worker only (jobs/wiggleMp4.ts, config.ts).
 x-worker-environment: &worker-environment
-  AI_MODE: ${AI_MODE:-off}
-  AI_PROVIDER: ${AI_PROVIDER:-}
-  AI_ENDPOINT: ${AI_ENDPOINT:-}
-  AI_MODEL: ${AI_MODEL:-}
-  AI_ALLOW_EXTERNAL: ${AI_ALLOW_EXTERNAL:-false}
-  AI_OPERATIONS: ${AI_OPERATIONS:-}
-  AI_STRENGTH: ${AI_STRENGTH:-}
   # Unset uses the bundled ffmpeg-static that the worker image ships.
   FFMPEG_PATH: ${FFMPEG_PATH:-}
   # Whole days, 1..36500. Unset, blank or 0 keeps closed rolls forever

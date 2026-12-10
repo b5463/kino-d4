@@ -1,5 +1,5 @@
 // Power-load bench: drive a ladder of real device activity and read the
-// battery back through GET_POWER_STATUS at every rung, against what the Twin's
+// battery back through GET_POWER_STATUS at every rung, against what the
 // power model predicts for the same activity.
 //
 // The point of the panel is the divergence column. An estimate that has never

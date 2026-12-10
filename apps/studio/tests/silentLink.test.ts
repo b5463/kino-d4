@@ -1,7 +1,7 @@
 // A link that stays open while nobody answers (02 §6 "hardware error").
 //
-// USB CDC on a hung board never closes; a Twin relay whose device let go
-// never used to say so. Either way Studio sat on CONNECTED with every poll
+// USB CDC on a hung board never closes, so it never used to say so.
+// Studio sat on CONNECTED with every poll
 // timing out. Three unanswered polls in a row now raise the close the
 // transport never will.
 import { afterEach, describe, expect, it, vi } from 'vitest';
