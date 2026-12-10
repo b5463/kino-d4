@@ -27,6 +27,7 @@
     "bench:console": "tsx scripts/kino-console.mjs",
     "bench:pull": "tsx scripts/kino-pull.mjs",
     "bench:ui": "tsx scripts/kino-ui-walk.mjs",
+    "bench:mem": "tsx scripts/kino-mem-gate.mjs",
     "bench:sound": "tsx scripts/kino-sound-bench.mjs",
     "bench:skew": "node scripts/skew-stats.mjs",
     "project": "node scripts/kino-project.mjs",

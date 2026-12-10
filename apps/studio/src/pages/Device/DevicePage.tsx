@@ -369,8 +369,12 @@ export function DevicePage() {
                   <Led state="busy" label="CHARGING" />
                 ) : battMeasured && battPct <= 15 ? (
                   <Led state="warn" label="LOW BATTERY" />
-                ) : (
+                ) : state.capabilities?.powerTelemetry === true ? (
                   <Led state="ok" label={power?.state.toUpperCase() ?? '—'} />
+                ) : (
+                  /* `state` comes from link traffic on a body that does not
+                     sense its power path, so it is not shown (#239). */
+                  <Led state="off" label={power ? 'NOT MEASURED' : '—'} />
                 )}
               </dd>
             </div>

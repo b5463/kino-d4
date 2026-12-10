@@ -27,6 +27,8 @@ static bool s_cam_bank = true;
 static bool s_ready;
 
 static volatile bool s_wake_gesture;
+/* #282: a sleep somebody asked for by hand. Cleared by the next activity. */
+static volatile bool s_force_sleep;
 
 bool power_wake_gesture(void) { return s_wake_gesture; }
 void power_end_wake_gesture(void) { s_wake_gesture = false; }
@@ -66,6 +68,7 @@ static void backlight(bool on) { display_backlight(on); }
  */
 void power_activity(void) {
   const power_stage_t was = s_stage;
+  s_force_sleep = false;
   s_last_activity = esp_timer_get_time();
   s_activity_seq++;
   if (was == POWER_AWAKE) return;
@@ -95,6 +98,11 @@ void power_activity(void) {
 }
 
 void power_wake(void) { power_activity(); }
+
+void power_sleep_force(void) {
+  s_force_sleep = true;
+  klog("P4", "sleep forced: shutter held");
+}
 
 void power_sleep_now(void) {
   const int sleep_s = config_int("body.sleepS", 120);
@@ -202,7 +210,8 @@ static void power_task(void *arg) {
     const uint32_t idle = (uint32_t)((esp_timer_get_time() - s_last_activity) / 1000000);
 
     power_stage_t want = POWER_AWAKE;
-    if (sleep_s > 0 && idle >= (uint32_t)sleep_s) want = POWER_ASLEEP;
+    const bool forced = s_force_sleep;
+    if (forced || (sleep_s > 0 && idle >= (uint32_t)sleep_s)) want = POWER_ASLEEP;
     else if (dim_s > 0 && idle >= (uint32_t)dim_s) want = POWER_DIM;
 
     if (s_activity_seq != seq_before) {
@@ -314,7 +323,7 @@ static void power_task(void *arg) {
      * instead of timing out; camlink_bank_on() waits the rail's settle and
      * puts them back, and the sweep's ladder finds the nodes at 921600.
      */
-    const bool want_bank = cam_s <= 0 || idle < (uint32_t)cam_s;
+    const bool want_bank = !s_force_sleep && (cam_s <= 0 || idle < (uint32_t)cam_s);
     if (want_bank != s_cam_bank) {
       if (want_bank) {
         cam_bank(true);

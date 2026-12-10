@@ -40,6 +40,170 @@ KINO has no published release yet. Changes intended for the first release collec
   `?legacy=1` still open it); the customer shell never links to it. The
   review time offers 3 s and Until you tap because the firmware keeps 1–3 s
   or hold. Time zone is not a setting: Studio sets the clock on connect.
+- **Firmware 0.4.74: louder, for a speaker closed in the body (#278).**
+  `shoot.volume` 1..10 now spans codec volume 42..100, -29 dB to 0 dB; it
+  was 42..60, -29 dB to -20 dB, set with the speaker in free air. The sounds
+  themselves are rendered hotter too: the shutter sounds at about half of
+  full scale (they were a quarter), the tick at 0.90 (0.60), the warning at
+  0.80 (0.45), the sync and done sounds at 0.55 (0.30). Together the shutter
+  is 24 dB up at step 9 and the tick 21.5 dB up; step 1 moves only by the
+  levels. Whether the amplifier clips at step 10 has not been measured.
+- **Firmware 0.4.74: the device interface is redrawn square and raw (#280).**
+  No rounded corner is left: `round_rect`, `round_outline` and `cut_corners`
+  draw at radius 0. A control is the ground inside a 2 px ink frame and a
+  press inverts it (ink face, ground type); the launch shade is no longer the
+  pressed colour. Icons are characters (`<-`, `<`, `>`, `*`, `F`), a switch
+  is the word `ON` or `OFF` in a box, a segment row is hard cells, a list row
+  is the ground over a 2 px rule with no chevron, and panels, dialogs and the
+  LOOK card are a frame with no grey field. A toast is the inverted chip.
+  The menu has a new layout: SHOOT is a 192 px plate across the top in the
+  launch shade with the word at twice the 75 px face (`text_big`, a whole
+  multiple of a baked face carried through the display list) and the four
+  lens cells at its right; LOOK, GALLERY, ROLL, SETTINGS and POWER are 56 px
+  rows the panel's full width, with the look in use, the photo count and the
+  firmware version at the right edge. The menu no longer mirrors by hand,
+  because every target runs bezel to bezel. An open move parts the menu
+  vertically: what is above the touched item lifts, what is below drops.
+  `TAP TO OPEN` is gone. Host preview: the pressed-face check reads `K_ON`,
+  the dialog checks read the ground, the menu plate is off the hand-side
+  list, and the lift-carry tolerance is 0.20 G6 (an inverted press is 0.11
+  off by itself).
+- **Firmware 0.4.74: the shutter held 2 s puts the body to sleep (#282).**
+  The body cannot cut its own power; the slide does that. A shutter held
+  2 s now sleeps at once and cuts the lens bank, whatever `body.sleepS` and
+  `body.camIdleTimeoutS` say (`power_sleep_force()`); the next key or touch
+  ends it. Not from the finder or a review: a press there has taken a
+  photograph on its down edge. `UI_KEY shutter` with a long press does the
+  same over KDP.
+- **Firmware 0.4.74: a second pass on the square interface (#280).** What is
+  selected is set in one clashing colour, `K_SEL` (0xd4ff00): a switch that
+  is on, the live cell of a segment row, the LOOK target. A press stays the
+  inverted face. Menu rows and every numbered list row carry their index
+  (`01`..), and a page-wide row's rule runs to both bezels. A dialog sits 24 px off centre on a
+  block of the launch shade. Tried and taken out because they read as
+  faults: screen titles at twice the face (62 px of capital in a 60 px bar,
+  cut by the glass), SHOOT cut by the left bezel, and LOOK's position and
+  the volume step as large numbers (the owner was not sold on them). SHOOT
+  at twice its face showed stairs on the glass with each sample repeated
+  as a block; the coverage is now interpolated and steepened. Type set at
+  a multiple is outside the page-margin audit.
+- **Firmware 0.4.74: a blue page, and the SHOOT plate changes colour each
+  start (#280).** The page is blue, `K_GROUND` 0x1a22e0, with cream type; the
+  greys of the fields, rules and dead controls are blues of the same hue. The
+  pink is out. `K_LAUNCH` holds four plate colours and the boot count picks
+  one, so each start wears the next: acid 0xd4ff00, red 0xff2d2d, cream
+  0xf1ece2, black 0x08080a. Each row carries its own ink (`K_LAUNCH_INK`),
+  its selection colour (`K_LAUNCH_SEL`: cream on the acid start, acid on
+  the other three, so the selection never matches the plate) and the colour
+  it lends to marks on the page (`K_LAUNCH_MARK`: the landing, the dialog's
+  offset block, a pressed tile's surround), because a red, cream or black
+  plate would not stand off the blue there. A pressed red plate goes
+  lighter, not darker, to keep its black type at 4.5:1. Fault type and fills moved to a pale
+  salmon (0xffc0b0, 0xffa893) to keep 4.5:1 on blue. The start mark fades
+  on a straight mix from the page. The theme test checks each launch row
+  for its ink at 4.5:1 rest and pressed, and its mark at 3:1 on the page.
+- **Firmware 0.4.74: the last filled fields are the page in a frame
+  (#280).** A gallery tile with no picture yet, a tile's facts strip, the
+  star's plate, a missing quarter of a quad and the photograph's letterbox
+  are `K_GROUND`. The Roll's QR panel, the capture strip and the storage
+  bar are `K_GROUND` in a 2 px `K_INK` frame; the strip's accent is a 6 px
+  bar down its edge. A dead control's mark is `dim_ink(K_INK_QUIET,
+  K_GROUND)`: at `K_INK_QUIET` it sat one step under a live one and read
+  as live. `firmware/UI_DIRECTION.md` describes the square design, and the
+  mock screen in `packages/test-fixtures` paints the blue palette, the
+  four launch shades and the full-width menu.
+- **Firmware 0.4.74: a move back to the menu holds 60 fps again (#280).**
+  SHOOT at twice its face cost a divide per pixel in every tile the plate
+  crosses. Measured on the body, eight moves each: before #280 a back move
+  drew in 6 to 7 ms a frame, 61 to 64 fps, no gap over 20 ms; with the
+  large SHOOT 10 to 12 ms, 55 to 57 fps, two 32.8 ms gaps a move. The
+  column positions are now worked out once a glyph, and a sample that is
+  all ink or all page skips the blend: 9 to 10 ms, 60 to 63 fps, no gap
+  over 20 ms. The menu's pixels are unchanged. Opens were 56 to 63 fps
+  with a 49.2 ms gap on three of eight before #280 and are 60 to 62 fps
+  with none.
+- **Firmware 0.4.74: a new start, all cuts, and its mark is on the centre
+  (#280).** The ODD JOBS mark is placed by its own axis: the slit that
+  runs down from its peak stands on the panel's centre line, at the start,
+  at sleep and at power-down. On its coverage centroid the peak stood 6 px
+  right of the line, and on its box's middle 24 px right; the owner called
+  both off centre. The start itself is a different picture. The whole glass is the launch shade with the mark on it. The
+  glass is four quarters, one a lens, each with its number (`01` to `04`)
+  in its outer corner; a quarter cuts to the blue page when its lens
+  answers, and the mark changes ink where the quarters meet, inside its
+  own slit. A lens silent
+  at 1.6 s cuts its quarter to `K_FAULT`. Then the SHOOT plate drops from
+  the top edge in four steps, the rows land one a step, and the plate's
+  mark and words cut in. Nothing fades and nothing travels. The mark and
+  the four small cells under it, the box that grew into the plate and the
+  rows that flew in are gone, and with them `MOTION_START_MARK_IN_MS`,
+  `MOTION_START_SLOTS_IN_MS`, `MOTION_START_RECEDE_MS`,
+  `MOTION_START_RISE_PX`, `MOTION_START_INK_MS` and
+  `MOTION_START_WORDS_MS`. It runs slower than the start it replaces, at
+  the owner's word: the build is 1050 ms (was 820), the quarters cut at
+  least 120 ms apart (was 70) and the build never starts before 1000 ms
+  (was 800). A start with a silent lens lands the menu by 3.00 s (was
+  2.77 s). The last frame is still the menu.
+- **Firmware 0.4.74: the soft shutter is off the finder (#279).** The SHOOT
+  button of 0.4.70 stood in for a shutter switch that is now fitted. The
+  button, its hit test and `ui.softShutter` are removed; the key and
+  `UI_KEY shutter` are the ways to take a photograph.
+- **Firmware 0.4.74: the four lenses of a wigglegram shoot on one exposure
+  (#275).** `wiggle.lockLoops` is on by default. Each sensor's exposure loop
+  stops once its own average is inside 59..70, so a lens that climbs from
+  below stops at the bottom of that band and one that comes down stops at
+  the top, and exposure moves a whole 50 Hz band (98 lines) at a time. On
+  the bench on 2026-12-08, facing a lamp, after the camera bank woke from
+  its idle power-down: lenses 1, 3 and 4 stayed on one band of exposure and
+  lens 2 landed on two, three or five from one wake to the next, 30 % apart
+  in mean luma, and none of them moved again in ten minutes. With the lock
+  the body reads the finder lens's exposure, gain and white balance before
+  the trigger and writes them into all four; the same scene came out 8 %
+  apart across the lenses. A press takes about 0.5 s longer (2.2 s against
+  1.4 to 1.8 s). The modules' own sensitivity differences now show (5 to 8
+  luma points on a flat scene, 2026-12-01); the per-lens trim of #263 is
+  what removes them. Quad is unchanged: each slot keeps its own loops. Set
+  `wiggle.lockLoops` to false to shoot on the sensors' own loops.
+- **Firmware 0.4.74: four frames in a dark room (#274).** A shutter press in
+  a dim scene saved 2/4 or 3/4, or nothing, and took 5 s. Three causes on the
+  node, found on the bench on 2026-12-08:
+  - The JPEG frame buffer was width x height / 5, 629,145 B at 2048x1536,
+    and a dim scene at the photograph's quality made frames of 560 to 620 KB.
+    It is a fixed 1 MiB now (`sdkconfig.defaults`); `camera.c` refuses to
+    build against a smaller one, which is what a stale `sdkconfig` gives.
+  - The driver does not return a queued frame that has no end marker: it
+    waits for the next one inside its own 4000 ms. The node's 3 s budget
+    could not see that wait, so its refusal reached the body after the
+    body's 4 s timeout. The node now calls the driver's `cam_take()` with
+    its own remaining time, at all three fetches.
+  - With the larger buffer, frames past about 640 KB still arrived without
+    their end, up to thirteen in a row. A photograph over 512 KB makes the
+    next one two quality steps coarser; under 384 KB a step comes back; and
+    a 450 ms slice with frames queued and none whole makes this one six
+    steps coarser and fetches again inside the same press. The step is held
+    in the node's sensor layer, applies to photograph sizes only, and the
+    reply goes on naming the quality asked for, so the body does not write
+    it back.
+  Measured in the same dim scene (mean luma 44 to 57 of 255): 0.4.73 lost a
+  lens or the whole capture in 2 of 6 presses, at 2.6 to 5.0 s; 0.4.74
+  saved 4/4 in 28 of 28, at 2.2 to 3.0 s, the first press after a node
+  restart included, with frames of 400 to 515 KB. A node that still has no
+  whole frame answers `FRAME_DISCARDED` and stays ready. Also from the node
+  audit (#211): `frameId` in READ and RELEASE is range-checked before the
+  cast, the capture reply takes `syncRawEdges` from the same snapshot as its
+  sequence, `heapKB` is internal RAM only, and an update session with no
+  chunk for 60 s is dropped on the node as it is on the body (built and
+  running on four nodes; the timeout itself was not provoked on the bench:
+  a transfer takes 4.4 s). On the body, with
+  `body.log.telemetry` on, each capture logs every lens's exposure, gain and
+  white balance gains before the trigger and after the frames (#275). No
+  KDP change.
+- **Studio 0.10.4: no power source where the camera does not measure one
+  (#239).** On a body without `capabilities.powerTelemetry` the camera fills
+  `PowerStatus.state` from link traffic, so a connected Studio always read
+  USB POWER. The Overview battery row now ends at NOT MEASURED and the Device
+  page's State lamp reads NOT MEASURED; a body that senses its power path
+  keeps the labels. CHARGING is unchanged. No KDP or schema change.
 - **Firmware 0.4.73: the pivot is a choice, and the finder shows it (#272).**
   Measured on six K4MERA reels: the subject is pinned to a few pixels, the
   vertical residual is under a pixel, the far plane steps 4 to 6 % of the
