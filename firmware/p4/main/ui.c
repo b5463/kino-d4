@@ -75,16 +75,21 @@ static const char *TAG = "ui";
  * table: every draw reads them, and the table is in flash. Zero until set;
  * ui_start() sets row 0 if main.c did not.
  */
-static uint16_t s_accent, s_accent_down;
+static uint16_t s_accent, s_accent_down, s_accent_ink, s_sel, s_accent_mark;
 static bool s_launch_set;
 
 void ui_set_launch_index(uint32_t boot_count) {
   const uint32_t i = boot_count % K_LAUNCH_N;
   s_accent = K_LAUNCH[i];
   s_accent_down = K_LAUNCH_DOWN[i];
+  s_accent_ink = K_LAUNCH_INK[i];
+  s_sel = K_LAUNCH_SEL[i];
+  s_accent_mark = K_LAUNCH_MARK[i];
   s_launch_set = true;
 }
-_Static_assert(K_LAUNCH_N == K_LAUNCH_DOWN_N, "one pressed shade per launch shade");
+_Static_assert(K_LAUNCH_N == K_LAUNCH_DOWN_N && K_LAUNCH_N == K_LAUNCH_INK_N && K_LAUNCH_N == K_LAUNCH_SEL_N &&
+                   K_LAUNCH_N == K_LAUNCH_MARK_N,
+               "one row of every launch table per launch shade");
 
 
 /* ------------------------------------------------------------------ */
@@ -1183,7 +1188,16 @@ static const uint8_t *corner_cov(int r) {
   return cache[slot];
 }
 
+/** A hard frame `t` px thick, inside the rectangle (#280). */
+static void frame(int x, int y, int w, int h, int t, uint16_t c) {
+  fill(x, y, w, t, c);
+  fill(x, y + h - t, w, t, c);
+  fill(x, y + t, t, h - 2 * t, c);
+  fill(x + w - t, y + t, t, h - 2 * t, c);
+}
+
 static void round_rect(int x, int y, int w, int h, int r, uint16_t c) {
+  r = 0; /* #280: no round corner anywhere */
   if (r * 2 > w) r = w / 2;
   if (r * 2 > h) r = h / 2;
   if (r < 1) {
@@ -1253,6 +1267,7 @@ static void round_rect(int x, int y, int w, int h, int r, uint16_t c) {
 
 /** A one-pixel rounded outline, on the shape round_rect() would fill. */
 static void round_outline(int x, int y, int w, int h, int r, uint16_t c) {
+  r = 0; /* #280 */
   if (s_dl.rec) {
     dl_cmd_t *k = dl_push(DL_ROUTLINE, x, y, x + w, y + h);
     if (k) { k->a = x; k->b = y; k->c = w; k->d = h; k->e = r; k->col = c; }
@@ -1309,6 +1324,7 @@ static void round_outline(int x, int y, int w, int h, int r, uint16_t c) {
  * flickers along its edge.
  */
 static void cut_corners(int x, int y, int w, int h, float rad, uint16_t behind) {
+  rad = 0.0f; /* #280: pictures keep their corners */
   if (rad < 0.4f) return;
   if (s_dl.rec) {
     dl_cmd_t *k = dl_push(DL_CUT, x, y, x + w, y + h);
@@ -1431,7 +1447,8 @@ static uint16_t edge_ink(uint16_t ground) {
 
 /** A thing you read. Flat, and no edge - it is not going anywhere. */
 static void well(int x, int y, int w, int h) {
-  round_rect(x, y, w, h, UI_R, K_SURFACE);
+  fill(x, y, w, h, K_GROUND);
+  frame(x, y, w, h, 1, K_EDGE);
 }
 
 /**
@@ -1821,7 +1838,65 @@ static void glyph_blend(const ui_glyph_t *g, int pen, int baseline, uint16_t ink
   }
 }
 
+/* #280: type set at a whole multiple of its face. The menu's SHOOT is the
+ * 75 px face at 2: 150 px of line on a 192 px plate. A 150 px face would be
+ * about 38 KB of flash the radio image does not have, so the coverage is
+ * interpolated between samples and then steepened: repeating each sample as
+ * a block showed as stairs on the glass. */
+static int s_text_scale = 1;
+static void glyph_blend_x(const ui_glyph_t *g, int pen, int baseline, uint16_t ink, int sc) {
+  if (g->cov == NULL) return;
+  const int gw = g->w * sc, gh = g->h * sc;
+  PX_BLEND((size_t)gw * gh);
+  const int gx = pen + g->bx * sc;
+  const int gy = baseline - g->by * sc;
+  const gfx_target_t *t = TG;
+  if (gx + gw <= t->x0 || gy + gh <= t->y0 || gx >= CV_X1(t) || gy >= CV_Y1(t)) return;
+  const int c0 = gx < t->x0 ? t->x0 - gx : 0;
+  int c1 = gx + gw > CV_X1(t) ? CV_X1(t) - gx : gw;
+  /* Each column's source position, worked out once a glyph and not once a
+   * pixel: the divide per pixel, in every tile the plate crosses, put 4 ms on
+   * each frame of a move back to the menu (#280; 7 ms a frame before SHOOT
+   * was set at twice its face, 11 after). */
+  enum { GLYPH_X_MAX = 320 };
+  int16_t us[GLYPH_X_MAX];
+  if (c1 > GLYPH_X_MAX) c1 = GLYPH_X_MAX;
+  for (int c = c0; c < c1; c++) us[c] = (int16_t)(((2 * c + 1) * 128) / sc - 128);
+  for (int r = 0; r < gh; r++) {
+    const int py = gy + r;
+    if (py < t->y0 || py >= CV_Y1(t)) continue;
+    /* Source position of this row's centre, in 1/256 px. */
+    const int v = ((2 * r + 1) * 128) / sc - 128;
+    const int y0 = v >> 8, fy = v & 255;
+    const uint8_t *r0 = y0 >= 0 && y0 < g->h ? g->cov + (size_t)y0 * g->w : NULL;
+    const uint8_t *r1 = y0 + 1 >= 0 && y0 + 1 < g->h ? g->cov + (size_t)(y0 + 1) * g->w : NULL;
+    uint16_t *dst = cv_ptr(t, gx, py);
+    for (int c = c0; c < c1; c++) {
+      const int uu = us[c];
+      const int x0 = uu >> 8, fx = uu & 255;
+      const bool in0 = x0 >= 0 && x0 < g->w, in1 = x0 + 1 >= 0 && x0 + 1 < g->w;
+      const int p00 = r0 && in0 ? r0[x0] : 0, p01 = r0 && in1 ? r0[x0 + 1] : 0;
+      const int p10 = r1 && in0 ? r1[x0] : 0, p11 = r1 && in1 ? r1[x0 + 1] : 0;
+      /* Most of a letter this size is all ink or all page. */
+      const int sum = p00 + p01 + p10 + p11;
+      if (sum == 0) continue;
+      if (sum == 4 * 255) {
+        dst[c] = ink;
+        continue;
+      }
+      const int top = p00 * (256 - fx) + p01 * fx, bot = p10 * (256 - fx) + p11 * fx;
+      int a = (top * (256 - fy) + bot * fy) >> 16;
+      /* Twice as steep about the half: the edge is one output pixel wide
+       * again instead of sc of them. */
+      a = (a - 128) * sc + 128;
+      if (a <= 0) continue;
+      dst[c] = a >= 254 ? ink : mix(dst[c], ink, a);
+    }
+  }
+}
+
 static void text(const ui_font_t *f, int x, int y, const char *s, uint16_t ink) {
+  const int sc = s_text_scale;
 #if KINO_UI_AUDIT
   /* Every string this shell sets is either a literal broken by hand or a
    * snprintf of somebody's data, and both run out of room silently:
@@ -1834,7 +1909,7 @@ static void text(const ui_font_t *f, int x, int y, const char *s, uint16_t ink) 
    * text_fit(), not a crash on the bench. */
   /* Once per string, at the recording call: a replay is the same string
    * again, after the chrome flag has moved on. */
-  if (!s_dl.play) {
+  if (!s_dl.play && sc == 1) {
     /* The bound is the page margin, not the canvas edge. Clipping is the
      * obvious fault and the audit was built for it, but a sentence that ends
      * 2 px from the bezel is the fault the interface actually has - it does
@@ -1842,19 +1917,19 @@ static void text(const ui_font_t *f, int x, int y, const char *s, uint16_t ink) 
      * a missing word. Everything on these screens sits inside PAGE_M except
      * the header plate and the viewfinder's own status bar, and both of those
      * are chrome that draws its own ground to the edge. */
-    const int w = text_w(f, s);
+    const int w = text_w(f, s) * sc;
     const bool over_side = x < PAGE_M || x + w > UI_W - PAGE_M;
     const bool over_end =
-        !s_audit_chrome && (y < BODY_Y - HEAD_H || y + f->line_h > UI_H - PAGE_M);
+        !s_audit_chrome && (y < BODY_Y - HEAD_H || y + f->line_h * sc > UI_H - PAGE_M);
     if (over_side || over_end) {
-      ui_audit_text(x, y, w, f->line_h, s);
+      ui_audit_text(x, y, w, f->line_h * sc, s);
     }
     /* Chrome - the finder's bar, the capture strip, a banner - is a row of
      * chips, each its own surface; it has no column to line up with. */
     if (s_audit_align == 0 && !s_audit_chrome) ui_audit_edge(s_audit_ink_x >= 0 ? s_audit_ink_x : x);
   }
 #endif
-  const int baseline = y + f->ascent;
+  const int baseline = y + f->ascent * sc;
   if (s_dl.rec) {
     /* The exact box of the set glyphs, so a string in another tile costs
      * that tile nothing at all. */
@@ -1864,20 +1939,20 @@ static void text(const ui_font_t *f, int x, int y, const char *s, uint16_t ink) 
       if (i < 0 || i >= f->count) continue;
       const ui_glyph_t *g = &f->glyphs[i];
       if (g->cov != NULL) {
-        const int gx = pen + g->bx, gy = baseline - g->by;
+        const int gx = pen + g->bx * sc, gy = baseline - g->by * sc;
         if (gx < bx0) bx0 = gx;
         if (gy < by0) by0 = gy;
-        if (gx + g->w > bx1) bx1 = gx + g->w;
-        if (gy + g->h > by1) by1 = gy + g->h;
+        if (gx + g->w * sc > bx1) bx1 = gx + g->w * sc;
+        if (gy + g->h * sc > by1) by1 = gy + g->h * sc;
       }
-      pen += g->adv;
+      pen += g->adv * sc;
     }
     if (bx0 >= bx1 || by0 >= by1) return;
     dl_cmd_t *k = dl_push(DL_TEXT, bx0, by0, bx1, by1);
     if (k) {
       const int at = dl_str(s);
       if (at < 0) { s_dl.n--; return; }
-      k->p = f; k->a = x; k->b = y; k->g = at; k->col = ink;
+      k->p = f; k->a = x; k->b = y; k->e = sc; k->g = at; k->col = ink;
     }
     return;
   }
@@ -1888,9 +1963,16 @@ static void text(const ui_font_t *f, int x, int y, const char *s, uint16_t ink) 
     const int i = (unsigned char)*s - f->first;
     if (i < 0 || i >= f->count) continue;
     const ui_glyph_t *g = &f->glyphs[i];
-    glyph_blend(g, x, baseline, ink);
-    x += g->adv;
+    if (sc == 1) glyph_blend(g, x, baseline, ink);
+    else glyph_blend_x(g, x, baseline, ink, sc);
+    x += g->adv * sc;
   }
+}
+
+static void text_big(const ui_font_t *f, int x, int y, const char *s, uint16_t ink, int sc) {
+  s_text_scale = sc;
+  text(f, x, y, s, ink);
+  s_text_scale = 1;
 }
 
 static void text_right(const ui_font_t *f, int x, int y, const char *s, uint16_t ink) {
@@ -2463,10 +2545,12 @@ static const icon_mask_t *icon_mask(icon_t id) {
 
 /** Mark `id` centred on (cx, cy), in `ink`. */
 static void icon(icon_t id, int cx, int cy, uint16_t ink) {
-  const icon_mask_t *m = icon_mask(id);
-  if (m->x1 <= m->x0) return;
-  mask_blit(m->cov + (size_t)m->y0 * ICON_PX + m->x0, m->x1 - m->x0, m->y1 - m->y0, ICON_PX,
-            cx - ICON_PX / 2 + m->x0, cy - ICON_PX / 2 + m->y0, ink);
+  /* #280: a mark is a character in the label face, or nothing. */
+  (void)icon_mask;
+  const char *s = id == ICON_BACK ? "<-" : id == ICON_PREV ? "<" : id == ICON_NEXT ? ">"
+                : id == ICON_BOLT ? "F" : id == ICON_STAR ? "*" : NULL;
+  if (s == NULL) return;
+  text_mid(K_TYPE_LABEL, cx, cy - K_TYPE_LABEL->line_h / 2, s, ink);
 }
 
 /* ------------------------------------------------------------------ */
@@ -2506,26 +2590,29 @@ typedef enum {
 static uint16_t ctl_rest_face(uint16_t ground) { return ground == K_GROUND ? K_SURFACE : K_OFF; }
 
 static uint16_t ctl_face(int x, int y, int w, int h, int r, ctl_t st, uint16_t ground) {
+  (void)r;
+  (void)ground;
   switch (st) {
-    case CTL_DOWN:
-      round_rect(x, y, w, h, r, K_PRESS);
-      return K_PRESS_INK;
     case CTL_ON:
-      round_rect(x, y, w, h, r, K_ON);
+      fill(x, y, w, h, K_SEL);
+      return K_SEL_INK;
+    case CTL_DOWN:
+      fill(x, y, w, h, K_ON);
       return K_ON_INK;
     case CTL_DANGER_DOWN:
-      round_rect(x, y, w, h, r, K_FAULT);
+      fill(x, y, w, h, K_FAULT);
       return K_GROUND;
-    case CTL_DEAD: {
-      const uint16_t face = ctl_rest_face(ground);
-      round_rect(x, y, w, h, r, face);
-      return contrast(K_INK_QUIET, face) >= 4.5f ? K_INK_QUIET : dim_ink(K_INK, face);
-    }
-    default: {
-      round_rect(x, y, w, h, r, ctl_rest_face(ground));
-      round_outline(x, y, w, h, r, edge_ink(ground));
+    case CTL_DEAD:
+      fill(x, y, w, h, K_GROUND);
+      frame(x, y, w, h, 1, K_RULE);
+      /* The quietest ink that still clears the floor: a dead control's mark
+       * was K_INK_QUIET, which on the blue page sat one step under a live
+       * one and read as live. */
+      return dim_ink(K_INK_QUIET, K_GROUND);
+    default:
+      fill(x, y, w, h, K_GROUND);
+      frame(x, y, w, h, 2, st == CTL_DANGER ? K_FAULT_INK : K_INK);
       return st == CTL_DANGER ? K_FAULT_INK : K_INK;
-    }
   }
 }
 
@@ -2699,34 +2786,32 @@ static int lerpi(int a, int b, float e) {
 /* ------------------------------------------------------------------ */
 
 /*
- * The start (#245): the ODD JOBS mark, the four cameras answering under it,
- * and the four becoming the SHOOT card's mark as the menu builds round them.
+ * The start (#245, redrawn twice under #280): the ODD JOBS mark on the launch
+ * shade, the glass in four quarters that cut to the page as the four cameras
+ * answer, and the menu landing in steps. render_start() has the picture.
  *
- * It replaced the boot field, a lattice of 900 glyphs that grew over 3.8 s
- * and coloured a quadrant per camera, and the menu cascade after it. The
- * field said which camera answered in colour alone and ended on a menu that
- * cut in. This says it with the four cells the menu card already uses, and
- * the cells it ends on are the card's own.
+ * The first start was a boot field, a lattice of 900 glyphs that grew over
+ * 3.8 s and coloured a quadrant per camera. It said which camera answered in
+ * colour alone and ended on a menu that cut in. The second was the mark over
+ * four small cells that travelled into the SHOOT card's mark, all fades and
+ * eases; the owner asked for something else entirely.
  *
- * Monochrome until the build: the mark and the cells are K_INK on K_GROUND,
- * a slot not yet answered is a K_INK_QUIET outline, a camera given up on is
- * that outline in K_INK. The launch shade arrives once, as the card growing
- * out of the cells' own box: the start's one colour event.
- *
- * The mark is the 128 px bake, centred on its coverage centroid, because the
- * symbol is heavier on its right than its box. The cells sit ST_MARK_GAP
- * under its box, 2 x 2, CAM1 top left, in the card's order.
+ * The mark is the 128 px bake, placed by its own axis: the slit that runs
+ * down from the peak, ST_MARK_AXIS px into the bake, stands on the panel's
+ * centre line. The symbol is a house with a tail to its lower left, so
+ * neither its box nor its weight is where it reads as centred: on its
+ * coverage centroid the peak stood 6 px right of the centre line, and on its
+ * box's middle 24 px right, and the owner called both off (#280). With the
+ * slit on the line, the start's quarters change the mark's ink in the slit.
+ * The centroid still places it down the panel, within a pixel of the box's
+ * middle.
  */
 #define ST_MARK_W UI_MARK_ODD_JOBS_128_W
 #define ST_MARK_H UI_MARK_ODD_JOBS_128_H
-#define ST_MARK_X (UI_W / 2 - (UI_MARK_ODD_JOBS_128_CX_Q8 + 128) / 256)
+#define ST_MARK_AXIS 103 /* the slit's middle column in the bake: it is columns 101..105 */
+#define ST_MARK_X (UI_W / 2 - ST_MARK_AXIS)
 #define ST_MARK_Y (UI_H / 2 - (UI_MARK_ODD_JOBS_128_CY_Q8 + 128) / 256)
-#define ST_CELL0 24    /* a cell under the mark */
-#define ST_GAP0 6      /* between two of them */
-#define ST_KEY0 2      /* a cell's outline at that size */
-#define ST_MARK_GAP 40 /* the mark's box foot to the cells' top */
-_Static_assert(ST_MARK_Y + ST_MARK_H + ST_MARK_GAP + 2 * ST_CELL0 + ST_GAP0 <= UI_H - 24,
-               "the cells under the mark run off the panel");
+#define ST_NUM_SC 2 /* a quarter's lens number: K_TYPE_TITLE at this multiple */
 
 /*
  * a to b at k (0..255), each channel rounded to nearest.
@@ -2758,12 +2843,11 @@ static uint16_t mix_even(uint16_t a, uint16_t b, int k) {
 static uint16_t fade_in(uint16_t ink, int k) {
   if (k <= 0) return K_GROUND;
   if (k >= 255) return ink;
-  const uint16_t base = mix_even(K_GROUND, ink, k);
-  const int r = (base >> 11) & 0x1F, g = (base >> 5) & 0x3F, b = base & 0x1F;
-  const int y6 = (2 * r * 30 + g * 59 + 2 * b * 11 + 50) / 100; /* lightness, in green's 6 bits */
-  const int y5 = (y6 + 1) / 2;
-  const uint16_t grey = (uint16_t)((y5 << 11) | ((2 * y5) << 5) | y5);
-  return mix_even(grey, base, k);
+  /* #280: a straight line from the ground. On the near-black ground the dark
+   * half was pulled to grey so green's sixth bit could not tint it; the
+   * ground is blue now, and a fade that starts grey leaves the ground on its
+   * first step. */
+  return mix_even(K_GROUND, ink, k);
 }
 
 /** The ODD JOBS mark at its place, `dy` px down, in `ink`. Coverage, never
@@ -2981,6 +3065,7 @@ static void render_restarting(void *ctx) {
  * other length the screen moves for.
  */
 static bool look_current_id(char *out, size_t cap);
+static const char *shoot_look_name(void);
 
 /*
  * The four cameras, as ui_pass() last read them.
@@ -3874,7 +3959,7 @@ static void draw_header(screen_t s) {
    * the whole band separates the header from the page. The plate was the
    * brightest object on every screen and it carried one word. */
   const int cap_x = hd_plate_x(s);
-  fill(PAGE_M, HEAD_H - 2, UI_W - 2 * PAGE_M, 1, K_RULE);
+  fill(0, HEAD_H - 2, UI_W, 2, K_INK);
 
   /* Back, as a system button on the hand's side. The mark is ICON_BACK, an
    * arrow: the pager's chevrons are the item before and after, and the way
@@ -3889,6 +3974,8 @@ static void draw_header(screen_t s) {
 
   const char *name = SCREEN_NAME[s];
   if (name != NULL) {
+    /* At 1. Twice the face is 62 px of capital in a 60 px bar: the glass
+     * cut the tops, and that read as a fault, not as a decision (#280). */
     text(K_TYPE_TITLE, cap_x + 2, HD_CAP_Y + (HD_CAP_H - K_TYPE_TITLE->line_h) / 2, name, K_TITLE);
   }
   chrome_state(
@@ -3900,7 +3987,8 @@ static void draw_header(screen_t s) {
 /** A reading, set into the page. Flat: a recess is a darker field now, not a
  *  groove, because there are no grooves left anywhere else. */
 static void status_panel(int x, int y, int w, int h) {
-  round_rect(x, y, w, h, UI_R, K_SURFACE);
+  fill(x, y, w, h, K_GROUND);
+  frame(x, y, w, h, 1, K_EDGE);
 }
 
 /**
@@ -3926,7 +4014,8 @@ static void status_panel(int x, int y, int w, int h) {
 static void group_box(int x, int y, int w, int h, const char *legend, uint16_t ink,
                       const char *note) {
   const int cap_h = (legend != NULL || note != NULL) ? K_TYPE_CAPTION->line_h + 4 : 0;
-  round_rect(x, y + cap_h, w, h - cap_h, UI_R, K_SURFACE);
+  fill(x, y + cap_h, w, h - cap_h, K_GROUND);
+  frame(x, y + cap_h, w, h - cap_h, 1, K_EDGE);
   /* The legend on the inset its contents are set at, so a box and what is
    * in it share one left edge. */
   if (legend != NULL) text(K_TYPE_CAPTION, x + INSET_TEXT, y, legend, ink);
@@ -3987,11 +4076,12 @@ static void draw_row_face(int x, int w, int y, int h, int idx, bool numbered, bo
    * merely where the keyboard is must not look like the row that is about to
    * happen, and on a destructive question that is not a style point.
    */
-  const uint16_t rest = tone == ROW_CANCEL ? K_OFF : K_ROW;
-  const uint16_t face = !pressed ? rest : tone == ROW_DANGER ? K_FAULT : K_PRESS;
-  const uint16_t lit_ink = tone == ROW_DANGER ? K_GROUND : K_PRESS_INK;
+  const uint16_t face = !pressed ? K_GROUND : tone == ROW_DANGER ? K_FAULT : K_ON;
+  const uint16_t lit_ink = K_GROUND;
   const bool lit = pressed;
-  round_rect(x, y, w, h, UI_R, face);
+  fill(x, y, w, h, face);
+  if (w >= UI_W - 2 * PAGE_M) fill(0, y + h, UI_W, 2, tone == ROW_DANGER ? K_FAULT_INK : K_INK);
+  else fill(x, y + h, w, 2, tone == ROW_DANGER ? K_FAULT_INK : K_INK);
 
   /* The second voice, measured against the row's OWN tone rather than set to
    * a fixed grey. A row can be K_ROW or K_OFF at rest, and one grey cannot be
@@ -4015,10 +4105,12 @@ static void draw_row_face(int x, int w, int y, int h, int idx, bool numbered, bo
    * their numbers for that reason (draw_segments); the lists kept theirs, in
    * a dim ink that failed contrast on four rows of six. Same gate, same day
    * they come back. */
-  if (numbered && UI_FOCUS_VISIBLE) {
+  if (numbered) {
     char n[8];
     snprintf(n, sizeof n, "%02d", idx + 1);
-    text(K_TYPE_CAPTION, tx, y + 12, n, dim);
+    const bool two = h >= 50 && value != NULL && value[0] != '\0';
+    const int ly = two ? y + 6 : y + (h - K_TYPE_LABEL->line_h) / 2;
+    text(K_TYPE_CAPTION, tx, ly + K_TYPE_LABEL->ascent - K_TYPE_CAPTION->ascent, n, dim);
     tx += 34;
   }
 
@@ -4057,7 +4149,6 @@ static void draw_row_face(int x, int w, int y, int h, int idx, bool numbered, bo
     }
   }
 
-  if (arrow && enabled) icon(ICON_NEXT, x + w - INSET_TEXT - 5, y + h / 2, ink);
   if (focused) focus_inset(x, y, w, h, lit ? lit_ink : K_INK);
 }
 
@@ -4131,14 +4222,13 @@ static void draw_list_frame(void) {
  * away first.
  */
 static void draw_toggle(int x, int y, bool on, bool focused, uint16_t ground) {
-  const int w = 52, h = 28, r = h / 2;
-  round_rect(x, y, w, h, r, on ? K_ON : K_OFF);
-  /* Off is a dark track on a dark row: 1.4:1 without an edge. The edge is
-   * what makes it a control rather than a shadow, in whichever ink the row
-   * it sits on can show. */
-  if (!on) round_outline(x, y, w, h, r, edge_ink(ground));
-  disc(on ? x + w - r : x + r, y + r, (float)r - 4.0f, on ? K_ON_INK : K_INK);
-  if (focused) focus_ring(x - 3, y - 3, w + 6, h + 6, (h + 6) / 2, K_INK);
+  const int w = 52, h = 28;
+  (void)ground;
+  fill(x, y, w, h, on ? K_SEL : K_GROUND);
+  if (!on) frame(x, y, w, h, 1, K_EDGE);
+  text_mid(K_TYPE_CAPTION, x + w / 2, y + (h - K_TYPE_CAPTION->line_h) / 2, on ? "ON" : "OFF",
+           on ? K_SEL_INK : K_INK);
+  if (focused) focus_ring(x - 3, y - 3, w + 6, h + 6, 0, K_INK);
 }
 
 /* A segmented selector: every option visible, the live one filled. */
@@ -4169,19 +4259,16 @@ static void draw_segments(int x, int y, int w, int h, const char *const *names, 
    * Three buttons side by side is three things to choose between; a track
    * with one filled position is one setting with three values, which is what
    * every one of these actually is. */
-  round_rect(x, y, w, h, UI_R, K_SURFACE);
-  /* The track's edge, at the contrast a control's boundary needs: K_SURFACE
-   * on K_FACE is 1.07:1, so without it the unselected positions were words
-   * floating on the page. */
-  round_outline(x, y, w, h, UI_R, K_EDGE);
+  fill(x, y, w, h, K_GROUND);
 
   const int cw = w / count;
   for (int i = 0; i < count; i++) {
     const int bx = x + i * cw;
     const bool on = i == selected;
-    if (on) round_rect(bx + 2, y + 2, cw - 4, h - 4, UI_R - 2, K_ON);
-    else if (pressed_idx == i) round_rect(bx + 2, y + 2, cw - 4, h - 4, UI_R - 2, K_OFF);
-    const uint16_t ink = on ? K_ON_INK : K_INK;
+    if (on) fill(bx, y, cw, h, K_SEL);
+    else if (pressed_idx == i) fill(bx, y, cw, h, K_OFF);
+    if (i > 0) fill(bx, y, 2, h, K_INK);
+    const uint16_t ink = on ? K_SEL_INK : K_INK;
     text_mid(K_TYPE_LABEL, bx + cw / 2, y + (h - K_TYPE_LABEL->line_h) / 2, names[i], ink);
     /*
      * The position number, for the keypad that would jump to it.
@@ -4195,10 +4282,11 @@ static void draw_segments(int x, int y, int w, int h, const char *const *names, 
     if (UI_FOCUS_VISIBLE) {
       char idx[16];
       snprintf(idx, sizeof idx, "%d", i + 1);
-      text(K_TYPE_BODY, bx + 10, y + 5, idx, on ? K_ON_INK : K_INK_QUIET);
+      text(K_TYPE_BODY, bx + 10, y + 5, idx, on ? K_SEL_INK : K_INK_QUIET);
     }
     if (focus_idx == i) focus_inset(bx, y, cw - 2, h, K_INK);
   }
+  frame(x, y, w, h, 2, K_INK);
 }
 
 /* Where an item index sits inside a band of `count` items starting at `base`,
@@ -4250,36 +4338,38 @@ static void human_bytes(char *out, size_t n, uint64_t bytes) {
  * 83 px rows and four gaps are 447 px, so the stack and the card end 1 px
  * above the bottom margin rather than a row being a pixel taller.
  */
-#define MZ_M PAGE_M                 /* the margin round the stack */
-#define MZ_PAD 24                   /* the one left rule, and the right one */
-#define MZ_GAP GRID
-#define MZ_COL_GAP (2 * GRID)
-#define MZ_ROW_W 352
-#define MZ_W (UI_W - 2 * MZ_M)
-#define MZ_CARD_W (MZ_W - MZ_ROW_W - MZ_COL_GAP)   /* 400 */
-#define MZ_ROW_H ((UI_H - 2 * MZ_M - 4 * MZ_GAP) / 5) /* 83 */
-#define MZ_CARD_H (5 * MZ_ROW_H + 4 * MZ_GAP)          /* 447 */
-#define MZ_ROW_Y(i) (MZ_M + ((i) - 1) * (MZ_ROW_H + MZ_GAP))
-_Static_assert(MZ_M + MZ_CARD_H <= UI_H - MZ_M && MZ_M + MZ_CARD_H >= UI_H - MZ_M - 4,
-               "the menu stack does not fill the page between its margins");
+/*
+ * #280: one plate and five ruled rows, edge to edge. SHOOT is the top 192 px
+ * of the panel in the launch shade; under it LOOK, GALLERY, ROLL, SETTINGS
+ * and POWER are 56 px rows (6.6 mm) the panel's full width, each under a 2 px
+ * ink rule, and 8 px of ink closes the page. Nothing is on one hand's side:
+ * every target runs from bezel to bezel.
+ */
+#define MZ_M PAGE_M                 /* the one left edge, and the right one */
+#define MZ_PAD 24
+#define MZ_CARD_W UI_W
+#define MZ_CARD_H 192
+#define MZ_ROW_W UI_W
+#define MZ_ROW_H 56
+#define MZ_RULE 2
+#define MZ_FOOT (UI_H - MZ_CARD_H - 5 * MZ_ROW_H) /* 8 */
+#define MZ_ROW_Y(i) (MZ_CARD_H + ((i) - 1) * MZ_ROW_H)
+_Static_assert(MZ_FOOT >= 0 && MZ_FOOT <= GRID, "the menu does not fill the page");
 _Static_assert(MZ_ROW_H >= 52, "a menu row is under the 52 px floor");
-
-static int mz_card_x(void) { return from_hand(MZ_M, MZ_CARD_W); }
-static int mz_rows_x(void) { return s_right_hand ? MZ_M : UI_W - MZ_M - MZ_ROW_W; }
 
 /** Where item `i` of the menu is. One function, so the drawing and the finger
  *  cannot disagree - which they did, the last time this screen moved. */
 static void menu_rect(int i, int *x, int *y, int *w, int *h) {
+  *x = 0;
+  *w = UI_W;
   if (i <= 0) {
-    *x = mz_card_x();
-    *y = MZ_M;
-    *w = MZ_CARD_W;
+    *y = 0;
     *h = MZ_CARD_H;
   } else {
-    *x = mz_rows_x();
     *y = MZ_ROW_Y(i);
-    *w = MZ_ROW_W;
-    *h = MZ_ROW_H;
+    /* POWER takes the foot with it, so a slice of the last row is the whole
+     * of what is under it. */
+    *h = MZ_ROW_H + (i == 5 ? MZ_FOOT : 0);
   }
 }
 
@@ -4314,7 +4404,8 @@ static uint16_t menu_face(int i, bool down) {
    * other control does.
    */
   if (i == 0) return down ? K_ACCENT_DOWN : K_ACCENT;
-  return down ? K_PRESS : K_ROW;
+  /* #280: a row is the ground between two rules, and a press inverts it. */
+  return down ? K_ON : K_GROUND;
 }
 
 /* What the camera has, in the place the reference puts its status. */
@@ -4350,24 +4441,17 @@ static void menu_card_line(char *out, size_t cap) {
  * knobs at different positions, which is what every screen behind that row
  * actually looks like; POWER is the power mark.
  */
-#define MZ_ICON ICON_BOX
-
-static void menu_icon(int i, int cx, int cy, uint16_t ink) {
-  /* Row i of the menu; 0 is the card, which has the four-mark instead. */
-  static const icon_t ROW_ICON[6] = {ICON_LOOK, ICON_LOOK, ICON_GALLERY, ICON_ROLL, ICON_SETTINGS,
-                                     ICON_POWER};
-  icon(ROW_ICON[i >= 0 && i < 6 ? i : 5], cx, cy, ink);
-}
-
 /* The card's four-mark: four MZ_MARK_CELL cells MZ_MARK_GAP apart in the
  * card's upper middle, an offline camera an MZ_MARK_KEY outline. One place,
  * because the start's cells land on it (#245). */
 #define MZ_MARK_CELL 56
 #define MZ_MARK_GAP 12
 #define MZ_MARK_KEY 3
+#define MZ_MARK_BOX (2 * MZ_MARK_CELL + MZ_MARK_GAP)
 static void card_mark_at(int x, int y, int w, int *mx, int *my) {
-  *mx = x + (w - (2 * MZ_MARK_CELL + MZ_MARK_GAP)) / 2;
-  *my = y + 18 + K_TYPE_CAPTION->line_h + 52;
+  /* #280: hard against the plate's right margin, centred on its height. */
+  *mx = x + w - MZ_PAD - MZ_MARK_BOX;
+  *my = y + (MZ_CARD_H - MZ_MARK_BOX) / 2;
 }
 /**
  * Everything on a menu item but its face, in one ink.
@@ -4398,13 +4482,13 @@ static void menu_words(int i, int x, int y, int w, int h, uint16_t ink, bool wit
     int tx = lx;
     if (worst != NULL) {
       const char *sw = sev_word(worst->sev);
-      text(K_TYPE_CAPTION, tx, y + 18, sw, ink);
+      text(K_TYPE_CAPTION, tx, y + 12, sw, ink);
       tx += text_w(K_TYPE_CAPTION, sw) + 14;
     }
     /* Over two lines, both on the title's own left edge, and cut only on the
      * second. A condition title is written for a full-width row and the card
      * is half the panel: on one line LENSES ARE NOT ANSWERING lost its verb. */
-    text_two_lines(K_TYPE_CAPTION, tx, y + 18, rx - tx, K_TYPE_CAPTION->line_h + 2, line, ink);
+    text_two_lines(K_TYPE_CAPTION, tx, y + 12, rx - MZ_MARK_BOX - MZ_PAD - tx, K_TYPE_CAPTION->line_h + 2, line, ink);
 
     /* The four, large, in the card's upper middle: the card is the panel's
      * full height now and the mark is the one thing on it that can carry
@@ -4434,25 +4518,20 @@ static void menu_words(int i, int x, int y, int w, int h, uint16_t ink, bool wit
       }
     }
 
-    text(K_TYPE_CAPTION, lx, y + h - 18 - K_TYPE_CAPTION->line_h, "TAP TO OPEN", ink);
   } else {
-    menu_icon(i, lx + MZ_ICON / 2, y + h / 2, ink);
-    /* A chevron, because every row here opens a screen and a row that opens a
-     * screen carries one everywhere else in the product. The menu was the one
-     * list without them, which is the inconsistency rather than the
-     * restraint. */
-    icon(ICON_NEXT, rx - 5, y + h / 2, ink);
-
+    /* #280: no pictogram and no chevron. The right edge carries what the row
+     * holds, as a raw value in the row's ink. */
+    char v[KDP_RECIPE_NAME_MAX + 8] = "";
     if (MENU_DEST[i] == SCR_GALLERY) {
-      /* The count, in the face every other reading on the interface is set
-       * in, clear of the chevron. */
       const int n = gallery_media_count();
-      if (n >= 0) {
-        char c[16];
-        snprintf(c, sizeof c, "%d", n);
-        text_right(K_TYPE_CAPTION, rx - 26, y + (h - K_TYPE_CAPTION->line_h) / 2, c, ink);
-      }
+      if (n >= 0) snprintf(v, sizeof v, "%d", n);
+    } else if (MENU_DEST[i] == SCR_LOOK) {
+      snprintf(v, sizeof v, "%s", shoot_look_name());
+      upcase(v);
+    } else if (MENU_DEST[i] == SCR_SETTINGS) {
+      snprintf(v, sizeof v, "%s", KINO_FW_VERSION);
     }
+    if (v[0] != '\0') text_right(K_TYPE_CAPTION, rx, y + MZ_RULE + (MZ_ROW_H - MZ_RULE - K_TYPE_CAPTION->line_h) / 2, v, ink);
   }
 
   if (!with_word) return;
@@ -4463,24 +4542,32 @@ static void menu_words(int i, int x, int y, int w, int h, uint16_t ink, bool wit
    * is not a pictogram, it is a smaller mess - and it is gone with everything
    * else that was baked. The word is the control.
    */
-  /* The word at the card's foot, over TAP TO OPEN: the reference anchors a
-   * card's content to its bottom-left and leaves the air above. */
-  if (i == 0)
-    text_ink(K_TYPE_HERO, lx, y + h - 18 - K_TYPE_CAPTION->line_h - 6 - K_TYPE_HERO->line_h, MENU_LABEL[0],
-             ink);
-  /* A row's word in TITLE: caps, so Oxanium, and the rows are 84 px with
-   * room for it. SETTINGS, the longest, is 194 px of the 238 left of the
-   * chevron. */
-  else text_ink(K_TYPE_TITLE, lx + MZ_ICON + 18, y + (h - K_TYPE_TITLE->line_h) / 2, MENU_LABEL[i], ink);
+  /* SHOOT at twice the 75 px face, its line sat on the plate's foot. */
+  if (i == 0) {
+    AUDIT_ALIGN(1);
+    text_big(K_TYPE_HERO, lx, y + MZ_CARD_H - 2 * K_TYPE_HERO->line_h + 4, MENU_LABEL[0], ink, 2);
+    AUDIT_ALIGN(0);
+  }
+  /* A pixel high of centre: POWER's line then ends on the page margin. */
+  else {
+    char n[4];
+    snprintf(n, sizeof n, "%02d", i);
+    text(K_TYPE_CAPTION, lx, y + MZ_RULE + (MZ_ROW_H - MZ_RULE - K_TYPE_TITLE->line_h) / 2 - 1 + K_TYPE_TITLE->ascent - K_TYPE_CAPTION->ascent, n, ink);
+    text_ink(K_TYPE_TITLE, lx + 40, y + MZ_RULE + (MZ_ROW_H - MZ_RULE - K_TYPE_TITLE->line_h) / 2 - 1, MENU_LABEL[i], ink);
+  }
 }
 
 /** The ink an item's words are set in, on its face, pressed or not. */
 static uint16_t menu_ink(int i, bool down) {
-  return i == 0 ? K_ACCENT_INK : (down ? K_PRESS_INK : K_INK);
+  return i == 0 ? K_ACCENT_INK : (down ? K_ON_INK : K_INK);
 }
 
 static void menu_item(int i, int x, int y, int w, int h, bool down, bool with_word) {
-  round_rect(x, y, w, h, UI_R, menu_face(i, down));
+  fill(x, y, w, h, menu_face(i, down));
+  if (i > 0) {
+    fill(x, y, w, MZ_RULE, K_INK);
+    if (h > MZ_ROW_H) fill(x, y + MZ_ROW_H, w, h - MZ_ROW_H, K_INK);
+  }
   menu_words(i, x, y, w, h, menu_ink(i, down), with_word, true);
 }
 
@@ -5190,7 +5277,11 @@ static void dl_exec(const dl_cmd_t *c) {
     case DL_CUT: cut_corners(c->a, c->b, c->c, c->d, c->f0, c->col); break;
     case DL_DISC: disc(c->a, c->b, c->f0, c->col); break;
     case DL_SCRIM: scrim(c->a, c->b, c->c, c->d, c->col, c->e); break;
-    case DL_TEXT: text((const ui_font_t *)c->p, c->a, c->b, s_dl.str + c->g, c->col); break;
+    case DL_TEXT:
+      s_text_scale = c->e > 1 ? c->e : 1;
+      text((const ui_font_t *)c->p, c->a, c->b, s_dl.str + c->g, c->col);
+      s_text_scale = 1;
+      break;
     case DL_SHBLIT: sh_blit((const uint16_t *)c->p, c->a, c->b); break;
     case DL_SHBLIT1: sh_blit_one((const uint16_t *)c->p, c->a, c->b, c->c != 0); break;
     case DL_BLIT: blit_rows((const uint16_t *)c->p, c->a, c->b, c->c, c->d, c->e); break;
@@ -5360,9 +5451,9 @@ static const char *shoot_look_name(void) {
 /** One panel of the status bar: the recess, and its reading inside it.
  *  `down` is the pressed face, for the panels that are a control. */
 static int sh_panel(int x, int w, const char *s, bool down) {
-  round_rect(x, SH_PN_Y, w, SH_PN_H, UI_R, down ? K_PRESS : K_SURFACE);
+  round_rect(x, SH_PN_Y, w, SH_PN_H, UI_R, down ? K_ON : K_GROUND);
   text(K_TYPE_CAPTION, x + SH_PN_PAD, SH_PN_Y + (SH_PN_H - K_TYPE_CAPTION->line_h) / 2, s,
-       down ? K_PRESS_INK : K_INK);
+       down ? K_ON_INK : K_INK);
   return x + w + SH_PN_GAP;
 }
 
@@ -5579,8 +5670,8 @@ static void draw_shoot(void) {
   sh_panel(mode_x, w_mode, mode, set_down);
   if (flash_fitted) {
     /* The flash panel by hand, because it is the one with a glyph in it. */
-    const uint16_t ink = set_down ? K_PRESS_INK : K_INK;
-    round_rect(flash_x, SH_PN_Y, w_flash, SH_PN_H, UI_R, set_down ? K_PRESS : K_SURFACE);
+    const uint16_t ink = set_down ? K_ON_INK : K_INK;
+    round_rect(flash_x, SH_PN_Y, w_flash, SH_PN_H, UI_R, set_down ? K_ON : K_GROUND);
     icon(ICON_BOLT, flash_x + SH_PN_PAD + bolt_w / 2, SH_PN_Y + SH_PN_H / 2, ink);
     text(K_TYPE_CAPTION, flash_x + SH_PN_PAD + bolt_w + bolt_gap,
          SH_PN_Y + (SH_PN_H - K_TYPE_CAPTION->line_h) / 2, flash, ink);
@@ -5596,10 +5687,10 @@ static void draw_shoot(void) {
      * seconds, quiet when it does not. Never a bare OFF: the flash panel,
      * two along past MODE, can say OFF too. */
     const bool tm_down = s_pressed == SH_IT_TIMER;
-    round_rect(tm_x, SH_PN_Y, w_tm, SH_PN_H, UI_R, tm_down ? K_PRESS : K_SURFACE);
+    round_rect(tm_x, SH_PN_Y, w_tm, SH_PN_H, UI_R, tm_down ? K_ON : K_GROUND);
     text(K_TYPE_CAPTION, tm_x + SH_PN_PAD, SH_PN_Y + (SH_PN_H - K_TYPE_CAPTION->line_h) / 2,
          s_timer_on ? "TIMER 10 S" : "TIMER OFF",
-         tm_down ? K_PRESS_INK : s_timer_on ? K_INK : K_INK_QUIET);
+         tm_down ? K_ON_INK : s_timer_on ? K_INK : K_INK_QUIET);
     if (foc(SCR_SHOOT, SH_IT_TIMER)) focus_inset(tm_x, SH_PN_Y, w_tm, SH_PN_H, K_INK);
   }
   /*
@@ -6053,7 +6144,8 @@ static void draw_look(void) {
   /* No caption over the card: the header says LOOK, and with the card
    * hung from the header the caption sat on the header's rule. */
   const int hh = lk_hero_h(quad);
-  round_rect(PAGE_M, hy, LK_W, hh, UI_R, K_SURFACE);
+  fill(PAGE_M, hy, LK_W, hh, K_GROUND);
+  frame(PAGE_M, hy, LK_W, hh, 2, K_INK);
 
   char look[KDP_RECIPE_ID_MAX];
   look_display(look, sizeof look);
@@ -6065,7 +6157,6 @@ static void draw_look(void) {
 
   /* With no looks the pair is dead: no edge, the quietest ink that reads. */
   const bool have = kdp_recipes_count() > 0;
-
   /* The two picker buttons at the card's foot on the hand's side, and the
    * name filling the rest of it - the name is the subject, so it takes the
    * room. */
@@ -6073,7 +6164,7 @@ static void draw_look(void) {
   const int nx = lk_next_x();
   const int px2 = lk_prev_x();
   const bool pd = band_rel(p0, LK_IT_PREV, 2) == 0, nd = band_rel(p0, LK_IT_PREV, 2) == 1;
-  picker_pair(px2, nx, by, UI_R, K_SURFACE, have, pd, nd);
+  picker_pair(px2, nx, by, UI_R, K_GROUND, have, pd, nd);
 
   /* The name, big, hung off the card's far rule with the position above it -
    * the reference anchors a card's content to one corner and leaves the air
@@ -6136,8 +6227,8 @@ static void draw_look(void) {
       const int lens = lk_target_of_seg(seg) - 1;
       if (lens < 0) continue;
       const bool on = seg == sel;
-      const uint16_t bg = on ? K_ON : seg == pr ? K_OFF : K_SURFACE;
-      lens_glyph(PAGE_M + seg * cw + cw / 2, gy + LK_CAP_H + LK_CTL_H / 2, lens, on ? K_ON_INK : K_INK, bg);
+      const uint16_t bg = on ? K_SEL : seg == pr ? K_OFF : K_GROUND;
+      lens_glyph(PAGE_M + seg * cw + cw / 2, gy + LK_CAP_H + LK_CTL_H / 2, lens, on ? K_SEL_INK : K_INK, bg);
     }
   }
 }
@@ -6302,7 +6393,7 @@ static void draw_gallery(void) {
      * The selection plate moves out with it and reads 2 px wide now rather
      * than 1, which is the only other visible difference. */
     fill(x - 6, y - 6, G_TILE_W + 12, G_TILE_H + 12, selected && !down ? K_ON : K_FACE);
-    if (down) round_rect(x - 6, y - 6, G_TILE_W + 12, G_TILE_H + 12, UI_R, K_PRESS);
+    if (down) round_rect(x - 6, y - 6, G_TILE_W + 12, G_TILE_H + 12, UI_R, K_ACCENT_MARK);
     else well(x - 4, y - 4, G_TILE_W + 8, G_TILE_H + 8);
     if (slots[i].state == TILE_READY && slots[i].pixels) {
       gal_blit(slots[i].pixels, x, y);
@@ -6326,9 +6417,10 @@ static void draw_gallery(void) {
        * is the loudest thing on the screen - which is the opposite of what a
        * tile that has nothing to show yet should be. Seen on a contact sheet
        * of the whole product, where it read as a hole in the grid. */
-      fill(x, y, G_TILE_W, G_TILE_H, K_OFF);
+      /* #280: the page itself inside the tile's frame, not a lighter field. */
+      fill(x, y, G_TILE_W, G_TILE_H, K_GROUND);
     } else {
-      fill(x, y, G_TILE_W, G_TILE_H, K_SURFACE);
+      fill(x, y, G_TILE_W, G_TILE_H, K_GROUND);
       text_mid(K_TYPE_CAPTION, x + G_TILE_W / 2, y + G_TILE_H / 2 - 9, "NO IMAGE", K_INK_QUIET);
     }
     /* The facts, on a plate along the picture's bottom edge rather than in a
@@ -6358,7 +6450,7 @@ static void draw_gallery(void) {
       st[k] = (slots[i].have & (1u << k)) ? FM_ON : (slots[i].partial ? FM_LOST : FM_ABSENT);
     }
     const int sy0 = y + G_TILE_H - G_STRIP;
-    fill(x, sy0, G_TILE_W, G_STRIP, K_SURFACE);
+    fill(x, sy0, G_TILE_W, G_STRIP, K_GROUND);
     /* The mark is 8 px in a 20 px strip and the type is 18, so each sits in
      * the strip's middle on its own terms: 6 above the cells, 1 above the
      * line. Dark-ground cells, which is the variant the capture banner uses. */
@@ -6390,7 +6482,7 @@ static void draw_gallery(void) {
      * white star on a bright sky is not a mark. */
     if (slots[i].favorite) {
       const int sx = x + G_TILE_W - GRID - STAR_PLATE, sy = y + GRID;
-      round_rect(sx, sy, STAR_PLATE, STAR_PLATE, R_PILL(STAR_PLATE), K_SURFACE);
+      round_rect(sx, sy, STAR_PLATE, STAR_PLATE, R_PILL(STAR_PLATE), K_GROUND);
       icon(ICON_STAR, sx + STAR_PLATE / 2, sy + STAR_PLATE / 2, K_INK);
     }
   }
@@ -6536,7 +6628,7 @@ static bool photo_open(const gallery_item_t *it) {
   for (int i = 0; i < 3; i++) {
     char path[128];
     snprintf(path, sizeof path, "%s/%s/%s", CAPTURES_DIR, it->id, TRY[i]);
-    if (thumb_load(path, s_photo, PH_W, PH_H, K_SURFACE) == ESP_OK) {
+    if (thumb_load(path, s_photo, PH_W, PH_H, K_GROUND) == ESP_OK) {
       s_photo_ok = true;
       break;
     }
@@ -6614,7 +6706,7 @@ static bool photo_open(const gallery_item_t *it) {
       s_wig_pin_x = it->pivot_x;
       s_wig_pin_y = it->pivot_y;
       s_wig_wait = true;
-    } else if (gallery_frames_begin(it->id, fw, fh, K_SURFACE, off, &gen) == ESP_OK) {
+    } else if (gallery_frames_begin(it->id, fw, fh, K_GROUND, off, &gen) == ESP_OK) {
       s_wig_gen = gen;
     }
   }
@@ -6687,7 +6779,7 @@ static bool match_start(const char *id, bool has_prior, const pure_cam_offset_t 
 static void wiggle_begin_frames(const pure_cam_offset_t *off) {
   uint32_t gen = 0;
   s_wig_wait = false;
-  if (gallery_frames_begin(s_photo_id, s_wig_fw, s_wig_fh, K_SURFACE, off, &gen) == ESP_OK) {
+  if (gallery_frames_begin(s_photo_id, s_wig_fw, s_wig_fh, K_GROUND, off, &gen) == ESP_OK) {
     s_wig_gen = gen;
   }
 }
@@ -7236,7 +7328,7 @@ static void draw_photo(void) {
       if (fp != NULL) {
         blit_rows(fp, qw, qx, qy, qw, qh);
       } else {
-        fill(qx, qy, qw, qh, K_SURFACE);
+        fill(qx, qy, qw, qh, K_GROUND);
         fm_cell_t gst[4];
         for (int k = 0; k < 4; k++) gst[k] = (s_wig_have & (1u << k)) ? FM_ON : FM_OFF;
         /* Red when the lens was asked; an outline when it was never asked. */
@@ -7258,7 +7350,7 @@ static void draw_photo(void) {
   } else if (src != NULL) {
     blit_rows(src, PH_W, px, py, PH_W, PH_H);
   } else {
-    fill(px, py, PH_W, PH_H, K_SURFACE);
+    fill(px, py, PH_W, PH_H, K_GROUND);
     text_mid(K_TYPE_LABEL, px + PH_W / 2, py + PH_H / 2 - 12, "NO IMAGE", K_INK_QUIET);
   }
   /* The picture in a well, in the dark chrome's own tones. It was a 1 px
@@ -7706,7 +7798,8 @@ static void draw_roll(void) {
     /* The QR on its own rounded card, with what it is for under it: the
      * guests see this half from across a table, the owner reads the other.
      * The quiet zone is inside draw_qr_centred's box; the card is outside it. */
-    round_rect(RL_M, RL_TOP, RL_QR_COL_W, UI_H - RL_TOP - PAGE_M, UI_R, K_ROW);
+    fill(RL_M, RL_TOP, RL_QR_COL_W, UI_H - RL_TOP - PAGE_M, K_GROUND);
+    frame(RL_M, RL_TOP, RL_QR_COL_W, UI_H - RL_TOP - PAGE_M, 2, K_INK);
     const int side = draw_qr_centred(&s_qr, RL_QR_CX, RL_TOP + 12, RL_QR_BOX - 40);
     if (side > 0) {
       const char *addr = roll.guest_url;
@@ -7717,7 +7810,7 @@ static void draw_roll(void) {
         /* The quiet voice measured on the card it sits on, not a fixed grey:
          * K_INK_QUIET on the old row was 4.41:1 (#176). */
         text_mid(K_TYPE_BODY, RL_QR_CX, RL_TOP + 12 + side + 10 + K_TYPE_CAPTION->line_h + 2, addr,
-                 dim_ink(K_INK, K_ROW));
+                 dim_ink(K_INK, K_GROUND));
       }
     }
   } else {
@@ -8848,7 +8941,8 @@ static void draw_storage(void) {
   const int bx = PAGE_M, bw = UI_W - 2 * PAGE_M, bh = ST_GAUGE_H;
   const uint64_t total_b = sd.capacity_bytes;
   const uint64_t used = total_b > sd.free_bytes ? total_b - sd.free_bytes : 0;
-  round_rect(bx, by, bw, bh, R_PILL(bh), K_RULE);
+  fill(bx, by, bw, bh, K_GROUND);
+  frame(bx, by, bw, bh, 2, K_INK);
   if (total_b > 0) {
     /* 64-bit before the divide: a 32 GB card times bw overflows 32 bits. */
     int fw = (int)((used * (uint64_t)(bw - 6)) / total_b);
@@ -9278,7 +9372,7 @@ static bool dlg_count(int *n) {
 #define DLG_W 460
 /* Centred, like every other device's confirm. It sat on the hand's side for
  * a while and read as a panel that had slid in, not a question. */
-static int dlg_x(void) { return (UI_W - DLG_W) / 2; }
+static int dlg_x(void) { return (UI_W - DLG_W) / 2 - 3 * GRID; }
 #define DLG_PAD (3 * GRID)
 #define DLG_ROW_H (ROW_H - ROW_GAP)
 #define DLG_ROW_GAP 8
@@ -9326,7 +9420,9 @@ static void draw_dialog(void) {
   const int y0 = DLG_Y(sub);
 
   const int dx = dlg_x();
-  round_rect(dx, y0, DLG_W, DLG_H(sub), UI_R, K_SURFACE);
+  fill(dx + 12, y0 + 12, DLG_W, DLG_H(sub), K_ACCENT_MARK);
+  fill(dx, y0, DLG_W, DLG_H(sub), K_GROUND);
+  frame(dx, y0, DLG_W, DLG_H(sub), 2, K_INK);
 
   /* The title in the technical caps every screen titles things in, coloured
    * by what is about to happen; then the question, then the one line that
@@ -9440,9 +9536,10 @@ static void draw_strip(const fm_cell_t *st, const char *line, uint16_t accent, i
     w = PH_W - 2 * GRID;
     y = PH_STRIP_Y;
   }
-  round_rect(x, y, w, h, UI_R, K_SURFACE);
-  round_rect(x, y, 6 + UI_R, h, UI_R, accent);
-  fill(x + 6, y, UI_R, h, K_SURFACE);
+  /* #280: the page with an ink frame; the accent is a bar down its edge. */
+  fill(x, y, w, h, K_GROUND);
+  frame(x, y, w, h, 2, K_INK);
+  fill(x, y, 6, h, accent);
 
   const int cell = 12;
   const int mx = x + 18;
@@ -9704,10 +9801,10 @@ static bool update_line(char *out, size_t cap) {
  */
 static uint16_t land_ink(int64_t t_us) {
   const int64_t t_ms = t_us / 1000;
-  if (t_ms < MOTION_LAND_HOLD_MS) return K_ACCENT;
+  if (t_ms < MOTION_LAND_HOLD_MS) return K_ACCENT_MARK;
   if (t_ms >= MOTION_LAND_MS) return K_INK;
   const float k = ease_ui((float)(t_ms - MOTION_LAND_HOLD_MS) / (float)MOTION_LAND_BACK_MS);
-  return mix(K_ACCENT, K_INK, (int)(k * 255.0f + 0.5f));
+  return mix(K_ACCENT_MARK, K_INK, (int)(k * 255.0f + 0.5f));
 }
 
 /*
@@ -9745,7 +9842,7 @@ static int close_gap(int32_t t_ms) {
 static void land_start(void) {
   s_shot_seen_us = esp_timer_get_time();
   s_land_us = 0;
-  s_land_ink = K_ACCENT;
+  s_land_ink = K_ACCENT_MARK;
   s_strip_gap = FM_GAP;
 }
 
@@ -9917,8 +10014,9 @@ static void toast_rect(int *ox, int *oy, int *ow, int *oh) {
   if (s_screen == SCR_SHOOT) y = SH_BAR_Y - h - 10;
   int x = (UI_W - w) / 2;
   if (s_screen == SCR_MENU) {
-    y = MZ_M + MZ_CARD_H / 2 + 50;
-    x = mz_card_x() + (MZ_CARD_W - w) / 2;
+    /* Over the plate's status line: on the menu it is that line's message. */
+    y = 3;
+    x = MZ_PAD - 8;
   }
   if (s_screen == SCR_PHOTO) {
     x = ph_well_x() + (PH_W - w) / 2;
@@ -9949,9 +10047,9 @@ static void draw_toast(void) {
    */
   int x, y, w, h;
   toast_rect(&x, &y, &w, &h);
-  round_rect(x, y, w, h, UI_R, K_TOAST);
-  round_outline(x, y, w, h, UI_R, K_EDGE);
-  text_mid(K_TYPE_CAPTION, x + w / 2, y + (h - K_TYPE_CAPTION->line_h) / 2, s_toast, K_INK);
+  /* #280: the inverted chip, square. */
+  fill(x, y, w, h, K_ON);
+  text_mid(K_TYPE_CAPTION, x + w / 2, y + (h - K_TYPE_CAPTION->line_h) / 2, s_toast, K_ON_INK);
 }
 
 
@@ -10304,6 +10402,28 @@ static void draw_stash_copy(void) { blit_rows(gfx_stash_px(), UI_W, 0, 0, UI_W, 
  * rest, the card's face, its words in K_ACCENT_INK and the cells where
  * menu_words() puts the four-mark. host_preview checks it on both hands.
  */
+/* The mark through a view: draw_placed() clips it to one quarter. */
+static uint16_t s_st_mark_ink;
+static void draw_start_mark(void) { odd_mark(0, s_st_mark_ink); }
+
+/*
+ * #280, the third start. Nothing fades and nothing travels: every change is a
+ * cut on its own frame.
+ *
+ * The wait. The whole glass is the launch shade with the ODD JOBS mark on its
+ * centre in the shade's ink. The glass is four quarters, one a lens, CAM1 top
+ * left, each with its number in its outer corner. A quarter cuts to the page
+ * when its lens answers, and the mark is cut where the quarters meet: the
+ * shade's ink over a quarter still waiting, K_INK over one that is in. A
+ * lens silent at MOTION_START_WAIT_MS cuts its quarter to K_FAULT. So the
+ * four-mark is the size of the glass, and a lens is told by its place, its
+ * number and its cut, not by a colour alone.
+ *
+ * The build. The numbers go. The plate drops from the top edge in four steps
+ * of a quarter of its height, the mark goes as the first row lands, the rows
+ * land one a step from the top, the plate's four-mark lands with its last
+ * step and its words last.
+ */
 static void render_start(void *ctx) {
   const int32_t ms = *(const int32_t *)ctx;
   const float b = s_anim.st_exit < 0 ? -1.0f
@@ -10314,104 +10434,61 @@ static void render_start(void *ctx) {
   int cx, cy, cw, ch;
   menu_rect(0, &cx, &cy, &cw, &ch);
 
-  /* The five rows, each from the panel's right edge, staggered: half the
-   * span to travel, the starts spread over the other half. */
-  if (b > (float)MOTION_START_ROWS_FROM_MS) {
-    float t = (b - (float)MOTION_START_ROWS_FROM_MS) / (float)MOTION_START_ROWS_MS;
-    if (t > 1.0f) t = 1.0f;
-    const float travel = 0.5f, step = (1.0f - travel) / 4.0f;
-    for (int i = 1; i < 6; i++) {
-      float local = (t - step * (float)(i - 1)) / travel;
-      if (local <= 0.0f) continue;
-      if (local > 1.0f) local = 1.0f;
-      int x, y, w, h;
-      menu_rect(i, &x, &y, &w, &h);
-      int o = (int)((1.0f - ease_ui(local)) * (float)(UI_W - x));
-      if (o < 0) o = 0;
-      if (o >= w) continue;
-      draw_placed(draw_menu, o, 0, x + o, y, w - o, h);
+  if (b < 0.0f) {
+    const int qw = UI_W / 2, qh = UI_H / 2;
+    const bool numbered = ms >= MOTION_START_SLOTS_FROM_MS;
+    const bool waited = ms >= MOTION_START_WAIT_MS;
+    for (int k = 0; k < 4; k++) {
+      const int qx = (k % 2) * qw, qy = (k / 2) * qh;
+      const bool in = start_cell_k(k, ms) > 0.0f;
+      const bool lost = !in && waited && ((s_anim.st_missing >> k) & 1u);
+      const uint16_t face = in ? K_GROUND : lost ? K_FAULT : K_ACCENT;
+      const uint16_t ink = in ? K_INK : lost ? K_GROUND : K_ACCENT_INK;
+      fill(qx, qy, qw, qh, face);
+      if (numbered) {
+        char n[4];
+        snprintf(n, sizeof n, "%02d", k + 1);
+        const int nw = ST_NUM_SC * text_w(K_TYPE_TITLE, n), nh = ST_NUM_SC * K_TYPE_TITLE->line_h;
+        text_big(K_TYPE_TITLE, k % 2 ? UI_W - MZ_PAD - nw : MZ_PAD, k / 2 ? UI_H - PAGE_M - nh : PAGE_M, n,
+                 ink, ST_NUM_SC);
+      }
+      s_st_mark_ink = ink;
+      draw_placed(draw_start_mark, 0, 0, qx, qy, qw, qh);
     }
+    return;
   }
 
-  /* The mark: up out of the ground, and away again, lifting, as the build
-   * starts. */
-  float mk = span01((float)ms, 0.0f, (float)MOTION_START_MARK_IN_MS);
-  int rise = 0;
-  if (b >= 0.0f) {
-    const float r = span01(b, 0.0f, (float)MOTION_START_RECEDE_MS);
-    mk *= 1.0f - r;
-    rise = lerpi(0, MOTION_START_RISE_PX, r);
-  }
-  const int mk8 = (int)(mk * 255.0f + 0.5f);
-  if (mk8 > 0) odd_mark(-rise, fade_in(K_INK, mk8));
+  /* The plate: a quarter of its height a step, from the top edge. */
+  const int step = MOTION_START_TRAVEL_MS / 6;
+  int n = b < (float)MOTION_START_TRAVEL_FROM_MS ? 0 : 1 + (int)((b - (float)MOTION_START_TRAVEL_FROM_MS) / (float)step);
+  if (n > 4) n = 4;
+  if (n > 0) fill(cx, cy, cw, n < 4 ? ch * n / 4 : ch, K_ACCENT);
+  if (b < (float)MOTION_START_ROWS_FROM_MS + (float)(MOTION_START_ROWS_MS / 6)) odd_mark(0, K_INK);
 
-  /* Where the four are under the mark, and where the card's four-mark is. */
-  const int g0 = 2 * ST_CELL0 + ST_GAP0;
-  const int gx0 = UI_W / 2 - g0 / 2, gy0 = ST_MARK_Y + ST_MARK_H + ST_MARK_GAP;
-  int gx1, gy1;
-  card_mark_at(cx, cy, cw, &gx1, &gy1);
-
-  /* The colour event, in two halves so the cells always stand out from what
-   * is under them. First their box turns from the ground to the shade and
-   * grows a gap's width out past the grid, while the cells stay cream: cream
-   * on a pink frame. Then, on full pink, the cells turn to the card's ink.
-   * The two never run at once, so cells and gaps never meet in one mauve.
-   * Then the box travels out to the card and the cells to its four-mark. */
-  const float gk = b >= 0.0f ? span01(b, 0.0f, (float)MOTION_START_INK_MS * 0.5f) : 0.0f;
-  const float ck = b >= 0.0f ? span01(b, (float)MOTION_START_INK_MS * 0.5f, (float)MOTION_START_INK_MS) : 0.0f;
-  const int gk8 = (int)(gk * 255.0f + 0.5f), ck8 = (int)(ck * 255.0f + 0.5f);
-  const float tv = b >= 0.0f ? span01(b, (float)MOTION_START_TRAVEL_FROM_MS,
-                                       (float)(MOTION_START_TRAVEL_FROM_MS + MOTION_START_TRAVEL_MS))
-                             : 0.0f;
-  const uint16_t gnd = mix_even(K_GROUND, K_ACCENT, gk8);
-  if (gk8 > 0) {
-    /* The frame is whole before the travel starts (ui_motion.h), so the
-     * travel always leaves from the padded box. */
-    const int pad = lerpi(0, ST_GAP0, gk);
-    const int fx = lerpi(gx0 - pad, cx, tv), fy = lerpi(gy0 - pad, cy, tv);
-    const int fw = lerpi(g0 + 2 * pad, cw, tv), fh = lerpi(g0 + 2 * pad, ch, tv);
-    int r = UI_R;
-    if (r > fw / 2) r = fw / 2;
-    if (r > fh / 2) r = fh / 2;
-    round_rect(fx, fy, fw, fh, r, gnd);
+  /* The rows, one a step, each whole on the frame it lands. */
+  for (int i = 1; i < 6; i++) {
+    if (b < (float)MOTION_START_ROWS_FROM_MS + (float)(i * (MOTION_START_ROWS_MS / 6))) continue;
+    int x, y, w, h;
+    menu_rect(i, &x, &y, &w, &h);
+    draw_placed(draw_menu, 0, 0, x, y, w, h);
   }
-  const float wk = b >= 0.0f ? span01(b, (float)MOTION_START_WORDS_FROM_MS,
-                                       (float)(MOTION_START_WORDS_FROM_MS + MOTION_START_WORDS_MS))
-                             : 0.0f;
-  if (wk > 0.0f) {
-    menu_words(0, cx, cy, cw, ch, mix_even(K_ACCENT, K_ACCENT_INK, (int)(wk * 255.0f + 0.5f)), true, false);
-  }
+  if (n < 4) return;
 
-  /* The four, CAM1 top left. A filled cell is a camera that answered; an
-   * outline in K_INK_QUIET one not yet heard; an outline in K_INK one given
-   * up on at MOTION_START_WAIT_MS. Outlines land as the card's 3 px outline
-   * cells, filled cells as its filled ones. */
-  const int cell = lerpi(ST_CELL0, MZ_MARK_CELL, tv), gap = lerpi(ST_GAP0, MZ_MARK_GAP, tv);
-  const int gx = lerpi(gx0, gx1, tv), gy = lerpi(gy0, gy1, tv);
-  const int kl = lerpi(ST_KEY0, MZ_MARK_KEY, tv);
-  const uint16_t ink = mix_even(K_INK, K_ACCENT_INK, ck8);
-  const uint16_t quiet = mix_even(K_INK_QUIET, K_ACCENT_INK, ck8);
-  const float slots = span01((float)ms, (float)MOTION_START_SLOTS_FROM_MS,
-                             (float)(MOTION_START_SLOTS_FROM_MS + MOTION_START_SLOTS_IN_MS));
-  const int slots8 = (int)(slots * 255.0f + 0.5f);
-  const float lost_k = span01((float)ms, (float)MOTION_START_WAIT_MS,
-                              (float)(MOTION_START_WAIT_MS + MOTION_START_MISSING_MS));
+  /* The plate's four-mark, as menu_words() puts it: a lens that answered is
+   * a filled cell, one that did not an outline. A lens heard during the
+   * build fills over what is left of it (start_cell_k()). */
+  int gx, gy;
+  card_mark_at(cx, cy, cw, &gx, &gy);
   for (int k = 0; k < 4; k++) {
-    const float fk = start_cell_k(k, ms);
-    if (fk <= 0.0f && slots8 <= 0) continue;
-    const int x = gx + (k % 2) * (cell + gap), y = gy + (k / 2) * (cell + gap);
-    const float lost = (s_anim.st_missing >> k) & 1u ? lost_k : 0.0f;
-    const float edge = fk > lost ? fk : lost;
-    /* On the ground, up through the greys; on the card's box, straight. */
-    const int fk8 = (int)(fk * 255.0f + 0.5f);
-    if (fk8 > 0) fill(x, y, cell, cell, gk8 == 0 ? fade_in(ink, fk8) : mix_even(gnd, ink, fk8));
-    const uint16_t edge_ink = mix_even(quiet, ink, (int)(edge * 255.0f + 0.5f));
-    const uint16_t line = gk8 == 0 ? fade_in(edge_ink, slots8) : mix_even(gnd, edge_ink, slots8);
-    fill(x, y, cell, kl, line);
-    fill(x, y + cell - kl, cell, kl, line);
-    fill(x, y + kl, kl, cell - 2 * kl, line);
-    fill(x + cell - kl, y + kl, kl, cell - 2 * kl, line);
+    const int x = gx + (k % 2) * (MZ_MARK_CELL + MZ_MARK_GAP), y = gy + (k / 2) * (MZ_MARK_CELL + MZ_MARK_GAP);
+    const int fk8 = (int)(start_cell_k(k, ms) * 255.0f + 0.5f);
+    if (fk8 > 0) fill(x, y, MZ_MARK_CELL, MZ_MARK_CELL, mix_even(K_ACCENT, K_ACCENT_INK, fk8));
+    fill(x, y, MZ_MARK_CELL, MZ_MARK_KEY, K_ACCENT_INK);
+    fill(x, y + MZ_MARK_CELL - MZ_MARK_KEY, MZ_MARK_CELL, MZ_MARK_KEY, K_ACCENT_INK);
+    fill(x, y + MZ_MARK_KEY, MZ_MARK_KEY, MZ_MARK_CELL - 2 * MZ_MARK_KEY, K_ACCENT_INK);
+    fill(x + MZ_MARK_CELL - MZ_MARK_KEY, y + MZ_MARK_KEY, MZ_MARK_KEY, MZ_MARK_CELL - 2 * MZ_MARK_KEY, K_ACCENT_INK);
   }
+  if (b >= (float)MOTION_START_WORDS_FROM_MS) menu_words(0, cx, cy, cw, ch, K_ACCENT_INK, true, false);
 }
 
 /*
@@ -10477,37 +10554,17 @@ static void open_frame(int row, float t) {
     int r1x, r1y, r1w, r1h, r5x, r5y, r5w, r5h;
     menu_rect(1, &r1x, &r1y, &r1w, &r1h);
     menu_rect(5, &r5x, &r5y, &r5w, &r5h);
-    const int rows_h = (r5y + r5h) - r1y;
-    /* Each column leaves toward the edge it is nearer, and it is GONE by the
-     * time the growing card reaches where it stood. On one clock the two
-     * edges moved at the same rate and the card looked pushed off the panel
-     * by the screen behind it, edge to edge for the whole move - two cards
-     * racing. The other column takes the first half of the move to leave
-     * (and the second half to come back), so the screen unfolds into room
-     * that is already empty. By hand it is the card's curve on that half:
-     * out in the first half of an open's time, back in the last half of a
-     * back move's. */
-    const int rows_dir = r1x < cx0 ? -1 : 1;
-    const int card_dir = -rows_dir;
-    const float ce = s_anim.by_hand ? move_ease(t < 0.5f ? 2.0f * t : 1.0f) : ease_ui(span01(t, 0.0f, 0.5f));
-    const int rows_travel = (int)(ce * (float)(r1w + MZ_M));
-    const int card_travel = (int)(ce * (float)(cw0 + MZ_M));
-
-    if (row == 0) {
-      const int sx = rows_dir * rows_travel;
-      draw_placed(draw_menu, sx, 0, r1x + sx, r1y, r1w, rows_h);
-    } else {
-      const int sx = card_dir * card_travel;
-      draw_placed(draw_menu, sx, 0, cx0 + sx, cy0, cw0, ch0);
-      const int travel = (int)(e * (float)UI_H);
-      /* Everything above the touched row, carried up. */
-      const int top_h = ry - r1y;
-      if (top_h > 0) draw_placed(draw_menu, 0, -travel, r1x, r1y - travel, r1w, top_h);
-      /* Everything below it, carried down. */
-      const int bot_y = ry + rh;
-      const int bot_h = (r5y + r5h) - bot_y;
-      if (bot_h > 0) draw_placed(draw_menu, 0, travel, r1x, bot_y + travel, r1w, bot_h);
-    }
+    (void)cx0; (void)cw0; (void)r1x; (void)r1w; (void)r1h; (void)r5x; (void)r5w;
+    /* #280: one column, so one kind of parting. Everything above the touched
+     * item lifts off the top and everything below it drops off the foot, the
+     * plate with the rows above. Opening the plate, the five rows drop. */
+    const int travel = (int)(e * (float)UI_H);
+    const int top_h = ry - cy0;
+    if (top_h > 0) draw_placed(draw_menu, 0, -travel, 0, cy0 - travel, UI_W, top_h);
+    const int bot_y = ry + rh;
+    const int bot_h = (r5y + r5h) - bot_y;
+    if (bot_h > 0) draw_placed(draw_menu, 0, travel, 0, bot_y + travel, UI_W, bot_h);
+    (void)ch0; (void)r1y;
   }
 
   /* The screen, drawn into the card and hung from its top edge: its row 0 at
@@ -11448,6 +11505,33 @@ static void on_button(button_id_t id, bool long_press) {
  * a shot, while its clock runs, it captures and the finder slides back in.
  *
  * Called only from ui_task, via the queue above, through handle_button(). */
+/* #282: the shutter held SHUTTER_OFF_MS sleeps the body. Armed on a down
+ * edge that did not take a photograph; a press on the finder has spent itself
+ * on one, and a hold after it is somebody holding the camera still. */
+#define SHUTTER_OFF_MS 2000
+static bool s_off_armed;
+static int64_t s_off_down_us;
+static volatile bool s_off_host; /* UI_KEY shutter long, from the bench */
+
+static void shutter_off_check(void) {
+  if (!s_off_armed) {
+    s_off_host = false;
+    return;
+  }
+  const bool held = button_held(BTN_SHUTTER);
+  if (!held && !s_off_host) {
+    /* Let go, unless the down edge is still inside the debounce of a real
+     * key: a host press has no key under it at all. */
+    if (esp_timer_get_time() - s_off_down_us > 100000) s_off_armed = false;
+    return;
+  }
+  if (s_off_host || esp_timer_get_time() - s_off_down_us >= (int64_t)SHUTTER_OFF_MS * 1000) {
+    s_off_armed = false;
+    s_off_host = false;
+    power_sleep_force();
+  }
+}
+
 static void key_acts(const btn_event_t *ev) {
   /* A long press does nothing. Every key acts on its down edge, so by the
    * time buttons.c reports the hold at 600 ms the press has been spent.
@@ -11455,6 +11539,10 @@ static void key_acts(const btn_event_t *ev) {
    * opened SHOOT and then armed it there, cleared a held report and then
    * armed it, or stepped the flash twice. */
   if (ev->long_press) return;
+  if (ev->id == BTN_SHUTTER) {
+    s_off_armed = s_screen != SCR_SHOOT && s_screen != SCR_PHOTO;
+    s_off_down_us = esp_timer_get_time();
+  }
   /* A physical key was used: from here on the focus ring is drawn. This is
    * the only place that flips it, matching the contract at s_focus_shown. */
   s_focus_shown = true;
@@ -12067,6 +12155,7 @@ bool ui_key_post(bool shutter, bool long_press) {
   if (long_press) {
     const btn_event_t hold = {.id = down.id, .long_press = true};
     (void)xQueueSend(s_btn_q, &hold, 0);
+    if (shutter) s_off_host = true;
   }
   klog("P4", "host key %s%s", shutter ? "SHUTTER" : "FN", long_press ? " held" : "");
   return true;
@@ -12260,6 +12349,7 @@ static uint32_t ui_pass(void) {
     /* Physical keys first: they were recorded on the buttons task and this
      * is the task that owns the canvas and the compositor. */
     drain_buttons();
+    shutter_off_check();
 
     /*
      * The conditions, on a slow schedule of their own.

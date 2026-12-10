@@ -935,6 +935,7 @@ static uint32_t g_idle_s = 12;
  * paths (a host tap, key or plate) call it from ui.c. */
 void power_activity(void) { g_power_stage = POWER_AWAKE; }
 void power_wake(void) {}
+void power_sleep_force(void) {}
 bool power_sleep_pending(void) { return false; }
 void power_sleep_shown(void) {}
 /* Counted, so the harness can check a restart that must not cycle. */
@@ -1507,7 +1508,6 @@ static const struct {
   int item;
   const char *what;
 } HAND_SIDE[] = {
-    {SCR_MENU, 0, "menu card"},
     {SCR_SHOOT, SH_IT_BACK, "SHOOT back"},
     /* A dead pane's RESTART THE CAMERAS is that pane's content, centred on
      * it wherever it is, not chrome on the hand's side. */
@@ -2213,7 +2213,10 @@ static void check_move_takes_lift(void) {
    * as the two frames do with no scrim. Without the carry the first frame is
    * the whole scrim brighter. */
   const double drift = (first[1] - before[1]) - (first[0] - before[0]);
-  if (drift > 0.10 || drift < -0.10) {
+  /* 0.20, not 0.10: since #280 a pressed row is the inverted face, so the
+   * first frame is 0.11 off the pressed menu with no scrim at all. A dropped
+   * scrim is whole units. */
+  if (drift > 0.20 || drift < -0.20) {
     fprintf(stderr, "the row move's first frame is %.2f G6 off the scrimmed menu before it\n", drift);
     g_motion_failed = true;
   }
@@ -2722,9 +2725,9 @@ static void check_dead_send(void) {
       prev_vclock_us += 15000;
     }
     const uint16_t face = g_canvas[(PH_BTN_Y(1) + PH_BTN_H / 2) * UI_W + ph_col_x() + 6];
-    if ((face == K_PRESS) != (live != 0)) {
+    if ((face == K_ON) != (live != 0)) {
       fprintf(stderr, "send: SEND TO ROLL %s a Roll is %sdrawn pressed\n", live ? "on" : "off",
-              face == K_PRESS ? "" : "not ");
+              face == K_ON ? "" : "not ");
       g_motion_failed = true;
     }
     if (!live) {
@@ -3675,11 +3678,11 @@ static void check_dialog_room(void) {
   const int f0 = DLG_ROW_Y(sub, 0), f1 = DLG_ROW_Y(sub, 1);
   const int cx = dlg_x() + DLG_PAD, cw = DLG_W - 2 * DLG_PAD;
   const int cy = DLG_Y(sub) + DLG_TOP + K_TYPE_CAPTION->line_h + GRID, ch = K_TYPE_TITLE->line_h;
-  review_expect(dlg_box_not(cx, cy, cw, ch, K_SURFACE) == 0, "FORMAT drew a count before the card was counted");
+  review_expect(dlg_box_not(cx, cy, cw, ch, K_GROUND) == 0, "FORMAT drew a count before the card was counted");
   g_fake_total = 14;
   timer_passes(2);
   dlg_rows_expect(f0, f1, "FORMAT, the count arriving");
-  review_expect(dlg_box_not(cx, cy, cw, ch, K_SURFACE) > 0, "FORMAT's count arrived and was not drawn");
+  review_expect(dlg_box_not(cx, cy, cw, ch, K_GROUND) > 0, "FORMAT's count arrived and was not drawn");
   pass_unrig(scr0);
 
   /* DELETE, the tile not decoded at the open: no room, and none later. */
@@ -4483,9 +4486,9 @@ static void scenes(void) {
       fprintf(stderr, "landing: the review did not open on a DONE report\n");
       g_land_failed = true;
     } else {
-      if (stash[by * UI_W + bx] != K_ACCENT) {
+      if (stash[by * UI_W + bx] != K_ACCENT_MARK) {
         fprintf(stderr, "landing: review stash bar is %04x, not the shade %04x\n",
-                stash[by * UI_W + bx], K_ACCENT);
+                stash[by * UI_W + bx], K_ACCENT_MARK);
         g_land_failed = true;
       }
       char path[600];
@@ -4512,7 +4515,7 @@ static void scenes(void) {
     const int gap210 = s_strip_gap;
     prev_vclock_us += 140 * 1000;
     const bool moving350 = land_step();
-    if (!moving0 || ink0 != K_ACCENT || ink210 == K_ACCENT || ink210 == K_INK || moving350 ||
+    if (!moving0 || ink0 != K_ACCENT_MARK || ink210 == K_ACCENT_MARK || ink210 == K_INK || moving350 ||
         s_land_ink != K_INK || gap210 >= FM_GAP || s_strip_gap != FM_GAP) {
       fprintf(stderr, "landing: after the move %04x/%d, +210 ms %04x, +350 ms %04x/%d\n", ink0,
               moving0, ink210, s_land_ink, moving350);
@@ -5346,8 +5349,11 @@ static void bench(void) {
     printf("\n  the mark's fade, ground to ink: %d of 254 levels lean green with mix(), %d with fade_in(); "
            "the dark half's chroma is at most %d\n",
            lean_mix, lean_fade, chroma_dark);
-    if (lean_fade > 0 || chroma_dark > 3) {
-      fprintf(stderr, "the mark's fade leans green on %d levels, dark-half chroma %d\n", lean_fade, chroma_dark);
+    /* Reported, not failed, since #280: the ground is blue, so the fade is a
+     * line from blue to the ink and has chroma all the way. What must hold is
+     * that it starts on the ground and ends on the ink. */
+    if (fade_in(K_INK, 0) != K_GROUND || fade_in(K_INK, 255) != K_INK) {
+      fprintf(stderr, "the mark's fade does not run from the ground to the ink\n");
       g_start_failed = true;
     }
   }

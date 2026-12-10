@@ -48,6 +48,102 @@ KINO has no published release yet. Changes intended for the first release collec
   0.80 (0.45), the sync and done sounds at 0.55 (0.30). Together the shutter
   is 24 dB up at step 9 and the tick 21.5 dB up; step 1 moves only by the
   levels. Whether the amplifier clips at step 10 has not been measured.
+- **Firmware 0.4.74: the device interface is redrawn square and raw (#280).**
+  No rounded corner is left: `round_rect`, `round_outline` and `cut_corners`
+  draw at radius 0. A control is the ground inside a 2 px ink frame and a
+  press inverts it (ink face, ground type); the launch shade is no longer the
+  pressed colour. Icons are characters (`<-`, `<`, `>`, `*`, `F`), a switch
+  is the word `ON` or `OFF` in a box, a segment row is hard cells, a list row
+  is the ground over a 2 px rule with no chevron, and panels, dialogs and the
+  LOOK card are a frame with no grey field. A toast is the inverted chip.
+  The menu has a new layout: SHOOT is a 192 px plate across the top in the
+  launch shade with the word at twice the 75 px face (`text_big`, a whole
+  multiple of a baked face carried through the display list) and the four
+  lens cells at its right; LOOK, GALLERY, ROLL, SETTINGS and POWER are 56 px
+  rows the panel's full width, with the look in use, the photo count and the
+  firmware version at the right edge. The menu no longer mirrors by hand,
+  because every target runs bezel to bezel. An open move parts the menu
+  vertically: what is above the touched item lifts, what is below drops.
+  `TAP TO OPEN` is gone. Host preview: the pressed-face check reads `K_ON`,
+  the dialog checks read the ground, the menu plate is off the hand-side
+  list, and the lift-carry tolerance is 0.20 G6 (an inverted press is 0.11
+  off by itself).
+- **Firmware 0.4.74: the shutter held 2 s puts the body to sleep (#282).**
+  The body cannot cut its own power; the slide does that. A shutter held
+  2 s now sleeps at once and cuts the lens bank, whatever `body.sleepS` and
+  `body.camIdleTimeoutS` say (`power_sleep_force()`); the next key or touch
+  ends it. Not from the finder or a review: a press there has taken a
+  photograph on its down edge. `UI_KEY shutter` with a long press does the
+  same over KDP.
+- **Firmware 0.4.74: a second pass on the square interface (#280).** What is
+  selected is set in one clashing colour, `K_SEL` (0xd4ff00): a switch that
+  is on, the live cell of a segment row, the LOOK target. A press stays the
+  inverted face. Menu rows and every numbered list row carry their index
+  (`01`..), and a page-wide row's rule runs to both bezels. A dialog sits 24 px off centre on a
+  block of the launch shade. Tried and taken out because they read as
+  faults: screen titles at twice the face (62 px of capital in a 60 px bar,
+  cut by the glass), SHOOT cut by the left bezel, and LOOK's position and
+  the volume step as large numbers (the owner was not sold on them). SHOOT
+  at twice its face showed stairs on the glass with each sample repeated
+  as a block; the coverage is now interpolated and steepened. Type set at
+  a multiple is outside the page-margin audit.
+- **Firmware 0.4.74: a blue page, and the SHOOT plate changes colour each
+  start (#280).** The page is blue, `K_GROUND` 0x1a22e0, with cream type; the
+  greys of the fields, rules and dead controls are blues of the same hue. The
+  pink is out. `K_LAUNCH` holds four plate colours and the boot count picks
+  one, so each start wears the next: acid 0xd4ff00, red 0xff2d2d, cream
+  0xf1ece2, black 0x08080a. Each row carries its own ink (`K_LAUNCH_INK`),
+  its selection colour (`K_LAUNCH_SEL`: cream on the acid start, acid on
+  the other three, so the selection never matches the plate) and the colour
+  it lends to marks on the page (`K_LAUNCH_MARK`: the landing, the dialog's
+  offset block, a pressed tile's surround), because a red, cream or black
+  plate would not stand off the blue there. A pressed red plate goes
+  lighter, not darker, to keep its black type at 4.5:1. Fault type and fills moved to a pale
+  salmon (0xffc0b0, 0xffa893) to keep 4.5:1 on blue. The start mark fades
+  on a straight mix from the page. The theme test checks each launch row
+  for its ink at 4.5:1 rest and pressed, and its mark at 3:1 on the page.
+- **Firmware 0.4.74: the last filled fields are the page in a frame
+  (#280).** A gallery tile with no picture yet, a tile's facts strip, the
+  star's plate, a missing quarter of a quad and the photograph's letterbox
+  are `K_GROUND`. The Roll's QR panel, the capture strip and the storage
+  bar are `K_GROUND` in a 2 px `K_INK` frame; the strip's accent is a 6 px
+  bar down its edge. A dead control's mark is `dim_ink(K_INK_QUIET,
+  K_GROUND)`: at `K_INK_QUIET` it sat one step under a live one and read
+  as live. `firmware/UI_DIRECTION.md` describes the square design, and the
+  mock screen in `packages/test-fixtures` paints the blue palette, the
+  four launch shades and the full-width menu.
+- **Firmware 0.4.74: a move back to the menu holds 60 fps again (#280).**
+  SHOOT at twice its face cost a divide per pixel in every tile the plate
+  crosses. Measured on the body, eight moves each: before #280 a back move
+  drew in 6 to 7 ms a frame, 61 to 64 fps, no gap over 20 ms; with the
+  large SHOOT 10 to 12 ms, 55 to 57 fps, two 32.8 ms gaps a move. The
+  column positions are now worked out once a glyph, and a sample that is
+  all ink or all page skips the blend: 9 to 10 ms, 60 to 63 fps, no gap
+  over 20 ms. The menu's pixels are unchanged. Opens were 56 to 63 fps
+  with a 49.2 ms gap on three of eight before #280 and are 60 to 62 fps
+  with none.
+- **Firmware 0.4.74: a new start, all cuts, and its mark is on the centre
+  (#280).** The ODD JOBS mark is placed by its own axis: the slit that
+  runs down from its peak stands on the panel's centre line, at the start,
+  at sleep and at power-down. On its coverage centroid the peak stood 6 px
+  right of the line, and on its box's middle 24 px right; the owner called
+  both off centre. The start itself is a different picture. The whole glass is the launch shade with the mark on it. The
+  glass is four quarters, one a lens, each with its number (`01` to `04`)
+  in its outer corner; a quarter cuts to the blue page when its lens
+  answers, and the mark changes ink where the quarters meet, inside its
+  own slit. A lens silent
+  at 1.6 s cuts its quarter to `K_FAULT`. Then the SHOOT plate drops from
+  the top edge in four steps, the rows land one a step, and the plate's
+  mark and words cut in. Nothing fades and nothing travels. The mark and
+  the four small cells under it, the box that grew into the plate and the
+  rows that flew in are gone, and with them `MOTION_START_MARK_IN_MS`,
+  `MOTION_START_SLOTS_IN_MS`, `MOTION_START_RECEDE_MS`,
+  `MOTION_START_RISE_PX`, `MOTION_START_INK_MS` and
+  `MOTION_START_WORDS_MS`. It runs slower than the start it replaces, at
+  the owner's word: the build is 1050 ms (was 820), the quarters cut at
+  least 120 ms apart (was 70) and the build never starts before 1000 ms
+  (was 800). A start with a silent lens lands the menu by 3.00 s (was
+  2.77 s). The last frame is still the menu.
 - **Firmware 0.4.74: the soft shutter is off the finder (#279).** The SHOOT
   button of 0.4.70 stood in for a shutter switch that is now fitted. The
   button, its hit test and `ui.softShutter` are removed; the key and

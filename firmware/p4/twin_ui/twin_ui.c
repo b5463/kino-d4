@@ -998,6 +998,7 @@ static power_state_t g_power = {.stage = POWER_AWAKE, .idle_s = 0, .display_on =
                                 .usb_attached = false};
 void power_activity(void) {}
 void power_wake(void) {}
+void power_sleep_force(void) {}
 bool power_wake_gesture(void) { return false; }
 void power_end_wake_gesture(void) {}
 /* The Twin's power model sleeps without the hand-over; the mark is a device

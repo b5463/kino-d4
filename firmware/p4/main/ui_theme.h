@@ -33,6 +33,12 @@
  */
 #define K_ACCENT s_accent
 #define K_ACCENT_DOWN s_accent_down
+/* #280: the same row of three more tables, held the same way. The ink set on
+ * the shade, what is selected, and the shade as a mark on the ground. */
+#define K_ACCENT_INK s_accent_ink
+#define K_SEL s_sel
+#define K_SEL_INK K_GROUND
+#define K_ACCENT_MARK s_accent_mark
 
 /* A control under a finger: the launch shade with the dark ink on it. The
  * one place colour appears at the touch of a finger; a selection that stays
@@ -116,5 +122,6 @@
   X(K_INK_QUIET, K_GROUND, 30, "the offline ROLL lamp's ring")                          \
   X(K_FAULT, K_GROUND, 30, "a lost four-mark cell, a red lamp")                         \
   X(K_FAULT, K_SURFACE, 30, "a failed capture strip's bar")                             \
-  X(K_ACCENT, K_GROUND, 30, "a landed four-mark cell")                                  \
-  X(K_ACCENT, K_SURFACE, 30, "a landed capture strip's bar")
+  X(K_SEL_INK, K_SEL, 45, "a switch that is on, the live segment")                      \
+  X(K_ACCENT_MARK, K_GROUND, 30, "a landed four-mark cell")                                  \
+  X(K_ACCENT_MARK, K_SURFACE, 30, "a landed capture strip's bar")
