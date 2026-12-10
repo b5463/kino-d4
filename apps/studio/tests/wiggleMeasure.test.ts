@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FACE_W, MEASURE_W, faceRect, offsetsFromMoves, priorMoves } from '../src/utils/wiggleMeasure';
+import { FACE_W, MEASURE_W, PIN_WINDOW, faceRect, offsetsFromMoves, pinRect, priorMoves } from '../src/utils/wiggleMeasure';
 import { stepAt } from '../src/customer/shoot/useWiggleStep';
 
 // The pixels are measured in packages/media (measure.test.ts). What Studio
@@ -92,5 +92,22 @@ describe('faceRect', () => {
     expect(r.x1).toBeCloseTo(280, 0);
     expect(r.y0).toBeCloseTo(50, 0);
     expect(r.y1).toBeCloseTo(250, 0);
+  });
+});
+
+describe('pinRect', () => {
+  it('is PIN_WINDOW of each axis centred on the pin', () => {
+    expect(PIN_WINDOW).toBe(0.4);
+    // 0.4 of 400 x 300 is 160 x 120, centred on (200, 150).
+    expect(pinRect({ x: 0.5, y: 0.5 }, { w: MEASURE_W, h: 300 })).toEqual({ x0: 120, y0: 90, x1: 280, y1: 210 });
+  });
+
+  it('slides the window inside the plane at an edge, same size', () => {
+    const r = pinRect({ x: 0.02, y: 0.99 }, { w: MEASURE_W, h: 300 });
+    expect(r).toEqual({ x0: 0, y0: 180, x1: 160, y1: 300 });
+  });
+
+  it('holds a pin outside 0..1 to the edge', () => {
+    expect(pinRect({ x: -3, y: 7 }, { w: MEASURE_W, h: 300 })).toEqual({ x0: 0, y0: 180, x1: 160, y1: 300 });
   });
 });

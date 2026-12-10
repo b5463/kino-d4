@@ -92,6 +92,18 @@ describe('media over the protocol', () => {
     expect(final.items.find((c) => c.id === id)).toBeUndefined();
   });
 
+  it('pins a wigglegram through MEDIA_PIVOT and reads the pin back in meta', async () => {
+    const { mock, device } = await connect();
+    mock.setScenario('mediaInfoAsShipped', false);
+    const list = await device.mediaList();
+    const id = list.items.find((c) => c.kind === 'wiggle')!.id;
+    expect((await device.mediaInfo(id)).meta?.pivot).toBeUndefined();
+    expect(await device.mediaPivot(id, { x: 0.52, y: 0.41 })).toEqual({ id, pivot: { x: 0.52, y: 0.41 } });
+    expect((await device.mediaInfo(id)).meta?.pivot).toEqual({ x: 0.52, y: 0.41 });
+    expect(await device.mediaPivot(id, null)).toEqual({ id, pivot: null });
+    expect((await device.mediaInfo(id)).meta?.pivot).toBeUndefined();
+  });
+
   it('serves viewfinder frames as JPEG bytes', async () => {
     const { device } = await connect();
     const frame = await device.previewFrame('cam2');

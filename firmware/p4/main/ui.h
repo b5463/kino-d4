@@ -29,7 +29,7 @@
 esp_err_t ui_start(void);
 
 /**
- * Which launch shade this start wears: row `boot_count % 8` of K_LAUNCH, the
+ * Which launch shade this start wears: row `boot_count % 4` of K_LAUNCH, the
  * MAO pink and its seven steps toward lavender. Call once, before ui_start().
  * ui.c touches no NVS (the Twin compiles it to wasm), so main.c, which owns
  * the boot count, passes it in. The host renderer and the Twin pass 0, so

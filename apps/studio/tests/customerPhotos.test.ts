@@ -1,8 +1,12 @@
 // #230: Photos. Day groups, filters, arrivals that do not move the grid, the
 // delete question, what Save offers, and when Send to Roll exists.
 import { describe, expect, it } from 'vitest';
-import { arrivalsLine, canSendToRoll, dayLabel, deleteQuestion, filterPhotos, groupByDay, kindWord, mergeArrivals, newestFirst, saveOptions } from '../src/customer/photos/photoGroups';
+import type { DeviceInfo } from '@kino/kdp';
+import { PIN_CLEAR_FRACTION, arrivalsLine, canSendToRoll, dayLabel, deleteQuestion, filterPhotos, groupByDay, kindWord, mergeArrivals, newestFirst, pinAfterClick, pinNote, saveOptions } from '../src/customer/photos/photoGroups';
 import type { PhotoLike } from '../src/customer/photos/photoGroups';
+import { MEDIA_PIVOT_FIRMWARE, supportsMediaPivot, useDeviceStore } from '../src/state/deviceStore';
+
+const initialDeviceState = () => useDeviceStore.getState();
 
 const NOW = new Date(2026, 8, 26, 18, 0, 0);
 const at = (d: number, h = 12) => new Date(2026, 8, d, h).getTime();
@@ -73,5 +77,41 @@ describe('the single photo', () => {
     expect(canSendToRoll(true, false, true)).toBe(false);
     expect(canSendToRoll(false, true, true)).toBe(false);
     expect(canSendToRoll(true, true, false)).toBe(false);
+  });
+});
+
+describe('the pin', () => {
+  it('moves to the click, to a thousandth', () => {
+    expect(pinAfterClick({ x: 0.52004, y: 0.41 }, null, 0.75)).toEqual({ x: 0.52, y: 0.41 });
+  });
+
+  it('is removed by a click within 6 % of the frame width of it', () => {
+    const current = { x: 0.5, y: 0.5 };
+    // 0.05 across: under the 0.06 reach.
+    expect(pinAfterClick({ x: 0.55, y: 0.5 }, current, 0.75)).toBeNull();
+    // 0.07 down the frame is 0.0525 of its width on a 4:3 frame: still a removal.
+    expect(pinAfterClick({ x: 0.5, y: 0.57 }, current, 0.75)).toBeNull();
+    // 0.1 across: a new pin.
+    expect(pinAfterClick({ x: 0.6, y: 0.5 }, current, 0.75)).toEqual({ x: 0.6, y: 0.5 });
+    expect(PIN_CLEAR_FRACTION).toBe(0.06);
+  });
+
+  it('holds a click past the edge to the frame', () => {
+    expect(pinAfterClick({ x: 1.2, y: -0.1 }, null, 0.75)).toEqual({ x: 1, y: 0 });
+  });
+
+  it('says what happened, and when the camera did not keep it', () => {
+    expect(pinNote({ x: 0.5, y: 0.5 }, true)).toBe('Pinned here.');
+    expect(pinNote(null, true)).toBe('Pin removed.');
+    expect(pinNote({ x: 0.5, y: 0.5 }, false)).toBe("Pinned here. KINO didn't save it.");
+  });
+
+  it('sends the pin to the camera only from firmware 0.4.73', () => {
+    const at = (p4Firmware: string | null) => ({ ...initialDeviceState(), info: p4Firmware ? ({ p4Firmware } as DeviceInfo) : null });
+    expect(supportsMediaPivot(at(null))).toBe(false);
+    expect(supportsMediaPivot(at('0.4.72'))).toBe(false);
+    expect(supportsMediaPivot(at('0.4.73'))).toBe(true);
+    expect(supportsMediaPivot(at('0.5.0'))).toBe(true);
+    expect(MEDIA_PIVOT_FIRMWARE).toBe('0.4.73');
   });
 });

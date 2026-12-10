@@ -133,24 +133,34 @@ static uint32_t link_baud_from_config(void) {
  * rather than leaving the link half-set.
  */
 static bool settle_link_baud(uint32_t want) {
-  bool demote = false;
-  for (int cam = 0; cam < CAMLINK_CAMS; cam++) {
-    if (!capture_probe_begin(cam)) return false;
-    const esp_err_t err = camlink_resync_baud_ch(cam, want);
-    capture_probe_end(cam);
-    if (err == ESP_ERR_NOT_FOUND) continue; /* nothing fitted on this channel */
-    if (err != ESP_OK) {
-      demote = true;
-      break;
+  /*
+   * The rate asked for, then the one every node since 0.4.59 takes, then
+   * the default. A node older than 0.4.73 refuses anything over 3 Mbaud,
+   * and a body with one of those fitted should lose the step it cannot
+   * take, not everything above 921600.
+   */
+  const uint32_t tries[2] = {want, NL_BAUD_FALLBACK};
+  for (int t = 0; t < 2; t++) {
+    if (t > 0 && tries[t] >= tries[t - 1]) break;
+    bool demote = false;
+    for (int cam = 0; cam < CAMLINK_CAMS; cam++) {
+      if (!capture_probe_begin(cam)) return false;
+      const esp_err_t err = camlink_resync_baud_ch(cam, tries[t]);
+      capture_probe_end(cam);
+      if (err == ESP_ERR_NOT_FOUND) continue; /* nothing fitted on this channel */
+      if (err != ESP_OK) {
+        demote = true;
+        break;
+      }
     }
-  }
-  if (!demote) {
-    camlink_set_wanted_baud(want);
-    return true;
+    if (!demote) {
+      camlink_set_wanted_baud(tries[t]);
+      return true;
+    }
+    klog("P4", "a camera would not hold %lu baud", (unsigned long)tries[t]);
   }
 
-  klog("P4", "a camera would not hold %lu baud; all four back to %d", (unsigned long)want,
-       NL_DEFAULT_BAUD);
+  klog("P4", "all four back to %d", NL_DEFAULT_BAUD);
   camlink_set_wanted_baud(NL_DEFAULT_BAUD);
   for (int cam = 0; cam < CAMLINK_CAMS; cam++) {
     if (!capture_probe_begin(cam)) continue;

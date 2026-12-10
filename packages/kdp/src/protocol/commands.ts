@@ -133,6 +133,12 @@ export enum Cmd {
   MEDIA_READ = 0x73,
   MEDIA_DELETE = 0x74,
   MEDIA_FAVORITE = 0x75,
+  /**
+   * Pin a wigglegram's pivot: the point every frame is held still on, as
+   * fractions of the aiming lens's frame. Writes `pivot` into the capture's
+   * META.JSON; `null` removes it. Firmware 0.4.73. See MediaPivotRequest.
+   */
+  MEDIA_PIVOT = 0x76,
 
   // Network / Roll (04 §7). Deliberately above the event range so a command
   // id and an event id can never collide in a protocol trace.

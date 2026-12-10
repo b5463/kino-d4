@@ -225,6 +225,40 @@
   max-height: calc(100vh - 220px);
 }
 
+/* The wigglegram's frame: the pin sits on it in the frame's own fractions. */
+.c-photo-frame {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+}
+
+.c-photo-frame img {
+  cursor: crosshair;
+}
+
+/* The pin: a small square outline where the photo is held still. Seen only while the pointer is on the stage. */
+.c-photo-pin {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+  border: 1px solid var(--paper);
+  outline: 1px solid var(--ink-45);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease-out;
+}
+
+.c-photo-stage:hover .c-photo-pin {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .c-photo-pin {
+    transition: none;
+  }
+}
+
 .c-photo-fourup {
   display: grid;
   grid-template-columns: repeat(4, 1fr);

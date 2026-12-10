@@ -30,8 +30,8 @@ Logical space is `UI_W` x `UI_H`, 800 x 480 px, landscape. The panel's own long 
 
 | Screen | Opened from | Back goes to | What it does |
 |---|---|---|---|
-| `SCR_MENU` | Boot, and Back from the top level | stays | The SHOOT card and five rows: LOOK, GALLERY, ROLL, SETTINGS, POWER. |
-| `SCR_SHOOT` | The SHOOT card | `SCR_MENU` | The four streams, a quarter of the panel each, edge to edge. A MENU button on the hand's side. A 34 px status bar at the foot with the look, the mode, the flash when one is fitted (`capture_has_flash()`; D4-V1 has none, so no flash panel and no gap, and the look's panel takes the room), the four (with a count such as 3/4 beside them only when one is missing), STUDIO while Studio talks, and the card only when it is missing or under `COND_CARD_LOW_SHOTS` photographs left and the card pill is not saying it (during the count, which hides the pill, the bar keeps it); a press on the decisions opens LOOK. Outermost at the bar's hand end, the TIMER panel: TIMER OFF in `K_INK_QUIET` or TIMER 10 S in `K_INK`, its own target in the same `SH_LOOK_HIT_H` band, out to the hand's edge. The look's panel takes what is left and cuts a long name with an ellipsis. A pane with no picture says NO PICTURE over a 248 x 52 RESTART THE CAMERAS button; the button is the target, not the pane. |
+| `SCR_MENU` | Boot, and Back from the top level | stays | The SHOOT plate across the top 192 rows of the glass and five rows under it, bezel to bezel: LOOK, GALLERY, ROLL, SETTINGS, POWER. Each row carries its index (`01`..`05`) and, at its right edge, the look in use, the photo count or the firmware version. |
+| `SCR_SHOOT` | The SHOOT plate | `SCR_MENU` | The four streams, a quarter of the panel each, edge to edge. A MENU button on the hand's side. A 34 px status bar at the foot with the look, the mode, the flash when one is fitted (`capture_has_flash()`; D4-V1 has none, so no flash panel and no gap, and the look's panel takes the room), the four (with a count such as 3/4 beside them only when one is missing), STUDIO while Studio talks, and the card only when it is missing or under `COND_CARD_LOW_SHOTS` photographs left and the card pill is not saying it (during the count, which hides the pill, the bar keeps it); a press on the decisions opens LOOK. Outermost at the bar's hand end, the TIMER panel: TIMER OFF in `K_INK_QUIET` or TIMER 10 S in `K_INK`, its own target in the same `SH_LOOK_HIT_H` band, out to the hand's edge. The look's panel takes what is left and cuts a long name with an ellipsis. A pane with no picture says NO PICTURE over a 248 x 52 RESTART THE CAMERAS button; the button is the target, not the pane. |
 | `SCR_LOOK` | The LOOK row, or the SHOOT bar | `SCR_MENU`, or `SCR_SHOOT` when opened from it | The look picker, COLOUR or B&W, WIGGLE or QUAD, FLASH AUTO, ON or OFF only with a flash fitted (`capture_has_flash()`: with none the row is two columns, MODE nearer the hand, and no FLASH item is drawn or hit; FN steps nothing), and in QUAD which lens: ALL, or a lens as the four-mark with its cell lit (`lens_glyph()`), no camera numbers. |
 | `SCR_GALLERY` | The GALLERY row | `SCR_MENU` | Three by two tiles of 252 x 189 px, the page pair in the header, `n / N` beside the title. |
 | `SCR_PHOTO` | A gallery tile, and after a shot | `SCR_GALLERY`; `SCR_SHOOT` after a shot | The photograph in a 600 x 450 well, playing. A 162 px column on the hand's side: the facts, previous and next, DELETE, SEND TO ROLL, FAVOURITE. The facts lead with the date, NO DATE when the clock never was (`pure_epoch_plausible()`), then the mode, then PHOTO 37, the place in the gallery (`photo_pos()`), all in `K_TYPE_CAPTION` and no wider than `PH_FACT_W`; no capture number. Previous and next cross gallery pages: past a page's edge the page turns, the photograph stays up, and the near end of the new page opens once the gallery task has read it (`photo_seek_poll()`; the grid after `PHOTO_SEEK_MAX_US`). A page turn owed when the sleep starts waits for the wake, as the review clock after a shot does: neither paints over the wind-down. Only the roll's two ends are dead. A horizontal swipe on the well steps it too, leftwards to the next for either hand (`pure_swipe_dir()`, judged on the lift); while it is down it presses nothing. |
@@ -48,11 +48,11 @@ Logical space is `UI_W` x `UI_H`, 800 x 480 px, landscape. The panel's own long 
 Rules that hold on every screen:
 
 - Back goes one level, to `SCREEN_PARENT`, never to a remembered screen. Two exceptions, both back to the finder: LOOK opened from the finder (`s_look_from_shoot`), and the review after a shot (`s_review_from_shot`).
-- The shutter key takes a photograph on SHOOT and on the untouched review after a shot. On any other screen it opens the finder, and the capture strip reports a running capture over whatever is on the glass. Every key acts on its down edge; a long press does nothing. With TIMER 10 S on SHOOT's bar the shutter starts a `TIMER_S` second count instead (`fire_shutter()`), and the count's end is the capture (`shutter_now()`). Either key or a tap that lands on the picture while it runs cancels it, and so do turning the panel off and leaving SHOOT; each toasts Timer cancelled. A thumb already resting on the picture when the count starts is the framing grip and does not cancel it. Under HOLD a report that lands during the count does not take that press: the cancel comes first and the report waits for the next one. Under a resting thumb the report stays held and the count's end clears it. The setting is session state: off at boot and at the sleep, never written to config.
+- The shutter key takes a photograph on SHOOT and on the untouched review after a shot. On any other screen it opens the finder, and the capture strip reports a running capture over whatever is on the glass. Every key acts on its down edge. One hold exists: the shutter held `SHUTTER_OFF_MS` on any screen but SHOOT and PHOTO puts the body to sleep (`shutter_off_check()`, `power_sleep_force()`): the mark, the backlight off, the lens rail off. The body cannot cut its own power; the slide does that. With TIMER 10 S on SHOOT's bar the shutter starts a `TIMER_S` second count instead (`fire_shutter()`), and the count's end is the capture (`shutter_now()`). Either key or a tap that lands on the picture while it runs cancels it, and so do turning the panel off and leaving SHOOT; each toasts Timer cancelled. A thumb already resting on the picture when the count starts is the framing grip and does not cancel it. Under HOLD a report that lands during the count does not take that press: the cancel comes first and the report waits for the next one. Under a resting thumb the report stays held and the count's end clears it. The setting is session state: off at boot and at the sleep, never written to config.
 - A screen sets `s_list_top` while it draws, and the hit test reads it afterwards. A rectangle the hit test computes on its own is the bug `ui.c` kept finding.
 - After a good shot on SHOOT the photograph opens for review, for the longer of `shoot.displayAfterShotS` and `MOTION_REVIEW_MIN_S`, plus `MOTION_REVIEW_TAIL_MS`, then returns to the finder as a back move. `-1` holds it until a touch. While its clock runs and nothing has touched it, the shutter fires and the finder slides back in; `shutter_now()` acknowledges the report still up first. With TIMER 10 S on, that press starts the count, which runs on the finder. A report that lands while the self-timer counts opens no review: it stays on SHOOT's banner, and the count's end acknowledges it. A touch stops the clock, and the shutter then only opens the finder. BACK and a confirmed DELETE end on SHOOT, DELETE with the undo toast; the next photograph clears that toast. The clock never carries an open dialog off. Under HOLD the first press acknowledges and the next opens the finder. PHOTO opened from GALLERY has none of this. On PHOTO the capture strip is a card inside the photo well (`PH_STRIP_Y`), clear of the column, and a toast sits above it.
 
-Dialogs are questions and nothing else. Seven exist: `DLG_RESTART`, `DLG_DELETE`, `DLG_DELETE_ALL`, `DLG_FORMAT`, `DLG_FACTORY`, `DLG_WELCOME` and `DLG_UPDATED`. Focus starts on the safe action, the lower row: Cancel, or Keep on `DLG_DELETE` (`dlg_safe_word()`). What a question is about sits between its title and its sentence: DELETE shows the photograph, its gallery tile at half size (`photo_thumb()` through `blit_half()`, a 2 x 2 integer mean; nothing is decoded for it, and with no tile in memory at the open the question is drawn without it), and DELETE ALL and FORMAT CARD show the photographs they take in `K_TYPE_TITLE` (`dlg_count()`). The room is fixed when the question opens (`dialog_open()`) and does not change while it is up, so no row moves under a finger: a tile dropped since the open leaves its box in `K_OFF`, and the count line is kept empty until the card is counted. `dlg_content_poll()` repaints the question when its tile or its count changes. A sleep closes an open question with the safe action; the two notes stay. Something the camera is doing, rather than asking, is a strip or a row, never a dialog.
+Dialogs are questions and nothing else. Seven exist: `DLG_RESTART`, `DLG_DELETE`, `DLG_DELETE_ALL`, `DLG_FORMAT`, `DLG_FACTORY`, `DLG_WELCOME` and `DLG_UPDATED`. Focus starts on the safe action, the lower row: Cancel, or Keep on `DLG_DELETE` (`dlg_safe_word()`). What a question is about sits between its title and its sentence: DELETE shows the photograph, its gallery tile at half size (`photo_thumb()` through `blit_half()`, a 2 x 2 integer mean; nothing is decoded for it, and with no tile in memory at the open the question is drawn without it), and DELETE ALL and FORMAT CARD show the photographs they take in `K_TYPE_TITLE` (`dlg_count()`). The room is fixed when the question opens (`dialog_open()`) and does not change while it is up, so no row moves under a finger: a tile dropped since the open leaves its box in `K_OFF`, the one field left on a dialog, and the count line is kept empty until the card is counted. `dlg_content_poll()` repaints the question when its tile or its count changes. A sleep closes an open question with the safe action; the two notes stay. Something the camera is doing, rather than asking, is a strip or a row, never a dialog.
 
 ## The hand
 
@@ -60,7 +60,7 @@ The shutter sits on the body's top wall at the +X end. The right hand holds that
 
 - Chrome goes on the hand's side. `body.hand` is read once per frame into `s_right_hand`, and every rectangle with a side is an inset from the hand's edge through `from_hand()`. A left-handed shooter is a config write, not a layout.
 - Back is a 52 px square at the hand's edge of the header. On GALLERY the page pair sits inward of it. PREV is always the left of a pair, on GALLERY, PHOTO and LOOK: the slots mirror with the hand, reading order does not.
-- The menu card, the photo column and the finder's MENU button sit on the hand's side too.
+- The photo column and the finder's MENU button sit on the hand's side too. The menu has no side since #280: the plate and the rows run the panel's full width.
 - `HEAD_H` is fixed at 62 px on every detail screen.
 - Every touch target is at least 52 px in both directions: 6.1 mm at 8.5 px/mm. On SHOOT and PHOTO, where chrome sits on a picture, the target reaches `HIT_SLOP` past the drawn button.
 - `host_preview` sweeps every hit map for both hands. It fails a target under 52 px, chrome on the wrong half or stretched to the far edge, and a pair with NEXT left of PREV.
@@ -83,101 +83,106 @@ The shutter sits on the body's top wall at the +X end. The right hand holds that
 
 ### The rule
 
-- Monochrome at rest. Colour is an event.
-- One colour: MAO pink, as the launch shade. It means a press, the SHOOT card, a capture landing, and the card growing out of the four cells at the start. Nothing else.
-- Red means a fault. Type in red is `K_FAULT_INK`; a red fill carries `K_GROUND` type, never `K_INK`.
-- A selection that stays (the live segment, a toggle that is on, a favourite) is `K_ON`: an ink fill with a ground label. Ink, not colour.
-- No yellow anywhere. Cobalt 3D63FF is reserved and unused in v1.
-- Greys are neutral in their RGB565 code: G6 = 2 R5 = 2 B5, so the panel shows no green cast.
-- Something unavailable recedes: `dim_ink()` on its own row, no edge, no chevron. Never a grey box.
+Since #280 the interface is square and flat. It is meant to look raw, never broken: nothing is cut by the glass, nothing overlaps by accident, every string clears its contrast floor.
 
-Retired with the MAO base: terracotta E8734A, the peach card E8A183, mint 86D6B4, the green menu ramp, the green-cast greys, the amber and green boot-field inks, and with the boot field itself (#245) its pink and grey inks.
+- One page colour, blue, and one ink, cream. A thing is set apart by a 2 px `K_INK` rule or frame, never by a lighter field. Rows, tiles, the Roll's QR panel, the capture strip and the storage bar are the page inside a frame.
+- No round corner anywhere: `round_rect()` draws every radius as 0.
+- The launch shade is the SHOOT plate, and it changes with each start (The launch shade). Off the plate it appears only as `K_ACCENT_MARK`: a capture landing, a dialog's offset block, a pressed gallery tile's surround, the plate growing out of the four cells at the start.
+- A control under a finger inverts: `K_ON` fill, `K_ON_INK` type. The toast is the same inversion.
+- What is selected and stays (a switch that is on, the live cell of a segment row, the LOOK target) is `K_SEL`, a colour that clashes with the page on purpose, with `K_SEL_INK` on it.
+- A fault is `K_FAULT`, a pale salmon; the old red did not read on blue. Fault type is `K_FAULT_INK`; a fault fill carries `K_GROUND` type, never `K_INK`.
+- The base palette holds no yellow. Acid lives only in the launch tables.
+- Something unavailable recedes: `dim_ink()` on its own row, no chevron. A dead control keeps a 1 px `K_RULE` frame and a mark in `dim_ink()`; a live one has a 2 px `K_INK` frame.
+
+Retired with the MAO base: terracotta E8734A, the peach card E8A183, mint 86D6B4, the green menu ramp, the green-cast greys, the amber and green boot-field inks, and with the boot field itself (#245) its pink and grey inks. Retired with #280: the near-black ground, MAO pink as the launch shade, the neutral greys, every rounded corner and every filled card.
 
 ### The base
 
-From MAO's colour header, mao_ui_type.h in the MAO tree: ground 08080A, ink F1ECE2. The values live in `packages/design-system/kino-device-palette.json`; `npm run palette:gen` writes `ui_palette.h` and `npm run palette:check` fails when it is stale. Contrast is WCAG, computed the way `rel_lum()` in `ui.c` computes it: on the RGB565 code, each channel expanded as `x*255/31` or `x*255/63`.
+Since #280 the ground is blue, 1A22E0, and the ink is MAO's F1ECE2. The camera no longer shares MAO's near-black ground or its pink. The values live in `packages/design-system/kino-device-palette.json`; `npm run palette:gen` writes `ui_palette.h` and `npm run palette:check` fails when the header is stale.
 
 <!-- ui-doc:palette -->
 | Colour | sRGB | RGB565 | On `K_GROUND` | Use |
 |---|---|---|---|---|
-| `K_GROUND` | 08080A | 0x0841 | 1.00 | Every screen's face, the finder, the photograph, the start, sleep. |
-| `K_SCRIM` | 000000 | 0x0000 | 1.05 | The scrim over a screen, the panel going dark. |
-| `K_SURFACE` | 101010 | 0x1082 | 1.05 | A window or list ground, a status panel, the toast plate, a button at rest on the page. Found by its edge or its content. |
-| `K_ROW` | 181818 | 0x18C3 | 1.13 | Every row you can press, and a disabled one. |
-| `K_RULE` | 282828 | 0x2945 | 1.36 | The hairline between facts, under a header; the track under a bar. |
-| `K_OFF` | 303030 | 0x3186 | 1.52 | A toggle that is off, Cancel, a neutral press, an empty four-mark cell. Only `K_INK` goes on it. |
-| `K_EDGE` | 82807B | 0x840F | 5.14 | The edge of a thing you can press. 3.37 on `K_OFF`. |
-| `K_INK` | F1ECE2 | 0xF77C | 17.44 | Every word on the dark grounds, the marks, the star, SENT, a selected segment's fill. |
-| `K_INK_QUIET` | 8F8B85 | 0x8C50 | 5.73 | Captions, readings, a second line. Never on `K_OFF`. |
-| `K_ACCENT_INK` | 2A0E1C | 0x2863 | 1.11 | Type on the launch shade: the SHOOT card, a pressed control. |
-| `K_FAULT` | E5484D | 0xE249 | 5.14 | Red as a mark or a fill: a lost camera, a destructive press, the card pill and the lens hint. |
-| `K_FAULT_INK` | F26A60 | 0xF34C | 6.79 | Red as type on the dark grounds. |
+| `K_GROUND` | 1A22E0 | 0x191C | 1.00 | Every screen's face, the finder, the photograph, the start, sleep. |
+| `K_SCRIM` | 000000 | 0x0000 | 2.39 | The scrim over a screen, the panel going dark. |
+| `K_SURFACE` | 2028E6 | 0x215C | 1.05 | One step off the page. Little is still filled with it since #280: `K_TOAST` points at it but the toast is drawn inverted. |
+| `K_ROW` | 2831F0 | 0x299E | 1.19 | A row face where one is still filled: STATUS's condition rows, SOUND's switch rows, the time-zone pair. |
+| `K_RULE` | 4B53FF | 0x4A9F | 1.63 | The hairline between facts, the frame of a dead control, the outline of the photograph's well. |
+| `K_OFF` | 3038C8 | 0x31D9 | 1.08 | An empty four-mark cell, a segment under a finger, a dialog's photograph while it is not in memory. Only `K_INK` goes on it. |
+| `K_EDGE` | B9BCFF | 0xBDFF | 5.01 | The edge of a thing you can press. 3.37 on `K_OFF`. |
+| `K_INK` | F1ECE2 | 0xF77C | 7.66 | Every word on the page, every rule and frame, the marks, the star, SENT, a pressed control's fill. |
+| `K_INK_QUIET` | CDD0FF | 0xCE9F | 5.97 | Captions, readings, a second line. Never on `K_OFF`. |
+| `K_FAULT` | FFA893 | 0xFD52 | 4.79 | The fault colour as a mark or a fill: a lost camera, a destructive press, the card pill and the lens hint. |
+| `K_FAULT_INK` | FFC0B0 | 0xFE16 | 5.71 | The fault colour as type on the page. |
 
 Roles point at a colour; a role changes meaning by pointing somewhere else.
 
 | Role | Is | For |
 |---|---|---|
 | `K_FACE` | `K_GROUND` | The menu's and every detail screen's face. |
-| `K_ON` | `K_INK` | A selection that stays. |
+| `K_ON` | `K_INK` | A control under a finger, the toast. |
 | `K_ON_INK` | `K_GROUND` | The label or knob on `K_ON`. |
 | `K_TITLE` | `K_INK` | A screen's or a dialog's title. |
 | `K_MARK` | `K_INK` | The ODD JOBS mark at the start, at sleep and power-down, and every other mark. |
-| `K_TOAST` | `K_SURFACE` | The toast's plate, with a `K_EDGE` outline and `K_INK` words. |
+| `K_TOAST` | `K_SURFACE` | Kept for the name. The toast is `K_ON` with `K_ON_INK` words. |
 | `K_ACCENT` | the launch shade | The SHOOT card, a landed four-mark cell, the card growing out of the cells at the start. |
 | `K_ACCENT_DOWN` | the shade, pressed | The SHOOT card under a finger. |
-| `K_PRESS` | `K_ACCENT` | Any control under a finger, with `K_PRESS_INK` (`K_ACCENT_INK`) on it. |
+| `K_PRESS` | `K_ACCENT` | Kept for the name. Since #280 a control under a finger is `K_ON` with `K_ON_INK`. |
+| `K_ACCENT_INK` | the row's `K_LAUNCH_INK` | Type on the launch shade: the SHOOT plate's status line and SHOOT. |
+| `K_SEL` | the row's `K_LAUNCH_SEL` | What is selected: a switch that is on, the live cell of a segment row. `K_SEL_INK` (`K_GROUND`) on it. |
+| `K_ACCENT_MARK` | the row's `K_LAUNCH_MARK` | The shade as a mark on the ground: a landed four-mark cell, a dialog's offset block, a pressed tile's surround. |
 
 ### The launch shade
 
-The pink shifts slightly on each start. `K_LAUNCH` holds eight shades: MAO pink F3A2C4 and seven steps toward lavender C7A6F7, computed offline in OKLCH with the lightness and chroma of F3A2C4 kept and the hue moved by at most 40 % of the gap, 20 degrees in all. It never moves toward orange, peach or yellow. Each shade is a distinct RGB565 code. `K_LAUNCH_DOWN` is the same hue at 84 % of its OKLCH lightness, for a press.
+The SHOOT plate changes colour on each start. `K_LAUNCH` holds four shades: acid D4FF00, red FF2D2D, cream F1ECE2 and black 08080A. Each row carries its own ink (`K_LAUNCH_INK`), its selection colour (`K_LAUNCH_SEL`: acid, but the ink on the start whose plate is acid) and its mark on the ground (`K_LAUNCH_MARK`: the shade, or acid where the shade is the ink or does not stand off the ground).
 
 `main.c` owns the boot count and passes it once through `ui_set_launch_index()`; `ui.c` keeps row `boot_count % K_LAUNCH_N` in two halfwords and never reads NVS. `host_preview` and the Twin pass 0, so every render and every Twin picture is row 0. The launch shade colours the SHOOT card, a press, the capture landing and the card at the start.
 
-`K_LAUNCH_N` is 8. Contrast is `K_ACCENT_INK` on the shade, the shade on `K_GROUND`, and `K_ACCENT_INK` on the pressed shade. The floors are 7.0, 7.0 and 4.5.
+`K_LAUNCH_N` is 4. Contrast is the row's ink on the shade, the row's mark on `K_GROUND`, and the row's ink on the pressed shade. The floors are 4.5, 3.0 and 4.5 (`firmware/p4/host_tests/test_theme.c`).
 
 <!-- ui-doc:launch -->
-| Row | Shade | Pressed | Ink on shade | Shade on ground | Ink on pressed |
+| Row | Shade | Pressed | Ink on shade | Mark on ground | Ink on pressed |
 |---|---|---|---|---|---|
-| 0 | F3A2C4 | C67D9C | 9.33 | 10.32 | 5.85 |
-| 1 | EFA2C6 | C6799C | 9.09 | 10.05 | 5.68 |
-| 2 | EFA6CE | C67DA5 | 9.40 | 10.39 | 5.90 |
-| 3 | EFA2CE | C679A5 | 9.15 | 10.12 | 5.73 |
-| 4 | EFA2D6 | C67DAD | 9.22 | 10.20 | 5.95 |
-| 5 | E7A6D6 | BD7DAD | 9.23 | 10.21 | 5.77 |
-| 6 | E7A2D6 | BD79AD | 8.99 | 9.94 | 5.60 |
-| 7 | E7A6DE | BD7DB5 | 9.31 | 10.30 | 5.82 |
+| 0 | D4FF00 | A8CC00 | 17.29 | 7.59 | 11.05 |
+| 1 | FF2D2D | FF6666 | 5.38 | 7.59 | 6.95 |
+| 2 | F1ECE2 | C9C4BA | 7.66 | 7.59 | 5.20 |
+| 3 | 08080A | 2A2A30 | 17.44 | 7.59 | 12.68 |
 
 ### What colour means
 
 | Event or state | Fill | Ink |
 |---|---|---|
-| A list row at rest | `K_ROW` | `K_INK` |
-| A button at rest (Back, pager, picker, MENU, the photo column) | `K_SURFACE` on the page, `K_OFF` on a surface, `edge_ink()` outline | `K_INK` |
-| A control under a finger | `K_PRESS` | `K_PRESS_INK` |
-| Selected segment, toggle on, favourite set | `K_ON` | `K_ON_INK` |
-| Toggle off, Cancel, a neutral press | `K_OFF`, `K_EDGE` outline | `K_INK` |
-| Disabled row | `K_ROW`, no edge, no chevron | `dim_ink(K_INK, K_ROW)` |
-| Destructive row at rest | `K_ROW` | `K_FAULT_INK` |
+| A list row at rest | `K_GROUND`, a 2 px `K_INK` rule under it; a page-wide row's rule runs to both bezels | `K_INK`, its index in `dim_ink()` |
+| A button at rest (Back, pager, picker, MENU, the photo column) | `K_GROUND`, a 2 px `K_INK` frame (`ctl_face()`) | `K_INK` |
+| A control under a finger | `K_ON` | `K_ON_INK` |
+| A dead control | `K_GROUND`, a 1 px `K_RULE` frame | `dim_ink(K_INK_QUIET, K_GROUND)` |
+| Selected segment, toggle on, the LOOK target | `K_SEL` | `K_SEL_INK` |
+| A segment that is not the live one | `K_GROUND`; `K_OFF` under a finger | `K_INK` |
+| Disabled row | `K_GROUND`, no chevron | `dim_ink(K_INK, K_GROUND)` |
+| Destructive row at rest | `K_GROUND`, its rule in `K_FAULT_INK` | `K_FAULT_INK` |
 | Destructive row pressed, DELETE pressed | `K_FAULT` | `K_GROUND` |
 | Card pill and lens hint on SHOOT | `K_FAULT` pill | `K_GROUND` |
 | First-use hint on SHOOT | `K_INK` pill | `K_GROUND` |
 | Severity on a STATUS row: PROBLEM, CHECK, NOTE | a 4 px bar beside the row | `K_FAULT_INK`, `K_INK`, `K_INK_QUIET`, always with the word |
 | The header chip | none | `K_FAULT_INK` on a FAULT, `K_INK` on a WARN; the readings beside it `K_INK_QUIET` |
-| Toast | `K_TOAST`, `K_EDGE` outline | `K_INK` |
-| Menu rows | `K_ROW`, flat | `K_INK` |
-| SHOOT card | `K_ACCENT` | `K_ACCENT_INK` |
+| Toast | `K_ON` | `K_ON_INK` |
+| Menu rows | `K_GROUND`, a `MZ_RULE` px `K_INK` rule; `K_ON` under a finger | `K_INK`; `K_ON_INK` under a finger |
+| SHOOT plate | `K_ACCENT`; `K_ACCENT_DOWN` under a finger | `K_ACCENT_INK` |
+| A dialog | `K_GROUND`, a 2 px `K_INK` frame, 24 px off centre (`dlg_x()`) on a block of `K_ACCENT_MARK` | `K_INK` |
 | Capture working | `K_INK` bar; a lens asked `K_OFF`, its frame in easing to `K_INK` over `IN_EASE_MS`, a lens left out a `K_INK` outline. The ease is paced at 20 ms from SAVING only; while frames still cross the links it steps on the finder's own pass | `K_INK` |
-| Capture landed | `K_ACCENT` cells for `MOTION_LAND_HOLD_MS`, then back to `K_INK` over `MOTION_LAND_BACK_MS` | `K_INK` |
+| Capture landed | `K_ACCENT_MARK` cells for `MOTION_LAND_HOLD_MS`, then back to `K_INK` over `MOTION_LAND_BACK_MS` | `K_INK` |
 | Capture partial or failed | `K_FAULT` on the lost cells while the strip is up | `K_INK` |
 | ROLL lamp | online `K_INK`, error `K_FAULT`, offline a `K_INK_QUIET` ring | |
-| Storage gauge | `K_INK` on `K_RULE` | |
-| Star, SENT | `K_INK` | `K_GROUND` on SENT |
+| Storage gauge | `K_INK` in a 2 px `K_INK` frame on `K_GROUND`; `K_FAULT` when nearly full | |
+| Star, SENT | `K_INK`; the star on a `K_GROUND` square over the photograph | `K_GROUND` on SENT |
+| A gallery tile with no picture yet, the tile's facts strip, a missing quarter of a quad | `K_GROUND` inside the tile's frame | `K_INK_QUIET` |
+| The capture strip, the Roll's QR panel | `K_GROUND`, a 2 px `K_INK` frame; the strip's accent a 6 px bar down its edge | `K_INK` |
 | QR | a `K_INK` plate | `K_GROUND` modules |
 | Marks | none | `K_MARK` |
 
 A failed capture keeps its red while the strip is up: a lost frame is a fact, not an event. That is the one departure from LAND.
 
-`K_PAIRS` in `ui_theme.h` lists every ink-on-fill pair `ui.c` draws, with its floor: 4.5 for text, 3.0 for edges, marks and the one face over 18 pt. `firmware/p4/host_tests/test_theme.c` measures each with `rel_lum()` once per launch shade, checks the no-yellow guard over the palette and the launch shades, the code neutrality of every grey, and that no two colours share a 565 code. `host_preview` measures the same strings again from the pixels they land on. A pair goes into `K_PAIRS` in the same change that first draws it.
+`K_PAIRS` in `ui_theme.h` lists every ink-on-fill pair `ui.c` draws, with its floor: 4.5 for text, 3.0 for edges, marks and the one face over 18 pt. `firmware/p4/host_tests/test_theme.c` measures each with `rel_lum()` once per launch shade, checks the no-yellow guard over the base palette, the code neutrality of `K_SCRIM`, that no two base colours share a 565 code, and for each launch row that its ink clears 4.5 on the shade and on the pressed shade, that the two differ, and that its mark clears 3.0 on the ground. `host_preview` measures the same strings again from the pixels they land on. A pair goes into `K_PAIRS` in the same change that first draws it.
 
 ## Type
 
@@ -190,21 +195,22 @@ Two families. Caps are set in Oxanium, sentences in Inter. Nothing switches fami
 | `K_TYPE_LABEL` | R | 27 px | Oxanium | A row's name, segments, a caps value on a row. |
 | `K_TYPE_BODY_L` | M | 32 px | Inter | A fact's value, a sentence that must carry. |
 | `K_TYPE_TITLE` | L | 41 px | Oxanium | A screen's title, a menu row, a look's name. |
-| `K_TYPE_HERO` | XL | 75 px | Oxanium | SHOOT on the card, and nothing else. |
+| `K_TYPE_HERO` | XL | 75 px | Oxanium | SHOOT on the plate, and nothing else. Set at twice the face by `text_big()`. |
 
 - `ui.c` names a face by role only. `UI_FONT_*` appears in it nowhere else.
 - `fit_face()` falls back from TITLE to LABEL, then cuts at LABEL with `text_fit()`. A value that arrives as data takes its face from what it is: `text_face()` sets a caps reading in the Oxanium role of the same weight.
 - HERO carries S, H, O and T and no other letter (`tools/subset-font.mjs`). A new HERO word needs its letters added to the cut; `host_preview` fails until they are.
 - `host_preview` fails any caps string set in Inter.
+- `text_big()` sets a face at a whole multiple. The coverage is interpolated between samples and steepened (`glyph_blend_x()`), because each sample repeated as a block showed stairs on the glass. Type set at a multiple is outside the page-margin audit. Screen titles are not set this way: 62 px of capital does not fit the 60 px bar.
 - Glyphs are 8-bit coverage, baked by `tools/mkfont.swift`. Licences are in `THIRD_PARTY_NOTICES.md`.
 
 ## Marks
 
 Every mark is ink (`K_MARK`), drawn as coverage with `mask_blit()`, never stepped. Baked art is never redrawn.
 
-- **The ODD JOBS symbol.** `ui_mark_odd_jobs.h`, baked by `tools/mkmask.mjs` from the supplied outline `hardware/pcb/kino-d4-carrier-a0/brand/odd-jobs-symbol.json` and never redrawn. The 50 x 40 bake is drawn on ABOUT under MADE BY. The 158 x 128 bake (`odd_mark()`) is the start's mark and the one shown at sleep, restart and power-down (`leave_mark()`), at one place: centred on its coverage centroid. Its fades move the ink through code-neutral greys (`fade_in()`), never the coverage.
+- **The ODD JOBS symbol.** `ui_mark_odd_jobs.h`, baked by `tools/mkmask.mjs` from the supplied outline `hardware/pcb/kino-d4-carrier-a0/brand/odd-jobs-symbol.json` and never redrawn. The 50 x 40 bake is drawn on ABOUT under MADE BY. The 158 x 128 bake (`odd_mark()`) is the start's mark and the one shown at sleep, restart and power-down (`leave_mark()`), at one place, set by the symbol's own axis and not by its box: the slit that runs down from its peak, `ST_MARK_AXIS` px into the bake, stands on the panel's centre line (`ST_MARK_X`), and its coverage centroid is on the centre down (`ST_MARK_Y`). Its box's middle is 24 px left of that axis and its centroid 6 px left; both read as off centre. At the start it is cut, never faded: the shade's ink over a quarter still waiting, `K_INK` over one that is in. At sleep and power-down its fades move the ink on a straight mix from `K_GROUND` (`fade_in()`), never the coverage.
 - **The KINO D4 wordmark.** `logo_kino_d4.h`, 374 x 52, baked from `docs/assets/brand/kino-d4-white-on-dark.png`. Not drawn since #245; the ODD JOBS mark took its place.
-- **The four-mark.** `four_mark()`: four cells, one per camera, left to right or two by two. Cell i is always lens i, in slot order, never the i-th frame counted. On the menu card a filled cell is a camera that answers and a 3 px outline is one that does not. Everywhere else an outline, a sixth of the cell thick, is a lens that was not asked (`FM_ABSENT`). On a capture strip a cell is that lens's frame: `K_OFF` while it is out, easing to `K_INK` as it crosses in, the launch shade as it lands, `K_FAULT` lost. On a gallery tile and PHOTO the cells come from `gallery_item_t.have`, which lenses have a file on the card, and on PHOTO a file that would not decode is red as well. The card does not record which lenses were asked, so there every lens counts as asked; the review after a shot takes them from the report (`s_photo_asked`), so a lens left out stays an outline and is not counted MISSING, as on the strip beside it; a quad's empty quarter carries the mark with its lens red, and MISSING or DAMAGED. When all four lenses land, the strip's gaps close to one bar over `MOTION_LAND_HOLD_MS`, stay shut while the shade turns, and open again over the last `LAND_REOPEN_MS` (`close_gap()`), inside the same `MOTION_LAND_MS`. Nothing short of four closes.
+- **The four-mark.** `four_mark()`: four cells, one per camera, left to right or two by two. Cell i is always lens i, in slot order, never the i-th frame counted. On the SHOOT plate a filled cell is a camera that answers and a 3 px outline is one that does not. Everywhere else an outline, a sixth of the cell thick, is a lens that was not asked (`FM_ABSENT`). On a capture strip a cell is that lens's frame: `K_OFF` while it is out, easing to `K_INK` as it crosses in, `K_ACCENT_MARK` as it lands, `K_FAULT` lost. On a gallery tile and PHOTO the cells come from `gallery_item_t.have`, which lenses have a file on the card, and on PHOTO a file that would not decode is red as well. The card does not record which lenses were asked, so there every lens counts as asked; the review after a shot takes them from the report (`s_photo_asked`), so a lens left out stays an outline and is not counted MISSING, as on the strip beside it; a quad's empty quarter carries the mark with its lens red, and MISSING or DAMAGED. When all four lenses land, the strip's gaps close to one bar over `MOTION_LAND_HOLD_MS`, stay shut while the shade turns, and open again over the last `LAND_REOPEN_MS` (`close_gap()`), inside the same `MOTION_LAND_MS`. Nothing short of four closes.
 - **Icons.** One set, drawn, not baked: a 22 px box (`ICON_BOX`) and a 2.5 px anti-aliased stroke, sampled once into PSRAM. Back is an arrow; the pager's chevrons are the item before and after.
 
 ## Grid
@@ -218,14 +224,14 @@ One set of numbers for every screen. A stack of rows is checked against the page
 | `INSET_TEXT` | 18 | Type inside a card or a well, from the card's edge. |
 | `FACT_PITCH` | 46 | One fact row in a table. |
 | `CN_PITCH` | 42 | CONNECTION's fact pitch, the one exception: six facts and the time-zone pair. |
-| `R_CARD` | 10 | The corner of a card, a button, a row. |
-| `R_PILL` | h / 2 | The corner of a pill: a badge, a bar. |
+| `R_CARD` | 10 | Kept for the callers. Nothing is drawn round since #280: `round_rect()` ignores the radius. |
+| `R_PILL` | h / 2 | As `R_CARD`: a pill is drawn square. |
 | `ROW_H` | 64 | A list row's pitch on a detail screen. |
-| `ROW_GAP` | 8 | Between list rows. Rows are separate cards. |
+| `ROW_GAP` | 8 | Between list rows. The row's rule sits at the top of the gap. |
 | `LIST_TOP_DEFAULT` | 79 | Where a list starts when it fills the body. A shorter body is centred by `body_top()`. |
-| `MZ_CARD_W` | 400 | The menu card. |
-| `MZ_ROW_W` | 352 | A menu row. |
-| `MZ_ROW_H` | 83 | A menu row's height. The card is five rows and four gaps tall. |
+| `MZ_CARD_W` | 800 | The SHOOT plate: the panel's full width, `MZ_CARD_H` tall. |
+| `MZ_ROW_W` | 800 | A menu row: the panel's full width. |
+| `MZ_ROW_H` | 56 | A menu row's height. Five rows hang under the plate. |
 | `SH_BAR_H` | 34 | The status bar along the finder's foot. |
 | `PH_W` | 600 | The photograph's well, 4:3 with `PH_H`. |
 | `PH_H` | 450 | |
@@ -264,26 +270,20 @@ The row's wash follows the card, not the clock. By hand, on an open it is gone w
 |---|---|---|
 | `MOTION_OPEN_MS` | 420 ms | A screen opening out of the row pressed. |
 | `MOTION_BACK_MS` | 340 ms | And closing back into it. |
-| `MOTION_START_MARK_IN_MS` | 450 ms | The start: the ODD JOBS mark, ground to ink, through neutral greys (`fade_in()`). |
-| `MOTION_START_SLOTS_FROM_MS` | 250 ms | The four slots' outlines start to come in under it. |
-| `MOTION_START_SLOTS_IN_MS` | 300 ms | And are in. |
-| `MOTION_START_CELL_FROM_MS` | 450 ms | The first a cell can fill. |
-| `MOTION_START_CELL_GAP_MS` | 70 ms | The least between two cells' fills; a tie goes in slot order. |
-| `MOTION_START_CELL_IN_MS` | 180 ms | One cell, outline to filled, from the frame its camera is seen answering. |
-| `MOTION_START_SETTLE_MS` | 150 ms | The last cell in, then the build. |
-| `MOTION_START_MIN_HOLD_MS` | 800 ms | The build never starts before this. |
+| `MOTION_START_SLOTS_FROM_MS` | 250 ms | The start: the four quarters' lens numbers cut in. The mark is up from the first frame. |
+| `MOTION_START_CELL_FROM_MS` | 500 ms | The first a quarter can cut to the page. |
+| `MOTION_START_CELL_GAP_MS` | 120 ms | The least between two quarters' cuts; a tie goes in slot order. |
+| `MOTION_START_CELL_IN_MS` | 180 ms | The span the build waits on after a cut, and the fill of a plate cell heard during the build. A quarter itself cuts on the first frame of it. |
+| `MOTION_START_SETTLE_MS` | 150 ms | The last quarter in, then the build. |
+| `MOTION_START_MIN_HOLD_MS` | 1000 ms | The build never starts before this. |
 | `MOTION_START_WAIT_MS` | 1600 ms | A camera silent this long is drawn missing and the build starts without it. |
-| `MOTION_START_MISSING_MS` | 200 ms | Its outline, quiet to ink. |
-| `MOTION_START_RECEDE_MS` | 280 ms | The build: the mark back to the ground, lifting `MOTION_START_RISE_PX`. |
-| `MOTION_START_RISE_PX` | 16 | How far it lifts. |
-| `MOTION_START_INK_MS` | 180 ms | The cells to the card's ink while their box turns to the shade behind them. |
-| `MOTION_START_TRAVEL_FROM_MS` | 120 ms | The box and the cells start out to the card and its four-mark. |
-| `MOTION_START_TRAVEL_MS` | 480 ms | And arrive. |
-| `MOTION_START_ROWS_FROM_MS` | 240 ms | The five rows start in from the panel's right edge, staggered. |
-| `MOTION_START_ROWS_MS` | 580 ms | And are down. |
-| `MOTION_START_WORDS_FROM_MS` | 580 ms | The card's words, shade to `K_ACCENT_INK`. |
-| `MOTION_START_WORDS_MS` | 240 ms | And are set. |
-| `MOTION_START_BUILD_MS` | 820 ms | The build in all. |
+| `MOTION_START_MISSING_MS` | 200 ms | Its quarter stands in `K_FAULT` this long before the build. |
+| `MOTION_START_TRAVEL_FROM_MS` | 160 ms | The build: the plate's first quarter drops from the top edge. |
+| `MOTION_START_TRAVEL_MS` | 660 ms | Six steps. The plate takes a quarter of its height on each of the first four; its four-mark lands with the fourth. |
+| `MOTION_START_ROWS_FROM_MS` | 300 ms | The rows' clock starts. |
+| `MOTION_START_ROWS_MS` | 720 ms | Six steps. A row lands whole on each of the first five, from the top; the mark goes as the first lands. |
+| `MOTION_START_WORDS_FROM_MS` | 980 ms | The plate's words cut in, in `K_ACCENT_INK`. |
+| `MOTION_START_BUILD_MS` | 1050 ms | The build in all. |
 | `MOTION_START_LATE_FILL_MS` | 120 ms | The shortest fill a camera heard during the build gets. Heard later than that, it lands an outline. |
 | `MOTION_START_CUT_MS` | 300 ms | The rest of the build after a finger lands. |
 | `MOTION_START_LATE_MS` | 5000 ms | A start still running this long had its loop stalled (a Twin in a hidden tab, a held UI task): the menu lands at once with the cameras that answer. |
@@ -304,7 +304,7 @@ The moves:
 
 - **Open.** The pressed row is the destination's header from the first frame. The card grows to the page with the destination revealed inside it; the rows above lift and the rows below drop as two rigid blocks. Back closes the card into the row you left from.
 - **Slide.** A detail screen arriving beside its parent, SETTINGS to STORAGE or GALLERY to PHOTO. Both frames are prepared once and shown in panel orientation by `gfx_slide_show()`.
-- **The start.** The menu builds once, out of the start: its rows land one after another and the card grows out of the four cells (System states, Start).
+- **The start.** The menu builds once, out of the start: the plate drops from the top edge in steps and the rows land one a step (System states, Start).
 - **Snapshot.** SHOOT and GALLERY are too costly to draw per frame of a move, so each is drawn once into the stash and travels as a picture.
 
 ## Feedback
@@ -323,7 +323,7 @@ One sound per outcome, played at the moment the screen shows it, not when the fa
 
 ### On the glass
 
-- A press shows the launch shade on the control on the touch-down edge, before the action runs.
+- A press inverts the control (`K_ON`, `K_ON_INK`) on the touch-down edge, before the action runs. The SHOOT plate goes to `K_ACCENT_DOWN`.
 - A control drawn dead takes no press (`press_dead()`): no shade, no tick. The lift still answers with a toast that says why. SEND TO ROLL off a Roll is the one: "No active roll".
 - A remark is a toast: under 40 characters, `MOTION_TOAST_MS` on the glass, placed clear of the control that raised it. The undo after a delete stays `MOTION_UNDO_MS`.
 - The camera at work is a strip along the foot: a capture's four cells and a word, UPDATING 42%, FORMATTING THE CARD, RESTARTING THE CAMERAS. A strip never blocks a touch.
@@ -349,7 +349,7 @@ Outside `draw_screen()`, whole-panel renders replace it: the start (`render_star
 | State | What the glass does |
 |---|---|
 | Power-on | The backlight stays off until the first frame (`display_first_light()`); a product boot shows no test bars (`KINO_BOOT_TEST_PATTERN` is a bench build). The orphan sweep before the panel is held to 800 ms. The boot logs `orphan sweep N ms` and `first frame lit N ms after start`. |
-| Start | `ANIM_START`, from black. The ODD JOBS mark (the 128 px bake, centred on its coverage centroid, `K_INK`) fades up over `MOTION_START_MARK_IN_MS`, and four `K_INK_QUIET` slot outlines come in 40 px under it, 2 x 2, CAM1 top left. Each cell fills in `K_INK` when its own camera answers (`camlink_online_mask()`, one atomic byte, no channel lock), within the gaps in the MOTION table. A camera silent at `MOTION_START_WAIT_MS` is drawn missing: its outline hardens to `K_INK`. Then the build: the mark recedes and lifts, the cells' own box turns to the launch shade and grows a gap's width out past them while the cells stay `K_INK`, then the cells turn to `K_ACCENT_INK` on the full shade (the two halves of `MOTION_START_INK_MS`, never at once, so cells and gaps never meet in one colour), the box grows into the SHOOT card on the hand side and the cells into its four-mark (a missing camera lands as the card's outline cell), the five rows land from the right, and the card's words come in. The last frame is the menu, pixel for pixel (`host_preview` checks it on both hands). The start tells `s_cams` and the conditions what it drew (`start_tell()`), so the card's status line is the truth it shows. All four answering: the menu in about 1.8-2.3 s (1.83 s with all four up at power-on, 2.30 s at 0.4/0.7/0.9/1.1 s). The build never starts after `MOTION_START_WAIT_MS + MOTION_START_MISSING_MS + MOTION_START_SETTLE_MS`, so a silent or late camera lands the menu by 2.77 s; a cell still filling then finishes inside the travel. A camera that answers during the build still fills, over what is left of it and never under `MOTION_START_LATE_FILL_MS`, so the four-mark lands on its true state; one that answers inside the build's last `MOTION_START_LATE_FILL_MS` lands an outline, and the menu's next `cams_refresh()` fills its cell. `cams_refresh()` reads the cameras again within 100 ms whenever `camlink_online_mask()` disagrees with `s_cams`, not on its 2 s clock, so after any start each cell on the card fills on the pass its lens answers. Until `MOTION_START_WAIT_MS` from the start's first frame a lens not yet heard is still booting, not down (`lens_grace()`, passed to `conditions_scan()`): a start cut by a finger or a key lands the card with that cell an outline and no PROBLEM line. When the wait runs out, a lens still silent is called down on that pass. No cell ever fills before its camera answers. The start carries no words: a cell left an outline is the lens in that position not answering, CAM1 top left, and the card says it in words when the menu lands. A finger runs the rest of the build in `MOTION_START_CUT_MS` and presses nothing: every camera heard by then lands filled, a cell whose turn had not come filling at once. A key lands the menu at once with the cameras heard and fires on the same pass, and the first-start note waits for the next start. A loop stalled past `MOTION_START_LATE_MS` lands the menu at once the same way. The boot logs `start: N frames in M ms (F fps)` and when each lens answered. |
+| Start | `ANIM_START` (`render_start()`). Every change is a cut; nothing fades or travels. The whole glass is the launch shade with the ODD JOBS mark (the 128 px bake, its slit on the panel's centre line) in `K_ACCENT_INK`. The glass is four quarters, one a lens, CAM1 top left, and from `MOTION_START_SLOTS_FROM_MS` each carries its number, `01` to `04`, in its outer corner, in `K_TYPE_TITLE` at twice the face. A quarter cuts to `K_GROUND` when its own camera answers (`camlink_online_mask()`, one atomic byte, no channel lock), within the gaps in the MOTION table, and its number and its part of the mark turn to `K_INK`: the mark is drawn once a quarter, clipped to it, so it changes ink where the quarters meet, which across the glass is inside its own slit. A camera silent at `MOTION_START_WAIT_MS` is drawn missing: its quarter cuts to `K_FAULT` with `K_GROUND` on it. Then the build, on `K_GROUND` with the mark in `K_INK`: the numbers go, the SHOOT plate drops from the top edge in four steps of a quarter of its height, the mark goes as the first row lands, the five rows land whole, one a step from the top, the plate's four-mark lands with the plate's last step (a missing camera an outline cell), and the plate's words cut in last. The last frame is the menu, pixel for pixel (`host_preview` checks it on both hands). The start tells `s_cams` and the conditions what it drew (`start_tell()`), so the card's status line is the truth it shows. All four answering: the menu in about 1.8-2.3 s (1.83 s with all four up at power-on, 2.30 s at 0.4/0.7/0.9/1.1 s). The build never starts after `MOTION_START_WAIT_MS + MOTION_START_MISSING_MS + MOTION_START_SETTLE_MS`, so a silent or late camera lands the menu by 3.00 s; a cell still filling then finishes inside the travel. A camera that answers during the build still fills, over what is left of it and never under `MOTION_START_LATE_FILL_MS`, so the four-mark lands on its true state; one that answers inside the build's last `MOTION_START_LATE_FILL_MS` lands an outline, and the menu's next `cams_refresh()` fills its cell. `cams_refresh()` reads the cameras again within 100 ms whenever `camlink_online_mask()` disagrees with `s_cams`, not on its 2 s clock, so after any start each cell on the card fills on the pass its lens answers. Until `MOTION_START_WAIT_MS` from the start's first frame a lens not yet heard is still booting, not down (`lens_grace()`, passed to `conditions_scan()`): a start cut by a finger or a key lands the card with that cell an outline and no PROBLEM line. When the wait runs out, a lens still silent is called down on that pass. No cell ever fills before its camera answers. The start carries no words, only the four lens numbers: a quarter in `K_FAULT`, and then a cell left an outline, is the lens in that position not answering, CAM1 top left, and the plate says it in words when the menu lands. A finger runs the rest of the build in `MOTION_START_CUT_MS` and presses nothing: every camera heard by then lands filled, a cell whose turn had not come filling at once. A key lands the menu at once with the cameras heard and fires on the same pass, and the first-start note waits for the next start. A loop stalled past `MOTION_START_LATE_MS` lands the menu at once the same way. The boot logs `start: N frames in M ms (F fps)` and when each lens answered. |
 | First start | `DLG_WELCOME`, once (`body.firstRunSeen`), on the frame after the start lands. |
 | First start after an update | `DLG_UPDATED`, once (`body.lastVersion`). |
 | A condition | The worst one is the first line of the SHOOT card, after its severity word: PROBLEM (`COND_FAULT`), CHECK (`COND_WARN`) or NOTE (`COND_NOTE`). On every detail screen the header chip names the worst one by its short name (`chip_words()`: 1 LENS DOWN, NO CARD, DATE NOT SET), in `K_FAULT_INK` on a FAULT and `K_INK` on a WARN. A NOTE never reaches the header. While the chip names the card, the header's card reading is left out. STATUS lists all of them. The list is `cond_id_t` in `conditions.h`; the words are in `docs/DEVICE_COPY.md`. |
@@ -368,7 +368,7 @@ Outside `draw_screen()`, whole-panel renders replace it: the start (`render_star
 | Safe mode | `COND_SAFE_MODE`: three crashes in a row left the radio and uploads out. Reported as a condition. |
 | A dead panel | Cannot show anything. Reported over KDP. |
 | Seen and driven over KDP | GET_SCREEN renders the screen once into the canvas between two passes (`shot_pass()`), through `render_screen()`, so the picture is what the glass shows: finder panes, toast, dim scrim, a held press. The host reads it out a page at a time, `PURE_SCREEN_CHUNK_MAX` bytes a page, while the UI carries on; a page is refused once the canvas generation (`gfx_canvas_gen()`) moved. Refused while a move, the sleep's wind-down or a wake's lift runs (`ui_screen_moving()`). A body asleep is not moving: its render is the screen under the sleep's scrim, and SCREEN_PLATE wakes it and goes up; the wake's lift runs when the plate drops. A UI_TAP goes through `ui_touch()`, which every touch read in `ui_pass()` uses, `UI_TAP_Q` deep: the palm edge, the drift and hold rules and the wake that swallows a press all apply, and each tap is lifted for `UI_TAP_GAP_US` before the next lands. A UI_KEY goes on the physical keys' queue. The state lives in PSRAM. |
-| Test plate | SCREEN_PLATE: a 32-step grey ramp, every palette colour, the eight launch shades over their pressed steps, and a 1 px grid at a 20 px pitch, for photographs of the panel. No words. It holds the panel awake and ends on a touch, a key, SCREEN_PLATE off, a sleep asked for (the lens cover closing: `power_sleep_now()` ages the idle clock past `body.sleepS`, and the plate lets go instead of refreshing it), or after `UI_PLATE_MAX_US` (5 minutes). The press that ends it does nothing else. |
+| Test plate | SCREEN_PLATE: a 32-step grey ramp, every palette colour, the four launch shades over their pressed steps, and a 1 px grid at a 20 px pitch, for photographs of the panel. No words. It holds the panel awake and ends on a touch, a key, SCREEN_PLATE off, a sleep asked for (the lens cover closing: `power_sleep_now()` ages the idle clock past `body.sleepS`, and the plate lets go instead of refreshing it), or after `UI_PLATE_MAX_US` (5 minutes). The press that ends it does nothing else. |
 
 
 ## Renderer budget

@@ -18,7 +18,15 @@
 
 import { faceWindow, findFaces, measureFrameMoves, movesToOffsets, parseFaceCascade, SENSOR_BASE_W } from '@kino/media';
 import type { CamOffset, Face, FaceCascade, FrameMove, LumaPlane } from '@kino/media';
+import type { Pivot } from '@kino/kdp';
 import facefinderUrl from '@kino/media/assets/facefinder?url';
+
+/**
+ * The window around a pinned point, as a fraction of each axis. The same
+ * floor `faceWindow` keeps for a small face: narrower is too little texture
+ * for the coarse levels of the match.
+ */
+export const PIN_WINDOW = 0.4;
 
 /**
  * The width the frames are matched at. One pixel here is four sensor pixels
@@ -77,6 +85,31 @@ export function faceRect(faces: Face[], facePlane: { w: number; h: number }, pla
   return { x0: win.x0 * k, y0: win.y0 * k, x1: win.x1 * k, y1: win.y1 * k };
 }
 
+/**
+ * The window to measure on when the owner pinned a point: PIN_WINDOW of
+ * each axis centred on it, shifted to stay inside the plane. The pin is in
+ * fractions of the frame, so this holds at any plane width.
+ */
+export function pinRect(pin: Pivot, plane: { w: number; h: number }): { x0: number; y0: number; x1: number; y1: number } {
+  const span = (at: number, full: number): [number, number] => {
+    const half = (full * PIN_WINDOW) / 2;
+    let lo = Math.min(Math.max(at, 0), 1) * full - half;
+    let hi = lo + 2 * half;
+    if (lo < 0) {
+      hi -= lo;
+      lo = 0;
+    }
+    if (hi > full) {
+      lo -= hi - full;
+      hi = full;
+    }
+    return [Math.max(0, Math.round(lo)), Math.min(full, Math.round(hi))];
+  };
+  const [x0, x1] = span(pin.x, plane.w);
+  const [y0, y1] = span(pin.y, plane.h);
+  return { x0, y0, x1, y1 };
+}
+
 /** An image as 8-bit luma at MEASURE_W wide, through a canvas. */
 export function lumaPlane(img: HTMLImageElement, width = MEASURE_W): LumaPlane {
   const w = Math.min(width, img.naturalWidth);
@@ -120,25 +153,29 @@ export function priorMoves(prior: CamOffset[], planeW: number): ({ dx: number; d
 
 /**
  * Measure a capture's decoded frames. `images` and `prior` are in frame
- * order; a null image is a camera that did not answer. With a `cascade`,
- * the reference frame (the middle present one, as the match picks it) is
- * searched for faces and the window is theirs.
+ * order; a null image is a camera that did not answer. With a `pin`, the
+ * window is the pin's and no face is looked for. Otherwise, with a
+ * `cascade`, the reference frame (the middle present one, as the match
+ * picks it) is searched for faces and the window is theirs.
  */
-export function measureOffsets(images: (HTMLImageElement | null)[], prior: CamOffset[], cascade: FaceCascade | null = null): MeasuredOffsets {
+export function measureOffsets(images: (HTMLImageElement | null)[], prior: CamOffset[], cascade: FaceCascade | null = null, pin: Pivot | null = null): MeasuredOffsets {
   const planes = images.map((img) => (img ? lumaPlane(img) : null));
   const present = planes.map((p) => p !== null);
-  const planeW = planes.find((p) => p !== null)?.w ?? MEASURE_W;
+  const first = planes.find((p) => p !== null);
+  const planeW = first?.w ?? MEASURE_W;
   const have = images.filter((img): img is HTMLImageElement => img !== null);
   if (have.length < 2) return { offsets: prior, measured: false, face: false };
   let rect: { x0: number; y0: number; x1: number; y1: number } | null = null;
-  if (cascade) {
+  if (pin && first) {
+    rect = pinRect(pin, first);
+  } else if (cascade) {
     const ref = have[Math.floor((have.length - 1) / 2)]!;
     const facePlane = lumaPlane(ref, FACE_W);
     rect = faceRect(findFaces(facePlane, cascade, { minScore: FACE_MIN_SCORE }), facePlane, planeW);
   }
   try {
     const moves = measureFrameMoves(planes, { prior: priorMoves(prior, planeW), rect: rect ?? undefined });
-    return offsetsFromMoves(moves, prior, present, planeW, rect !== null);
+    return offsetsFromMoves(moves, prior, present, planeW, rect !== null && !pin);
   } catch {
     // Frames of two sizes: a folder with a mixed set. The prior still applies.
     return { offsets: prior, measured: false, face: false };

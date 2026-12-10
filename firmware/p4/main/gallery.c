@@ -1081,6 +1081,12 @@ static void read_meta(gallery_item_t *it) {
    * every capture this firmware has written, in which case cal_present is false
    * and playback aligns nothing. */
   it->cal_present = meta_read_calibration(m, it->cal);
+  {
+    double px = 0, py = 0;
+    it->pivot_present = meta_read_pivot(m, &px, &py);
+    it->pivot_x = (float)px;
+    it->pivot_y = (float)py;
+  }
   cJSON_Delete(m);
 
   /*

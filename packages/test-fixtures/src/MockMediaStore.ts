@@ -4,7 +4,7 @@
 // In Node (unit tests) canvas is unavailable — deterministic pseudo-JPEG
 // bytes keep the transfer protocol fully testable.
 
-import type { CamId, CaptureInfo, CaptureSummary, CaptureFile } from '@kino/kdp';
+import type { CamId, CaptureInfo, CaptureSummary, CaptureFile, Pivot } from '@kino/kdp';
 import { CAM_IDS } from '@kino/kdp';
 
 /**
@@ -84,6 +84,8 @@ interface StoredCapture {
   corrupt?: boolean;
   /** 04 §17 incomplete/missing-frame fixtures: this camera index never landed. */
   missingFrameIdx?: number;
+  /** MEDIA_PIVOT: the pin the host set, as the META.JSON `pivot` block. */
+  pivot?: Pivot;
 }
 
 /** Captures the demo party left on the card. */
@@ -278,6 +280,26 @@ export class MockMediaStore {
     return true;
   }
 
+  /**
+   * MEDIA_PIVOT: store the pin as the firmware stores it, in the capture's
+   * META.JSON. False when there is no such capture, or no document to write
+   * into — the corrupt fixture is a folder with frames and no readable
+   * META.JSON, so it answers NOT_FOUND like the body does. The pin survives
+   * `mediaInfoAsShipped`: that switch withholds `meta` from MEDIA_INFO, it
+   * does not empty the card.
+   */
+  setPivot(id: string, pivot: Pivot | null): boolean {
+    const c = this.ensure().find((x) => x.summary.id === id);
+    if (!c || c.corrupt) return false;
+    if (pivot) c.pivot = { x: pivot.x, y: pivot.y };
+    else delete c.pivot;
+    return true;
+  }
+
+  pivot(id: string): Pivot | null {
+    return this.ensure().find((x) => x.summary.id === id)?.pivot ?? null;
+  }
+
   delete(id: string): boolean {
     const all = this.ensure();
     const idx = all.findIndex((x) => x.summary.id === id);
@@ -330,6 +352,8 @@ export class MockMediaStore {
           shutter: c.flash ? '1/60' : '1/30',
           gain: Math.floor(rnd() * 12 + 4),
         })),
+        // Only when a pin was set: absent is a meaning of its own (face, else centre).
+        ...(c.pivot ? { pivot: { ...c.pivot } } : {}),
       },
     };
   }
@@ -391,6 +415,8 @@ export class MockMediaStore {
     if (this.asShipped) return null;
     const info = await this.info(id);
     if (!info) return null;
+    // On the card the pin is a top-level block; MEDIA_INFO folds it into `meta`.
+    const { pivot, ...meta } = info.meta ?? {};
     const doc = {
       schema: 'kino.capture',
       version: 1,
@@ -404,7 +430,8 @@ export class MockMediaStore {
       resolution: info.resolution,
       status: info.files.length === CAM_IDS.length ? 'complete' : 'partial',
       files: info.files,
-      meta: info.meta,
+      meta: info.meta ? meta : undefined,
+      ...(pivot ? { pivot } : {}),
     };
     return new TextEncoder().encode(JSON.stringify(doc, null, 2));
   }

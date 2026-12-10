@@ -75,16 +75,21 @@ static const char *TAG = "ui";
  * table: every draw reads them, and the table is in flash. Zero until set;
  * ui_start() sets row 0 if main.c did not.
  */
-static uint16_t s_accent, s_accent_down;
+static uint16_t s_accent, s_accent_down, s_accent_ink, s_sel, s_accent_mark;
 static bool s_launch_set;
 
 void ui_set_launch_index(uint32_t boot_count) {
   const uint32_t i = boot_count % K_LAUNCH_N;
   s_accent = K_LAUNCH[i];
   s_accent_down = K_LAUNCH_DOWN[i];
+  s_accent_ink = K_LAUNCH_INK[i];
+  s_sel = K_LAUNCH_SEL[i];
+  s_accent_mark = K_LAUNCH_MARK[i];
   s_launch_set = true;
 }
-_Static_assert(K_LAUNCH_N == K_LAUNCH_DOWN_N, "one pressed shade per launch shade");
+_Static_assert(K_LAUNCH_N == K_LAUNCH_DOWN_N && K_LAUNCH_N == K_LAUNCH_INK_N && K_LAUNCH_N == K_LAUNCH_SEL_N &&
+                   K_LAUNCH_N == K_LAUNCH_MARK_N,
+               "one row of every launch table per launch shade");
 
 
 /* ------------------------------------------------------------------ */
@@ -575,7 +580,7 @@ static void date_words(char *out, size_t cap, int64_t ms) {
 #endif
 enum {
   DL_FILL, DL_RRECT, DL_ROUTLINE, DL_CUT, DL_DISC, DL_SCRIM, DL_TEXT,
-  DL_SHBLIT, DL_BLIT, DL_BITS, DL_FOCUS, DL_MASK, DL_HALF,
+  DL_SHBLIT, DL_SHBLIT1, DL_BLIT, DL_BITS, DL_FOCUS, DL_MASK, DL_HALF,
 };
 #define DL_OPS (DL_HALF + 1)
 /* What the per-tile pass needs about a command without touching PSRAM:
@@ -660,7 +665,8 @@ static dl_cmd_t *dl_push(uint8_t op, int x0, int y0, int x1, int y1) {
   b->x1 = (int16_t)x1;
   b->y1 = (int16_t)y1;
   b->r = 0;
-  b->opaque = op == DL_FILL || op == DL_BLIT || op == DL_SHBLIT || op == DL_HALF;
+  b->opaque = op == DL_FILL || op == DL_BLIT || op == DL_SHBLIT || op == DL_SHBLIT1 ||
+              op == DL_HALF;
   s_dl.n++;
   c->op = op;
   c->sx = s_dl.sx; c->sy = s_dl.sy;
@@ -823,6 +829,10 @@ _Static_assert(PH_W == GALLERY_FRAME_MAX_W && PH_H == GALLERY_FRAME_MAX_H,
  * decodes, one int to report through. The still is on screen throughout.
  */
 static volatile int s_match_result; /* 0 nothing to report, 1 measured (see s_match_n) */
+/* Parked when it has finished and deleted by wiggle_match_poll(), as the
+ * calibration's task is: ending in vTaskDelete(NULL) left a TCB in internal
+ * RAM and 12 KB of PSRAM behind for every photograph opened. */
+static TaskHandle_t s_match_task;
 static bool s_match_busy;
 static char s_match_dir[128];
 static char s_match_id[48];
@@ -834,10 +844,30 @@ static pure_cam_offset_t s_match_off[PURE_WIGGLE_FRAMES_MAX];
 static int s_match_n;           /* cameras measured against the reference */
 static uint8_t s_match_decoded; /* bit i: C(i+1) decoded */
 static bool s_match_pinned;     /* the window was a face's */
+static bool s_match_has_win;    /* the window was the pin's (s_match_win) */
+static int s_match_win[4];
+static uint32_t s_match_gen;    /* s_wig_pin_gen when it started */
 static bool s_wig_wait;         /* a wiggle whose frames job waits on the match */
 static int s_wig_fw, s_wig_fh;
 static bool s_wig_has_prior;
 static pure_cam_offset_t s_wig_prior[PURE_WIGGLE_FRAMES_MAX];
+/*
+ * The pin (0.4.73): where this wigglegram is pinned, as fractions of the
+ * frame, from the capture's META.JSON or from a tap on the review. With a
+ * pin the measurement takes a window round it (cal_pin_window) instead of
+ * the face or the centre: the pivot is a choice, and a tap on the far wall
+ * pins the wall and lets the subject swing, which is a wigglegram the
+ * reference reel also makes. `s_wig_pin_gen` counts the taps, so a
+ * measurement started before a tap is dropped when it lands rather than
+ * played as the pinned one.
+ */
+static bool s_wig_pin;
+static float s_wig_pin_x, s_wig_pin_y;
+static uint32_t s_wig_pin_gen;
+static int64_t s_wig_pin_shown_us; /* the pin's mark is on the picture until this */
+#define PH_PIN_NEAR 0.06f          /* a tap this close to the pin takes it out */
+#define PH_PIN_R 14                /* the mark: an open square of this half-side */
+#define PH_PIN_SHOW_US 1500000
 
 /*
  * The face cascade, embedded in the image (main/CMakeLists.txt EMBED_FILES,
@@ -1158,7 +1188,16 @@ static const uint8_t *corner_cov(int r) {
   return cache[slot];
 }
 
+/** A hard frame `t` px thick, inside the rectangle (#280). */
+static void frame(int x, int y, int w, int h, int t, uint16_t c) {
+  fill(x, y, w, t, c);
+  fill(x, y + h - t, w, t, c);
+  fill(x, y + t, t, h - 2 * t, c);
+  fill(x + w - t, y + t, t, h - 2 * t, c);
+}
+
 static void round_rect(int x, int y, int w, int h, int r, uint16_t c) {
+  r = 0; /* #280: no round corner anywhere */
   if (r * 2 > w) r = w / 2;
   if (r * 2 > h) r = h / 2;
   if (r < 1) {
@@ -1228,6 +1267,7 @@ static void round_rect(int x, int y, int w, int h, int r, uint16_t c) {
 
 /** A one-pixel rounded outline, on the shape round_rect() would fill. */
 static void round_outline(int x, int y, int w, int h, int r, uint16_t c) {
+  r = 0; /* #280 */
   if (s_dl.rec) {
     dl_cmd_t *k = dl_push(DL_ROUTLINE, x, y, x + w, y + h);
     if (k) { k->a = x; k->b = y; k->c = w; k->d = h; k->e = r; k->col = c; }
@@ -1284,6 +1324,7 @@ static void round_outline(int x, int y, int w, int h, int r, uint16_t c) {
  * flickers along its edge.
  */
 static void cut_corners(int x, int y, int w, int h, float rad, uint16_t behind) {
+  rad = 0.0f; /* #280: pictures keep their corners */
   if (rad < 0.4f) return;
   if (s_dl.rec) {
     dl_cmd_t *k = dl_push(DL_CUT, x, y, x + w, y + h);
@@ -1406,7 +1447,8 @@ static uint16_t edge_ink(uint16_t ground) {
 
 /** A thing you read. Flat, and no edge - it is not going anywhere. */
 static void well(int x, int y, int w, int h) {
-  round_rect(x, y, w, h, UI_R, K_SURFACE);
+  fill(x, y, w, h, K_GROUND);
+  frame(x, y, w, h, 1, K_EDGE);
 }
 
 /**
@@ -1796,7 +1838,65 @@ static void glyph_blend(const ui_glyph_t *g, int pen, int baseline, uint16_t ink
   }
 }
 
+/* #280: type set at a whole multiple of its face. The menu's SHOOT is the
+ * 75 px face at 2: 150 px of line on a 192 px plate. A 150 px face would be
+ * about 38 KB of flash the radio image does not have, so the coverage is
+ * interpolated between samples and then steepened: repeating each sample as
+ * a block showed as stairs on the glass. */
+static int s_text_scale = 1;
+static void glyph_blend_x(const ui_glyph_t *g, int pen, int baseline, uint16_t ink, int sc) {
+  if (g->cov == NULL) return;
+  const int gw = g->w * sc, gh = g->h * sc;
+  PX_BLEND((size_t)gw * gh);
+  const int gx = pen + g->bx * sc;
+  const int gy = baseline - g->by * sc;
+  const gfx_target_t *t = TG;
+  if (gx + gw <= t->x0 || gy + gh <= t->y0 || gx >= CV_X1(t) || gy >= CV_Y1(t)) return;
+  const int c0 = gx < t->x0 ? t->x0 - gx : 0;
+  int c1 = gx + gw > CV_X1(t) ? CV_X1(t) - gx : gw;
+  /* Each column's source position, worked out once a glyph and not once a
+   * pixel: the divide per pixel, in every tile the plate crosses, put 4 ms on
+   * each frame of a move back to the menu (#280; 7 ms a frame before SHOOT
+   * was set at twice its face, 11 after). */
+  enum { GLYPH_X_MAX = 320 };
+  int16_t us[GLYPH_X_MAX];
+  if (c1 > GLYPH_X_MAX) c1 = GLYPH_X_MAX;
+  for (int c = c0; c < c1; c++) us[c] = (int16_t)(((2 * c + 1) * 128) / sc - 128);
+  for (int r = 0; r < gh; r++) {
+    const int py = gy + r;
+    if (py < t->y0 || py >= CV_Y1(t)) continue;
+    /* Source position of this row's centre, in 1/256 px. */
+    const int v = ((2 * r + 1) * 128) / sc - 128;
+    const int y0 = v >> 8, fy = v & 255;
+    const uint8_t *r0 = y0 >= 0 && y0 < g->h ? g->cov + (size_t)y0 * g->w : NULL;
+    const uint8_t *r1 = y0 + 1 >= 0 && y0 + 1 < g->h ? g->cov + (size_t)(y0 + 1) * g->w : NULL;
+    uint16_t *dst = cv_ptr(t, gx, py);
+    for (int c = c0; c < c1; c++) {
+      const int uu = us[c];
+      const int x0 = uu >> 8, fx = uu & 255;
+      const bool in0 = x0 >= 0 && x0 < g->w, in1 = x0 + 1 >= 0 && x0 + 1 < g->w;
+      const int p00 = r0 && in0 ? r0[x0] : 0, p01 = r0 && in1 ? r0[x0 + 1] : 0;
+      const int p10 = r1 && in0 ? r1[x0] : 0, p11 = r1 && in1 ? r1[x0 + 1] : 0;
+      /* Most of a letter this size is all ink or all page. */
+      const int sum = p00 + p01 + p10 + p11;
+      if (sum == 0) continue;
+      if (sum == 4 * 255) {
+        dst[c] = ink;
+        continue;
+      }
+      const int top = p00 * (256 - fx) + p01 * fx, bot = p10 * (256 - fx) + p11 * fx;
+      int a = (top * (256 - fy) + bot * fy) >> 16;
+      /* Twice as steep about the half: the edge is one output pixel wide
+       * again instead of sc of them. */
+      a = (a - 128) * sc + 128;
+      if (a <= 0) continue;
+      dst[c] = a >= 254 ? ink : mix(dst[c], ink, a);
+    }
+  }
+}
+
 static void text(const ui_font_t *f, int x, int y, const char *s, uint16_t ink) {
+  const int sc = s_text_scale;
 #if KINO_UI_AUDIT
   /* Every string this shell sets is either a literal broken by hand or a
    * snprintf of somebody's data, and both run out of room silently:
@@ -1809,7 +1909,7 @@ static void text(const ui_font_t *f, int x, int y, const char *s, uint16_t ink) 
    * text_fit(), not a crash on the bench. */
   /* Once per string, at the recording call: a replay is the same string
    * again, after the chrome flag has moved on. */
-  if (!s_dl.play) {
+  if (!s_dl.play && sc == 1) {
     /* The bound is the page margin, not the canvas edge. Clipping is the
      * obvious fault and the audit was built for it, but a sentence that ends
      * 2 px from the bezel is the fault the interface actually has - it does
@@ -1817,19 +1917,19 @@ static void text(const ui_font_t *f, int x, int y, const char *s, uint16_t ink) 
      * a missing word. Everything on these screens sits inside PAGE_M except
      * the header plate and the viewfinder's own status bar, and both of those
      * are chrome that draws its own ground to the edge. */
-    const int w = text_w(f, s);
+    const int w = text_w(f, s) * sc;
     const bool over_side = x < PAGE_M || x + w > UI_W - PAGE_M;
     const bool over_end =
-        !s_audit_chrome && (y < BODY_Y - HEAD_H || y + f->line_h > UI_H - PAGE_M);
+        !s_audit_chrome && (y < BODY_Y - HEAD_H || y + f->line_h * sc > UI_H - PAGE_M);
     if (over_side || over_end) {
-      ui_audit_text(x, y, w, f->line_h, s);
+      ui_audit_text(x, y, w, f->line_h * sc, s);
     }
     /* Chrome - the finder's bar, the capture strip, a banner - is a row of
      * chips, each its own surface; it has no column to line up with. */
     if (s_audit_align == 0 && !s_audit_chrome) ui_audit_edge(s_audit_ink_x >= 0 ? s_audit_ink_x : x);
   }
 #endif
-  const int baseline = y + f->ascent;
+  const int baseline = y + f->ascent * sc;
   if (s_dl.rec) {
     /* The exact box of the set glyphs, so a string in another tile costs
      * that tile nothing at all. */
@@ -1839,20 +1939,20 @@ static void text(const ui_font_t *f, int x, int y, const char *s, uint16_t ink) 
       if (i < 0 || i >= f->count) continue;
       const ui_glyph_t *g = &f->glyphs[i];
       if (g->cov != NULL) {
-        const int gx = pen + g->bx, gy = baseline - g->by;
+        const int gx = pen + g->bx * sc, gy = baseline - g->by * sc;
         if (gx < bx0) bx0 = gx;
         if (gy < by0) by0 = gy;
-        if (gx + g->w > bx1) bx1 = gx + g->w;
-        if (gy + g->h > by1) by1 = gy + g->h;
+        if (gx + g->w * sc > bx1) bx1 = gx + g->w * sc;
+        if (gy + g->h * sc > by1) by1 = gy + g->h * sc;
       }
-      pen += g->adv;
+      pen += g->adv * sc;
     }
     if (bx0 >= bx1 || by0 >= by1) return;
     dl_cmd_t *k = dl_push(DL_TEXT, bx0, by0, bx1, by1);
     if (k) {
       const int at = dl_str(s);
       if (at < 0) { s_dl.n--; return; }
-      k->p = f; k->a = x; k->b = y; k->g = at; k->col = ink;
+      k->p = f; k->a = x; k->b = y; k->e = sc; k->g = at; k->col = ink;
     }
     return;
   }
@@ -1863,9 +1963,16 @@ static void text(const ui_font_t *f, int x, int y, const char *s, uint16_t ink) 
     const int i = (unsigned char)*s - f->first;
     if (i < 0 || i >= f->count) continue;
     const ui_glyph_t *g = &f->glyphs[i];
-    glyph_blend(g, x, baseline, ink);
-    x += g->adv;
+    if (sc == 1) glyph_blend(g, x, baseline, ink);
+    else glyph_blend_x(g, x, baseline, ink, sc);
+    x += g->adv * sc;
   }
+}
+
+static void text_big(const ui_font_t *f, int x, int y, const char *s, uint16_t ink, int sc) {
+  s_text_scale = sc;
+  text(f, x, y, s, ink);
+  s_text_scale = 1;
 }
 
 static void text_right(const ui_font_t *f, int x, int y, const char *s, uint16_t ink) {
@@ -2438,10 +2545,12 @@ static const icon_mask_t *icon_mask(icon_t id) {
 
 /** Mark `id` centred on (cx, cy), in `ink`. */
 static void icon(icon_t id, int cx, int cy, uint16_t ink) {
-  const icon_mask_t *m = icon_mask(id);
-  if (m->x1 <= m->x0) return;
-  mask_blit(m->cov + (size_t)m->y0 * ICON_PX + m->x0, m->x1 - m->x0, m->y1 - m->y0, ICON_PX,
-            cx - ICON_PX / 2 + m->x0, cy - ICON_PX / 2 + m->y0, ink);
+  /* #280: a mark is a character in the label face, or nothing. */
+  (void)icon_mask;
+  const char *s = id == ICON_BACK ? "<-" : id == ICON_PREV ? "<" : id == ICON_NEXT ? ">"
+                : id == ICON_BOLT ? "F" : id == ICON_STAR ? "*" : NULL;
+  if (s == NULL) return;
+  text_mid(K_TYPE_LABEL, cx, cy - K_TYPE_LABEL->line_h / 2, s, ink);
 }
 
 /* ------------------------------------------------------------------ */
@@ -2481,26 +2590,29 @@ typedef enum {
 static uint16_t ctl_rest_face(uint16_t ground) { return ground == K_GROUND ? K_SURFACE : K_OFF; }
 
 static uint16_t ctl_face(int x, int y, int w, int h, int r, ctl_t st, uint16_t ground) {
+  (void)r;
+  (void)ground;
   switch (st) {
-    case CTL_DOWN:
-      round_rect(x, y, w, h, r, K_PRESS);
-      return K_PRESS_INK;
     case CTL_ON:
-      round_rect(x, y, w, h, r, K_ON);
+      fill(x, y, w, h, K_SEL);
+      return K_SEL_INK;
+    case CTL_DOWN:
+      fill(x, y, w, h, K_ON);
       return K_ON_INK;
     case CTL_DANGER_DOWN:
-      round_rect(x, y, w, h, r, K_FAULT);
+      fill(x, y, w, h, K_FAULT);
       return K_GROUND;
-    case CTL_DEAD: {
-      const uint16_t face = ctl_rest_face(ground);
-      round_rect(x, y, w, h, r, face);
-      return contrast(K_INK_QUIET, face) >= 4.5f ? K_INK_QUIET : dim_ink(K_INK, face);
-    }
-    default: {
-      round_rect(x, y, w, h, r, ctl_rest_face(ground));
-      round_outline(x, y, w, h, r, edge_ink(ground));
+    case CTL_DEAD:
+      fill(x, y, w, h, K_GROUND);
+      frame(x, y, w, h, 1, K_RULE);
+      /* The quietest ink that still clears the floor: a dead control's mark
+       * was K_INK_QUIET, which on the blue page sat one step under a live
+       * one and read as live. */
+      return dim_ink(K_INK_QUIET, K_GROUND);
+    default:
+      fill(x, y, w, h, K_GROUND);
+      frame(x, y, w, h, 2, st == CTL_DANGER ? K_FAULT_INK : K_INK);
       return st == CTL_DANGER ? K_FAULT_INK : K_INK;
-    }
   }
 }
 
@@ -2674,34 +2786,32 @@ static int lerpi(int a, int b, float e) {
 /* ------------------------------------------------------------------ */
 
 /*
- * The start (#245): the ODD JOBS mark, the four cameras answering under it,
- * and the four becoming the SHOOT card's mark as the menu builds round them.
+ * The start (#245, redrawn twice under #280): the ODD JOBS mark on the launch
+ * shade, the glass in four quarters that cut to the page as the four cameras
+ * answer, and the menu landing in steps. render_start() has the picture.
  *
- * It replaced the boot field, a lattice of 900 glyphs that grew over 3.8 s
- * and coloured a quadrant per camera, and the menu cascade after it. The
- * field said which camera answered in colour alone and ended on a menu that
- * cut in. This says it with the four cells the menu card already uses, and
- * the cells it ends on are the card's own.
+ * The first start was a boot field, a lattice of 900 glyphs that grew over
+ * 3.8 s and coloured a quadrant per camera. It said which camera answered in
+ * colour alone and ended on a menu that cut in. The second was the mark over
+ * four small cells that travelled into the SHOOT card's mark, all fades and
+ * eases; the owner asked for something else entirely.
  *
- * Monochrome until the build: the mark and the cells are K_INK on K_GROUND,
- * a slot not yet answered is a K_INK_QUIET outline, a camera given up on is
- * that outline in K_INK. The launch shade arrives once, as the card growing
- * out of the cells' own box: the start's one colour event.
- *
- * The mark is the 128 px bake, centred on its coverage centroid, because the
- * symbol is heavier on its right than its box. The cells sit ST_MARK_GAP
- * under its box, 2 x 2, CAM1 top left, in the card's order.
+ * The mark is the 128 px bake, placed by its own axis: the slit that runs
+ * down from the peak, ST_MARK_AXIS px into the bake, stands on the panel's
+ * centre line. The symbol is a house with a tail to its lower left, so
+ * neither its box nor its weight is where it reads as centred: on its
+ * coverage centroid the peak stood 6 px right of the centre line, and on its
+ * box's middle 24 px right, and the owner called both off (#280). With the
+ * slit on the line, the start's quarters change the mark's ink in the slit.
+ * The centroid still places it down the panel, within a pixel of the box's
+ * middle.
  */
 #define ST_MARK_W UI_MARK_ODD_JOBS_128_W
 #define ST_MARK_H UI_MARK_ODD_JOBS_128_H
-#define ST_MARK_X (UI_W / 2 - (UI_MARK_ODD_JOBS_128_CX_Q8 + 128) / 256)
+#define ST_MARK_AXIS 103 /* the slit's middle column in the bake: it is columns 101..105 */
+#define ST_MARK_X (UI_W / 2 - ST_MARK_AXIS)
 #define ST_MARK_Y (UI_H / 2 - (UI_MARK_ODD_JOBS_128_CY_Q8 + 128) / 256)
-#define ST_CELL0 24    /* a cell under the mark */
-#define ST_GAP0 6      /* between two of them */
-#define ST_KEY0 2      /* a cell's outline at that size */
-#define ST_MARK_GAP 40 /* the mark's box foot to the cells' top */
-_Static_assert(ST_MARK_Y + ST_MARK_H + ST_MARK_GAP + 2 * ST_CELL0 + ST_GAP0 <= UI_H - 24,
-               "the cells under the mark run off the panel");
+#define ST_NUM_SC 2 /* a quarter's lens number: K_TYPE_TITLE at this multiple */
 
 /*
  * a to b at k (0..255), each channel rounded to nearest.
@@ -2733,12 +2843,11 @@ static uint16_t mix_even(uint16_t a, uint16_t b, int k) {
 static uint16_t fade_in(uint16_t ink, int k) {
   if (k <= 0) return K_GROUND;
   if (k >= 255) return ink;
-  const uint16_t base = mix_even(K_GROUND, ink, k);
-  const int r = (base >> 11) & 0x1F, g = (base >> 5) & 0x3F, b = base & 0x1F;
-  const int y6 = (2 * r * 30 + g * 59 + 2 * b * 11 + 50) / 100; /* lightness, in green's 6 bits */
-  const int y5 = (y6 + 1) / 2;
-  const uint16_t grey = (uint16_t)((y5 << 11) | ((2 * y5) << 5) | y5);
-  return mix_even(grey, base, k);
+  /* #280: a straight line from the ground. On the near-black ground the dark
+   * half was pulled to grey so green's sixth bit could not tint it; the
+   * ground is blue now, and a fade that starts grey leaves the ground on its
+   * first step. */
+  return mix_even(K_GROUND, ink, k);
 }
 
 /** The ODD JOBS mark at its place, `dy` px down, in `ink`. Coverage, never
@@ -2956,6 +3065,7 @@ static void render_restarting(void *ctx) {
  * other length the screen moves for.
  */
 static bool look_current_id(char *out, size_t cap);
+static const char *shoot_look_name(void);
 
 /*
  * The four cameras, as ui_pass() last read them.
@@ -3849,7 +3959,7 @@ static void draw_header(screen_t s) {
    * the whole band separates the header from the page. The plate was the
    * brightest object on every screen and it carried one word. */
   const int cap_x = hd_plate_x(s);
-  fill(PAGE_M, HEAD_H - 2, UI_W - 2 * PAGE_M, 1, K_RULE);
+  fill(0, HEAD_H - 2, UI_W, 2, K_INK);
 
   /* Back, as a system button on the hand's side. The mark is ICON_BACK, an
    * arrow: the pager's chevrons are the item before and after, and the way
@@ -3864,6 +3974,8 @@ static void draw_header(screen_t s) {
 
   const char *name = SCREEN_NAME[s];
   if (name != NULL) {
+    /* At 1. Twice the face is 62 px of capital in a 60 px bar: the glass
+     * cut the tops, and that read as a fault, not as a decision (#280). */
     text(K_TYPE_TITLE, cap_x + 2, HD_CAP_Y + (HD_CAP_H - K_TYPE_TITLE->line_h) / 2, name, K_TITLE);
   }
   chrome_state(
@@ -3875,7 +3987,8 @@ static void draw_header(screen_t s) {
 /** A reading, set into the page. Flat: a recess is a darker field now, not a
  *  groove, because there are no grooves left anywhere else. */
 static void status_panel(int x, int y, int w, int h) {
-  round_rect(x, y, w, h, UI_R, K_SURFACE);
+  fill(x, y, w, h, K_GROUND);
+  frame(x, y, w, h, 1, K_EDGE);
 }
 
 /**
@@ -3901,7 +4014,8 @@ static void status_panel(int x, int y, int w, int h) {
 static void group_box(int x, int y, int w, int h, const char *legend, uint16_t ink,
                       const char *note) {
   const int cap_h = (legend != NULL || note != NULL) ? K_TYPE_CAPTION->line_h + 4 : 0;
-  round_rect(x, y + cap_h, w, h - cap_h, UI_R, K_SURFACE);
+  fill(x, y + cap_h, w, h - cap_h, K_GROUND);
+  frame(x, y + cap_h, w, h - cap_h, 1, K_EDGE);
   /* The legend on the inset its contents are set at, so a box and what is
    * in it share one left edge. */
   if (legend != NULL) text(K_TYPE_CAPTION, x + INSET_TEXT, y, legend, ink);
@@ -3962,11 +4076,12 @@ static void draw_row_face(int x, int w, int y, int h, int idx, bool numbered, bo
    * merely where the keyboard is must not look like the row that is about to
    * happen, and on a destructive question that is not a style point.
    */
-  const uint16_t rest = tone == ROW_CANCEL ? K_OFF : K_ROW;
-  const uint16_t face = !pressed ? rest : tone == ROW_DANGER ? K_FAULT : K_PRESS;
-  const uint16_t lit_ink = tone == ROW_DANGER ? K_GROUND : K_PRESS_INK;
+  const uint16_t face = !pressed ? K_GROUND : tone == ROW_DANGER ? K_FAULT : K_ON;
+  const uint16_t lit_ink = K_GROUND;
   const bool lit = pressed;
-  round_rect(x, y, w, h, UI_R, face);
+  fill(x, y, w, h, face);
+  if (w >= UI_W - 2 * PAGE_M) fill(0, y + h, UI_W, 2, tone == ROW_DANGER ? K_FAULT_INK : K_INK);
+  else fill(x, y + h, w, 2, tone == ROW_DANGER ? K_FAULT_INK : K_INK);
 
   /* The second voice, measured against the row's OWN tone rather than set to
    * a fixed grey. A row can be K_ROW or K_OFF at rest, and one grey cannot be
@@ -3990,10 +4105,12 @@ static void draw_row_face(int x, int w, int y, int h, int idx, bool numbered, bo
    * their numbers for that reason (draw_segments); the lists kept theirs, in
    * a dim ink that failed contrast on four rows of six. Same gate, same day
    * they come back. */
-  if (numbered && UI_FOCUS_VISIBLE) {
+  if (numbered) {
     char n[8];
     snprintf(n, sizeof n, "%02d", idx + 1);
-    text(K_TYPE_CAPTION, tx, y + 12, n, dim);
+    const bool two = h >= 50 && value != NULL && value[0] != '\0';
+    const int ly = two ? y + 6 : y + (h - K_TYPE_LABEL->line_h) / 2;
+    text(K_TYPE_CAPTION, tx, ly + K_TYPE_LABEL->ascent - K_TYPE_CAPTION->ascent, n, dim);
     tx += 34;
   }
 
@@ -4032,7 +4149,6 @@ static void draw_row_face(int x, int w, int y, int h, int idx, bool numbered, bo
     }
   }
 
-  if (arrow && enabled) icon(ICON_NEXT, x + w - INSET_TEXT - 5, y + h / 2, ink);
   if (focused) focus_inset(x, y, w, h, lit ? lit_ink : K_INK);
 }
 
@@ -4106,14 +4222,13 @@ static void draw_list_frame(void) {
  * away first.
  */
 static void draw_toggle(int x, int y, bool on, bool focused, uint16_t ground) {
-  const int w = 52, h = 28, r = h / 2;
-  round_rect(x, y, w, h, r, on ? K_ON : K_OFF);
-  /* Off is a dark track on a dark row: 1.4:1 without an edge. The edge is
-   * what makes it a control rather than a shadow, in whichever ink the row
-   * it sits on can show. */
-  if (!on) round_outline(x, y, w, h, r, edge_ink(ground));
-  disc(on ? x + w - r : x + r, y + r, (float)r - 4.0f, on ? K_ON_INK : K_INK);
-  if (focused) focus_ring(x - 3, y - 3, w + 6, h + 6, (h + 6) / 2, K_INK);
+  const int w = 52, h = 28;
+  (void)ground;
+  fill(x, y, w, h, on ? K_SEL : K_GROUND);
+  if (!on) frame(x, y, w, h, 1, K_EDGE);
+  text_mid(K_TYPE_CAPTION, x + w / 2, y + (h - K_TYPE_CAPTION->line_h) / 2, on ? "ON" : "OFF",
+           on ? K_SEL_INK : K_INK);
+  if (focused) focus_ring(x - 3, y - 3, w + 6, h + 6, 0, K_INK);
 }
 
 /* A segmented selector: every option visible, the live one filled. */
@@ -4144,19 +4259,16 @@ static void draw_segments(int x, int y, int w, int h, const char *const *names, 
    * Three buttons side by side is three things to choose between; a track
    * with one filled position is one setting with three values, which is what
    * every one of these actually is. */
-  round_rect(x, y, w, h, UI_R, K_SURFACE);
-  /* The track's edge, at the contrast a control's boundary needs: K_SURFACE
-   * on K_FACE is 1.07:1, so without it the unselected positions were words
-   * floating on the page. */
-  round_outline(x, y, w, h, UI_R, K_EDGE);
+  fill(x, y, w, h, K_GROUND);
 
   const int cw = w / count;
   for (int i = 0; i < count; i++) {
     const int bx = x + i * cw;
     const bool on = i == selected;
-    if (on) round_rect(bx + 2, y + 2, cw - 4, h - 4, UI_R - 2, K_ON);
-    else if (pressed_idx == i) round_rect(bx + 2, y + 2, cw - 4, h - 4, UI_R - 2, K_OFF);
-    const uint16_t ink = on ? K_ON_INK : K_INK;
+    if (on) fill(bx, y, cw, h, K_SEL);
+    else if (pressed_idx == i) fill(bx, y, cw, h, K_OFF);
+    if (i > 0) fill(bx, y, 2, h, K_INK);
+    const uint16_t ink = on ? K_SEL_INK : K_INK;
     text_mid(K_TYPE_LABEL, bx + cw / 2, y + (h - K_TYPE_LABEL->line_h) / 2, names[i], ink);
     /*
      * The position number, for the keypad that would jump to it.
@@ -4170,10 +4282,11 @@ static void draw_segments(int x, int y, int w, int h, const char *const *names, 
     if (UI_FOCUS_VISIBLE) {
       char idx[16];
       snprintf(idx, sizeof idx, "%d", i + 1);
-      text(K_TYPE_BODY, bx + 10, y + 5, idx, on ? K_ON_INK : K_INK_QUIET);
+      text(K_TYPE_BODY, bx + 10, y + 5, idx, on ? K_SEL_INK : K_INK_QUIET);
     }
     if (focus_idx == i) focus_inset(bx, y, cw - 2, h, K_INK);
   }
+  frame(x, y, w, h, 2, K_INK);
 }
 
 /* Where an item index sits inside a band of `count` items starting at `base`,
@@ -4225,36 +4338,38 @@ static void human_bytes(char *out, size_t n, uint64_t bytes) {
  * 83 px rows and four gaps are 447 px, so the stack and the card end 1 px
  * above the bottom margin rather than a row being a pixel taller.
  */
-#define MZ_M PAGE_M                 /* the margin round the stack */
-#define MZ_PAD 24                   /* the one left rule, and the right one */
-#define MZ_GAP GRID
-#define MZ_COL_GAP (2 * GRID)
-#define MZ_ROW_W 352
-#define MZ_W (UI_W - 2 * MZ_M)
-#define MZ_CARD_W (MZ_W - MZ_ROW_W - MZ_COL_GAP)   /* 400 */
-#define MZ_ROW_H ((UI_H - 2 * MZ_M - 4 * MZ_GAP) / 5) /* 83 */
-#define MZ_CARD_H (5 * MZ_ROW_H + 4 * MZ_GAP)          /* 447 */
-#define MZ_ROW_Y(i) (MZ_M + ((i) - 1) * (MZ_ROW_H + MZ_GAP))
-_Static_assert(MZ_M + MZ_CARD_H <= UI_H - MZ_M && MZ_M + MZ_CARD_H >= UI_H - MZ_M - 4,
-               "the menu stack does not fill the page between its margins");
+/*
+ * #280: one plate and five ruled rows, edge to edge. SHOOT is the top 192 px
+ * of the panel in the launch shade; under it LOOK, GALLERY, ROLL, SETTINGS
+ * and POWER are 56 px rows (6.6 mm) the panel's full width, each under a 2 px
+ * ink rule, and 8 px of ink closes the page. Nothing is on one hand's side:
+ * every target runs from bezel to bezel.
+ */
+#define MZ_M PAGE_M                 /* the one left edge, and the right one */
+#define MZ_PAD 24
+#define MZ_CARD_W UI_W
+#define MZ_CARD_H 192
+#define MZ_ROW_W UI_W
+#define MZ_ROW_H 56
+#define MZ_RULE 2
+#define MZ_FOOT (UI_H - MZ_CARD_H - 5 * MZ_ROW_H) /* 8 */
+#define MZ_ROW_Y(i) (MZ_CARD_H + ((i) - 1) * MZ_ROW_H)
+_Static_assert(MZ_FOOT >= 0 && MZ_FOOT <= GRID, "the menu does not fill the page");
 _Static_assert(MZ_ROW_H >= 52, "a menu row is under the 52 px floor");
-
-static int mz_card_x(void) { return from_hand(MZ_M, MZ_CARD_W); }
-static int mz_rows_x(void) { return s_right_hand ? MZ_M : UI_W - MZ_M - MZ_ROW_W; }
 
 /** Where item `i` of the menu is. One function, so the drawing and the finger
  *  cannot disagree - which they did, the last time this screen moved. */
 static void menu_rect(int i, int *x, int *y, int *w, int *h) {
+  *x = 0;
+  *w = UI_W;
   if (i <= 0) {
-    *x = mz_card_x();
-    *y = MZ_M;
-    *w = MZ_CARD_W;
+    *y = 0;
     *h = MZ_CARD_H;
   } else {
-    *x = mz_rows_x();
     *y = MZ_ROW_Y(i);
-    *w = MZ_ROW_W;
-    *h = MZ_ROW_H;
+    /* POWER takes the foot with it, so a slice of the last row is the whole
+     * of what is under it. */
+    *h = MZ_ROW_H + (i == 5 ? MZ_FOOT : 0);
   }
 }
 
@@ -4289,7 +4404,8 @@ static uint16_t menu_face(int i, bool down) {
    * other control does.
    */
   if (i == 0) return down ? K_ACCENT_DOWN : K_ACCENT;
-  return down ? K_PRESS : K_ROW;
+  /* #280: a row is the ground between two rules, and a press inverts it. */
+  return down ? K_ON : K_GROUND;
 }
 
 /* What the camera has, in the place the reference puts its status. */
@@ -4325,24 +4441,17 @@ static void menu_card_line(char *out, size_t cap) {
  * knobs at different positions, which is what every screen behind that row
  * actually looks like; POWER is the power mark.
  */
-#define MZ_ICON ICON_BOX
-
-static void menu_icon(int i, int cx, int cy, uint16_t ink) {
-  /* Row i of the menu; 0 is the card, which has the four-mark instead. */
-  static const icon_t ROW_ICON[6] = {ICON_LOOK, ICON_LOOK, ICON_GALLERY, ICON_ROLL, ICON_SETTINGS,
-                                     ICON_POWER};
-  icon(ROW_ICON[i >= 0 && i < 6 ? i : 5], cx, cy, ink);
-}
-
 /* The card's four-mark: four MZ_MARK_CELL cells MZ_MARK_GAP apart in the
  * card's upper middle, an offline camera an MZ_MARK_KEY outline. One place,
  * because the start's cells land on it (#245). */
 #define MZ_MARK_CELL 56
 #define MZ_MARK_GAP 12
 #define MZ_MARK_KEY 3
+#define MZ_MARK_BOX (2 * MZ_MARK_CELL + MZ_MARK_GAP)
 static void card_mark_at(int x, int y, int w, int *mx, int *my) {
-  *mx = x + (w - (2 * MZ_MARK_CELL + MZ_MARK_GAP)) / 2;
-  *my = y + 18 + K_TYPE_CAPTION->line_h + 52;
+  /* #280: hard against the plate's right margin, centred on its height. */
+  *mx = x + w - MZ_PAD - MZ_MARK_BOX;
+  *my = y + (MZ_CARD_H - MZ_MARK_BOX) / 2;
 }
 /**
  * Everything on a menu item but its face, in one ink.
@@ -4373,13 +4482,13 @@ static void menu_words(int i, int x, int y, int w, int h, uint16_t ink, bool wit
     int tx = lx;
     if (worst != NULL) {
       const char *sw = sev_word(worst->sev);
-      text(K_TYPE_CAPTION, tx, y + 18, sw, ink);
+      text(K_TYPE_CAPTION, tx, y + 12, sw, ink);
       tx += text_w(K_TYPE_CAPTION, sw) + 14;
     }
     /* Over two lines, both on the title's own left edge, and cut only on the
      * second. A condition title is written for a full-width row and the card
      * is half the panel: on one line LENSES ARE NOT ANSWERING lost its verb. */
-    text_two_lines(K_TYPE_CAPTION, tx, y + 18, rx - tx, K_TYPE_CAPTION->line_h + 2, line, ink);
+    text_two_lines(K_TYPE_CAPTION, tx, y + 12, rx - MZ_MARK_BOX - MZ_PAD - tx, K_TYPE_CAPTION->line_h + 2, line, ink);
 
     /* The four, large, in the card's upper middle: the card is the panel's
      * full height now and the mark is the one thing on it that can carry
@@ -4409,25 +4518,20 @@ static void menu_words(int i, int x, int y, int w, int h, uint16_t ink, bool wit
       }
     }
 
-    text(K_TYPE_CAPTION, lx, y + h - 18 - K_TYPE_CAPTION->line_h, "TAP TO OPEN", ink);
   } else {
-    menu_icon(i, lx + MZ_ICON / 2, y + h / 2, ink);
-    /* A chevron, because every row here opens a screen and a row that opens a
-     * screen carries one everywhere else in the product. The menu was the one
-     * list without them, which is the inconsistency rather than the
-     * restraint. */
-    icon(ICON_NEXT, rx - 5, y + h / 2, ink);
-
+    /* #280: no pictogram and no chevron. The right edge carries what the row
+     * holds, as a raw value in the row's ink. */
+    char v[KDP_RECIPE_NAME_MAX + 8] = "";
     if (MENU_DEST[i] == SCR_GALLERY) {
-      /* The count, in the face every other reading on the interface is set
-       * in, clear of the chevron. */
       const int n = gallery_media_count();
-      if (n >= 0) {
-        char c[16];
-        snprintf(c, sizeof c, "%d", n);
-        text_right(K_TYPE_CAPTION, rx - 26, y + (h - K_TYPE_CAPTION->line_h) / 2, c, ink);
-      }
+      if (n >= 0) snprintf(v, sizeof v, "%d", n);
+    } else if (MENU_DEST[i] == SCR_LOOK) {
+      snprintf(v, sizeof v, "%s", shoot_look_name());
+      upcase(v);
+    } else if (MENU_DEST[i] == SCR_SETTINGS) {
+      snprintf(v, sizeof v, "%s", KINO_FW_VERSION);
     }
+    if (v[0] != '\0') text_right(K_TYPE_CAPTION, rx, y + MZ_RULE + (MZ_ROW_H - MZ_RULE - K_TYPE_CAPTION->line_h) / 2, v, ink);
   }
 
   if (!with_word) return;
@@ -4438,24 +4542,32 @@ static void menu_words(int i, int x, int y, int w, int h, uint16_t ink, bool wit
    * is not a pictogram, it is a smaller mess - and it is gone with everything
    * else that was baked. The word is the control.
    */
-  /* The word at the card's foot, over TAP TO OPEN: the reference anchors a
-   * card's content to its bottom-left and leaves the air above. */
-  if (i == 0)
-    text_ink(K_TYPE_HERO, lx, y + h - 18 - K_TYPE_CAPTION->line_h - 6 - K_TYPE_HERO->line_h, MENU_LABEL[0],
-             ink);
-  /* A row's word in TITLE: caps, so Oxanium, and the rows are 84 px with
-   * room for it. SETTINGS, the longest, is 194 px of the 238 left of the
-   * chevron. */
-  else text_ink(K_TYPE_TITLE, lx + MZ_ICON + 18, y + (h - K_TYPE_TITLE->line_h) / 2, MENU_LABEL[i], ink);
+  /* SHOOT at twice the 75 px face, its line sat on the plate's foot. */
+  if (i == 0) {
+    AUDIT_ALIGN(1);
+    text_big(K_TYPE_HERO, lx, y + MZ_CARD_H - 2 * K_TYPE_HERO->line_h + 4, MENU_LABEL[0], ink, 2);
+    AUDIT_ALIGN(0);
+  }
+  /* A pixel high of centre: POWER's line then ends on the page margin. */
+  else {
+    char n[4];
+    snprintf(n, sizeof n, "%02d", i);
+    text(K_TYPE_CAPTION, lx, y + MZ_RULE + (MZ_ROW_H - MZ_RULE - K_TYPE_TITLE->line_h) / 2 - 1 + K_TYPE_TITLE->ascent - K_TYPE_CAPTION->ascent, n, ink);
+    text_ink(K_TYPE_TITLE, lx + 40, y + MZ_RULE + (MZ_ROW_H - MZ_RULE - K_TYPE_TITLE->line_h) / 2 - 1, MENU_LABEL[i], ink);
+  }
 }
 
 /** The ink an item's words are set in, on its face, pressed or not. */
 static uint16_t menu_ink(int i, bool down) {
-  return i == 0 ? K_ACCENT_INK : (down ? K_PRESS_INK : K_INK);
+  return i == 0 ? K_ACCENT_INK : (down ? K_ON_INK : K_INK);
 }
 
 static void menu_item(int i, int x, int y, int w, int h, bool down, bool with_word) {
-  round_rect(x, y, w, h, UI_R, menu_face(i, down));
+  fill(x, y, w, h, menu_face(i, down));
+  if (i > 0) {
+    fill(x, y, w, MZ_RULE, K_INK);
+    if (h > MZ_ROW_H) fill(x, y + MZ_ROW_H, w, h - MZ_ROW_H, K_INK);
+  }
   menu_words(i, x, y, w, h, menu_ink(i, down), with_word, true);
 }
 
@@ -4481,7 +4593,6 @@ static void draw_menu(void) {
 #define SH_IT_LOOK 1
 #define SH_IT_TIMER 2
 #define SH_IT_PANE0 3
-#define SH_IT_SHOOT 7   /* the soft shutter, temporary (0.4.70): a button on the glass while the body's switch is not fitted */
 /* The panes whose button the last draw put up, one bit each. Set by the draw
  * and read by the hit test, the same rule as s_sh_set_x0. */
 static uint8_t s_sh_dead;
@@ -4571,18 +4682,6 @@ static int64_t s_review_span_us;
 #define SH_BACK_W 116
 #define SH_BACK_H HD_BTN
 static int sh_back_x(void) { return from_hand(PAGE_M, SH_BACK_W); }
-/*
- * The soft shutter, TEMPORARY. The dev carrier's shutter switch is not in its
- * pod yet (the fifty-third cut is on the bench), so the finder carries a SHOOT
- * button at the hand's edge, mid-height, over the picture: the thumb's own
- * place. It does exactly what the key does (fire_shutter), and it goes with
- * `ui.softShutter` false once the switch is in; the key path stays.
- */
-#define SH_SHOOT_W 104
-#define SH_SHOOT_H 72
-#define SH_SHOOT_Y (((SH_BACK_Y + SH_BACK_H) + (UI_H - SH_LOOK_HIT_H)) / 2 - SH_SHOOT_H / 2)
-static int sh_shoot_x(void) { return from_hand(PAGE_M, SH_SHOOT_W); }
-static bool soft_shutter_on(void) { return config_bool("ui.softShutter", true); }
 #define SH_BAR_H 34    /* the status bar along the finder's foot */
 #define SH_BAR_Y (UI_H - SH_BAR_H)
 #define SH_PN_Y (SH_BAR_Y + 3)
@@ -4633,12 +4732,49 @@ static bool cams_starting(void) {
          esp_timer_get_time() - s_cams_boot_us < (int64_t)CAM_RESTART_GRACE_MS * 1000;
 }
 
+/*
+ * The finder's view (0.4.73), shoot.finder.
+ *
+ * ONE is the aiming lens the width of the glass, with the window the next
+ * photograph will be pinned on drawn over it and a word for the depth; the
+ * four panes were four pictures to frame with and none of them said what
+ * the wigglegram would hold still. FOUR is those panes. LIVE is the debug
+ * view: the four lenses played as the photograph screen would play them,
+ * corrected by the live measurement, with the numbers - the camera finding
+ * and correcting the wiggle, watched in real time. The VIEW button at the
+ * far top corner cycles them; the config keeps the choice.
+ */
+typedef enum { FINDER_ONE = 0, FINDER_FOUR, FINDER_LIVE } finder_view_t;
+static const char *const FINDER_WORDS[3] = {"one", "four", "live"};
+/* What the VIEW button says: the view that is up. */
+static const char *const FINDER_NAMES[3] = {"1 LENS", "4 LENSES", "LIVE"};
+static finder_view_t finder_view(void) {
+  const char *const v = config_str("shoot.finder", "one");
+  for (int i = 0; i < 3; i++) {
+    if (strcmp(v, FINDER_WORDS[i]) == 0) return (finder_view_t)i;
+  }
+  return FINDER_ONE;
+}
+/* The aiming lens, which the one view shows and every measurement is
+ * against; defined with the photograph screen's measurement below. */
+static int match_ref(void);
+#define SH_IT_VIEW 8
+#define SH_VIEW_W 128
+#define SH_VIEW_Y SH_BACK_Y
+#define SH_VIEW_H SH_BACK_H
+/* The far top corner: the back button has the hand's. */
+static int sh_view_x(void) { return s_right_hand ? PAGE_M : UI_W - PAGE_M - SH_VIEW_W; }
+
 static void sh_pane_rect(int cam, int *x, int *y) {
   *x = (cam % 2) * SH_PANE_W;
   *y = (cam / 2) * SH_PANE_H;
 }
-/* The pane under logical (x, y): sh_pane_rect() read backwards. */
-static int sh_pane_at(int x, int y) { return (y >= SH_PANE_H ? 2 : 0) + (x >= SH_PANE_W ? 1 : 0); }
+/* The pane under logical (x, y): sh_pane_rect() read backwards. In the one
+ * view the whole picture is the aiming lens's. */
+static int sh_pane_at(int x, int y) {
+  if (finder_view() != FINDER_FOUR) return match_ref();
+  return (y >= SH_PANE_H ? 2 : 0) + (x >= SH_PANE_W ? 1 : 0);
+}
 
 /* A dead pane's two pieces, centred in the part of the pane the status bar
  * leaves: the bottom two lose SH_BAR_H to it. One function for the draw and
@@ -4646,11 +4782,14 @@ static int sh_pane_at(int x, int y) { return (y >= SH_PANE_H ? 2 : 0) + (x >= SH
  * caption's top, `bx`/`by` the button's corner. */
 #define SH_DEAD_H (K_TYPE_CAPTION->line_h + GRID + SH_DEAD_BTN_H)
 static void sh_dead_layout(int cam, int *ly, int *bx, int *by) {
-  int px, py;
-  sh_pane_rect(cam, &px, &py);
-  const int vis_h = py + SH_PANE_H > SH_BAR_Y ? SH_BAR_Y - py : SH_PANE_H;
+  int px = 0, py = 0, pw = UI_W, vis_h = SH_BAR_Y;
+  if (finder_view() == FINDER_FOUR) {
+    sh_pane_rect(cam, &px, &py);
+    pw = SH_PANE_W;
+    vis_h = py + SH_PANE_H > SH_BAR_Y ? SH_BAR_Y - py : SH_PANE_H;
+  }
   *ly = py + (vis_h - SH_DEAD_H) / 2;
-  *bx = px + (SH_PANE_W - SH_DEAD_BTN_W) / 2;
+  *bx = px + (pw - SH_DEAD_BTN_W) / 2;
   *by = *ly + K_TYPE_CAPTION->line_h + GRID;
 }
 
@@ -4691,6 +4830,378 @@ static void sh_blit(const uint16_t *tile, int px, int py) {
     const uint16_t *src = tile + (size_t)s_sh_ymap[y] * VF_W;
     uint16_t *dst = cv_ptr(t, px + x0, py + y);
     for (int x = x0; x < x1; x++) dst[x - x0] = src[s_sh_xmap[x]];
+  }
+}
+
+/*
+ * The one view: the tile at twice its size, the width of the glass, cropped
+ * to the rows above the bar - 8 tile rows off the top and the bottom - by
+ * the same kind of tables as the panes. `dx`, `dy` shift the source by a
+ * correction in tile pixels (the live view); what the shift takes off the
+ * tile is ground, which is what the photograph screen's crop does too.
+ *
+ * Each glass pixel is a blend of the four tile pixels round it, weights in
+ * 32nds from the same tables. The preview is a 3 KB JPEG, so a plain
+ * surface arrives as flat 8x8 blocks and at 2.5 times they are 20 px
+ * squares. The blend takes the hard edge off them and no more; the finer
+ * picture comes from the node (viewfinder_focus). Measured on the body:
+ * the finder holds 20 fps on every lens with it. The four-pane view is 1.25 times
+ * and keeps its copy.
+ */
+#define SH_ONE_H SH_BAR_Y
+#define SH_ONE_CROP_Y ((UI_H - SH_ONE_H) / 2) /* glass rows the crop hides above the view */
+static uint16_t s_sh1_xmap[UI_W];
+static uint16_t s_sh1_ymap[SH_ONE_H];
+static uint8_t s_sh1_xw[UI_W]; /* 0..31: how far toward the next column */
+static uint8_t s_sh1_yw[SH_ONE_H];
+static bool s_sh1_map_built;
+#define SH1_SPREAD(p) ((((uint32_t)(p)) | ((uint32_t)(p) << 16)) & 0x07E0F81Fu)
+
+static void sh_build_one_maps(void) {
+  for (int y = 0; y < SH_ONE_H; y++) {
+    const int f = (y + SH_ONE_CROP_Y) * VF_H * 32 / UI_H;
+    s_sh1_ymap[y] = (uint16_t)(f >> 5);
+    s_sh1_yw[y] = (uint8_t)(f & 31);
+  }
+  for (int x = 0; x < UI_W; x++) {
+    const int f = x * VF_W * 32 / UI_W;
+    s_sh1_xmap[x] = (uint16_t)(f >> 5);
+    s_sh1_xw[x] = (uint8_t)(f & 31);
+  }
+  s_sh1_map_built = true;
+}
+
+static void sh_blit_one(const uint16_t *tile, int dx, int dy, bool hi) {
+  if (s_dl.rec) {
+    dl_cmd_t *k = dl_push(DL_SHBLIT1, 0, 0, UI_W, SH_ONE_H);
+    if (k) { k->p = tile; k->a = dx; k->b = dy; k->c = hi; }
+    return;
+  }
+  if (!s_sh1_map_built) sh_build_one_maps();
+  AUDIT_IMAGE(0, 0, UI_W, SH_ONE_H);
+  /* `hi`: the source is the focused lens's VF_HI frame, twice the tile each
+   * way, so every table entry is doubled and the shift with it. */
+  const int sw = hi ? VF_HI_W : VF_W, sh = hi ? VF_HI_H : VF_H, mul = hi ? 2 : 1;
+  const gfx_target_t *t = TG;
+  int y0 = t->y0 > 0 ? t->y0 : 0, y1 = SH_ONE_H;
+  if (y1 > CV_Y1(t)) y1 = CV_Y1(t);
+  int x0 = t->x0 > 0 ? t->x0 : 0, x1 = UI_W;
+  if (x1 > CV_X1(t)) x1 = CV_X1(t);
+  if (y0 >= y1 || x0 >= x1) return;
+  for (int y = y0; y < y1; y++) {
+    uint16_t *dst = cv_ptr(t, x0, y);
+    const int fy = (((int)s_sh1_ymap[y] << 5) | s_sh1_yw[y]) * mul;
+    const int sy = (fy >> 5) + dy * mul;
+    if (sy < 0 || sy >= sh) {
+      for (int x = x0; x < x1; x++) dst[x - x0] = K_GROUND;
+      continue;
+    }
+    const uint16_t *r0 = tile + (size_t)sy * sw;
+    const uint16_t *r1 = sy + 1 < sh ? r0 + sw : r0;
+    const uint32_t wy = (uint32_t)(fy & 31);
+    for (int x = x0; x < x1; x++) {
+      const int fx = (((int)s_sh1_xmap[x] << 5) | s_sh1_xw[x]) * mul;
+      const int sx = (fx >> 5) + dx * mul;
+      if (sx < 0 || sx >= sw) {
+        dst[x - x0] = K_GROUND;
+        continue;
+      }
+      const int sn = sx + 1 < sw ? sx + 1 : sx;
+      const uint32_t wx = (uint32_t)(fx & 31);
+      uint32_t a = ((SH1_SPREAD(r0[sx]) * (32 - wx) + SH1_SPREAD(r0[sn]) * wx) >> 5) & 0x07E0F81Fu;
+      if (wy) {
+        const uint32_t b =
+            ((SH1_SPREAD(r1[sx]) * (32 - wx) + SH1_SPREAD(r1[sn]) * wx) >> 5) & 0x07E0F81Fu;
+        a = ((a * (32 - wy) + b * wy) >> 5) & 0x07E0F81Fu;
+      }
+      dst[x - x0] = (uint16_t)(a | (a >> 16));
+    }
+  }
+}
+
+/*
+ * The finder's measurement (0.4.73).
+ *
+ * What the one view and the live view draw on the picture: the window the
+ * next photograph will be pinned on (a face on the aiming lens, else the
+ * middle) and how much depth there is between it and the far plane. The
+ * tiles the nodes send the finder are 320x240, the working size of the
+ * photograph's measurement, so this is calib_measure's search run on live
+ * pictures: the aiming lens against its neighbour on the pin's window and
+ * on the top band of the frame, and for the live view against every lens.
+ *
+ * Depth is the difference between the two moves, in tile pixels for one
+ * lens pitch. Measured on six reference reels at 560 wide: 3 to 4 px a lens
+ * read flat, 30 read right, 76 to 96 read too much; the words below are
+ * set at the same fractions of the width. The mount's own offset is in
+ * both moves and cancels.
+ *
+ * On its own task, a pass every FM_PERIOD_MS at the lowest priority, so
+ * the finder's loop and the link never wait on a face search, and never
+ * while a photograph is in flight. The task fills s_fm_next and raises
+ * `done`; the UI task copies it into s_fm, the only one the draws read.
+ */
+#define FM_PERIOD_MS 500
+#define FM_RANGE 40  /* how far a lens may be out on the tile, px: 12 % of the width */
+#define FM_COARSE 4
+#define FM_FLAT_PX 6  /* under this a lens, the scene is flat: 1.9 % of the width */
+#define FM_MUCH_PX 29 /* over this a lens, too close: 9 % of the width */
+#define FM_STALE_US 2000000
+typedef struct {
+  bool valid;
+  int64_t at_us;
+  uint32_t took_ms;
+  int ref;
+  int win[4];
+  bool face;
+  uint8_t have;           /* bit i: lens i measured against the aiming lens */
+  int off_x[4], off_y[4]; /* the correction per lens, tile px */
+  bool depth_ok;
+  float near_dx, far_dx;  /* the pin's plane and the far plane, px for one pitch */
+  float conf;             /* the pin window's match, 0..1 */
+} fm_t;
+static fm_t s_fm, s_fm_next;
+static volatile bool s_fm_busy, s_fm_done;
+/* The measuring task, parked when it has finished: finder_measure_poll()
+ * deletes it. See calib_task() for why it does not delete itself: a task
+ * made by xTaskCreateWithCaps() that ends in vTaskDelete(NULL) leaves its
+ * TCB in internal RAM and its stack in PSRAM, and this one runs twice a
+ * second. That was 0.3 KB of internal RAM a second in the one view and the
+ * live view until the card driver had none left (0.4.73 bench). */
+static TaskHandle_t s_fm_task;
+static bool s_fm_all; /* every lens, for the live view */
+static uint8_t *s_fm_luma[4];
+static void *s_fm_scratch;
+
+static int fm_round(double v) { return (int)(v >= 0 ? v + 0.5 : v - 0.5); }
+
+static void finder_task(void *arg) {
+  (void)arg;
+  fm_t *m = &s_fm_next;
+  const int64_t t0 = esp_timer_get_time();
+  memset(m, 0, sizeof *m);
+  m->ref = match_ref();
+  const int rc = m->ref & 3;
+  bool have[4] = {false, false, false, false};
+  for (int i = 0; i < 4; i++) {
+    const uint16_t *tile = viewfinder_tile(i);
+    if (tile == NULL) continue;
+    if (s_fm_luma[i] == NULL) s_fm_luma[i] = cal_alloc((size_t)VF_W * VF_H);
+    if (s_fm_luma[i] == NULL) continue;
+    cal_luma(tile, s_fm_luma[i], (size_t)VF_W * VF_H);
+    have[i] = true;
+  }
+  if (have[rc]) {
+    pure_match_params_t p = {CAL_MARGIN_X, CAL_MARGIN_Y, VF_W - CAL_MARGIN_X, VF_H - CAL_MARGIN_Y,
+                             CAL_STEP, FM_RANGE, FM_COARSE, 0, 0};
+    const faces_cascade_t *fc = faces_cascade();
+    if (fc != NULL && s_fm_scratch == NULL) s_fm_scratch = cal_alloc(faces_scratch_bytes(CAL_FACE_DETS));
+    if (fc != NULL && s_fm_scratch != NULL) {
+      faces_params_t fp = faces_params_default();
+      fp.min_score = CAL_FACE_MIN_SCORE;
+      faces_face_t found[CAL_FACES_MAX];
+      const int n = faces_find(s_fm_luma[rc], VF_W, VF_H, fc, &fp, s_fm_scratch,
+                               faces_scratch_bytes(CAL_FACE_DETS), found, CAL_FACES_MAX);
+      int x0, y0, x1, y1;
+      if (n > 0 && faces_window(found, n, VF_W, VF_H, 0.6f, 0.4f, &x0, &y0, &x1, &y1)) {
+        p.x0 = x0;
+        p.y0 = y0;
+        p.x1 = x1;
+        p.y1 = y1;
+        m->face = true;
+      }
+    }
+    m->win[0] = p.x0;
+    m->win[1] = p.y0;
+    m->win[2] = p.x1;
+    m->win[3] = p.y1;
+    /* The body's calibration is the prior: the sweep starts where the mount
+     * put each lens, as the photograph's measurement does. */
+    pure_cam_offset_t cal[PURE_WIGGLE_FRAMES_MAX];
+    const bool have_cal = calib_load(cal);
+    const int nb = rc + 1 < 4 ? rc + 1 : rc - 1; /* the neighbour: one pitch away */
+    for (int i = 0; i < 4; i++) {
+      if (i == rc || !have[i] || (!s_fm_all && i != nb)) continue;
+      p.guess_dx = have_cal ? cal_guess(cal[i].x - cal[rc].x) : 0;
+      p.guess_dy = have_cal ? cal_guess(cal[i].y - cal[rc].y) : 0;
+      pure_match_t r;
+      if (!pure_match_search(s_fm_luma[rc], s_fm_luma[i], VF_W, VF_H, &p, &r)) continue;
+      if (i == nb) {
+        m->near_dx = (float)r.dx;
+        m->conf = (float)r.conf;
+      }
+      if (r.conf < CAL_MIN_CONF) continue;
+      m->have |= (uint8_t)(1u << i);
+      m->off_x[i] = fm_round(-r.dx);
+      m->off_y[i] = fm_round(-r.dy);
+    }
+    if (m->have & (1u << nb)) {
+      /* The far plane: the top band of the frame, against the neighbour. A
+       * tall subject reaches into it; then near and far agree and the word
+       * says flat, which for a wall of a person it is. */
+      pure_match_params_t f = p;
+      f.x0 = CAL_MARGIN_X;
+      f.x1 = VF_W - CAL_MARGIN_X;
+      f.y0 = 0;
+      f.y1 = VF_H / 4;
+      pure_match_t r;
+      if (pure_match_search(s_fm_luma[rc], s_fm_luma[nb], VF_W, VF_H, &f, &r) &&
+          r.conf >= CAL_MIN_CONF) {
+        m->far_dx = (float)r.dx;
+        m->depth_ok = true;
+      }
+    }
+    m->valid = true;
+  }
+  m->at_us = esp_timer_get_time();
+  m->took_ms = (uint32_t)((m->at_us - t0) / 1000);
+  s_fm_done = true;
+#ifdef ESP_PLATFORM
+  vTaskSuspend(NULL); /* parked; the UI task deletes it and clears busy */
+#else
+  s_fm_busy = false;
+#endif
+}
+
+/* One pass of the finder's measurement, from ui_pass(): take a finished
+ * one, start the next when it is due. Nothing while a photograph is in
+ * flight: the link is the capture's then, and the words can wait. */
+static bool capture_in_flight(void);
+static void finder_measure_poll(void) {
+  if (s_fm_task != NULL && s_fm_done) {
+    /* Done is written a few instructions before the park; until the task
+     * is suspended its stack is in use, and the next pass looks again. */
+    if (eTaskGetState(s_fm_task) != eSuspended) return;
+    vTaskDeleteWithCaps(s_fm_task);
+    s_fm_task = NULL;
+    s_fm_busy = false;
+  }
+  if (s_fm_done) {
+    s_fm_done = false;
+    s_fm = s_fm_next;
+    if (s_fm.valid) {
+      klog_tel("P4", "finder on %s: near %+.1f far %+.1f conf %.2f lenses %d, %lu ms",
+               s_fm.face ? "a face" : "the centre", s_fm.near_dx, s_fm.far_dx, s_fm.conf,
+               __builtin_popcount(s_fm.have), (unsigned long)s_fm.took_ms);
+    }
+  }
+  const finder_view_t fv = finder_view();
+  /* One picture on the glass: that lens sends its finer preview. */
+  viewfinder_focus(s_screen == SCR_SHOOT && fv == FINDER_ONE ? match_ref() : -1);
+  if (s_screen != SCR_SHOOT || fv == FINDER_FOUR || s_fm_busy || anim_active()) return;
+  if (capture_in_flight() || !viewfinder_ready() || viewfinder_tile(match_ref()) == NULL) return;
+  const int64_t now = esp_timer_get_time();
+  if (s_fm.at_us != 0 && now - s_fm.at_us < (int64_t)FM_PERIOD_MS * 1000) return;
+  s_fm_all = fv == FINDER_LIVE;
+  s_fm_busy = true;
+#ifdef ESP_PLATFORM
+  if (xTaskCreateWithCaps(finder_task, "finder", 12288, NULL, 1, &s_fm_task, MALLOC_CAP_SPIRAM) != pdPASS) {
+    s_fm_task = NULL;
+    s_fm_busy = false;
+    s_fm.at_us = now; /* try again a period on */
+  }
+#else
+  finder_task(NULL);
+#endif
+}
+
+/* A word on the picture, in a panel: the finder's one grammar for text
+ * over the view. Centred on `cx`, its top at `y`. */
+static void sh_word(int cx, int y, const char *s) {
+  const int w = text_w(K_TYPE_CAPTION, s) + 2 * SH_PN_PAD;
+  round_rect(cx - w / 2, y, w, SH_PN_H, UI_R, K_FACE);
+  text_mid(K_TYPE_CAPTION, cx, y + (SH_PN_H - K_TYPE_CAPTION->line_h) / 2, s, K_INK);
+}
+
+/*
+ * The one view and the live view. The aiming lens the width of the glass;
+ * in the live view the lens the bounce is on, shifted by its correction, so
+ * the pin's window holds still and the rest moves. Over it the window and
+ * the depth word; in the live view the numbers too.
+ */
+static void draw_finder_one(finder_view_t fv, bool starting, bool in_flight) {
+  const int rc = match_ref();
+  const int64_t now = esp_timer_get_time();
+  const bool fresh = s_fm.valid && now - s_fm.at_us < FM_STALE_US;
+  int cam = rc, dx = 0, dy = 0;
+  if (fv == FINDER_LIVE && fresh) {
+    /* The photograph screen's bounce, at the camera's feel. */
+    static const uint8_t SEQ[6] = {0, 1, 2, 3, 2, 1};
+    const int period = pure_wiggle_period_ms(config_int("wiggle.fps", PURE_WIGGLE_FPS_DEFAULT));
+    const int c = SEQ[(now / 1000 / period) % 6];
+    if (c == rc || (s_fm.have & (1u << c))) {
+      cam = c;
+      dx = s_fm.off_x[c];
+      dy = s_fm.off_y[c];
+    }
+  }
+  const uint16_t *tile = viewfinder_ready() ? viewfinder_tile(cam) : NULL;
+  if (tile == NULL && cam != rc) {
+    tile = viewfinder_ready() ? viewfinder_tile(rc) : NULL;
+    dx = dy = 0;
+  }
+  if (tile == NULL) {
+    /* No pixels: the same words a pane says, centred on the view. */
+    fill(0, 0, UI_W, SH_ONE_H, K_GROUND);
+    vf_status_t st = {0};
+    if (viewfinder_ready()) viewfinder_status(rc, &st);
+    const bool settling = st.state == VF_NO_LINK && now - s_shoot_since_us < SH_SETTLE_US;
+    if (settling) return;
+    int ly, bx, by;
+    sh_dead_layout(rc, &ly, &bx, &by);
+    const int cx = UI_W / 2;
+    if (starting) {
+      text_mid(K_TYPE_CAPTION, cx, ly + (SH_DEAD_H - K_TYPE_CAPTION->line_h) / 2, "STARTING",
+               K_INK_QUIET);
+      return;
+    }
+    if (in_flight || timer_counting()) {
+      text_mid(K_TYPE_CAPTION, cx, ly + (SH_DEAD_H - K_TYPE_CAPTION->line_h) / 2, "NO PICTURE",
+               K_INK_QUIET);
+      return;
+    }
+    text_mid(K_TYPE_CAPTION, cx, ly, "NO PICTURE", K_INK_QUIET);
+    btn_text(bx, by, SH_DEAD_BTN_W, SH_DEAD_BTN_H,
+             s_pressed == SH_IT_PANE0 + rc ? CTL_DOWN : CTL_REST, K_GROUND, "RESTART THE CAMERAS",
+             ICON_N);
+    s_sh_dead |= (uint8_t)(1u << rc);
+    return;
+  }
+  /* The one view shows the focused lens's own 640x480 when it has one; the
+   * live view steps through all four and stays on tiles. */
+  const uint16_t *big = fv == FINDER_ONE && cam == rc ? viewfinder_tile_hi(cam) : NULL;
+  if (big != NULL) sh_blit_one(big, 0, 0, true);
+  else sh_blit_one(tile, dx, dy, false);
+  if (!fresh) return;
+
+  /* The pin's window, on the glass: twice the tile, less the crop. Ink
+   * between two lines of ground, so it reads on any picture. */
+  const int bx0 = s_fm.win[0] * UI_W / VF_W, bx1 = s_fm.win[2] * UI_W / VF_W;
+  const int by0 = s_fm.win[1] * UI_H / VF_H - SH_ONE_CROP_Y;
+  const int by1 = s_fm.win[3] * UI_H / VF_H - SH_ONE_CROP_Y;
+  outline(bx0 - 1, by0 - 1, bx1 - bx0 + 2, by1 - by0 + 2, K_GROUND);
+  outline(bx0, by0, bx1 - bx0, by1 - by0, K_INK);
+  outline(bx0 + 1, by0 + 1, bx1 - bx0 - 2, by1 - by0 - 2, K_GROUND);
+
+  /* The depth, as what to do about it, under the window; above it when the
+   * window runs to the bar. */
+  const int wy = by1 + GRID + SH_PN_H + GRID <= SH_ONE_H ? by1 + GRID : by0 - GRID - SH_PN_H;
+  if (s_fm.conf < CAL_MIN_CONF) {
+    sh_word(UI_W / 2, wy, "NOTHING TO PIN. AIM AT A FACE");
+  } else if (s_fm.depth_ok) {
+    const float d = fabsf(s_fm.far_dx - s_fm.near_dx);
+    if (d < FM_FLAT_PX) sh_word(UI_W / 2, wy, "FLAT. STEP CLOSER");
+    else if (d > FM_MUCH_PX) sh_word(UI_W / 2, wy, "TOO CLOSE. STEP BACK");
+    else sh_word(UI_W / 2, wy, "GOOD DEPTH");
+  }
+  if (fv == FINDER_LIVE) {
+    /* The numbers, for the bench: the two moves in tile pixels, how many
+     * lenses matched, and the pass's time. */
+    char line[64];
+    snprintf(line, sizeof line, "NEAR %+d  FAR %+d  %d/4  %lu MS", fm_round(s_fm.near_dx),
+             fm_round(s_fm.far_dx), __builtin_popcount(s_fm.have) + 1,
+             (unsigned long)(s_fm.took_ms % 100000));
+    sh_word(UI_W / 2, GRID, line);
   }
 }
 
@@ -4766,8 +5277,13 @@ static void dl_exec(const dl_cmd_t *c) {
     case DL_CUT: cut_corners(c->a, c->b, c->c, c->d, c->f0, c->col); break;
     case DL_DISC: disc(c->a, c->b, c->f0, c->col); break;
     case DL_SCRIM: scrim(c->a, c->b, c->c, c->d, c->col, c->e); break;
-    case DL_TEXT: text((const ui_font_t *)c->p, c->a, c->b, s_dl.str + c->g, c->col); break;
+    case DL_TEXT:
+      s_text_scale = c->e > 1 ? c->e : 1;
+      text((const ui_font_t *)c->p, c->a, c->b, s_dl.str + c->g, c->col);
+      s_text_scale = 1;
+      break;
     case DL_SHBLIT: sh_blit((const uint16_t *)c->p, c->a, c->b); break;
+    case DL_SHBLIT1: sh_blit_one((const uint16_t *)c->p, c->a, c->b, c->c != 0); break;
     case DL_BLIT: blit_rows((const uint16_t *)c->p, c->a, c->b, c->c, c->d, c->e); break;
     case DL_BITS: draw_bits((const uint8_t *)c->p, c->a, c->b, c->c, c->d, c->e, c->g, c->col); break;
     case DL_FOCUS: focus_ring(c->a, c->b, c->c, c->d, c->e, c->col); break;
@@ -4848,7 +5364,7 @@ static void dl_profile(const char *what, gfx_draw_fn draw, void *ctx) {
    * dropped: a stale "odd" sat between "text" and "field" here and every op
    * after it printed under its neighbour's name. */
   static const char *const OP[] = {"fill", "rrect", "routl", "cut", "disc", "scrim", "text",
-                                   "shblit", "blit", "bits", "focus", "mask", "half"};
+                                   "shblit", "shblit1", "blit", "bits", "focus", "mask", "half"};
   _Static_assert(sizeof OP / sizeof OP[0] == DL_OPS, "one name per display-list op, in enum order");
   dl_begin();
   draw(ctx);
@@ -4935,9 +5451,9 @@ static const char *shoot_look_name(void) {
 /** One panel of the status bar: the recess, and its reading inside it.
  *  `down` is the pressed face, for the panels that are a control. */
 static int sh_panel(int x, int w, const char *s, bool down) {
-  round_rect(x, SH_PN_Y, w, SH_PN_H, UI_R, down ? K_PRESS : K_SURFACE);
+  round_rect(x, SH_PN_Y, w, SH_PN_H, UI_R, down ? K_ON : K_GROUND);
   text(K_TYPE_CAPTION, x + SH_PN_PAD, SH_PN_Y + (SH_PN_H - K_TYPE_CAPTION->line_h) / 2, s,
-       down ? K_PRESS_INK : K_INK);
+       down ? K_ON_INK : K_INK);
   return x + w + SH_PN_GAP;
 }
 
@@ -4966,6 +5482,7 @@ static void draw_shoot(void) {
    * strip reports is what the screen is showing. */
   fm_cell_t cams_st[4] = {FM_OFF, FM_OFF, FM_OFF, FM_OFF};
   int live = 0;
+  const finder_view_t fv = finder_view();
   for (int i = 0; i < 4; i++) {
     int px, py;
     sh_pane_rect(i, &px, &py);
@@ -4975,15 +5492,18 @@ static void draw_shoot(void) {
     if (viewfinder_ready()) viewfinder_status(i, &st);
 
     if (tile != NULL) {
-      sh_blit(tile, px, py);
+      if (fv == FINDER_FOUR) sh_blit(tile, px, py);
       /* Counted here rather than from viewfinder_status(): what the strip
        * reports is what the screen is showing. A pane with pixels on it is a
-       * camera that answered, whatever the status word says a moment later. */
+       * camera that answered, whatever the status word says a moment later.
+       * In the one view the strip still counts the four: it is about the
+       * lenses, and the view is about the picture. */
       live++;
       cams_st[i] = FM_ON;
       s_sh_live |= (uint8_t)(1u << i);
       continue;
     }
+    if (fv != FINDER_FOUR) continue; /* the one view says it once, below */
 
     /* No pixels. Say so quietly, because this is the one state where the
      * screen has nothing better to show, and offer the fix. */
@@ -5024,6 +5544,7 @@ static void draw_shoot(void) {
              ICON_N);
     s_sh_dead |= (uint8_t)(1u << i);
   }
+  if (fv != FINDER_FOUR) draw_finder_one(fv, starting, in_flight);
 
   /* ---- the way out ---- */
 
@@ -5033,11 +5554,9 @@ static void draw_shoot(void) {
            K_GROUND, "MENU", ICON_BACK);
   if (foc(SCR_SHOOT, SH_IT_BACK)) focus_inset(sbx, SH_BACK_Y, SH_BACK_W, SH_BACK_H, K_INK);
 
-  /* The soft shutter, while the body has no switch (temporary). */
-  if (soft_shutter_on()) {
-    btn_text(sh_shoot_x(), SH_SHOOT_Y, SH_SHOOT_W, SH_SHOOT_H,
-             s_pressed == SH_IT_SHOOT ? CTL_DOWN : CTL_REST, K_GROUND, "SHOOT", ICON_N);
-  }
+  /* The view, at the far top corner: its words are the view that is up. */
+  btn_text(sh_view_x(), SH_VIEW_Y, SH_VIEW_W, SH_VIEW_H,
+           s_pressed == SH_IT_VIEW ? CTL_DOWN : CTL_REST, K_GROUND, FINDER_NAMES[fv], ICON_N);
 
   /* ---- how it will shoot ---- */
 
@@ -5151,8 +5670,8 @@ static void draw_shoot(void) {
   sh_panel(mode_x, w_mode, mode, set_down);
   if (flash_fitted) {
     /* The flash panel by hand, because it is the one with a glyph in it. */
-    const uint16_t ink = set_down ? K_PRESS_INK : K_INK;
-    round_rect(flash_x, SH_PN_Y, w_flash, SH_PN_H, UI_R, set_down ? K_PRESS : K_SURFACE);
+    const uint16_t ink = set_down ? K_ON_INK : K_INK;
+    round_rect(flash_x, SH_PN_Y, w_flash, SH_PN_H, UI_R, set_down ? K_ON : K_GROUND);
     icon(ICON_BOLT, flash_x + SH_PN_PAD + bolt_w / 2, SH_PN_Y + SH_PN_H / 2, ink);
     text(K_TYPE_CAPTION, flash_x + SH_PN_PAD + bolt_w + bolt_gap,
          SH_PN_Y + (SH_PN_H - K_TYPE_CAPTION->line_h) / 2, flash, ink);
@@ -5168,10 +5687,10 @@ static void draw_shoot(void) {
      * seconds, quiet when it does not. Never a bare OFF: the flash panel,
      * two along past MODE, can say OFF too. */
     const bool tm_down = s_pressed == SH_IT_TIMER;
-    round_rect(tm_x, SH_PN_Y, w_tm, SH_PN_H, UI_R, tm_down ? K_PRESS : K_SURFACE);
+    round_rect(tm_x, SH_PN_Y, w_tm, SH_PN_H, UI_R, tm_down ? K_ON : K_GROUND);
     text(K_TYPE_CAPTION, tm_x + SH_PN_PAD, SH_PN_Y + (SH_PN_H - K_TYPE_CAPTION->line_h) / 2,
          s_timer_on ? "TIMER 10 S" : "TIMER OFF",
-         tm_down ? K_PRESS_INK : s_timer_on ? K_INK : K_INK_QUIET);
+         tm_down ? K_ON_INK : s_timer_on ? K_INK : K_INK_QUIET);
     if (foc(SCR_SHOOT, SH_IT_TIMER)) focus_inset(tm_x, SH_PN_Y, w_tm, SH_PN_H, K_INK);
   }
   /*
@@ -5625,7 +6144,8 @@ static void draw_look(void) {
   /* No caption over the card: the header says LOOK, and with the card
    * hung from the header the caption sat on the header's rule. */
   const int hh = lk_hero_h(quad);
-  round_rect(PAGE_M, hy, LK_W, hh, UI_R, K_SURFACE);
+  fill(PAGE_M, hy, LK_W, hh, K_GROUND);
+  frame(PAGE_M, hy, LK_W, hh, 2, K_INK);
 
   char look[KDP_RECIPE_ID_MAX];
   look_display(look, sizeof look);
@@ -5637,7 +6157,6 @@ static void draw_look(void) {
 
   /* With no looks the pair is dead: no edge, the quietest ink that reads. */
   const bool have = kdp_recipes_count() > 0;
-
   /* The two picker buttons at the card's foot on the hand's side, and the
    * name filling the rest of it - the name is the subject, so it takes the
    * room. */
@@ -5645,7 +6164,7 @@ static void draw_look(void) {
   const int nx = lk_next_x();
   const int px2 = lk_prev_x();
   const bool pd = band_rel(p0, LK_IT_PREV, 2) == 0, nd = band_rel(p0, LK_IT_PREV, 2) == 1;
-  picker_pair(px2, nx, by, UI_R, K_SURFACE, have, pd, nd);
+  picker_pair(px2, nx, by, UI_R, K_GROUND, have, pd, nd);
 
   /* The name, big, hung off the card's far rule with the position above it -
    * the reference anchors a card's content to one corner and leaves the air
@@ -5708,8 +6227,8 @@ static void draw_look(void) {
       const int lens = lk_target_of_seg(seg) - 1;
       if (lens < 0) continue;
       const bool on = seg == sel;
-      const uint16_t bg = on ? K_ON : seg == pr ? K_OFF : K_SURFACE;
-      lens_glyph(PAGE_M + seg * cw + cw / 2, gy + LK_CAP_H + LK_CTL_H / 2, lens, on ? K_ON_INK : K_INK, bg);
+      const uint16_t bg = on ? K_SEL : seg == pr ? K_OFF : K_GROUND;
+      lens_glyph(PAGE_M + seg * cw + cw / 2, gy + LK_CAP_H + LK_CTL_H / 2, lens, on ? K_SEL_INK : K_INK, bg);
     }
   }
 }
@@ -5874,7 +6393,7 @@ static void draw_gallery(void) {
      * The selection plate moves out with it and reads 2 px wide now rather
      * than 1, which is the only other visible difference. */
     fill(x - 6, y - 6, G_TILE_W + 12, G_TILE_H + 12, selected && !down ? K_ON : K_FACE);
-    if (down) round_rect(x - 6, y - 6, G_TILE_W + 12, G_TILE_H + 12, UI_R, K_PRESS);
+    if (down) round_rect(x - 6, y - 6, G_TILE_W + 12, G_TILE_H + 12, UI_R, K_ACCENT_MARK);
     else well(x - 4, y - 4, G_TILE_W + 8, G_TILE_H + 8);
     if (slots[i].state == TILE_READY && slots[i].pixels) {
       gal_blit(slots[i].pixels, x, y);
@@ -5898,9 +6417,10 @@ static void draw_gallery(void) {
        * is the loudest thing on the screen - which is the opposite of what a
        * tile that has nothing to show yet should be. Seen on a contact sheet
        * of the whole product, where it read as a hole in the grid. */
-      fill(x, y, G_TILE_W, G_TILE_H, K_OFF);
+      /* #280: the page itself inside the tile's frame, not a lighter field. */
+      fill(x, y, G_TILE_W, G_TILE_H, K_GROUND);
     } else {
-      fill(x, y, G_TILE_W, G_TILE_H, K_SURFACE);
+      fill(x, y, G_TILE_W, G_TILE_H, K_GROUND);
       text_mid(K_TYPE_CAPTION, x + G_TILE_W / 2, y + G_TILE_H / 2 - 9, "NO IMAGE", K_INK_QUIET);
     }
     /* The facts, on a plate along the picture's bottom edge rather than in a
@@ -5930,7 +6450,7 @@ static void draw_gallery(void) {
       st[k] = (slots[i].have & (1u << k)) ? FM_ON : (slots[i].partial ? FM_LOST : FM_ABSENT);
     }
     const int sy0 = y + G_TILE_H - G_STRIP;
-    fill(x, sy0, G_TILE_W, G_STRIP, K_SURFACE);
+    fill(x, sy0, G_TILE_W, G_STRIP, K_GROUND);
     /* The mark is 8 px in a 20 px strip and the type is 18, so each sits in
      * the strip's middle on its own terms: 6 above the cells, 1 above the
      * line. Dark-ground cells, which is the variant the capture banner uses. */
@@ -5962,7 +6482,7 @@ static void draw_gallery(void) {
      * white star on a bright sky is not a mark. */
     if (slots[i].favorite) {
       const int sx = x + G_TILE_W - GRID - STAR_PLATE, sy = y + GRID;
-      round_rect(sx, sy, STAR_PLATE, STAR_PLATE, R_PILL(STAR_PLATE), K_SURFACE);
+      round_rect(sx, sy, STAR_PLATE, STAR_PLATE, R_PILL(STAR_PLATE), K_GROUND);
       icon(ICON_STAR, sx + STAR_PLATE / 2, sy + STAR_PLATE / 2, K_INK);
     }
   }
@@ -6038,6 +6558,10 @@ static void wiggle_stop(void) {
 
 static void photo_release(void) {
   wiggle_stop();
+  /* Per photograph, not per swing: wiggle_stop() is also a dialog and a
+   * capture, and the pin has to survive those. */
+  s_wig_pin = false;
+  s_wig_pin_shown_us = 0;
   if (s_photo) { free(s_photo); s_photo = NULL; }
   s_photo_ok = false;
   s_photo_fav = false;
@@ -6104,7 +6628,7 @@ static bool photo_open(const gallery_item_t *it) {
   for (int i = 0; i < 3; i++) {
     char path[128];
     snprintf(path, sizeof path, "%s/%s/%s", CAPTURES_DIR, it->id, TRY[i]);
-    if (thumb_load(path, s_photo, PH_W, PH_H, K_SURFACE) == ESP_OK) {
+    if (thumb_load(path, s_photo, PH_W, PH_H, K_GROUND) == ESP_OK) {
       s_photo_ok = true;
       break;
     }
@@ -6177,8 +6701,12 @@ static bool photo_open(const gallery_item_t *it) {
       for (int i = 0; i < PURE_WIGGLE_FRAMES_MAX; i++) {
         s_wig_prior[i] = off != NULL ? off[i] : (pure_cam_offset_t){0, 0, 0};
       }
+      /* The capture's own pin, off the same META parse as its calibration. */
+      s_wig_pin = it->pivot_present;
+      s_wig_pin_x = it->pivot_x;
+      s_wig_pin_y = it->pivot_y;
       s_wig_wait = true;
-    } else if (gallery_frames_begin(it->id, fw, fh, K_SURFACE, off, &gen) == ESP_OK) {
+    } else if (gallery_frames_begin(it->id, fw, fh, K_GROUND, off, &gen) == ESP_OK) {
       s_wig_gen = gen;
     }
   }
@@ -6192,7 +6720,8 @@ static void match_task(void *arg) {
   bool pinned = false;
   if (storage_acquire(STORAGE_USER_UI, 5000)) {
     n = calib_measure(s_match_dir, s_match_ref, s_match_has_prior ? s_match_prior : NULL,
-                      s_match_faces, s_match_off, &decoded, &pinned);
+                      s_match_faces, s_match_has_win ? s_match_win : NULL, s_match_off, &decoded,
+                      &pinned);
     storage_release(STORAGE_USER_UI);
   }
   s_match_n = n;
@@ -6200,7 +6729,7 @@ static void match_task(void *arg) {
   s_match_pinned = pinned;
   s_match_result = 1;
 #ifdef ESP_PLATFORM
-  vTaskDelete(NULL);
+  vTaskSuspend(NULL);
 #endif
 }
 
@@ -6219,19 +6748,23 @@ static bool match_start(const char *id, bool has_prior, const pure_cam_offset_t 
   /* Said once per open, so the ring shows what the swing waited on: this
    * line to `measured` is the measurement, `measured` to `playing` is the
    * frames job. A swing that never came is readable from here too. */
-  klog("P4", "wiggle %s: measuring against cam%d%s", id, match_ref() + 1,
-       has_prior ? " from the calibration" : "");
+  klog("P4", "wiggle %s: measuring against cam%d%s%s", id, match_ref() + 1,
+       has_prior ? " from the calibration" : "", s_wig_pin ? " on the pin" : "");
   snprintf(s_match_dir, sizeof s_match_dir, "%s/%s", CAPTURES_DIR, id);
   snprintf(s_match_id, sizeof s_match_id, "%s", id);
   s_match_ref = match_ref();
   s_match_has_prior = has_prior;
   s_match_faces = faces_cascade();
+  s_match_has_win = s_wig_pin;
+  s_match_gen = s_wig_pin_gen;
+  if (s_wig_pin) cal_pin_window(s_wig_pin_x, s_wig_pin_y, CAL_W, CAL_H, s_match_win);
   for (int i = 0; i < PURE_WIGGLE_FRAMES_MAX; i++) {
     s_match_prior[i] = has_prior ? prior[i] : (pure_cam_offset_t){0, 0, 0};
   }
   s_match_busy = true;
 #ifdef ESP_PLATFORM
-  if (xTaskCreateWithCaps(match_task, "match", 12288, NULL, 3, NULL, MALLOC_CAP_SPIRAM) != pdPASS) {
+  if (xTaskCreateWithCaps(match_task, "match", 12288, NULL, 3, &s_match_task, MALLOC_CAP_SPIRAM) != pdPASS) {
+    s_match_task = NULL;
     s_match_busy = false;
     klog("P4", "wiggle %s: no task to measure on, playing as calibrated", id);
     return false;
@@ -6246,7 +6779,7 @@ static bool match_start(const char *id, bool has_prior, const pure_cam_offset_t 
 static void wiggle_begin_frames(const pure_cam_offset_t *off) {
   uint32_t gen = 0;
   s_wig_wait = false;
-  if (gallery_frames_begin(s_photo_id, s_wig_fw, s_wig_fh, K_SURFACE, off, &gen) == ESP_OK) {
+  if (gallery_frames_begin(s_photo_id, s_wig_fw, s_wig_fh, K_GROUND, off, &gen) == ESP_OK) {
     s_wig_gen = gen;
   }
 }
@@ -6260,9 +6793,17 @@ static void wiggle_begin_frames(const pure_cam_offset_t *off) {
  */
 static void wiggle_match_poll(void) {
   if (s_match_result != 0) {
+    if (s_match_task != NULL) {
+      if (eTaskGetState(s_match_task) != eSuspended) return;
+      vTaskDeleteWithCaps(s_match_task);
+      s_match_task = NULL;
+    }
     s_match_result = 0;
     s_match_busy = false;
-    if (strcmp(s_match_id, s_photo_id) == 0) {
+    /* This photograph's, and measured on the pin as it is now: a result from
+     * before a tap is the old pivot and is dropped, and the next pass starts
+     * the measurement again round the pin. */
+    if (strcmp(s_match_id, s_photo_id) == 0 && s_match_gen == s_wig_pin_gen) {
       int decoded = 0;
       for (int i = 0; i < PURE_WIGGLE_FRAMES_MAX; i++) {
         if (s_match_decoded & (1u << i)) decoded++;
@@ -6286,7 +6827,8 @@ static void wiggle_match_poll(void) {
           s_match_off[i].y -= my;
         }
         klog_tel("P4", "wiggle %s measured %d/%d on %s: %+.0f,%+.0f %+.0f,%+.0f %+.0f,%+.0f %+.0f,%+.0f",
-                 s_photo_id, s_match_n, decoded, s_match_pinned ? "a face" : "the centre",
+                 s_photo_id, s_match_n, decoded,
+                 s_match_has_win ? "the pin" : s_match_pinned ? "a face" : "the centre",
                  s_match_off[0].x, s_match_off[0].y, s_match_off[1].x, s_match_off[1].y,
                  s_match_off[2].x, s_match_off[2].y, s_match_off[3].x, s_match_off[3].y);
         wiggle_begin_frames(s_match_off);
@@ -6517,6 +7059,90 @@ static void photo_send_to_roll(void) {
   }
 }
 
+/*
+ * Pin the wigglegram where the finger landed (0.4.73).
+ *
+ * The tap is the pivot: fractions of the picture well, which shows the
+ * aiming lens's frame at PH_W x PH_H, so the window the measurement takes
+ * is round what was under the finger. The swing stops, the frames are
+ * measured again on that window, and come back pinned there - about three
+ * seconds, the wait of an open. The pin goes into the capture's META.JSON
+ * so the next open, and Studio, pin the same point. A second tap on the
+ * pin takes it out, and the face or the centre is the pivot again. A tap
+ * on the far wall pins the wall: the subject swings instead, which is the
+ * other wigglegram the reference reel makes.
+ *
+ * The write takes the card like the favourite does, and a photograph with
+ * no META.JSON (NOT_FOUND) is pinned for this open only: the swing is the
+ * point, the record is a courtesy.
+ */
+/*
+ * Where the aiming lens's frame is in the well: the still while one shows,
+ * the aiming lens's own frame of the swing otherwise. The still is fitted
+ * and centred, the swing's frames are a crop of theirs, so neither is the
+ * well corner to corner and the pin has to go through this both ways. False
+ * where no loader recorded a view (the Twin, whose frames fill the well):
+ * the well is the frame there.
+ */
+static bool ph_view(thumb_view_t *v) {
+  const uint16_t *shown = photo_pixels();
+  if (shown == NULL) return false;
+  if (shown != s_photo) {
+    const int rc = match_ref();
+    const uint16_t *r = (s_wig_have & (1u << rc)) ? gallery_frame_pixels(rc) : NULL;
+    if (r != NULL) shown = r;
+  }
+  return thumb_view_of(shown, v) && v->ow > 0 && v->oh > 0 && v->sw > 0 && v->sh > 0 &&
+         v->src_w > 0 && v->src_h > 0;
+}
+
+static void photo_pin(int lx, int ly) {
+  if (s_photo_id[0] == '\0' || strcmp(s_photo_mode, "wiggle") != 0 || s_photo_frames < 2) return;
+  float fx = (float)(lx - ph_well_x()) / (float)PH_W, fy = (float)(ly - PH_TOP) / (float)PH_H;
+  thumb_view_t pv;
+  if (ph_view(&pv)) {
+    const int tx = lx - ph_well_x() - pv.ox, ty = ly - PH_TOP - pv.oy;
+    /* The well's own ground beside a fitted picture is not the picture. */
+    if (tx < 0 || ty < 0 || tx >= pv.ow || ty >= pv.oh) return;
+    fx = ((float)pv.sx + (float)tx * (float)pv.sw / (float)pv.ow) / (float)pv.src_w;
+    fy = ((float)pv.sy + (float)ty * (float)pv.sh / (float)pv.oh) / (float)pv.src_h;
+  }
+  if (fx < 0.0f) fx = 0.0f;
+  if (fx > 1.0f) fx = 1.0f;
+  if (fy < 0.0f) fy = 0.0f;
+  if (fy > 1.0f) fy = 1.0f;
+  const bool remove = s_wig_pin && fabsf(fx - s_wig_pin_x) < PH_PIN_NEAR &&
+                      fabsf(fy - s_wig_pin_y) < PH_PIN_NEAR;
+  if (!ui_card_take(2000)) {
+    toast("Card busy. Try again");
+    audio_warning();
+    return;
+  }
+  const double pivot[2] = {fx, fy};
+  const esp_err_t err = media_pivot_set(s_photo_id, remove ? NULL : pivot);
+  storage_release(STORAGE_USER_UI);
+  if (err != ESP_OK && err != ESP_ERR_NOT_FOUND) {
+    toast("Could not save the change");
+    audio_warning();
+    return;
+  }
+  s_wig_pin = !remove;
+  s_wig_pin_x = fx;
+  s_wig_pin_y = fy;
+  s_wig_pin_gen++;
+  s_wig_pin_shown_us = esp_timer_get_time() + PH_PIN_SHOW_US;
+  klog("P4", "wiggle %s %s %.2f,%.2f%s", s_photo_id, remove ? "pin removed at" : "pinned at", fx, fy,
+       err == ESP_ERR_NOT_FOUND ? " (no META.JSON: this open only)" : "");
+  /* The swing stops and the frames are measured again, round the pin. The
+   * frame size and the prior are the open's; only the window changes. */
+  wiggle_stop();
+  s_wig_wait = true;
+  /* So the slot behind this screen carries the pin when the photograph is
+   * opened again from the same page. A card rescan on the gallery task. */
+  if (err == ESP_OK) gallery_refresh();
+  toast(remove ? "Pin removed" : "Pinned here");
+}
+
 static void photo_toggle_favourite(void) {
   if (s_photo_id[0] == '\0') return;
   if (!ui_card_take(2000)) {
@@ -6702,7 +7328,7 @@ static void draw_photo(void) {
       if (fp != NULL) {
         blit_rows(fp, qw, qx, qy, qw, qh);
       } else {
-        fill(qx, qy, qw, qh, K_SURFACE);
+        fill(qx, qy, qw, qh, K_GROUND);
         fm_cell_t gst[4];
         for (int k = 0; k < 4; k++) gst[k] = (s_wig_have & (1u << k)) ? FM_ON : FM_OFF;
         /* Red when the lens was asked; an outline when it was never asked. */
@@ -6724,13 +7350,36 @@ static void draw_photo(void) {
   } else if (src != NULL) {
     blit_rows(src, PH_W, px, py, PH_W, PH_H);
   } else {
-    fill(px, py, PH_W, PH_H, K_SURFACE);
+    fill(px, py, PH_W, PH_H, K_GROUND);
     text_mid(K_TYPE_LABEL, px + PH_W / 2, py + PH_H / 2 - 12, "NO IMAGE", K_INK_QUIET);
   }
   /* The picture in a well, in the dark chrome's own tones. It was a 1 px
    * keyline, which is the one thing this grammar has no word for: a frame is
    * either raised or sunken, and a photograph is set into the body. */
   outline(px - 1, py - 1, PH_W + 2, PH_H + 2, K_RULE);
+
+  /* The pin, while the frames are measured round it and for a moment after:
+   * an open square on the point, ink over ground, so the finger sees what it
+   * chose. Not left on the picture - the pinned swing is the thing to look
+   * at, and the pin is the one thing in it that does not move. */
+  if (s_wig_pin && src != NULL && (s_wig_wait || esp_timer_get_time() < s_wig_pin_shown_us)) {
+    int cx = px + (int)(s_wig_pin_x * (float)PH_W), cy = py + (int)(s_wig_pin_y * (float)PH_H);
+    thumb_view_t pv;
+    if (ph_view(&pv)) {
+      cx = px + pv.ox +
+           (int)((s_wig_pin_x * (float)pv.src_w - (float)pv.sx) * (float)pv.ow / (float)pv.sw);
+      cy = py + pv.oy +
+           (int)((s_wig_pin_y * (float)pv.src_h - (float)pv.sy) * (float)pv.oh / (float)pv.sh);
+    }
+    /* A pin the swing's crop left outside the well is drawn at its edge. */
+    if (cx < px + PH_PIN_R + 1) cx = px + PH_PIN_R + 1;
+    if (cx > px + PH_W - PH_PIN_R - 1) cx = px + PH_W - PH_PIN_R - 1;
+    if (cy < py + PH_PIN_R + 1) cy = py + PH_PIN_R + 1;
+    if (cy > py + PH_H - PH_PIN_R - 1) cy = py + PH_H - PH_PIN_R - 1;
+    outline(cx - PH_PIN_R - 1, cy - PH_PIN_R - 1, 2 * PH_PIN_R + 2, 2 * PH_PIN_R + 2, K_GROUND);
+    outline(cx - PH_PIN_R, cy - PH_PIN_R, 2 * PH_PIN_R, 2 * PH_PIN_R, K_INK);
+    outline(cx - PH_PIN_R + 1, cy - PH_PIN_R + 1, 2 * PH_PIN_R - 2, 2 * PH_PIN_R - 2, K_GROUND);
+  }
 
   /* Back: the system button, at the header's own origin. This screen drew a
    * bare chevron and the word BACK straight on the ground, the viewfinder
@@ -7149,7 +7798,8 @@ static void draw_roll(void) {
     /* The QR on its own rounded card, with what it is for under it: the
      * guests see this half from across a table, the owner reads the other.
      * The quiet zone is inside draw_qr_centred's box; the card is outside it. */
-    round_rect(RL_M, RL_TOP, RL_QR_COL_W, UI_H - RL_TOP - PAGE_M, UI_R, K_ROW);
+    fill(RL_M, RL_TOP, RL_QR_COL_W, UI_H - RL_TOP - PAGE_M, K_GROUND);
+    frame(RL_M, RL_TOP, RL_QR_COL_W, UI_H - RL_TOP - PAGE_M, 2, K_INK);
     const int side = draw_qr_centred(&s_qr, RL_QR_CX, RL_TOP + 12, RL_QR_BOX - 40);
     if (side > 0) {
       const char *addr = roll.guest_url;
@@ -7160,7 +7810,7 @@ static void draw_roll(void) {
         /* The quiet voice measured on the card it sits on, not a fixed grey:
          * K_INK_QUIET on the old row was 4.41:1 (#176). */
         text_mid(K_TYPE_BODY, RL_QR_CX, RL_TOP + 12 + side + 10 + K_TYPE_CAPTION->line_h + 2, addr,
-                 dim_ink(K_INK, K_ROW));
+                 dim_ink(K_INK, K_GROUND));
       }
     }
   } else {
@@ -8291,7 +8941,8 @@ static void draw_storage(void) {
   const int bx = PAGE_M, bw = UI_W - 2 * PAGE_M, bh = ST_GAUGE_H;
   const uint64_t total_b = sd.capacity_bytes;
   const uint64_t used = total_b > sd.free_bytes ? total_b - sd.free_bytes : 0;
-  round_rect(bx, by, bw, bh, R_PILL(bh), K_RULE);
+  fill(bx, by, bw, bh, K_GROUND);
+  frame(bx, by, bw, bh, 2, K_INK);
   if (total_b > 0) {
     /* 64-bit before the divide: a 32 GB card times bw overflows 32 bits. */
     int fw = (int)((used * (uint64_t)(bw - 6)) / total_b);
@@ -8721,7 +9372,7 @@ static bool dlg_count(int *n) {
 #define DLG_W 460
 /* Centred, like every other device's confirm. It sat on the hand's side for
  * a while and read as a panel that had slid in, not a question. */
-static int dlg_x(void) { return (UI_W - DLG_W) / 2; }
+static int dlg_x(void) { return (UI_W - DLG_W) / 2 - 3 * GRID; }
 #define DLG_PAD (3 * GRID)
 #define DLG_ROW_H (ROW_H - ROW_GAP)
 #define DLG_ROW_GAP 8
@@ -8769,7 +9420,9 @@ static void draw_dialog(void) {
   const int y0 = DLG_Y(sub);
 
   const int dx = dlg_x();
-  round_rect(dx, y0, DLG_W, DLG_H(sub), UI_R, K_SURFACE);
+  fill(dx + 12, y0 + 12, DLG_W, DLG_H(sub), K_ACCENT_MARK);
+  fill(dx, y0, DLG_W, DLG_H(sub), K_GROUND);
+  frame(dx, y0, DLG_W, DLG_H(sub), 2, K_INK);
 
   /* The title in the technical caps every screen titles things in, coloured
    * by what is about to happen; then the question, then the one line that
@@ -8883,9 +9536,10 @@ static void draw_strip(const fm_cell_t *st, const char *line, uint16_t accent, i
     w = PH_W - 2 * GRID;
     y = PH_STRIP_Y;
   }
-  round_rect(x, y, w, h, UI_R, K_SURFACE);
-  round_rect(x, y, 6 + UI_R, h, UI_R, accent);
-  fill(x + 6, y, UI_R, h, K_SURFACE);
+  /* #280: the page with an ink frame; the accent is a bar down its edge. */
+  fill(x, y, w, h, K_GROUND);
+  frame(x, y, w, h, 2, K_INK);
+  fill(x, y, 6, h, accent);
 
   const int cell = 12;
   const int mx = x + 18;
@@ -9147,10 +9801,10 @@ static bool update_line(char *out, size_t cap) {
  */
 static uint16_t land_ink(int64_t t_us) {
   const int64_t t_ms = t_us / 1000;
-  if (t_ms < MOTION_LAND_HOLD_MS) return K_ACCENT;
+  if (t_ms < MOTION_LAND_HOLD_MS) return K_ACCENT_MARK;
   if (t_ms >= MOTION_LAND_MS) return K_INK;
   const float k = ease_ui((float)(t_ms - MOTION_LAND_HOLD_MS) / (float)MOTION_LAND_BACK_MS);
-  return mix(K_ACCENT, K_INK, (int)(k * 255.0f + 0.5f));
+  return mix(K_ACCENT_MARK, K_INK, (int)(k * 255.0f + 0.5f));
 }
 
 /*
@@ -9188,7 +9842,7 @@ static int close_gap(int32_t t_ms) {
 static void land_start(void) {
   s_shot_seen_us = esp_timer_get_time();
   s_land_us = 0;
-  s_land_ink = K_ACCENT;
+  s_land_ink = K_ACCENT_MARK;
   s_strip_gap = FM_GAP;
 }
 
@@ -9360,8 +10014,9 @@ static void toast_rect(int *ox, int *oy, int *ow, int *oh) {
   if (s_screen == SCR_SHOOT) y = SH_BAR_Y - h - 10;
   int x = (UI_W - w) / 2;
   if (s_screen == SCR_MENU) {
-    y = MZ_M + MZ_CARD_H / 2 + 50;
-    x = mz_card_x() + (MZ_CARD_W - w) / 2;
+    /* Over the plate's status line: on the menu it is that line's message. */
+    y = 3;
+    x = MZ_PAD - 8;
   }
   if (s_screen == SCR_PHOTO) {
     x = ph_well_x() + (PH_W - w) / 2;
@@ -9392,9 +10047,9 @@ static void draw_toast(void) {
    */
   int x, y, w, h;
   toast_rect(&x, &y, &w, &h);
-  round_rect(x, y, w, h, UI_R, K_TOAST);
-  round_outline(x, y, w, h, UI_R, K_EDGE);
-  text_mid(K_TYPE_CAPTION, x + w / 2, y + (h - K_TYPE_CAPTION->line_h) / 2, s_toast, K_INK);
+  /* #280: the inverted chip, square. */
+  fill(x, y, w, h, K_ON);
+  text_mid(K_TYPE_CAPTION, x + w / 2, y + (h - K_TYPE_CAPTION->line_h) / 2, s_toast, K_ON_INK);
 }
 
 
@@ -9442,7 +10097,7 @@ static void calib_task(void *arg) {
   const int ref = (v[3] >= '1' && v[3] <= '4') ? v[3] - '1' : 1;
   int n = 0;
   if (storage_acquire(STORAGE_USER_UI, 5000)) {
-    n = calib_measure(s_calib_dir, ref, NULL, NULL, s_calib_off, NULL, NULL);
+    n = calib_measure(s_calib_dir, ref, NULL, NULL, NULL, s_calib_off, NULL, NULL);
     storage_release(STORAGE_USER_UI);
   }
   s_calib_result = n > 0 ? n : -1;
@@ -9747,6 +10402,28 @@ static void draw_stash_copy(void) { blit_rows(gfx_stash_px(), UI_W, 0, 0, UI_W, 
  * rest, the card's face, its words in K_ACCENT_INK and the cells where
  * menu_words() puts the four-mark. host_preview checks it on both hands.
  */
+/* The mark through a view: draw_placed() clips it to one quarter. */
+static uint16_t s_st_mark_ink;
+static void draw_start_mark(void) { odd_mark(0, s_st_mark_ink); }
+
+/*
+ * #280, the third start. Nothing fades and nothing travels: every change is a
+ * cut on its own frame.
+ *
+ * The wait. The whole glass is the launch shade with the ODD JOBS mark on its
+ * centre in the shade's ink. The glass is four quarters, one a lens, CAM1 top
+ * left, each with its number in its outer corner. A quarter cuts to the page
+ * when its lens answers, and the mark is cut where the quarters meet: the
+ * shade's ink over a quarter still waiting, K_INK over one that is in. A
+ * lens silent at MOTION_START_WAIT_MS cuts its quarter to K_FAULT. So the
+ * four-mark is the size of the glass, and a lens is told by its place, its
+ * number and its cut, not by a colour alone.
+ *
+ * The build. The numbers go. The plate drops from the top edge in four steps
+ * of a quarter of its height, the mark goes as the first row lands, the rows
+ * land one a step from the top, the plate's four-mark lands with its last
+ * step and its words last.
+ */
 static void render_start(void *ctx) {
   const int32_t ms = *(const int32_t *)ctx;
   const float b = s_anim.st_exit < 0 ? -1.0f
@@ -9757,104 +10434,61 @@ static void render_start(void *ctx) {
   int cx, cy, cw, ch;
   menu_rect(0, &cx, &cy, &cw, &ch);
 
-  /* The five rows, each from the panel's right edge, staggered: half the
-   * span to travel, the starts spread over the other half. */
-  if (b > (float)MOTION_START_ROWS_FROM_MS) {
-    float t = (b - (float)MOTION_START_ROWS_FROM_MS) / (float)MOTION_START_ROWS_MS;
-    if (t > 1.0f) t = 1.0f;
-    const float travel = 0.5f, step = (1.0f - travel) / 4.0f;
-    for (int i = 1; i < 6; i++) {
-      float local = (t - step * (float)(i - 1)) / travel;
-      if (local <= 0.0f) continue;
-      if (local > 1.0f) local = 1.0f;
-      int x, y, w, h;
-      menu_rect(i, &x, &y, &w, &h);
-      int o = (int)((1.0f - ease_ui(local)) * (float)(UI_W - x));
-      if (o < 0) o = 0;
-      if (o >= w) continue;
-      draw_placed(draw_menu, o, 0, x + o, y, w - o, h);
+  if (b < 0.0f) {
+    const int qw = UI_W / 2, qh = UI_H / 2;
+    const bool numbered = ms >= MOTION_START_SLOTS_FROM_MS;
+    const bool waited = ms >= MOTION_START_WAIT_MS;
+    for (int k = 0; k < 4; k++) {
+      const int qx = (k % 2) * qw, qy = (k / 2) * qh;
+      const bool in = start_cell_k(k, ms) > 0.0f;
+      const bool lost = !in && waited && ((s_anim.st_missing >> k) & 1u);
+      const uint16_t face = in ? K_GROUND : lost ? K_FAULT : K_ACCENT;
+      const uint16_t ink = in ? K_INK : lost ? K_GROUND : K_ACCENT_INK;
+      fill(qx, qy, qw, qh, face);
+      if (numbered) {
+        char n[4];
+        snprintf(n, sizeof n, "%02d", k + 1);
+        const int nw = ST_NUM_SC * text_w(K_TYPE_TITLE, n), nh = ST_NUM_SC * K_TYPE_TITLE->line_h;
+        text_big(K_TYPE_TITLE, k % 2 ? UI_W - MZ_PAD - nw : MZ_PAD, k / 2 ? UI_H - PAGE_M - nh : PAGE_M, n,
+                 ink, ST_NUM_SC);
+      }
+      s_st_mark_ink = ink;
+      draw_placed(draw_start_mark, 0, 0, qx, qy, qw, qh);
     }
+    return;
   }
 
-  /* The mark: up out of the ground, and away again, lifting, as the build
-   * starts. */
-  float mk = span01((float)ms, 0.0f, (float)MOTION_START_MARK_IN_MS);
-  int rise = 0;
-  if (b >= 0.0f) {
-    const float r = span01(b, 0.0f, (float)MOTION_START_RECEDE_MS);
-    mk *= 1.0f - r;
-    rise = lerpi(0, MOTION_START_RISE_PX, r);
-  }
-  const int mk8 = (int)(mk * 255.0f + 0.5f);
-  if (mk8 > 0) odd_mark(-rise, fade_in(K_INK, mk8));
+  /* The plate: a quarter of its height a step, from the top edge. */
+  const int step = MOTION_START_TRAVEL_MS / 6;
+  int n = b < (float)MOTION_START_TRAVEL_FROM_MS ? 0 : 1 + (int)((b - (float)MOTION_START_TRAVEL_FROM_MS) / (float)step);
+  if (n > 4) n = 4;
+  if (n > 0) fill(cx, cy, cw, n < 4 ? ch * n / 4 : ch, K_ACCENT);
+  if (b < (float)MOTION_START_ROWS_FROM_MS + (float)(MOTION_START_ROWS_MS / 6)) odd_mark(0, K_INK);
 
-  /* Where the four are under the mark, and where the card's four-mark is. */
-  const int g0 = 2 * ST_CELL0 + ST_GAP0;
-  const int gx0 = UI_W / 2 - g0 / 2, gy0 = ST_MARK_Y + ST_MARK_H + ST_MARK_GAP;
-  int gx1, gy1;
-  card_mark_at(cx, cy, cw, &gx1, &gy1);
-
-  /* The colour event, in two halves so the cells always stand out from what
-   * is under them. First their box turns from the ground to the shade and
-   * grows a gap's width out past the grid, while the cells stay cream: cream
-   * on a pink frame. Then, on full pink, the cells turn to the card's ink.
-   * The two never run at once, so cells and gaps never meet in one mauve.
-   * Then the box travels out to the card and the cells to its four-mark. */
-  const float gk = b >= 0.0f ? span01(b, 0.0f, (float)MOTION_START_INK_MS * 0.5f) : 0.0f;
-  const float ck = b >= 0.0f ? span01(b, (float)MOTION_START_INK_MS * 0.5f, (float)MOTION_START_INK_MS) : 0.0f;
-  const int gk8 = (int)(gk * 255.0f + 0.5f), ck8 = (int)(ck * 255.0f + 0.5f);
-  const float tv = b >= 0.0f ? span01(b, (float)MOTION_START_TRAVEL_FROM_MS,
-                                       (float)(MOTION_START_TRAVEL_FROM_MS + MOTION_START_TRAVEL_MS))
-                             : 0.0f;
-  const uint16_t gnd = mix_even(K_GROUND, K_ACCENT, gk8);
-  if (gk8 > 0) {
-    /* The frame is whole before the travel starts (ui_motion.h), so the
-     * travel always leaves from the padded box. */
-    const int pad = lerpi(0, ST_GAP0, gk);
-    const int fx = lerpi(gx0 - pad, cx, tv), fy = lerpi(gy0 - pad, cy, tv);
-    const int fw = lerpi(g0 + 2 * pad, cw, tv), fh = lerpi(g0 + 2 * pad, ch, tv);
-    int r = UI_R;
-    if (r > fw / 2) r = fw / 2;
-    if (r > fh / 2) r = fh / 2;
-    round_rect(fx, fy, fw, fh, r, gnd);
+  /* The rows, one a step, each whole on the frame it lands. */
+  for (int i = 1; i < 6; i++) {
+    if (b < (float)MOTION_START_ROWS_FROM_MS + (float)(i * (MOTION_START_ROWS_MS / 6))) continue;
+    int x, y, w, h;
+    menu_rect(i, &x, &y, &w, &h);
+    draw_placed(draw_menu, 0, 0, x, y, w, h);
   }
-  const float wk = b >= 0.0f ? span01(b, (float)MOTION_START_WORDS_FROM_MS,
-                                       (float)(MOTION_START_WORDS_FROM_MS + MOTION_START_WORDS_MS))
-                             : 0.0f;
-  if (wk > 0.0f) {
-    menu_words(0, cx, cy, cw, ch, mix_even(K_ACCENT, K_ACCENT_INK, (int)(wk * 255.0f + 0.5f)), true, false);
-  }
+  if (n < 4) return;
 
-  /* The four, CAM1 top left. A filled cell is a camera that answered; an
-   * outline in K_INK_QUIET one not yet heard; an outline in K_INK one given
-   * up on at MOTION_START_WAIT_MS. Outlines land as the card's 3 px outline
-   * cells, filled cells as its filled ones. */
-  const int cell = lerpi(ST_CELL0, MZ_MARK_CELL, tv), gap = lerpi(ST_GAP0, MZ_MARK_GAP, tv);
-  const int gx = lerpi(gx0, gx1, tv), gy = lerpi(gy0, gy1, tv);
-  const int kl = lerpi(ST_KEY0, MZ_MARK_KEY, tv);
-  const uint16_t ink = mix_even(K_INK, K_ACCENT_INK, ck8);
-  const uint16_t quiet = mix_even(K_INK_QUIET, K_ACCENT_INK, ck8);
-  const float slots = span01((float)ms, (float)MOTION_START_SLOTS_FROM_MS,
-                             (float)(MOTION_START_SLOTS_FROM_MS + MOTION_START_SLOTS_IN_MS));
-  const int slots8 = (int)(slots * 255.0f + 0.5f);
-  const float lost_k = span01((float)ms, (float)MOTION_START_WAIT_MS,
-                              (float)(MOTION_START_WAIT_MS + MOTION_START_MISSING_MS));
+  /* The plate's four-mark, as menu_words() puts it: a lens that answered is
+   * a filled cell, one that did not an outline. A lens heard during the
+   * build fills over what is left of it (start_cell_k()). */
+  int gx, gy;
+  card_mark_at(cx, cy, cw, &gx, &gy);
   for (int k = 0; k < 4; k++) {
-    const float fk = start_cell_k(k, ms);
-    if (fk <= 0.0f && slots8 <= 0) continue;
-    const int x = gx + (k % 2) * (cell + gap), y = gy + (k / 2) * (cell + gap);
-    const float lost = (s_anim.st_missing >> k) & 1u ? lost_k : 0.0f;
-    const float edge = fk > lost ? fk : lost;
-    /* On the ground, up through the greys; on the card's box, straight. */
-    const int fk8 = (int)(fk * 255.0f + 0.5f);
-    if (fk8 > 0) fill(x, y, cell, cell, gk8 == 0 ? fade_in(ink, fk8) : mix_even(gnd, ink, fk8));
-    const uint16_t edge_ink = mix_even(quiet, ink, (int)(edge * 255.0f + 0.5f));
-    const uint16_t line = gk8 == 0 ? fade_in(edge_ink, slots8) : mix_even(gnd, edge_ink, slots8);
-    fill(x, y, cell, kl, line);
-    fill(x, y + cell - kl, cell, kl, line);
-    fill(x, y + kl, kl, cell - 2 * kl, line);
-    fill(x + cell - kl, y + kl, kl, cell - 2 * kl, line);
+    const int x = gx + (k % 2) * (MZ_MARK_CELL + MZ_MARK_GAP), y = gy + (k / 2) * (MZ_MARK_CELL + MZ_MARK_GAP);
+    const int fk8 = (int)(start_cell_k(k, ms) * 255.0f + 0.5f);
+    if (fk8 > 0) fill(x, y, MZ_MARK_CELL, MZ_MARK_CELL, mix_even(K_ACCENT, K_ACCENT_INK, fk8));
+    fill(x, y, MZ_MARK_CELL, MZ_MARK_KEY, K_ACCENT_INK);
+    fill(x, y + MZ_MARK_CELL - MZ_MARK_KEY, MZ_MARK_CELL, MZ_MARK_KEY, K_ACCENT_INK);
+    fill(x, y + MZ_MARK_KEY, MZ_MARK_KEY, MZ_MARK_CELL - 2 * MZ_MARK_KEY, K_ACCENT_INK);
+    fill(x + MZ_MARK_CELL - MZ_MARK_KEY, y + MZ_MARK_KEY, MZ_MARK_KEY, MZ_MARK_CELL - 2 * MZ_MARK_KEY, K_ACCENT_INK);
   }
+  if (b >= (float)MOTION_START_WORDS_FROM_MS) menu_words(0, cx, cy, cw, ch, K_ACCENT_INK, true, false);
 }
 
 /*
@@ -9920,37 +10554,17 @@ static void open_frame(int row, float t) {
     int r1x, r1y, r1w, r1h, r5x, r5y, r5w, r5h;
     menu_rect(1, &r1x, &r1y, &r1w, &r1h);
     menu_rect(5, &r5x, &r5y, &r5w, &r5h);
-    const int rows_h = (r5y + r5h) - r1y;
-    /* Each column leaves toward the edge it is nearer, and it is GONE by the
-     * time the growing card reaches where it stood. On one clock the two
-     * edges moved at the same rate and the card looked pushed off the panel
-     * by the screen behind it, edge to edge for the whole move - two cards
-     * racing. The other column takes the first half of the move to leave
-     * (and the second half to come back), so the screen unfolds into room
-     * that is already empty. By hand it is the card's curve on that half:
-     * out in the first half of an open's time, back in the last half of a
-     * back move's. */
-    const int rows_dir = r1x < cx0 ? -1 : 1;
-    const int card_dir = -rows_dir;
-    const float ce = s_anim.by_hand ? move_ease(t < 0.5f ? 2.0f * t : 1.0f) : ease_ui(span01(t, 0.0f, 0.5f));
-    const int rows_travel = (int)(ce * (float)(r1w + MZ_M));
-    const int card_travel = (int)(ce * (float)(cw0 + MZ_M));
-
-    if (row == 0) {
-      const int sx = rows_dir * rows_travel;
-      draw_placed(draw_menu, sx, 0, r1x + sx, r1y, r1w, rows_h);
-    } else {
-      const int sx = card_dir * card_travel;
-      draw_placed(draw_menu, sx, 0, cx0 + sx, cy0, cw0, ch0);
-      const int travel = (int)(e * (float)UI_H);
-      /* Everything above the touched row, carried up. */
-      const int top_h = ry - r1y;
-      if (top_h > 0) draw_placed(draw_menu, 0, -travel, r1x, r1y - travel, r1w, top_h);
-      /* Everything below it, carried down. */
-      const int bot_y = ry + rh;
-      const int bot_h = (r5y + r5h) - bot_y;
-      if (bot_h > 0) draw_placed(draw_menu, 0, travel, r1x, bot_y + travel, r1w, bot_h);
-    }
+    (void)cx0; (void)cw0; (void)r1x; (void)r1w; (void)r1h; (void)r5x; (void)r5w;
+    /* #280: one column, so one kind of parting. Everything above the touched
+     * item lifts off the top and everything below it drops off the foot, the
+     * plate with the rows above. Opening the plate, the five rows drop. */
+    const int travel = (int)(e * (float)UI_H);
+    const int top_h = ry - cy0;
+    if (top_h > 0) draw_placed(draw_menu, 0, -travel, 0, cy0 - travel, UI_W, top_h);
+    const int bot_y = ry + rh;
+    const int bot_h = (r5y + r5h) - bot_y;
+    if (bot_h > 0) draw_placed(draw_menu, 0, travel, 0, bot_y + travel, UI_W, bot_h);
+    (void)ch0; (void)r1y;
   }
 
   /* The screen, drawn into the card and hung from its top edge: its row 0 at
@@ -10243,8 +10857,8 @@ static int hit_test(int x, int y) {
        * every part of that looks pressable because it is, and the picture
        * under it is the one part of the finder nobody frames with. */
       if (hit_hand_button(x, y, sh_back_x(), SH_BACK_Y, SH_BACK_W, SH_BACK_H)) return SH_IT_BACK;
-      /* The soft shutter, with its slop out to the hand's edge (temporary). */
-      if (soft_shutter_on() && hit_hand_button(x, y, sh_shoot_x(), SH_SHOOT_Y, SH_SHOOT_W, SH_SHOOT_H)) return SH_IT_SHOOT;
+      /* The view button, at the far top corner. */
+      if (in(x, y, sh_view_x(), SH_VIEW_Y, SH_VIEW_W, SH_VIEW_H)) return SH_IT_VIEW;
       /* The decisions group on the bar, as one control. Its extent was set
        * by the draw. */
       if (y >= UI_H - SH_LOOK_HIT_H && x >= s_sh_set_x0 && x < s_sh_set_x1) return SH_IT_LOOK;
@@ -10534,12 +11148,6 @@ static void activate(int item) {
 
     case SCR_SHOOT:
       if (item == SH_IT_BACK) { go_back(); return; }
-      if (item == SH_IT_SHOOT) {
-        /* The key's own path: the timer, the queue, the refusals and their
-         * sounds, all as a press on the switch would have them. */
-        fire_shutter();
-        break;
-      }
       if (item == SH_IT_LOOK) {
         s_look_from_shoot = true;
         go(SCR_LOOK, MOTION_OPEN_MS);
@@ -10551,6 +11159,14 @@ static void activate(int item) {
          * said the way every other cancel is. */
         s_timer_on = !s_timer_on;
         if (!s_timer_on) timer_cancel("Timer cancelled");
+        break;
+      }
+      if (item == SH_IT_VIEW) {
+        /* The next view, and no toast: the button's own words change. The
+         * last measurement is dropped so a stale box is not drawn on a view
+         * that has not measured yet. */
+        cfg_set_str("shoot.finder", FINDER_WORDS[(finder_view() + 1) % 3]);
+        s_fm.valid = false;
         break;
       }
       if (item >= SH_IT_PANE0 && item < SH_IT_PANE0 + 4) {
@@ -10889,6 +11505,33 @@ static void on_button(button_id_t id, bool long_press) {
  * a shot, while its clock runs, it captures and the finder slides back in.
  *
  * Called only from ui_task, via the queue above, through handle_button(). */
+/* #282: the shutter held SHUTTER_OFF_MS sleeps the body. Armed on a down
+ * edge that did not take a photograph; a press on the finder has spent itself
+ * on one, and a hold after it is somebody holding the camera still. */
+#define SHUTTER_OFF_MS 2000
+static bool s_off_armed;
+static int64_t s_off_down_us;
+static volatile bool s_off_host; /* UI_KEY shutter long, from the bench */
+
+static void shutter_off_check(void) {
+  if (!s_off_armed) {
+    s_off_host = false;
+    return;
+  }
+  const bool held = button_held(BTN_SHUTTER);
+  if (!held && !s_off_host) {
+    /* Let go, unless the down edge is still inside the debounce of a real
+     * key: a host press has no key under it at all. */
+    if (esp_timer_get_time() - s_off_down_us > 100000) s_off_armed = false;
+    return;
+  }
+  if (s_off_host || esp_timer_get_time() - s_off_down_us >= (int64_t)SHUTTER_OFF_MS * 1000) {
+    s_off_armed = false;
+    s_off_host = false;
+    power_sleep_force();
+  }
+}
+
 static void key_acts(const btn_event_t *ev) {
   /* A long press does nothing. Every key acts on its down edge, so by the
    * time buttons.c reports the hold at 600 ms the press has been spent.
@@ -10896,6 +11539,10 @@ static void key_acts(const btn_event_t *ev) {
    * opened SHOOT and then armed it there, cleared a held report and then
    * armed it, or stepped the flash twice. */
   if (ev->long_press) return;
+  if (ev->id == BTN_SHUTTER) {
+    s_off_armed = s_screen != SCR_SHOOT && s_screen != SCR_PHOTO;
+    s_off_down_us = esp_timer_get_time();
+  }
   /* A physical key was used: from here on the focus ring is drawn. This is
    * the only place that flips it, matching the contract at s_focus_shown. */
   s_focus_shown = true;
@@ -11508,6 +12155,7 @@ bool ui_key_post(bool shutter, bool long_press) {
   if (long_press) {
     const btn_event_t hold = {.id = down.id, .long_press = true};
     (void)xQueueSend(s_btn_q, &hold, 0);
+    if (shutter) s_off_host = true;
   }
   klog("P4", "host key %s%s", shutter ? "SHUTTER" : "FN", long_press ? " held" : "");
   return true;
@@ -11701,6 +12349,7 @@ static uint32_t ui_pass(void) {
     /* Physical keys first: they were recorded on the buttons task and this
      * is the task that owns the canvas and the compositor. */
     drain_buttons();
+    shutter_off_check();
 
     /*
      * The conditions, on a slow schedule of their own.
@@ -12122,6 +12771,12 @@ static uint32_t ui_pass(void) {
          * whichever hand holds the camera: reading order does not mirror. */
         photo_step(-dir);
         ui_render(render_screen, NULL);
+      } else if (dir == 0 && s_screen == SCR_PHOTO && s_dialog == DLG_NONE &&
+                 (esp_timer_get_time() - s_down_us) / 1000 <= PURE_TAP_MAX_MS) {
+        /* A tap that stayed put is the pin (0.4.73). A finger that rested
+         * on the picture longer than a tap is a grip, and pins nothing. */
+        photo_pin(s_swipe.x0, s_swipe.y0);
+        ui_render(render_screen, NULL);
       }
       return 20;
     }
@@ -12172,6 +12827,7 @@ static uint32_t ui_pass(void) {
      * running behind a menu it would be four sensors and four UARTs burning
      * battery to fill a buffer nobody reads. */
     viewfinder_run(s_screen == SCR_SHOOT);
+    finder_measure_poll();
 
     const capture_stage_t cstage = capture_stage();
     if (cstage == CAPTURE_DONE) {

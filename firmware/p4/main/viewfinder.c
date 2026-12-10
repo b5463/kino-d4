@@ -11,6 +11,7 @@
 #include "taskmon.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/idf_additions.h" /* xTaskCreateWithCaps */
 #include "freertos/semphr.h"
 #include "node_link/node_link.h"
 #include "freertos/task.h"
@@ -62,6 +63,46 @@ static const char *TAG = "viewfinder";
 #define VF_QUALITY_LOW 45
 #define VF_QUALITY_NORMAL VF_QUALITY
 #define VF_QUALITY_HIGH 18
+/*
+ * The lens the one-view finder shows (viewfinder_focus): 640x480, which the
+ * node has always taken as a preview size. Quality 10 at 320x240 took the
+ * blocks away (4.6 KB, 18.8 fps on the body) and left a 320 px picture on
+ * an 800 px glass, which the owner called really bad, rightly.
+ *
+ * The quality follows the frame's size, because the node and this end both
+ * refuse a preview over NL_PREVIEW_MAX_BYTES (32 KB: it is taken for the
+ * photograph's stale frame), and a detailed scene at a fixed fine quality
+ * goes over. Sensor scale, lower is finer. Over VF_FOCUS_BIG the next
+ * frames are asked coarser, under VF_FOCUS_SMALL finer, one step at most
+ * every VF_FOCUS_STEP_MS: a quality write costs the node a frame.
+ *
+ * Measured on the body, a ceiling in room light, 3 Mbaud: 10.8 KB a frame,
+ * a period of 56 ms (18 fps): 9 ms for the node's frame, 38 on the link, 7
+ * decoding. It was 100 ms until the camera tasks came off the UI's core.
+ * The decode then moved to its own task and the link to 5 Mbaud, which left
+ * the sensor's clock as the limit: see VF_FOCUS_PLL.
+ */
+#define VF_RESOLUTION_HI "640x480"
+#define VF_QUALITY_FOCUS_START 16
+#define VF_QUALITY_FOCUS_MIN 8
+/* No coarser than the four panes' own quality. Asked to go on to 38, the
+ * node sent 8.15 KB frames whose header did not parse (62867x62967) and the
+ * view froze on the last good one; why is not known, so it is not asked. */
+#define VF_QUALITY_FOCUS_MAX VF_QUALITY
+/* The frame's size is its time on the link: 5 Mbaud moves a 9.8 KB frame
+ * in 21 ms, 3 Mbaud in 34. */
+#define VF_FOCUS_BIG 13000u
+#define VF_FOCUS_SMALL 9500u
+#define VF_FOCUS_STEP_MS 600
+/* The big frame is halved into the lens's tile this often, not every frame:
+ * in the one view only the measurement reads that tile, twice a second, and
+ * the halving is 300 000 pixels read out of PSRAM. */
+#define VF_HI_TILE_MS 250
+/* While one lens is shown, the other three rest this long after a frame.
+ * Nobody looks at them: the measurement reads one of them twice a second.
+ * It bought 5 ms of a 100 ms period on its own; it stays because three
+ * streams nobody watches are still three transfers a frame. */
+#define VF_UNFOCUS_REST_MS 150
 
 /*
  * A QVGA JPEG at this quality measures a few KB; this is generous headroom so
@@ -121,6 +162,94 @@ static volatile int64_t s_review_until_us;
 /* The sensor quality the four pump tasks ask for. Read from the config, not a
  * constant; see vf_read_quality(). */
 static volatile int s_quality = VF_QUALITY_NORMAL;
+static volatile int s_focus = -1;
+static uint16_t *s_tile_hi;         /* VF_HI_W x VF_HI_H, the focused lens's */
+static volatile int s_hi_cam = -1;  /* whose frame is in it */
+static volatile int64_t s_hi_us;
+static int64_t s_hi_tile_us;
+static volatile int s_focus_q = VF_QUALITY_FOCUS_START;
+static int64_t s_focus_step_us;
+/*
+ * The shown lens's decode, on its own task, so the next frame is on the
+ * link while this one is in the engine.
+ *
+ * One lens, one frame at a time: the pump reads frame N+1 into the buffer
+ * the decoder is not holding. Its own staging buffer and s_jpeg_alt take
+ * turns. s_alt_owner is who is writing or decoding s_jpeg_alt (cam + 1, 0
+ * for nobody): the focus can move while a frame is in flight, and two
+ * lenses must not both take the spare.
+ *
+ * A job counts in s_pumping from the hand-off to the end of the decode, so
+ * viewfinder_hold() waits for it as it waits for a transfer.
+ */
+typedef struct {
+  int cam;
+  uint8_t *jpeg;
+  size_t size;
+  uint32_t declared;
+  int64_t cap_us, xfer_us;
+} vf_job_t;
+static uint8_t *s_jpeg_alt;
+static atomic_int s_alt_owner;
+static uint8_t *volatile s_dec_buf; /* the buffer in the decoder, or NULL */
+static SemaphoreHandle_t s_dec_idle;
+static TaskHandle_t s_dec_task;
+static vf_job_t s_job;
+
+/*
+ * The shown lens's sensor clock, as the node's PLL multiplier
+ * (camsensor_set_preview_pll). With the decode on its own task the body
+ * stopped being the limit and the sensor was: 17.8 frames a second on the
+ * driver's clock. Measured on the D1 carrier at 5 Mbaud, 9.8 KB frames:
+ *
+ *    0  driver's clock, 32 MHz   56 ms   17.8 fps
+ *   20  40 MHz                   45 ms   22.3 fps
+ *   25  50 MHz                   36 ms   27.8 fps
+ *
+ * At 25 the link (21 ms) and the node (13 ms) just fit the sensor's 36 ms.
+ * Fifteen screens at 25 showed no damaged column, and across thirteen
+ * photographs the shown lens's exposure did not move with the clock. What
+ * it costs is the longest exposure a preview frame can have, 36 ms against
+ * 56: in a dim room the shown lens's preview is darker than its photograph.
+ * A node older than 0.4.73 ignores the field.
+ */
+#define VF_FOCUS_PLL 25
+
+void viewfinder_focus(int cam) { s_focus = (cam >= 0 && cam < 4) ? cam : -1; }
+
+const uint16_t *viewfinder_tile_hi(int cam) {
+  if (!s_ready || s_tile_hi == NULL || cam < 0 || cam != s_focus || cam != s_hi_cam) return NULL;
+  if (esp_timer_get_time() - s_hi_us > (int64_t)VF_STALE_MS * 1000) return NULL;
+  return s_tile_hi;
+}
+
+/* One step of the focused lens's quality, coarser (+) or finer (-). */
+static void focus_quality_step(int by) {
+  const int64_t now = esp_timer_get_time();
+  if (now - s_focus_step_us < (int64_t)VF_FOCUS_STEP_MS * 1000) return;
+  int q = s_focus_q + by;
+  if (q < VF_QUALITY_FOCUS_MIN) q = VF_QUALITY_FOCUS_MIN;
+  if (q > VF_QUALITY_FOCUS_MAX) q = VF_QUALITY_FOCUS_MAX;
+  if (q == s_focus_q) return;
+  s_focus_q = q;
+  s_focus_step_us = now;
+}
+
+/* The big frame halved into the lens's tile, each pixel the mean of four. */
+static void hi_to_tile(const uint16_t *hi, uint16_t *tile) {
+  for (int y = 0; y < VF_H; y++) {
+    const uint16_t *r0 = hi + (size_t)(2 * y) * VF_HI_W, *r1 = r0 + VF_HI_W;
+    uint16_t *dst = tile + (size_t)y * VF_W;
+    for (int x = 0; x < VF_W; x++) {
+      uint32_t sum = ((uint32_t)r0[2 * x] | ((uint32_t)r0[2 * x] << 16)) & 0x07E0F81Fu;
+      sum += ((uint32_t)r0[2 * x + 1] | ((uint32_t)r0[2 * x + 1] << 16)) & 0x07E0F81Fu;
+      sum += ((uint32_t)r1[2 * x] | ((uint32_t)r1[2 * x] << 16)) & 0x07E0F81Fu;
+      sum += ((uint32_t)r1[2 * x + 1] | ((uint32_t)r1[2 * x + 1] << 16)) & 0x07E0F81Fu;
+      sum = (sum >> 2) & 0x07E0F81Fu;
+      dst[x] = (uint16_t)(sum | (sum >> 16));
+    }
+  }
+}
 /* How many preview frames have written each camera's quality register.
  *
  * The finder passes s_quality in every NL_CMD_CAPTURE and the node's
@@ -337,6 +466,9 @@ static void vf_drop(int cam, vf_drop_t reason, uint32_t bytes) {
  * there is no streaming command, so a viewfinder is a capture loop run at a
  * frame size small enough to afford it.
  */
+static bool frame_decode(int cam, uint8_t *jpeg, size_t got_total, uint32_t declared,
+                         bool focus, int64_t cap_us, int64_t xfer_us);
+
 static bool pump_camera(int cam) {
   camlink_capture_result_t res;
   /* The capture request is the sensor actually taking a picture, and the first
@@ -349,8 +481,10 @@ static bool pump_camera(int cam) {
    * has still moved the register. Counting only successes would let exactly
    * that frame leave a preview quality standing that no capture re-sends. */
   atomic_fetch_add(&s_quality_writes[cam], 1u);
-  if (camlink_capture_ch(cam, VF_RESOLUTION, s_quality, VF_CAPTURE_TIMEOUT_MS, &res) !=
-      ESP_OK) {
+  const bool focus = cam == s_focus && s_tile_hi != NULL;
+  const int quality = focus ? s_focus_q : s_quality;
+  if (camlink_capture_pll_ch(cam, focus ? VF_RESOLUTION_HI : VF_RESOLUTION, quality,
+                             focus ? VF_FOCUS_PLL : 0, VF_CAPTURE_TIMEOUT_MS, &res) != ESP_OK) {
     vf_drop(cam, VF_DROP_NO_LINK, 0);
     s_status[cam].state = VF_NO_LINK;
     return false;
@@ -375,16 +509,32 @@ static bool pump_camera(int cam) {
      */
     camlink_release_ch(cam, res.frame_id);
     vf_drop(cam, VF_DROP_OVERSIZE, res.size);
+    /* The focused lens's own frame, too detailed at this quality. */
+    if (focus && res.size < 2u * VF_MAX_JPEG) focus_quality_step(+4);
     return true;
   }
 
   const int64_t cap_us = esp_timer_get_time() - cap_start_us;
+  /* Where this frame lands. The shown lens's last frame may still be in the
+   * decoder, in this lens's own buffer: then this one goes to the spare, or,
+   * if another lens has the spare, waits the few ms the decode has left. */
+  uint8_t *jbuf = s_jpeg[cam];
+  const bool async = focus && s_dec_task != NULL;
+  if (async && s_dec_buf == s_jpeg[cam]) {
+    int nobody = 0;
+    if (atomic_compare_exchange_strong(&s_alt_owner, &nobody, cam + 1)) {
+      jbuf = s_jpeg_alt;
+    } else {
+      xSemaphoreTake(s_dec_idle, portMAX_DELAY);
+      xSemaphoreGive(s_dec_idle);
+    }
+  }
   const int64_t xfer_start_us = esp_timer_get_time();
   size_t got_total = 0;
   while (got_total < res.size) {
     size_t got = 0;
     const size_t want = res.size - got_total;
-    if (camlink_read_ch(cam, res.frame_id, got_total, s_jpeg[cam] + got_total, want,
+    if (camlink_read_ch(cam, res.frame_id, got_total, jbuf + got_total, want,
                         VF_READ_TIMEOUT_MS, &got) != ESP_OK ||
         got == 0) {
       break;
@@ -395,11 +545,28 @@ static bool pump_camera(int cam) {
   camlink_release_ch(cam, res.frame_id);
 
   if (got_total != res.size) {
+    if (jbuf == s_jpeg_alt) atomic_store(&s_alt_owner, 0);
     vf_drop(cam, VF_DROP_SHORT_READ, res.size);
     s_status[cam].state = VF_ERROR;
     return false;
   }
+  if (async) {
+    /* Hand it over and go back to the link. The wait is for the frame
+     * before this one, which was given a whole transfer to decode in. */
+    xSemaphoreTake(s_dec_idle, portMAX_DELAY);
+    s_job = (vf_job_t){.cam = cam, .jpeg = jbuf, .size = got_total, .declared = res.size,
+                       .cap_us = cap_us, .xfer_us = xfer_us};
+    s_dec_buf = jbuf;
+    atomic_fetch_add(&s_pumping, 1);
+    xTaskNotifyGive(s_dec_task);
+    return true;
+  }
+  return frame_decode(cam, jbuf, got_total, res.size, focus, cap_us, xfer_us);
+}
 
+static bool frame_decode(int cam, uint8_t *jpeg, size_t got_total, uint32_t declared,
+                         bool focus, int64_t cap_us, int64_t xfer_us) {
+  const struct { uint32_t size; } res = {declared};
   jpeg_decode_cfg_t cfg = {
       .output_format = JPEG_DECODE_OUT_FORMAT_RGB565,
         /* BGR, which in this enum means LITTLE endian, not blue-first. ESP-IDF:
@@ -419,6 +586,26 @@ static bool pump_camera(int cam) {
    * was wrong. */
       .rgb_order = JPEG_DEC_RGB_ELEMENT_ORDER_BGR,
   };
+  /* Which picture arrived, off its own header: the big one only for the
+   * focused lens, a tile for everyone, and anything else (the frame in
+   * flight when the focus moved) is skipped, the pane keeping its last. */
+  jpeg_decode_picture_info_t info = {0};
+  if (jpeg_decoder_get_info(jpeg, (uint32_t)got_total, &info) != ESP_OK) {
+    vf_drop(cam, VF_DROP_DECODE, res.size);
+    s_status[cam].state = VF_ERROR;
+    return false;
+  }
+  const bool hi = info.width == VF_HI_W && info.height == VF_HI_H;
+  if (hi ? (cam != s_focus || s_tile_hi == NULL) : (info.width != VF_W || info.height != VF_H)) {
+    /* A size nobody asked for is not the frame in flight when the focus
+     * moved: it is a frame that did not parse, and it is counted as one.
+     * On the focused lens the quality moves off whatever made it. */
+    if (!(hi || (info.width == VF_W && info.height == VF_H))) {
+      vf_drop(cam, VF_DROP_DECODE, res.size);
+      if (focus) focus_quality_step(-2);
+    }
+    return true;
+  }
   uint32_t out_size = 0;
   /* One engine, four producers: the decode itself is serialised even though
    * the four transfers are not. That is the right way round - a QVGA decode
@@ -426,18 +613,51 @@ static bool pump_camera(int cam) {
    * milliseconds, so the link is what the frame rate is made of. */
   const int64_t dec_start_us = esp_timer_get_time();
   xSemaphoreTake(s_decode_lock, portMAX_DELAY);
-  const esp_err_t err = jpeg_decoder_process(s_decoder, &cfg, s_jpeg[cam], got_total,
-                                             (uint8_t *)s_tile[cam],
-                                             (uint32_t)(VF_W * VF_H * sizeof(uint16_t)),
+  const esp_err_t err = jpeg_decoder_process(s_decoder, &cfg, jpeg, got_total,
+                                             (uint8_t *)(hi ? s_tile_hi : s_tile[cam]),
+                                             (uint32_t)(hi ? VF_HI_W * VF_HI_H * sizeof(uint16_t)
+                                                           : VF_W * VF_H * sizeof(uint16_t)),
                                              &out_size);
+  if (err == ESP_OK && hi) {
+    /* Under the lock: the buffer is one, and a second lens given the focus
+     * must not decode into it while this one is being halved. */
+    const int64_t t = esp_timer_get_time();
+    if (s_hi_cam != cam || t - s_hi_tile_us >= (int64_t)VF_HI_TILE_MS * 1000) {
+      hi_to_tile(s_tile_hi, s_tile[cam]);
+      s_hi_tile_us = t;
+    }
+    s_hi_cam = cam;
+    s_hi_us = t;
+  } else if (err == ESP_OK && s_hi_cam == cam) {
+    s_hi_cam = -1;
+  }
   xSemaphoreGive(s_decode_lock);
   if (err != ESP_OK) {
     vf_drop(cam, VF_DROP_DECODE, res.size);
     s_status[cam].state = VF_ERROR;
     return false;
   }
+  if (hi) {
+    if (res.size > VF_FOCUS_BIG) focus_quality_step(+2);
+    else if (res.size < VF_FOCUS_SMALL) focus_quality_step(-1);
+  }
 
   const int64_t now = esp_timer_get_time();
+  if (hi) {
+    /* Where the focused lens's period goes, on the telemetry channel. */
+    static int64_t w_start, w_cap, w_xfer, w_dec, w_capmax; static int w_n, w_fast;
+    if (w_start == 0) w_start = now;
+    w_cap += cap_us; w_xfer += xfer_us; w_dec += now - dec_start_us; w_n++;
+    if (cap_us > w_capmax) w_capmax = cap_us;
+    if (cap_us < 15000) w_fast++;
+    if (now - w_start > 5000000) {
+      klog_tel("P4", "focus %d frames %lld ms: period %lld cap %lld (max %lld, %d ready) xfer %lld dec %lld q%d %uB",
+           w_n, (now - w_start) / 1000, (now - w_start) / 1000 / w_n, w_cap / 1000 / w_n,
+           w_capmax / 1000, w_fast, w_xfer / 1000 / w_n, w_dec / 1000 / w_n, s_focus_q,
+           (unsigned)res.size);
+      w_start = now; w_cap = w_xfer = w_dec = w_capmax = 0; w_n = w_fast = 0;
+    }
+  }
   if (s_status[cam].frames > 0) {
     const int64_t dt = now - s_last_frame_us[cam];
     if (dt > 0) {
@@ -478,6 +698,19 @@ static bool pump_camera(int cam) {
          (unsigned)(s_status[cam].fps_x10 % 10));
   }
   return true;
+}
+
+static void decode_task(void *arg) {
+  (void)arg;
+  for (;;) {
+    ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+    const vf_job_t job = s_job;
+    frame_decode(job.cam, job.jpeg, job.size, job.declared, true, job.cap_us, job.xfer_us);
+    if (job.jpeg == s_jpeg_alt) atomic_store(&s_alt_owner, 0);
+    s_dec_buf = NULL;
+    atomic_fetch_sub(&s_pumping, 1);
+    xSemaphoreGive(s_dec_idle);
+  }
 }
 
 /**
@@ -599,7 +832,11 @@ static void camera_task(void *arg) {
        * fast as the link allows - just a guaranteed yield, so a fast camera can
        * never monopolise the core against the UI task that feeds the panel.
        * Throttled (the warm condition), it is a rest instead. */
-      vTaskDelay(atomic_load(&s_throttle) ? pdMS_TO_TICKS(VF_THROTTLE_MS) : 1);
+      const int focus = s_focus;
+      if (atomic_load(&s_throttle)) vTaskDelay(pdMS_TO_TICKS(VF_THROTTLE_MS));
+      else if (focus == cam) taskYIELD();
+      else if (focus >= 0) vTaskDelay(pdMS_TO_TICKS(VF_UNFOCUS_REST_MS));
+      else vTaskDelay(1);
     }
   }
 }
@@ -616,6 +853,11 @@ esp_err_t viewfinder_init(void) {
     }
     s_status[i].state = VF_NO_LINK;
   }
+  /* The focused lens's big frame. Without it the one view is the tile, as
+   * it was: not a reason to have no finder. */
+  s_tile_hi = heap_caps_aligned_calloc(64, 1, (size_t)VF_HI_W * VF_HI_H * sizeof(uint16_t),
+                                       MALLOC_CAP_SPIRAM);
+  if (s_tile_hi == NULL) ESP_LOGW(TAG, "no room for the focused lens's frame");
   /* A staging buffer per camera, because four transfers are in flight at
    * once and they would otherwise write over each other. The JPEG engine
    * reads these by DMA, so they want the aligned, cache-friendly allocation
@@ -629,6 +871,12 @@ esp_err_t viewfinder_init(void) {
   }
   s_decode_lock = xSemaphoreCreateMutex();
   if (s_decode_lock == NULL) return ESP_ERR_NO_MEM;
+  /* The shown lens's decoder. Without the spare buffer or the task the
+   * shown lens decodes in its own pump, as the other three do. */
+  if (s_tile_hi != NULL) {
+    s_jpeg_alt = heap_caps_aligned_calloc(64, 1, VF_MAX_JPEG, MALLOC_CAP_SPIRAM);
+    s_dec_idle = xSemaphoreCreateBinary();
+  }
 
   /* Hardware decode. Four software JPEG streams would cost more CPU than the
    * link costs bandwidth, and the P4 has an engine for exactly this. */
@@ -639,6 +887,18 @@ esp_err_t viewfinder_init(void) {
     return err;
   }
 
+  if (s_jpeg_alt != NULL && s_dec_idle != NULL) {
+    xSemaphoreGive(s_dec_idle);
+    /* Its stack in PSRAM: nothing on it is read with interrupts off. */
+    if (xTaskCreateWithCaps(decode_task, "vf_decode", TASK_STACK_VF_CAM, NULL, 3, &s_dec_task,
+                            MALLOC_CAP_SPIRAM) != pdPASS) {
+      s_dec_task = NULL;
+      ESP_LOGW(TAG, "no room for the vf_decode task");
+    } else {
+      taskmon_register_sized("vf_decode", s_dec_task, TASK_STACK_VF_CAM);
+    }
+  }
+
   s_ready = true;
   vf_read_quality();
   ESP_LOGI(TAG, "VIEWFINDER_READY %dx%d per pane, %s q%d, hardware JPEG decode", VF_W, VF_H,
@@ -647,7 +907,18 @@ esp_err_t viewfinder_init(void) {
     char name[12];
     snprintf(name, sizeof name, "vf_cam%d", i + 1);
     TaskHandle_t vh = NULL;
-    /* 8 KB, not 4.
+    /* On either core (0.4.73). They were pinned to core 1 in 0.4.28 while
+     * the lost chunk tails were being chased, by a fix that commit itself
+     * records as changing nothing (21 retries before, 21 after); what fixed
+     * the tails was the UART's FIFO threshold. Core 1 is the UI's, at a
+     * higher priority, and the one-view finder redraws 800x446 blended
+     * pixels a pass: pinned beside it the shown lens's 34 ms transfer
+     * measured 52 to 69 ms and its 4 ms decode 24 to 31, a 100 ms period.
+     * Unpinned it is 56 ms. Twelve photographs and 1669 preview frames
+     * after: every capture 4/4, no chunk retries, one short read on one
+     * lens in 605 frames.
+     *
+     * 8 KB, not 4.
      *
      * At 4096 this overflowed and reset the board, reliably, within seconds
      * of the shoot screen appearing - reported as "going to shoot restarts
@@ -678,7 +949,7 @@ esp_err_t viewfinder_init(void) {
      * are gone - which is what a shortRead with crcErrors 0 is. Same fault,
      * same fix and same core as ui_task's compositor (ui.c).
      */
-    if (xTaskCreatePinnedToCore(camera_task, name, TASK_STACK_VF_CAM, (void *)(intptr_t)i, 3, &vh, 1) !=
+    if (xTaskCreatePinnedToCore(camera_task, name, TASK_STACK_VF_CAM, (void *)(intptr_t)i, 3, &vh, tskNO_AFFINITY) !=
         pdPASS) {
       /* Said, not swallowed: a pane whose task never started would otherwise
        * report NO LINK for a camera that is wired and answering, and the real

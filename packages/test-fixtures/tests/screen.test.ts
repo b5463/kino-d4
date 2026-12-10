@@ -70,9 +70,9 @@ describe('GET_SCREEN', () => {
     });
     expect(info.shot).toBeGreaterThan(0);
     expect(Math.ceil(info.bytes / info.chunkMax)).toBe(250);
-    // The ground in the corner, the MAO pink on the menu card.
-    expect(await pixelOf(client, info.shot, 0, 0)).toBe(0x0841);
-    expect(await pixelOf(client, info.shot, 600, 240)).toBe(0xf518);
+    // The acid SHOOT plate across the top, the blue page under the rows' rules.
+    expect(await pixelOf(client, info.shot, 600, 100)).toBe(0xd7e0);
+    expect(await pixelOf(client, info.shot, 600, 220)).toBe(0x191c);
     // The first full page and the empty answer at the end.
     const first = await client.requestBytes(Cmd.GET_SCREEN, { shot: info.shot, offset: 0 });
     expect(first.length).toBe(SCREEN_CHUNK_MAX);
@@ -98,8 +98,8 @@ describe('GET_SCREEN', () => {
   it('refuses a page of a render the canvas no longer holds, and a move in progress', async () => {
     const { client, advance } = await connect();
     const info = await client.request<ScreenShotInfo>(Cmd.GET_SCREEN, {});
-    // The LOOK row on the menu, right hand.
-    expect(await client.request(Cmd.UI_TAP, { x: 190, y: 58 })).toEqual({ ok: true, queued: 1 });
+    // The LOOK row on the menu, the first under the plate.
+    expect(await client.request(Cmd.UI_TAP, { x: 400, y: 220 })).toEqual({ ok: true, queued: 1 });
     expect(await codeOf(client.request(Cmd.GET_SCREEN, {}))).toBe('BUSY');
     advance(MOCK_SCREEN_MOVE_MS);
     expect(await codeOf(client.requestBytes(Cmd.GET_SCREEN, { shot: info.shot, offset: 0 }))).toBe('INVALID_STATE');
@@ -116,7 +116,7 @@ describe('UI_TAP and UI_KEY', () => {
       advance(MOCK_SCREEN_MOVE_MS);
       return (await client.request<ScreenShotInfo>(Cmd.GET_SCREEN, {})).screen;
     };
-    await client.request(Cmd.UI_TAP, { x: 190, y: 331 });
+    await client.request(Cmd.UI_TAP, { x: 400, y: 388 });
     expect(await on()).toBe('settings');
     await client.request(Cmd.UI_TAP, { x: 400, y: 367 });
     expect(await on()).toBe('about');
@@ -132,18 +132,18 @@ describe('UI_TAP and UI_KEY', () => {
       advance(MOCK_SCREEN_MOVE_MS);
       return client.request<ScreenShotInfo>(Cmd.GET_SCREEN, {});
     };
-    await client.request(Cmd.UI_TAP, { x: 190, y: 331 });
+    await client.request(Cmd.UI_TAP, { x: 400, y: 388 });
     let info = await on();
     expect(info.screen).toBe('settings');
     // Healthy: five rows. The sixth row's place is ground, and a tap there
     // opens nothing.
-    expect(await pixelOf(client, info.shot, 400, 431)).toBe(0x0841);
+    expect(await pixelOf(client, info.shot, 400, 431)).toBe(0x191c);
     await client.request(Cmd.UI_TAP, { x: 400, y: 431 });
     expect((await on()).screen).toBe('settings');
 
     mock.setScenario('sdMissing', true);
     info = await on();
-    expect(await pixelOf(client, info.shot, 400, 431)).toBe(0x18c3);
+    expect(await pixelOf(client, info.shot, 400, 431)).toBe(0x299e);
     await client.request(Cmd.UI_TAP, { x: 400, y: 431 });
     expect((await on()).screen).toBe('status');
   });
@@ -167,11 +167,11 @@ describe('SCREEN_PLATE', () => {
     const info = await client.request<ScreenShotInfo>(Cmd.GET_SCREEN, {});
     expect(info.plate).toBe(true);
     expect(info.screen).toBe('menu');
-    // Black at the ramp's first step, white at its last, MAO pink at the
+    // Black at the ramp's first step, white at its last, acid at the
     // first launch patch, the 1 px grid in the light ink.
     expect(await pixelOf(client, info.shot, 5, 40)).toBe(0x0000);
     expect(await pixelOf(client, info.shot, 795, 40)).toBe(0xffff);
-    expect(await pixelOf(client, info.shot, 50, 180)).toBe(0xf518);
+    expect(await pixelOf(client, info.shot, 50, 180)).toBe(0xd7e0);
     expect(await pixelOf(client, info.shot, 20, 310)).toBe(0xf77c);
     expect(await pixelOf(client, info.shot, 21, 301)).toBe(0x0000);
 

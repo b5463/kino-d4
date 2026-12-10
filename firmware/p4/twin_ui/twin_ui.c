@@ -676,6 +676,8 @@ static uint32_t vf_age_ms(int cam) {
 
 esp_err_t viewfinder_init(void) { return ESP_OK; }
 bool viewfinder_ready(void) { return true; }
+void viewfinder_focus(int cam) { (void)cam; }
+const uint16_t *viewfinder_tile_hi(int cam) { (void)cam; return NULL; }
 void viewfinder_run(bool on) { g_vf_wanted = on; }
 const uint16_t *viewfinder_tile(int cam) {
   if (cam < 0 || cam >= 4) return NULL;
@@ -975,6 +977,15 @@ esp_err_t media_favorite_set(const char *id, bool fav) {
     if (strcmp(g_slot[i].id, id) == 0) g_slot[i].favorite = fav;
   return ESP_OK;
 }
+esp_err_t media_pivot_set(const char *id, const double *pivot) {
+  for (int i = 0; i < GALLERY_PAGE; i++) {
+    if (strcmp(g_slot[i].id, id) != 0) continue;
+    g_slot[i].pivot_present = pivot != NULL;
+    g_slot[i].pivot_x = pivot != NULL ? (float)pivot[0] : 0.0f;
+    g_slot[i].pivot_y = pivot != NULL ? (float)pivot[1] : 0.0f;
+  }
+  return ESP_OK;
+}
 bool media_favorite_get(const char *id) {
   for (int i = 0; i < GALLERY_PAGE; i++)
     if (strcmp(g_slot[i].id, id) == 0) return g_slot[i].favorite;
@@ -987,6 +998,7 @@ static power_state_t g_power = {.stage = POWER_AWAKE, .idle_s = 0, .display_on =
                                 .usb_attached = false};
 void power_activity(void) {}
 void power_wake(void) {}
+void power_sleep_force(void) {}
 bool power_wake_gesture(void) { return false; }
 void power_end_wake_gesture(void) {}
 /* The Twin's power model sleeps without the hand-over; the mark is a device
@@ -1212,6 +1224,14 @@ void kui_set_queue(int pending, int uploading, int failed, int uploaded, int sca
 /* ---- the firmware itself -------------------------------------------------- */
 
 #include "ui.c"
+
+/* After ui.c, for thumb.h's type. The Twin's frames fill the well, so the
+ * well is the frame. */
+bool thumb_view_of(const uint16_t *tile, thumb_view_t *out) {
+  (void)tile;
+  (void)out;
+  return false;
+}
 
 /* ---- the harness ----------------------------------------------------------- */
 

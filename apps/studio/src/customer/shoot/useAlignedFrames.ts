@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { CalibrationData, CamId, CaptureInfo } from '@kino/kdp';
+import type { CalibrationData, CamId, CaptureInfo, Pivot } from '@kino/kdp';
 import type { CamOffset } from '@kino/media';
 import { getDevice } from '../../app/session';
 import { downloadCaptureSet, TransferCancelled, TransferHandle } from '../../device/media';
@@ -32,20 +32,30 @@ export interface AlignedFrames {
   offsets: CamOffset[] | null;
   /** True when the offsets are this photograph's own measurement, not the calibration. */
   measured: boolean;
+  /** The pin the frames were measured on: the owner's, else the card's, else null (face or centre). */
+  pin: Pivot | null;
   loading: boolean;
   error: string | null;
 }
 
-interface Loaded {
+interface Fetched {
   key: string;
   info: CaptureInfo | null;
   raw: RawFrame[];
+}
+
+interface Loaded {
+  key: string;
+  pinKey: string;
   frames: (string | null)[];
   offsets: CamOffset[] | null;
   measured: boolean;
+  pin: Pivot | null;
   /** Decoded copies, held so the browser keeps the bitmaps: a swap must never wait on a decode. */
   warm: HTMLImageElement[];
 }
+
+const pinKeyOf = (pin: Pivot | null) => (pin ? `${pin.x.toFixed(4)},${pin.y.toFixed(4)}` : '');
 
 /**
  * The four frames of one photograph, in lens order, aligned.
@@ -56,10 +66,15 @@ interface Loaded {
  * shifted and cropped the way an export is, because that is what makes a
  * wigglegram snap instead of swim. Every frame is decoded before the set is
  * handed out, so the first swing is as clean as the tenth. Object URLs are
- * owned by the effect and revoked when the photo changes.
+ * owned by the effects and revoked when the photo changes.
+ *
+ * `pin`: the point to hold still. `undefined` means the card's own
+ * (`info.meta.pivot`) when it has one; `null` means none, face or centre.
+ * A new pin re-measures the frames already here; it never re-reads the card.
  */
-export function useAlignedFrames(id: string | null, local: LocalSource | null = null): AlignedFrames {
+export function useAlignedFrames(id: string | null, local: LocalSource | null = null, pin: Pivot | null | undefined = undefined): AlignedFrames {
   const calibration = useDeviceStore((s) => s.calibration);
+  const [fetched, setFetched] = useState<Fetched | null>(null);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [error, setError] = useState<string | null>(null);
   const key = local ? `local:${local.raw.map((f) => f.url).join('\n')}` : id;
@@ -91,12 +106,8 @@ export function useAlignedFrames(id: string | null, local: LocalSource | null = 
           }));
           created.push(...raw.map((r) => r.url));
         }
-        const aligned = await alignFrames(raw, info, calibration);
         if (cancelled) return;
-        created.push(...aligned.frames.filter((u): u is string => u !== null && !raw.some((r) => r.url === u)));
-        const warm = await warmFrames(aligned.frames);
-        if (cancelled) return;
-        setLoaded({ key, info, raw, ...aligned, warm });
+        setFetched({ key, info, raw });
       } catch (err) {
         if (!cancelled && !(err instanceof TransferCancelled)) setError(err instanceof Error ? err.message : String(err));
       }
@@ -108,15 +119,46 @@ export function useAlignedFrames(id: string | null, local: LocalSource | null = 
     };
     // `local` is keyed by its URLs through `key`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, calibration]);
+  }, [key]);
 
-  const current = loaded && loaded.key === key ? loaded : null;
+  const have = fetched && fetched.key === key ? fetched : null;
+  const usePin: Pivot | null = pin === undefined ? (have?.info?.meta?.pivot ?? null) : pin;
+  const pinKey = pinKeyOf(usePin);
+
+  useEffect(() => {
+    if (!have) return;
+    let cancelled = false;
+    const created: string[] = [];
+    void (async () => {
+      try {
+        const aligned = await alignFrames(have.raw, have.info, calibration, usePin);
+        if (cancelled) return;
+        created.push(...aligned.frames.filter((u): u is string => u !== null && !have.raw.some((r) => r.url === u)));
+        const warm = await warmFrames(aligned.frames);
+        if (cancelled) return;
+        setLoaded({ key: have.key, pinKey, ...aligned, pin: usePin, warm });
+      } catch (err) {
+        if (!cancelled) setError(err instanceof Error ? err.message : String(err));
+      }
+    })();
+    return () => {
+      cancelled = true;
+      created.forEach((u) => URL.revokeObjectURL(u));
+    };
+    // `usePin` is keyed by its fractions through `pinKey`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [have, calibration, pinKey]);
+
+  const current = loaded && loaded.key === key && loaded.pinKey === pinKey ? loaded : null;
+  // While a new pin measures, the frames stay up: a blank stage for a click is worse than the old alignment.
+  const shown = current ?? (loaded && loaded.key === key ? loaded : null);
   return {
-    info: current?.info ?? null,
-    raw: current?.raw ?? null,
-    frames: current?.frames ?? null,
-    offsets: current?.offsets ?? null,
-    measured: current?.measured ?? false,
+    info: have?.info ?? null,
+    raw: have?.raw ?? null,
+    frames: shown?.frames ?? null,
+    offsets: shown?.offsets ?? null,
+    measured: shown?.measured ?? false,
+    pin: shown?.pin ?? null,
     loading: key !== null && current === null && error === null,
     error,
   };
@@ -130,16 +172,17 @@ export interface Alignment {
 
 /**
  * Frame URLs in lens order, aligned: measured on this set, with the
- * calibration as the prior and the fallback. Frames that would not decode
- * come back as they are.
+ * calibration as the prior and the fallback. With a `pin` the window is the
+ * pin's and no face is looked for. Frames that would not decode come back
+ * as they are.
  */
-export async function alignFrames(raw: RawFrame[], info: { meta?: CaptureInfo['meta'] } | null, calibration: CalibrationData | null): Promise<Alignment> {
+export async function alignFrames(raw: RawFrame[], info: { meta?: CaptureInfo['meta'] } | null, calibration: CalibrationData | null, pin: Pivot | null = null): Promise<Alignment> {
   const byLens: (string | null)[] = [null, null, null, null];
   const live = calibration ? { cams: calibration.cams } : null;
   const prior = offsetsForFrames(captureOffsets(info, live), raw);
   try {
-    const [images, cascade] = await Promise.all([Promise.all(raw.map((f) => loadImage(f.url))), loadFaceCascade()]);
-    const { offsets, measured } = measureOffsets(images, prior, cascade);
+    const [images, cascade] = await Promise.all([Promise.all(raw.map((f) => loadImage(f.url))), pin ? null : loadFaceCascade()]);
+    const { offsets, measured } = measureOffsets(images, prior, cascade, pin);
     const canvases = hasAnyOffset(offsets) ? buildAlignedFrames(images, offsets) : null;
     if (canvases) {
       const blobs = await Promise.all(canvases.map((c) => toBlob(c)));

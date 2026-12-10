@@ -169,6 +169,29 @@ static bool cal_face_window(const char *path, const faces_cascade_t *faces, uint
   return face;
 }
 
+/* The window round a pin: this much of each axis, centred on it and kept
+ * inside the frame. Two fifths is a face and its shoulders at the reference
+ * reel's distances, and on a background tap it is enough wall to match on. */
+#define CAL_PIN_SPAN 0.4f
+
+/**
+ * The matching window round a pin at (`fx`, `fy`), fractions of the frame,
+ * in the working plane's pixels: CAL_PIN_SPAN of each axis, centred on the
+ * pin and slid inside the plane rather than cut. `win` is x0, y0, x1, y1.
+ */
+static void cal_pin_window(float fx, float fy, int w, int h, int *win) {
+  const int ww = (int)((float)w * CAL_PIN_SPAN), wh = (int)((float)h * CAL_PIN_SPAN);
+  int x0 = (int)((float)w * fx) - ww / 2, y0 = (int)((float)h * fy) - wh / 2;
+  if (x0 < 0) x0 = 0;
+  if (y0 < 0) y0 = 0;
+  if (x0 + ww > w) x0 = w - ww;
+  if (y0 + wh > h) y0 = h - wh;
+  win[0] = x0;
+  win[1] = y0;
+  win[2] = x0 + ww;
+  win[3] = y0 + wh;
+}
+
 /**
  * Measure one capture's frames.
  *
@@ -197,8 +220,8 @@ static bool cal_face_window(const char *path, const faces_cascade_t *faces, uint
  * pure_align_plan() scales from.
  */
 static int calib_measure(const char *dir, int ref, const pure_cam_offset_t *prior,
-                         const faces_cascade_t *faces, pure_cam_offset_t *out, uint8_t *decoded,
-                         bool *pinned) {
+                         const faces_cascade_t *faces, const int *win, pure_cam_offset_t *out,
+                         uint8_t *decoded, bool *pinned) {
   for (int i = 0; i < PURE_WIGGLE_FRAMES_MAX; i++) out[i] = (pure_cam_offset_t){0, 0, 0};
   if (decoded != NULL) *decoded = 0;
   if (pinned != NULL) *pinned = false;
@@ -222,7 +245,17 @@ static int calib_measure(const char *dir, int ref, const pure_cam_offset_t *prio
                            CAL_STEP, CAL_RANGE, CAL_COARSE, 0, 0};
   char path[160];
   snprintf(path, sizeof path, "%s/C%d.JPG", dir, rc + 1);
-  const bool face = cal_face_window(path, faces, tile, &p);
+  /* A pin someone chose outranks a face the cascade found: `win` is the
+   * window the tap made (cal_pin_window), in the working plane's pixels. */
+  bool face = false;
+  if (win != NULL) {
+    p.x0 = win[0];
+    p.y0 = win[1];
+    p.x1 = win[2];
+    p.y1 = win[3];
+  } else {
+    face = cal_face_window(path, faces, tile, &p);
+  }
   if (pinned != NULL) *pinned = face;
 
   for (int i = 0; i < 4; i++) {

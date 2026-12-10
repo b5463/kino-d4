@@ -136,6 +136,23 @@ bool pure_is_capture_dirname(const char *name) {
 /* Thumbnails                                                          */
 /* ------------------------------------------------------------------ */
 
+int pure_fill_sixteenths(int crop_w, int crop_h, int tile_w, int tile_h, int *block_w,
+                         int *block_h) {
+  if (crop_w <= 0 || crop_h <= 0 || tile_w <= 0 || tile_h <= 0) return 0;
+  const int nw = (tile_w * 16 + crop_w - 1) / crop_w;
+  const int nh = (tile_h * 16 + crop_h - 1) / crop_h;
+  const int n = nw > nh ? nw : nh;
+  if (n < 1 || n > 255) return 0;
+  int w = (tile_w * 16 + n - 1) / n, h = (tile_h * 16 + n - 1) / n;
+  if (w > crop_w) w = crop_w;
+  if (h > crop_h) h = crop_h;
+  while (w > 1 && (w * n) / 16 > tile_w) w--;
+  while (h > 1 && (h * n) / 16 > tile_h) h--;
+  if (block_w != NULL) *block_w = w;
+  if (block_h != NULL) *block_h = h;
+  return n;
+}
+
 int pure_scale_sixteenths(uint32_t w, uint32_t h, uint32_t box_w, uint32_t box_h) {
   if (w == 0u || h == 0u || box_w == 0u || box_h == 0u) return 0;
   const uint32_t by_w = (box_w * 16u) / w;

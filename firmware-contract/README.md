@@ -218,6 +218,7 @@ here is allocated; none of them is a free slot:
 | `C6_RESET_BENCH` | `0x4d` | **Bench only, private.** One reset pulse to the C6 while the P4 keeps running, so ROLL-C test 3 can be run. Only a P4 built with `-DKINO_C6_RESET_BENCH=1` handles it; every other build NACKs `UNSUPPORTED_COMMAND` and moves no pin. Not gated by a capability, because no product client may send it |
 | `GET_SCREEN`, `SCREEN_PLATE`, `UI_TAP`, `UI_KEY` | `0xb0`–`0xb3` | The body's own screen seen and driven from the host, so a bench can check the panel without a person at the camera (#246). Gated by `screenControl`. Every build, from 0.4.63 |
 | `MEDIA_THUMB`, `MEDIA_FAVORITE` | `0x72`, `0x75` | |
+| `MEDIA_PIVOT` | `0x76` | Pin a wigglegram on a point, `{ id, pivot: { x, y } \| null }` as fractions of the aiming lens's frame; written into the capture's `META.JSON` as a top-level `pivot` block, `null` removes it. NACKs `BAD_REQUEST`, `NOT_FOUND` (no `META.JSON`), `STORAGE_ERROR`. Needs the card like every `MEDIA_*`. Every build, from 0.4.73 |
 | `NETWORK_*`, `ROLL_*`, `UPLOAD_*` | `0xa0`–`0xaa` | Network, Roll membership and the upload queue (04§7 prose). Above the event range so a command id and an event id can never collide in a trace |
 
 ### D9 — Gallery cursor is a number, not an opaque string
@@ -749,6 +750,10 @@ bug and does not change:
 | `files[].sha256` | always absent | Hashing four multi-megabyte JPEGs on request blocks the KDP link for seconds. The key is omitted rather than filled with a wrong or empty digest — see the comment at `handle_media_info` in `firmware/p4/main/kdp_server.c`. |
 | `meta` | absent when the capture's `META.JSON` did not parse | The handler attaches the block only when it read one (`if (meta)`). A folder written by a body that lost power mid-write, or assembled by hand, has frames and no document. |
 
+`meta.pivot` is optional and additive: from 0.4.73 the body folds the document's top-level `pivot` block
+(`{ x, y }`, fractions of the aiming lens's frame, set by `MEDIA_PIVOT`) into `meta` when it is there. Absent
+means pin the face when one is found, else the centre; a host must never invent one.
+
 A host must therefore:
 
 - treat a missing digest as **unverified**, never as verified. `downloadCaptureFile` in Studio
@@ -937,6 +942,20 @@ None of this is exposure timing. `timing.gpioTriggerSkewUs`,
 `unavailableReason`, and `vsyncTelemetry` stays false: the edge is a common
 time reference for frame-start measurement, not a trigger, and a rolling
 shutter integrates per row where this firmware cannot observe.
+
+### D26 — `shoot.finder` is a firmware-only config key, and `META.JSON` may carry a `pivot`
+
+Firmware 0.4.73 (#272). `shoot.finder` is the finder's view on the body's own
+screen: `"one"` (default; the aiming lens the width of the glass, with the
+window the next photograph will be pinned on and a depth word), `"four"` (the
+four panes), or `"live"` (the four lenses played as a wigglegram off the live
+measurement, with the numbers: the debug view). Cycled by the VIEW button on
+the finder; it travels through `GET_CONFIG` / `SET_CONFIG` untyped like D25,
+and Studio shows no control for it. `META.JSON`'s optional `pivot` block
+(`{x, y}`, fractions of the aiming lens's frame) is where the wigglegram is
+pinned: written by a tap on the body's PHOTO screen and by `MEDIA_PIVOT`,
+read back by the player and by `MEDIA_INFO` (`meta.pivot`). Absent means the
+face when one is found, else the centre.
 
 ### D25 — `body.hand` and `body.firstRunSeen` are firmware-only config keys
 

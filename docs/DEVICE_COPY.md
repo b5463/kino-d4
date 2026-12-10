@@ -98,6 +98,9 @@ The rows at the foot of STATUS:
 | `NO PICTURE` | A finder pane with no pixels: the lens reported an error, its frames stopped, or it is not linked. One word for all three; the pane's place says which lens. Said once the first 1.5 s of SHOOT have passed. |
 | `RESTART THE CAMERAS` | The button under it, on that pane. The same action as the STATUS row, with no confirm. Not offered while a photograph is being taken or the self-timer counts: NO PICTURE alone then, and a tap on the pane during the count cancels it. |
 | `STARTING` | Instead of both, on a pane with no picture for 7 s after a restart from either place, while the lenses boot. No button then. |
+| `1 LENS` / `4 LENSES` / `LIVE` | The VIEW button at the far top corner: the finder's view that is up (`shoot.finder`). A tap cycles to the next and says nothing. 1 LENS is the aiming lens the width of the glass; 4 LENSES the four panes; LIVE the four lenses played as a wigglegram off the live measurement, the debug view, with one reading at the top for the bench: the box's move and the far plane's move in tile pixels for one lens pitch, how many lenses matched, and the pass's time (`NEAR +4  FAR +31  3/4  180 MS`; numbers, so the check script lists it under NOT_COPY). |
+| `GOOD DEPTH` / `FLAT. STEP CLOSER` / `TOO CLOSE. STEP BACK` | 1 LENS and LIVE: under the pin box, the depth between the box's plane and the far plane, measured between the aiming lens and its neighbour every half second. Under 6 tile pixels a lens is flat, over 29 is too close. The box is the face when one is found, else the middle of the frame: what the next photograph will be pinned on. |
+| `NOTHING TO PIN. AIM AT A FACE` | The same place, when the box's plane did not match between the two lenses: a wall, a lens cap, the dark. |
 
 ## SHOOT banner
 
@@ -172,6 +175,8 @@ The rows at the foot of STATUS:
 | Updating. Keep the camera on. | The shutter, or RESTART THE CAMERAS, while a firmware update runs: a session open or the camera in maintenance. No photograph is taken until the update ends; an abandoned one ends by itself, the session after 60 s without data, maintenance after 600 s without a command. |
 | Cameras did not start. Restart KINO | The shutter, on a body whose capture pipeline failed to come up at boot. Said instead of blaming a capture that is not running. |
 | Favourite / Not favourite | FAVOURITE pressed on PHOTO; the mark went on or came off. |
+| Pinned here | A tap on the photograph on PHOTO: the wigglegram is pinned on that point. The frames are measured again round it (about three seconds, the still meanwhile with the pin's square on it) and the pin is written to the capture. A tap on the far wall pins the wall. |
+| Pin removed | A second tap on the pin: the face, else the centre, is the pivot again. |
 | First photo / Last photo | PREV or a rightward swipe on the newest photograph on the card, or NEXT or a leftward swipe on the oldest. Anywhere else a step crosses gallery pages and says nothing. |
 | WIGGLE / QUAD | The mode band on LOOK was pressed. |
 | COLOUR / B&W | The colour band on LOOK was pressed. |
@@ -202,9 +207,12 @@ calls and fails when one of them is not in this table.
 
 | Text | When |
 |---|---|
-| `SHOOT` / `LOOK` / `GALLERY` / `ROLL` / `SETTINGS` / `POWER` | The six tiles. SHOOT is the large card. |
-| `TAP TO OPEN` | On the menu's large card. |
-| `CAMERA  4571 LEFT` | The card's line when nothing is wrong: the card in the header's words. The worst condition's title takes its place when there is one, over two lines when one is too short. |
+| `SHOOT` / `LOOK` / `GALLERY` / `ROLL` / `SETTINGS` / `POWER` | The six items. SHOOT is the plate across the top, set at 150 px; the other five are full-width rows under it. |
+| The look's name in capitals / `14` / `0.4.74` | The right edge of the LOOK, GALLERY and SETTINGS rows: the look in use, the photo count, the firmware version. ROLL and POWER carry nothing. |
+| `<-` / `<` / `>` / `*` / `F` | The marks on every screen since #280: back, previous, next, favourite, flash. Characters in the label face, not drawings. |
+| `ON` / `OFF` | A switch, as a word in a box: filled in the selection colour when on, outlined when off. |
+| `01` .. `05` | The index before each menu row's word, and before every numbered list row on the other screens. |
+| `CAMERA  4571 LEFT` | The plate's top line when nothing is wrong: the card in the header's words. The worst condition's title takes its place when there is one, over two lines when one is too short. |
 
 ### LOOK
 

@@ -887,9 +887,17 @@ esp_err_t camlink_sync_ch(int cam, camlink_sync_t *out) {
 
 esp_err_t camlink_capture_ch(int cam, const char *resolution, int jpeg_quality,
                              uint32_t timeout_ms, camlink_capture_result_t *out) {
+  return camlink_capture_pll_ch(cam, resolution, jpeg_quality, 0, timeout_ms, out);
+}
+
+esp_err_t camlink_capture_pll_ch(int cam, const char *resolution, int jpeg_quality, int pll,
+                                 uint32_t timeout_ms, camlink_capture_result_t *out) {
   if (!valid_cam(cam)) return ESP_ERR_INVALID_ARG;
   char req_json[96];
-  if (resolution != NULL && jpeg_quality > 0) {
+  if (resolution != NULL && jpeg_quality > 0 && pll > 0) {
+    snprintf(req_json, sizeof req_json, "{\"resolution\":\"%s\",\"quality\":%d,\"pll\":%d}",
+             resolution, jpeg_quality, pll);
+  } else if (resolution != NULL && jpeg_quality > 0) {
     snprintf(req_json, sizeof req_json, "{\"resolution\":\"%s\",\"quality\":%d}",
              resolution, jpeg_quality);
   } else if (resolution != NULL) {

@@ -6,7 +6,7 @@ import { expect, test } from '@playwright/test';
  * The screen view runs the real ui.c as wasm on a 2D canvas. At 1X the canvas
  * is 800x480 CSS pixels, so a logical UI coordinate is a mouse offset, and a
  * screen is recognised by a few pixels the layout guarantees: the menu's
- * card, the hairline under every detail header, the lit COLOUR segment on
+ * plate, the rule under every detail header, the lit COLOUR segment on
  * LOOK. The walk is the thumb's: SHOOT from the card, LOOK from the finder's
  * bar, back, the menu from the finder, then each row and back, then the two
  * guards (a drag off a row, a press on the palm edge) and the shutter.
@@ -15,14 +15,17 @@ import { expect, test } from '@playwright/test';
  * control there without moving it here is exactly what this spec catches.
  */
 
-// The Twin wears launch shade 0, MAO pink, so the card is always this colour there.
-const CARD = [0xf3, 0xa2, 0xc4]; // K_LAUNCH[0]: the SHOOT card
-const RULE = [0x28, 0x28, 0x28]; // K_RULE: the hairline under every detail header
-const SEL = [0xf1, 0xec, 0xe2]; // K_ON (K_INK): a lit segment
+// The Twin wears launch row 0, acid, so the plate is always this colour there
+// and what is selected is cream (K_LAUNCH_SEL[0]).
+const CARD = [0xd4, 0xff, 0x00]; // K_LAUNCH[0]: the SHOOT plate
+const GROUND = [0x1a, 0x22, 0xe0]; // K_GROUND: the page
+const INK = [0xf1, 0xec, 0xe2]; // K_INK: the rule under every detail header, a live control's frame
+const DEAD = [0x4b, 0x53, 0xff]; // K_RULE: a dead control's frame
+const SEL = [0xf1, 0xec, 0xe2]; // K_SEL on launch row 0: a lit segment
 
 type Rgb = [number, number, number];
 const near = (p: Rgb, c: number[], tol = 24): boolean => p.every((v, i) => Math.abs(v - c[i]) <= tol);
-const dark = (p: Rgb): boolean => p[0] < 0x40 && p[1] < 0x50 && p[2] < 0x50;
+const ground = (p: Rgb): boolean => near(p, GROUND);
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
 test.describe.configure({ mode: 'serial' });
@@ -81,18 +84,25 @@ test('Twin hand walk: the device UI for the hand on the shutter', async ({ page 
     throw new Error(`did not reach ${name}`);
   }
 
-  // The menu: the SHOOT card fills the right, the rows the left.
-  // Both points clear of the card's type: TAP TO OPEN ends near x 535.
-  const isMenu = async (): Promise<boolean> => near(await px(700, 300), CARD) && near(await px(700, 440), CARD);
-  // SHOOT: dark panes under the MENU plate and along the bar. The bar probe
-  // sits in the TIMER panel past its widest word, TIMER 10 S, which ends near
-  // x 770: the panel face or the margin, never a letter.
-  const isShoot = async (): Promise<boolean> => dark(await px(676, 14)) && dark(await px(776, 462)) && !(await isMenu());
-  // Every detail screen draws one hairline under its header; the menu, SHOOT and PHOTO do not.
-  const hasHeader = async (): Promise<boolean> => near(await px(400, 60), RULE, 12);
+  // The menu: the SHOOT plate is the top 192 rows of the glass, bezel to
+  // bezel, and the five rows sit under it. Both points are on the plate, clear
+  // of SHOOT (set from the left margin) and of the mark at the right margin.
+  // The third probe is the rule under the first row (y 248..249). The start
+  // fills the whole glass with the launch shade while the lenses answer, and
+  // the plate's two probes alone would take that for the menu.
+  const isMenu = async (): Promise<boolean> =>
+    near(await px(560, 20), CARD) && near(await px(660, 100), CARD) && near(await px(700, 248), INK);
+  // Every detail screen draws one 2 px rule under its header, y 60..61; the menu, SHOOT and PHOTO do not.
+  const hasHeader = async (): Promise<boolean> => near(await px(400, 60), INK, 12);
+  // SHOOT: the page under the MENU plate and along the bar, and no header
+  // rule. The bar probe sits in the TIMER panel past its widest word,
+  // TIMER 10 S, which ends near x 770: the panel face or the margin, never a
+  // letter.
+  const isShoot = async (): Promise<boolean> =>
+    ground(await px(676, 14)) && ground(await px(776, 462)) && !(await hasHeader()) && !(await isMenu());
   // LOOK: the header, the lit COLOUR segment, the back button's face (732..784,
   // clear of its arrow, which runs 749..767 on y 31).
-  const isLook = async (): Promise<boolean> => (await hasHeader()) && near(await px(128, 438), SEL) && dark(await px(740, 31));
+  const isLook = async (): Promise<boolean> => (await hasHeader()) && near(await px(128, 438), SEL) && ground(await px(740, 31));
   const isDetail = async (): Promise<boolean> => (await hasHeader()) && !(await isMenu());
 
   const step = async (name: string, action: () => Promise<void>, check: () => Promise<boolean>): Promise<void> => {
@@ -112,46 +122,41 @@ test('Twin hand walk: the device UI for the hand on the shutter', async ({ page 
   // card; GOT IT is the top row of the note.
   if (!(await isMenu())) await tap(400, 255);
 
-  await step('SHOOT from the card', () => tap(600, 240), isShoot);
+  await step('SHOOT from the plate', () => tap(400, 96), isShoot);
   // MODE, the decisions group's outer end (x 564..651); the TIMER panel beyond
   // it, 660..780, switches the self-timer and opens nothing.
   await step('LOOK from the finder bar', () => tap(600, 462), isLook);
   await step('back to SHOOT', () => tap(752, 31), isShoot);
   await step('menu from the finder', () => tap(726, 31), isMenu);
-  await step('GALLERY row', () => tap(190, 149), isDetail);
+  // The rows are 56 px, LOOK first, under the plate: MZ_ROW_Y(i) in ui.c.
+  const row = (i: number): [number, number] => [400, 220 + i * 56];
+  await step('GALLERY row', () => tap(...row(1)), isDetail);
   // The gallery's page is 0-based in ui.c and 1-based in the page script
   // (#247): the Twin opened on the second page's arrows. The demo card holds
-  // 22 captures, four pages. On the first, PREV is dead and NEXT live: the
-  // brightest pixel of the live arrow is K_INK, the dead one's is not.
-  const peak = (x: number, y: number, w: number, h: number): Promise<number> =>
-    page.evaluate(([x, y, w, h]) => {
-      const c = document.querySelector('canvas.twin-screenview-canvas') as HTMLCanvasElement;
-      const d = c.getContext('2d')!.getImageData(x, y, w, h).data;
-      let m = 0;
-      for (let i = 0; i < d.length; i += 4) m = Math.max(m, d[i], d[i + 1], d[i + 2]);
-      return m;
-    }, [x, y, w, h]);
+  // 22 captures, four pages. On the first, PREV is dead and NEXT live: a live
+  // control wears a K_INK frame and a dead one a K_RULE frame (ctl_face()),
+  // read at the middle of the top edge.
   // The header pair: PREV 616..668, NEXT 672..724, y 5..57 (hd_prev_x()).
-  const firstOf = async (px: number, nx: number, y: number, w: number, h: number): Promise<boolean> =>
-    (await peak(nx, y, w, h)) - (await peak(px, y, w, h)) > 40;
-  const galleryFirst = async (): Promise<boolean> => (await hasHeader()) && firstOf(616, 672, 5, 52, 52);
+  const firstOf = async (prevX: number, nextX: number, y: number, w: number): Promise<boolean> =>
+    near(await px(prevX + w / 2, y), DEAD) && near(await px(nextX + w / 2, y), INK);
+  const galleryFirst = async (): Promise<boolean> => (await hasHeader()) && firstOf(616, 672, 5, 52);
   await test.step('the gallery opens on its first page', () =>
     reach('PREV dead and NEXT live on the first page', galleryFirst));
   // The newest photograph, the first tile: PREV dead on PHOTO's pair
   // (622..699 and 707..784, y 232..284; PH_PN_Y), NEXT live. PHOTO draws no
   // header hairline.
   await step('the newest photograph', () => tap(142, 172), async () =>
-    !(await hasHeader()) && firstOf(622, 707, 232, 77, 52));
+    !(await hasHeader()) && firstOf(622, 707, 232, 78));
   await step('back to the gallery', () => tap(752, 31), galleryFirst);
   await step('back from GALLERY', () => tap(752, 31), isMenu);
-  await step('SETTINGS row', () => tap(190, 331), isDetail);
+  await step('SETTINGS row', () => tap(...row(3)), isDetail);
   await step('back from SETTINGS', () => tap(752, 31), isMenu);
-  await step('POWER row', () => tap(190, 422), isDetail);
+  await step('POWER row', () => tap(...row(4)), isDetail);
   await step('back from POWER', () => tap(752, 31), isMenu);
-  await step('LOOK row', () => tap(190, 58), isLook);
+  await step('LOOK row', () => tap(...row(0)), isLook);
   await step('back from LOOK to the menu', () => tap(752, 31), isMenu);
-  // A press that slides off its row does nothing: the drift guard.
-  await step('drift guard', () => drag(600, 200, 600, 280), isMenu);
+  // A press that slides off the plate onto a row does nothing: the drift guard.
+  await step('drift guard', () => drag(600, 100, 600, 300), isMenu);
   // A press on the palm's edge does nothing: the edge guard.
   await step('edge guard', () => tap(797, 300), isMenu);
   // The shutter key from the menu opens SHOOT.

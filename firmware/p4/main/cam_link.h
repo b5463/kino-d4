@@ -354,6 +354,11 @@ esp_err_t camlink_sync_ch(int cam, camlink_sync_t *out);
  * a pane that admits it has nothing, and the next frame is 200 ms away
  * regardless. The unsuffixed wrappers keep the capture-shaped budgets.
  */
+/* A preview frame on the node's faster sensor clock: `pll` is the node's
+ * camsensor_set_preview_pll() multiplier, 0 for the driver's own. A node
+ * older than 0.4.73 ignores it. */
+esp_err_t camlink_capture_pll_ch(int cam, const char *resolution, int jpeg_quality, int pll,
+                                 uint32_t timeout_ms, camlink_capture_result_t *out);
 esp_err_t camlink_capture_ch(int cam, const char *resolution, int jpeg_quality,
                              uint32_t timeout_ms, camlink_capture_result_t *out);
 /**

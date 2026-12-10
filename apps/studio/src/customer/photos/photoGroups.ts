@@ -1,7 +1,7 @@
 // Photos, grouped by day, filtered, and the sentences around them. Pure so
 // the page's rules can be asserted without a DOM.
 
-import type { CaptureKind } from '@kino/kdp';
+import type { CaptureKind, Pivot } from '@kino/kdp';
 
 export interface PhotoLike {
   id: string;
@@ -100,4 +100,27 @@ export function saveOptions(kind: CaptureKind, mp4Ok: boolean): { id: SaveFormat
 /** "Send to Roll" exists only with somewhere to send to. */
 export function canSendToRoll(rollUpload: boolean, rollActive: boolean, onCard: boolean): boolean {
   return rollUpload && rollActive && onCard;
+}
+
+/** A click this close to the pin (as a fraction of the frame width) removes it. */
+export const PIN_CLEAR_FRACTION = 0.06;
+
+/**
+ * Where a click on the frame leaves the pin. `click` is in fractions of the
+ * shown frame, `aspect` its height over its width so the distance is round.
+ * Near the pin: removed, back to the face or the centre. Anywhere else: the
+ * pin moves there.
+ */
+export function pinAfterClick(click: Pivot, current: Pivot | null, aspect: number): Pivot | null {
+  const clamp = (v: number) => Math.min(1, Math.max(0, v));
+  const x = clamp(click.x);
+  const y = clamp(click.y);
+  if (current && Math.hypot(x - current.x, (y - current.y) * aspect) <= PIN_CLEAR_FRACTION) return null;
+  return { x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000 };
+}
+
+/** The note under the photo after a click on it. */
+export function pinNote(pin: Pivot | null, saved: boolean): string {
+  const what = pin ? 'Pinned here.' : 'Pin removed.';
+  return saved ? what : `${what} KINO didn't save it.`;
 }
