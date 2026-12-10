@@ -6,7 +6,7 @@ import { browserHostGate, type CreatedRoll, type HostGate } from '../api/hostSes
 import { HostLinkOnce } from '../components/host/HostLink';
 import { digitsOnly, PIN_MAX, PIN_MIN, pinProblem } from '../host/pin';
 import { useHostThemeColor } from '../hooks/useHostThemeColor';
-import kinoRoll from '../assets/kino-roll-dark.png';
+import kinoRoll from '../assets/kino-roll-light.png';
 import '../host.css';
 
 /** The API's own bound (`routes/host-rolls.ts`), so the form refuses what the server would. */

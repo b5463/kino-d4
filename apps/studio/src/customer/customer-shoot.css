@@ -1,39 +1,60 @@
-/* KINO Studio customer surface: Shoot. The mode words, the front of the
+/* KINO Studio customer surface: Shoot. The mode segments, the front of the
    camera, the result beside it, the state line under it, the Quad editor on
-   its lens axis, the Looks column under the photo. Depends on customer.css. */
+   its lens axis, the Looks list under the photo, the SHOOT plate. Depends on
+   customer.css and its --c-* names. */
 
 .c-shoot {
   position: relative;
 }
 
+/* WIGGLE / QUAD: LOOK's segment row on the glass, set large. Joined framed
+   cells; the live one acid. */
 .c-modes {
   display: flex;
-  align-items: baseline;
-  gap: 32px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0;
   margin-top: 24px;
+  font-family: var(--caps);
   font-size: 40px;
-  font-weight: 500;
+  font-weight: 700;
+  letter-spacing: 0.02em;
   line-height: 1;
+  text-transform: uppercase;
+}
+
+.c-modes .c-mark {
+  margin-left: 24px;
 }
 
 .c-mode {
-  color: var(--ink-45);
+  display: inline-flex;
+  align-items: center;
+  min-height: 72px;
+  padding: 0 28px;
+  border: var(--k-rule-w) solid var(--c-ink);
+  color: var(--c-ink);
+}
+
+.c-mode + .c-mode {
+  margin-left: calc(var(--k-rule-w) * -1);
 }
 
 .c-mode[aria-pressed='true'] {
-  color: var(--ink);
+  background: var(--c-sel);
+  border-color: var(--c-sel);
+  color: var(--c-sel-ink);
   cursor: default;
 }
 
-.c-mode:not([aria-pressed='true']):hover {
-  text-decoration: underline;
-  text-underline-offset: 6px;
-  text-decoration-thickness: 2px;
+.c-mode:not([aria-pressed='true']):hover:not(:disabled) {
+  background: var(--c-on);
+  color: var(--c-on-ink);
 }
 
 .c-mode:disabled {
-  color: var(--ink-25);
-  text-decoration: none;
+  border-color: var(--c-hair);
+  color: var(--c-dim);
 }
 
 /* The stage: the body on the left, the result on the right, one grid row.
@@ -43,7 +64,7 @@
   display: grid;
   grid-template-columns: var(--body-w) minmax(0, 1fr);
   column-gap: 56px;
-  margin-top: 24px;
+  margin-top: 32px;
   align-items: start;
 }
 
@@ -74,6 +95,10 @@
   object-fit: cover;
 }
 
+.c-result img {
+  border: var(--k-rule-w) solid var(--c-ink);
+}
+
 .c-result .c-result-blank {
   background: none;
 }
@@ -84,33 +109,43 @@
   padding: 0;
 }
 
-.c-result-caption {
-  margin-top: 10px;
-  font-size: 13px;
-  color: var(--ink-45);
+.c-result button:hover img {
+  border-color: var(--k-accent-mark);
 }
 
-/* The line under the body: at rest three words, on interaction the options. */
+.c-result-caption {
+  margin-top: 10px;
+  font-family: var(--caps);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--c-quiet);
+}
+
+/* The line under the body: at rest three controls, on interaction the
+   options. Every control is 44 px, so the line is too. */
 .c-under {
   position: relative;
   margin-top: 36px;
-  min-height: 84px;
-  font-size: 15px;
+  min-height: 112px;
+  font-size: 16px;
 }
 
 .c-stateline {
   position: relative;
   display: flex;
-  align-items: baseline;
-  gap: 40px;
-  min-height: 24px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
   padding-left: var(--bar-x);
 }
 
 .c-stateline .c-mark {
   position: absolute;
   right: 0;
-  top: 0;
+  top: 14px;
 }
 
 /* The feel scale spans the four lenses, Dreamy under the left cell's outer
@@ -121,45 +156,56 @@
   width: var(--scale-w);
   display: flex;
   justify-content: space-between;
-  align-items: baseline;
+  align-items: center;
 }
 
 .c-inline-looks {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 28px;
-  align-items: baseline;
+  gap: 8px;
+  align-items: center;
 }
 
-/* More: three quiet lines, label grey, value ink. */
+/* More: three lines, the name in caps, the control at its end. */
 .c-more {
   margin-top: 12px;
   padding-left: var(--bar-x);
+  border-top: 1px solid var(--c-hair);
 }
 
 .c-more-row {
   display: flex;
-  align-items: baseline;
-  gap: 24px;
-  height: 28px;
+  align-items: center;
+  gap: 16px;
+  min-height: 60px;
+  border-bottom: 1px solid var(--c-hair);
 }
 
 .c-more-row .c-more-label {
-  flex: 0 0 150px;
-  color: var(--ink-45);
+  flex: 0 0 170px;
+  font-family: var(--caps);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--c-quiet);
 }
 
 .c-more-row select {
-  border-bottom: 1px solid var(--ink-25);
-  padding: 2px 0;
+  min-height: 44px;
+  padding: 0 12px;
+  border: var(--k-rule-w) solid var(--c-ink);
+  background: var(--c-page);
+  color: var(--c-ink);
   cursor: pointer;
+  color-scheme: dark;
 }
 
-/* Quad: the set name at the body's left edge, the look names on the lens
-   axes, one editor under the selected axis with a leader from the body. */
+/* Quad: the set at the body's left edge, the look names on the lens axes,
+   one editor under the selected axis with a leader from the body. */
 .c-quad-line {
   position: relative;
-  height: 24px;
+  height: 44px;
 }
 
 .c-quad-set {
@@ -167,8 +213,27 @@
   left: 0;
   top: 0;
   display: flex;
-  gap: 28px;
-  align-items: baseline;
+  gap: 8px;
+  align-items: center;
+  white-space: nowrap;
+}
+
+/* A look name on its lens axis, and the copy of it that travels when the
+   set changes: one box, so the travel lands on the name's own pixels. */
+.c-quad-name,
+.c-travel {
+  display: inline-flex;
+  align-items: center;
+  height: 44px;
+  padding: 0 12px;
+  border: var(--k-rule-w) solid var(--c-ink);
+  color: var(--c-ink);
+  font-family: var(--caps);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  line-height: 1;
+  text-transform: uppercase;
   white-space: nowrap;
 }
 
@@ -176,16 +241,17 @@
   position: absolute;
   top: 0;
   transform: translateX(-50%);
-  white-space: nowrap;
-  color: var(--ink);
-  line-height: 1.45;
+}
+
+button.c-quad-name:hover {
+  background: var(--c-on);
+  color: var(--c-on-ink);
 }
 
 .c-quad-name.is-editing {
-  font-size: 20px;
-  font-weight: 500;
-  line-height: 1.1;
-  top: -2px;
+  background: var(--c-sel);
+  border-color: var(--c-sel);
+  color: var(--c-sel-ink);
 }
 
 .c-quad-name.is-hidden {
@@ -195,20 +261,26 @@
 .c-leader {
   position: absolute;
   top: 0;
-  width: 1px;
-  height: 24px;
-  background: var(--ink);
+  width: 2px;
+  height: 36px;
+  margin-left: -1px;
+  background: var(--c-ink);
   pointer-events: none;
 }
 
 .c-quad-editor {
   position: absolute;
-  top: 34px;
-  width: 160px;
+  top: 60px;
+  width: 200px;
+}
+
+/* The editor is absolute; hold room for it so it never lands on the plate. */
+.c-under:has(.c-quad-editor) {
+  min-height: 192px;
 }
 
 .c-quad-editor .c-slider {
-  margin-top: 6px;
+  margin-top: 8px;
 }
 
 .c-quad-colour {
@@ -217,22 +289,19 @@
 
 .c-quad-editor .c-mark {
   display: block;
-  margin-top: 6px;
+  margin-top: 8px;
 }
 
 .c-quad-lookrow {
   position: absolute;
   top: 0;
-  left: calc(var(--editor-x) + 180px);
+  left: calc(var(--editor-x) + 220px);
   white-space: nowrap;
 }
 
 .c-travel {
   position: absolute;
   z-index: 2;
-  font-size: 15px;
-  line-height: 1.45;
-  white-space: nowrap;
   pointer-events: none;
   transition: transform var(--travel);
 }
@@ -241,7 +310,7 @@
   transition: none;
 }
 
-/* The Looks column under the photo: an open list, not a box. */
+/* The Looks list under the photo: LOOK's rows, a rule under each. */
 .c-looks {
   margin-top: 36px;
   width: var(--result-w);
@@ -250,47 +319,67 @@
 
 .c-looks-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 24px;
+  gap: 8px;
 }
 
 .c-looks-head .c-button {
-  height: 40px;
   min-width: 200px;
 }
 
 .c-looks-group {
-  margin: 24px 0 4px;
+  margin: 28px 0 0;
+  padding-bottom: 6px;
+  border-bottom: var(--c-rule);
+  font-family: var(--caps);
   font-size: 13px;
-  color: var(--ink-45);
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--c-quiet);
 }
 
 .c-look {
   display: block;
   width: 100%;
-  padding: 7px 0;
+  min-height: 52px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--c-hair);
   line-height: 1.3;
 }
 
 .c-look-name {
-  font-size: 16px;
-  color: var(--ink);
-}
-
-.c-look:hover .c-look-name,
-.c-look.is-hovered .c-look-name {
-  text-decoration: underline;
-  text-underline-offset: 4px;
-}
-
-.c-look[aria-pressed='true'] .c-look-name {
-  font-weight: 500;
+  font-family: var(--caps);
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--c-ink);
 }
 
 .c-look-character {
   display: block;
-  font-size: 13px;
-  color: var(--ink-45);
+  font-size: 14px;
+  color: var(--c-quiet);
+}
+
+.c-look:hover,
+.c-look.is-hovered {
+  background: var(--c-on);
+}
+
+.c-look:hover :is(.c-look-name, .c-look-character),
+.c-look.is-hovered :is(.c-look-name, .c-look-character) {
+  color: var(--c-on-ink);
+}
+
+.c-look[aria-pressed='true'] {
+  background: var(--c-sel);
+}
+
+.c-look[aria-pressed='true'] :is(.c-look-name, .c-look-character) {
+  color: var(--c-sel-ink);
 }
 
 .c-looks-adjust {
@@ -301,24 +390,30 @@
   display: flex;
   align-items: center;
   gap: 24px;
-  height: 36px;
+  min-height: 52px;
+  border-bottom: 1px solid var(--c-hair);
 }
 
 .c-adjust-row .c-adjust-label {
-  flex: 0 0 90px;
-  color: var(--ink-45);
+  flex: 0 0 100px;
+  font-family: var(--caps);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--c-quiet);
 }
 
 .c-adjust-name {
   display: flex;
-  align-items: baseline;
-  gap: 16px;
-  margin: 12px 0 8px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin: 16px 0 8px;
 }
 
 .c-adjust-name .c-field {
-  max-width: 260px;
-  font-size: 16px;
+  max-width: 280px;
 }
 
 .c-overflow {
@@ -331,32 +426,134 @@
   left: 0;
   top: 100%;
   z-index: 3;
-  margin-top: 6px;
-  padding: 8px 0;
-  background: var(--paper);
-  border: 1px solid var(--ink);
-  min-width: 200px;
+  margin-top: 8px;
+  background: var(--c-page);
+  border: var(--k-rule-w) solid var(--c-ink);
+  min-width: 220px;
 }
 
 .c-overflow-menu button {
-  display: block;
+  display: flex;
+  align-items: center;
   width: 100%;
-  padding: 6px 16px;
+  min-height: 44px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--c-hair);
+  font-family: var(--caps);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
   white-space: nowrap;
+}
+
+.c-overflow-menu button:last-child {
+  border-bottom: 0;
 }
 
 .c-overflow-menu button:hover,
 .c-overflow-menu button:focus-visible {
-  background: var(--ink-8);
+  background: var(--c-on);
+  color: var(--c-on-ink);
   outline: none;
 }
 
 .c-overflow-menu button.is-warning {
-  color: var(--warning);
+  color: var(--c-fault-ink);
+}
+
+.c-overflow-menu button.is-warning:hover,
+.c-overflow-menu button.is-warning:focus-visible {
+  background: var(--c-fault);
+  color: var(--k-ground);
+}
+
+/* Take a photo: the SHOOT plate. Acid with black on it, the one place the
+   launch shade fills a control. */
+.c-take {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+}
+
+.c-take > button.c-word {
+  min-height: 96px;
+  padding: 0 40px;
+  background: var(--k-accent);
+  border-color: var(--k-accent);
+  color: var(--k-accent-ink);
+  font-size: 44px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.c-take > button.c-word:hover:not(:disabled) {
+  background: var(--k-accent-down);
+  border-color: var(--k-accent-down);
+  color: var(--k-accent-ink);
+}
+
+.c-take > button.c-word:disabled {
+  background: none;
+  border-color: var(--c-hair);
+  color: var(--c-dim);
+}
+
+.c-take .c-mark {
+  flex-basis: 100%;
+  white-space: normal;
 }
 
 @media (max-width: 1200px) {
   .c-stage {
     column-gap: 40px;
+  }
+}
+
+@media (max-width: 600px) {
+  .c-modes {
+    font-size: 28px;
+  }
+
+  .c-mode {
+    min-height: 56px;
+    padding: 0 18px;
+  }
+
+  .c-take > button.c-word {
+    min-height: 72px;
+    padding: 0 24px;
+    font-size: 30px;
+  }
+
+  /* The lens pitch is about 60 px here: each name gets a 56 px box on its
+     axis and wraps to two lines; the set moves to a second row. */
+  .c-quad-line {
+    height: 96px;
+  }
+
+  .c-quad-set {
+    top: 52px;
+  }
+
+  .c-quad-name,
+  .c-travel {
+    width: 56px;
+    padding: 0 2px;
+    justify-content: center;
+    font-size: 11px;
+    letter-spacing: 0.02em;
+    line-height: 1.15;
+    text-align: center;
+    white-space: normal;
+  }
+
+  .c-quad-editor {
+    top: 112px;
+  }
+
+  .c-under:has(.c-quad-editor) {
+    min-height: 244px;
   }
 }

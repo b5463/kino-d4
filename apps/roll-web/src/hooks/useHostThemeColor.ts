@@ -1,13 +1,12 @@
 import { useEffect } from 'react';
 
 /**
- * The `/host` surface is deliberately light — pale blue-grey page, white
- * panels — while the guest image browser is near-black, and the document's one
- * `theme-color` is the guest's. On a phone that painted a black status bar over
- * a pale page. The manifest belongs to the guest app; this route sets its own
- * colour at runtime and puts the tag back the way it found it on the way out.
+ * The status-bar colour on the host pages. Since 0.7 the host page is the
+ * camera's blue page, as the guest pages are (`--k-ground`, K_GROUND); the hook
+ * stays so a host colour can differ again without fighting the PWA layer, and
+ * puts the tag back the way it found it on the way out.
  */
-const HOST_THEME_COLOR = '#e9edf2';
+const HOST_THEME_COLOR = '#1a22e0';
 
 export function useHostThemeColor(): void {
   useEffect(() => {

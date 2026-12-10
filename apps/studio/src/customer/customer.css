@@ -1,33 +1,43 @@
 /* KINO Studio, customer surface.
 
-   Paper and ink. The front of the camera drawn large enough that its cells
-   are controls; words where the controls are; one accent with one job at a
-   time. No panels, cards, bevels, lamps, gradients, icons or shadows.
-   Scoped to .customer so the Service stylesheet never meets it.
+   The camera's page, larger: square and flat, one blue page and one cream
+   ink (firmware/UI_DIRECTION.md, Colour). A thing is set apart by a 2 px ink
+   rule or frame, never by a lighter field. A control under the pointer
+   inverts; what is selected and stays is acid with the page's blue on it;
+   the one plate is acid with black on it. No round corner, no shadow, no
+   gradient. Caps in Oxanium, sentences in Inter.
 
-   Typeface: IBM Plex Sans, the grotesk the repository already licenses.
-   Sizes 40 / 20 / 15 / 14 / 13 and nothing else. */
+   Every colour is a token from ../styles/kino-tokens.css, which
+   tests/kinoTokens.test.ts holds to the firmware headers. The --c-* names
+   below are what this shell draws with; the Active Roll page points them at
+   the black start. Scoped to .customer so the Service sheets never meet it. */
 
 .customer {
-  --paper: #fbfaf7;
-  --ink: #141311;
-  --ink-45: #8a8985;
-  --ink-25: #c3c2bd;
-  --ink-8: #e9e8e3;
-  --accent: #e0472b;
-  --warning: #b4251a;
-  --face: 'IBM Plex Sans', 'Helvetica Neue', Helvetica, Arial, sans-serif;
-  --gutter: 64px;
+  --c-page: var(--k-ground);
+  --c-ink: var(--k-ink);
+  --c-quiet: var(--k-ink-quiet);
+  --c-dim: var(--k-dim);
+  --c-hair: var(--k-rule);
+  --c-on: var(--k-on);
+  --c-on-ink: var(--k-on-ink);
+  --c-sel: var(--k-sel);
+  --c-sel-ink: var(--k-sel-ink);
+  --c-fault: var(--k-fault);
+  --c-fault-ink: var(--k-fault-ink);
+  --c-rule: var(--k-rule-w) solid var(--c-ink);
+  --caps: var(--k-caps);
+  --face: var(--k-sans);
+  --gutter: 48px;
   --content: 1232px;
   /* Things arrive, they do not float. */
   --settle: 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
   --travel: 320ms cubic-bezier(0.3, 1.1, 0.35, 1.08);
 
   min-height: 100vh;
-  background: var(--paper);
-  color: var(--ink);
+  background: var(--c-page);
+  color: var(--c-ink);
   font-family: var(--face);
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 400;
   line-height: 1.45;
   font-variant-numeric: tabular-nums;
@@ -41,7 +51,12 @@ body {
 }
 
 body:has(> #root > .customer) {
-  background: #fbfaf7;
+  background: var(--k-ground);
+  color-scheme: dark;
+}
+
+html:has(> body > #root > .customer) {
+  scrollbar-color: var(--k-rule) var(--k-ground);
 }
 
 /* Resets at zero specificity so a component class always wins. */
@@ -65,6 +80,8 @@ body:has(> #root > .customer) {
 :where(.customer) :is(button, input, select) {
   font: inherit;
   color: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
   background: none;
   border: 0;
   padding: 0;
@@ -83,22 +100,25 @@ body:has(> #root > .customer) {
 
 :where(.customer) a {
   color: inherit;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+}
+
+:where(.customer) a:hover {
+  background: var(--c-on);
+  color: var(--c-on-ink);
   text-decoration: none;
 }
 
-:where(.customer) a:hover,
-:where(.customer) .c-link:hover {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-/* Keyboard focus: a clear ring outside the control, never on mouse click. */
+/* Keyboard focus: acid, outside the control, never on a mouse click. Acid
+   clears 7.7:1 on the page and stands off the ink frames it surrounds. */
 :where(.customer) :focus {
   outline: none;
 }
 
 :where(.customer) :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 3px solid var(--k-accent);
   outline-offset: 3px;
 }
 
@@ -114,7 +134,7 @@ body:has(> #root > .customer) {
   border: 0;
 }
 
-/* ---- page: status line, the page, the nav on the last line ---- */
+/* ---- page: the header band, the page, the menu rows at the foot ---- */
 
 .c-page {
   position: relative;
@@ -125,240 +145,370 @@ body:has(> #root > .customer) {
   padding: 0 var(--gutter);
 }
 
+/* The header band: HEAD_H tall, one 2 px rule under it. What the camera
+   reports in caps, as the glass sets its header readings. */
 .c-status {
   display: flex;
-  align-items: baseline;
-  gap: 16px;
-  height: 56px;
-  padding-top: 30px;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  min-height: var(--k-head-h);
+  padding: 8px 0;
+  border-bottom: var(--c-rule);
+  font-family: var(--caps);
   font-size: 15px;
-  font-weight: 500;
-  line-height: 1.2;
-}
-
-.c-status-see {
-  font-weight: 500;
-}
-
-.c-status-see:hover {
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  line-height: 1.25;
+  text-transform: uppercase;
 }
 
 .c-attention {
-  padding: 8px 0 16px;
-  max-width: 720px;
+  max-width: 820px;
+  border-bottom: var(--c-rule);
 }
 
 .c-attention li {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 16px;
-  padding: 6px 0;
+  min-height: 60px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--c-hair);
 }
 
-.c-attention button {
-  font-weight: 500;
-  white-space: nowrap;
+.c-attention li:last-child {
+  border-bottom: 0;
 }
 
-.c-attention button:hover {
-  text-decoration: underline;
-  text-underline-offset: 3px;
+.c-attention li > span {
+  flex: 1 1 auto;
 }
 
 .c-main {
   flex: 1 0 auto;
+  padding-bottom: 48px;
 }
 
+/* The menu rows, turned on their side: four framed cells at the foot, each
+   with its index. The page in view is selected, so it is acid. */
 .c-nav {
-  display: flex;
-  align-items: baseline;
-  gap: 32px;
-  padding: 24px 0 18px;
-  font-size: 15px;
-  line-height: 1.2;
+  position: sticky;
+  bottom: 0;
+  z-index: 4;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  background: var(--c-page);
+  border-top: var(--c-rule);
+  counter-reset: c-nav;
 }
 
 .c-nav button {
-  color: var(--ink-45);
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  min-height: 64px;
+  padding: 0 16px;
+  border-right: var(--c-rule);
+  color: var(--c-ink);
+  font-family: var(--caps);
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 64px;
+  text-transform: uppercase;
+  counter-increment: c-nav;
+}
+
+.c-nav button:first-child {
+  border-left: var(--c-rule);
+}
+
+.c-nav button::before {
+  content: counter(c-nav, decimal-leading-zero);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--c-quiet);
+}
+
+.c-nav button:hover:not(:disabled) {
+  background: var(--c-on);
+  color: var(--c-on-ink);
+}
+
+.c-nav button:hover:not(:disabled)::before {
+  color: var(--c-on-ink);
 }
 
 .c-nav button[aria-current='page'] {
-  color: var(--ink);
-  font-weight: 500;
+  background: var(--c-sel);
+  color: var(--c-sel-ink);
 }
 
-.c-nav button:hover {
-  text-decoration: underline;
-  text-underline-offset: 4px;
-}
-
-.c-nav .c-nav-kino {
-  margin-left: auto;
+.c-nav button[aria-current='page']::before {
+  color: var(--c-sel-ink);
 }
 
 .c-nav button:disabled {
-  color: var(--ink-25);
-  text-decoration: none;
+  color: var(--c-dim);
+}
+
+.c-nav button:disabled::before {
+  color: var(--c-dim);
+}
+
+.c-nav button:focus-visible {
+  outline-offset: -6px;
 }
 
 /* ---- type ---- */
 
+/* A screen's title: Oxanium caps, as big as the glass sets them. */
 .c-40 {
-  font-size: 40px;
-  font-weight: 500;
-  line-height: 1.1;
+  font-family: var(--caps);
+  font-size: 48px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  line-height: 1.05;
+  text-transform: uppercase;
 }
 
 .c-20 {
-  font-size: 20px;
-  font-weight: 500;
-  line-height: 1.25;
+  font-family: var(--caps);
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  line-height: 1.2;
+  text-transform: uppercase;
 }
 
 .c-15 {
-  font-size: 15px;
+  font-size: 16px;
 }
 
 .c-13 {
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.4;
 }
 
 .c-grey {
-  color: var(--ink-45);
+  color: var(--c-quiet);
 }
 
 .c-quiet {
-  font-size: 15px;
-  color: var(--ink-45);
-  max-width: 560px;
+  font-size: 16px;
+  color: var(--c-quiet);
+  max-width: 600px;
 }
 
-/* ---- words as controls: at rest a state, on interaction the options ---- */
+/* ---- words as controls ---- */
 
+/* A word that is a state, not a control: a caps label. */
 .c-word {
-  color: var(--ink);
-  font-weight: 500;
+  color: var(--c-ink);
+  font-family: var(--caps);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
   white-space: nowrap;
 }
 
-.c-word--quiet {
-  color: var(--ink-45);
-  font-weight: 400;
+/* A word that does something is a button: a 2 px ink frame on the page. It
+   inverts under the pointer; selected it is acid. */
+button.c-word,
+.c-link,
+.c-status-see,
+.c-attention button,
+.c-mark button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 14px;
+  border: var(--k-rule-w) solid var(--c-ink);
+  color: var(--c-ink);
+  font-family: var(--caps);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  line-height: 1;
+  text-transform: uppercase;
+  white-space: nowrap;
 }
 
-.c-word:hover,
-.c-word--quiet:hover {
-  text-decoration: underline;
-  text-underline-offset: 4px;
+button.c-word--quiet,
+.c-link {
+  color: var(--c-quiet);
 }
 
-.c-word[aria-checked='true'],
-.c-word[aria-pressed='true'] {
-  color: var(--ink);
-  font-weight: 500;
+button.c-word:hover:not(:disabled),
+.c-link:hover:not(:disabled),
+.c-status-see:hover,
+.c-attention button:hover,
+.c-mark button:hover {
+  background: var(--c-on);
+  color: var(--c-on-ink);
 }
 
-.c-word:disabled {
-  color: var(--ink-25);
-  text-decoration: none;
+button.c-word[aria-checked='true'],
+button.c-word[aria-pressed='true'] {
+  background: var(--c-sel);
+  border-color: var(--c-sel);
+  color: var(--c-sel-ink);
 }
 
-/* "Off · On": a word pair, the active one ink. */
+button.c-word:disabled,
+.c-link:disabled {
+  border-color: var(--c-hair);
+  color: var(--c-dim);
+}
+
+button.c-word[aria-checked='true']:disabled,
+button.c-word[aria-pressed='true']:disabled {
+  background: none;
+  border-color: var(--c-sel);
+  color: var(--c-dim);
+}
+
+/* "Off · On": one segment row, the cells joined, the live one acid. */
 .c-pair {
   display: inline-flex;
-  gap: 8px;
-  align-items: baseline;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0;
 }
 
 .c-pair .c-dot {
-  color: var(--ink-25);
+  display: none;
+}
+
+.c-pair button.c-word + button.c-word,
+.c-pair .c-dot + button.c-word,
+.c-pair > .c-pair + .c-pair {
+  margin-left: calc(var(--k-rule-w) * -1);
 }
 
 /* The word at the end of a line that changed: Saved / KINO adjusted this. */
 .c-mark {
+  font-family: var(--caps);
   font-size: 13px;
-  color: var(--ink-45);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--c-quiet);
   white-space: nowrap;
 }
 
 .c-mark button {
-  color: var(--ink);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  margin-left: 6px;
+  margin-left: 8px;
 }
 
-/* ---- button: ink rectangle, paper text; outline for the second action ---- */
+/* ---- buttons ---- */
 
+/* The one action: the SHOOT plate's acid with black on it. */
 .c-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 44px;
+  min-height: var(--k-btn-sq);
   padding: 0 24px;
-  background: var(--ink);
-  color: var(--paper);
-  border-radius: 2px;
-  font-size: 15px;
-  font-weight: 500;
+  background: var(--k-accent);
+  border: var(--k-rule-w) solid var(--k-accent);
+  color: var(--k-accent-ink);
+  font-family: var(--caps);
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  line-height: 1;
+  text-transform: uppercase;
   white-space: nowrap;
 }
 
-.c-button:disabled {
-  opacity: 0.4;
+.c-button:hover:not(:disabled) {
+  background: var(--k-accent-down);
+  border-color: var(--k-accent-down);
 }
 
+.c-button:disabled {
+  background: none;
+  border-color: var(--c-hair);
+  color: var(--c-dim);
+}
+
+/* The second action: a framed control, inverted under the pointer. */
 .c-button--outline {
   background: none;
-  color: var(--ink);
-  border: 1px solid var(--ink);
-  font-weight: 400;
+  border-color: var(--c-ink);
+  color: var(--c-ink);
 }
 
+.c-button--outline:hover:not(:disabled) {
+  background: var(--c-on);
+  border-color: var(--c-on);
+  color: var(--c-on-ink);
+}
+
+/* Something that cannot be undone: fault ink at rest, the fault fill under
+   the pointer, as DELETE is on the glass. */
 .c-button--warning {
-  background: var(--warning);
+  background: none;
+  border-color: var(--c-fault-ink);
+  color: var(--c-fault-ink);
 }
 
-/* ---- text field: a hairline under the text ---- */
+.c-button--warning:hover:not(:disabled) {
+  background: var(--c-fault);
+  border-color: var(--c-fault);
+  color: var(--k-ground);
+}
+
+/* ---- text field: a framed window ---- */
 
 .c-field {
   display: block;
   width: 100%;
   max-width: 420px;
-  padding: 6px 0;
-  border-bottom: 1px solid var(--ink-25);
-  font-size: 15px;
+  min-height: var(--k-btn-sq);
+  padding: 10px 14px;
+  border: var(--k-rule-w) solid var(--c-ink);
+  font-size: 17px;
 }
 
 .c-field:focus {
-  border-bottom: 2px solid var(--ink);
-  padding-bottom: 5px;
+  border-color: var(--k-accent);
   outline: none;
 }
 
+.c-field:disabled {
+  border-color: var(--c-hair);
+  color: var(--c-dim);
+}
+
 .c-field::placeholder {
-  color: var(--ink-45);
+  color: var(--c-quiet);
   opacity: 1;
 }
 
 .c-field-label {
   display: block;
+  margin-bottom: 8px;
+  font-family: var(--caps);
   font-size: 13px;
-  color: var(--ink-45);
-  margin-bottom: 2px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--c-quiet);
 }
 
-/* ---- slider: a hairline, a centre tick, an ink dot ---- */
+/* ---- slider: the storage bar's track, an ink square ---- */
 
 .c-slider {
   position: relative;
   display: inline-block;
   vertical-align: middle;
-  width: 160px;
-  height: 24px;
+  width: 200px;
+  height: 44px;
 }
 
 .c-slider::before {
@@ -366,26 +516,26 @@ body:has(> #root > .customer) {
   position: absolute;
   left: 0;
   right: 0;
-  top: 12px;
-  height: 1px;
-  background: var(--ink-25);
+  top: 20px;
+  height: 4px;
+  background: var(--c-hair);
 }
 
 .c-slider::after {
   content: '';
   position: absolute;
-  left: 50%;
-  top: 10px;
-  width: 1px;
-  height: 5px;
-  background: var(--ink);
+  left: calc(50% - 1px);
+  top: 14px;
+  width: 2px;
+  height: 16px;
+  background: var(--c-ink);
 }
 
 .c-slider input {
   position: absolute;
   inset: 0;
   width: 100%;
-  height: 24px;
+  height: 44px;
   -webkit-appearance: none;
   appearance: none;
   background: transparent;
@@ -394,59 +544,68 @@ body:has(> #root > .customer) {
 }
 
 .c-slider input::-webkit-slider-runnable-track {
-  height: 24px;
+  height: 44px;
   background: transparent;
 }
 
 .c-slider input::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 12px;
-  height: 12px;
-  margin-top: 6px;
-  border-radius: 50%;
-  background: var(--ink);
+  width: 18px;
+  height: 18px;
+  margin-top: 13px;
+  border-radius: 0;
+  background: var(--c-ink);
   border: 0;
 }
 
+.c-slider input:hover::-webkit-slider-thumb {
+  background: var(--k-accent);
+}
+
 .c-slider input::-moz-range-track {
-  height: 24px;
+  height: 44px;
   background: transparent;
 }
 
 .c-slider input::-moz-range-thumb {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: var(--ink);
+  width: 18px;
+  height: 18px;
+  border-radius: 0;
+  background: var(--c-ink);
   border: 0;
 }
 
 .c-slider-ends {
   display: flex;
   justify-content: space-between;
-  width: 160px;
-  margin-top: 2px;
+  width: 200px;
+  font-family: var(--caps);
   font-size: 13px;
-  color: var(--ink-45);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--c-quiet);
 }
 
 .c-slider-tip {
   position: absolute;
-  top: -16px;
+  top: -12px;
+  font-family: var(--caps);
   font-size: 13px;
-  color: var(--ink);
+  font-weight: 600;
+  color: var(--c-ink);
   transform: translateX(-50%);
   white-space: nowrap;
 }
 
-/* ---- the front of KINO ---- */
+/* ---- the front of KINO: ink lines on the page ---- */
 
 .c-front {
   position: relative;
 }
 
-.c-front.is-faint {
+.c-front.is-faint .c-front-svg {
   opacity: 0.5;
 }
 
@@ -458,14 +617,14 @@ body:has(> #root > .customer) {
 .c-front-slab,
 .c-front-bar {
   fill: none;
-  stroke: var(--ink);
-  stroke-width: 1.25;
+  stroke: var(--c-ink);
+  stroke-width: 2;
 }
 
 .c-front-bore {
   fill: none;
-  stroke: var(--ink-45);
-  stroke-width: 1;
+  stroke: var(--c-quiet);
+  stroke-width: 1.5;
 }
 
 .c-front-cover {
@@ -477,60 +636,66 @@ body:has(> #root > .customer) {
 }
 
 .c-front-cover rect:first-child {
-  fill: var(--paper);
-  stroke: var(--ink);
-  stroke-width: 1;
+  fill: var(--c-page);
+  stroke: var(--c-ink);
+  stroke-width: 2;
 }
 
 .c-front-mark {
   fill: none;
-  stroke: var(--ink);
-  stroke-width: 1;
+  stroke: var(--c-quiet);
+  stroke-width: 1.25;
   stroke-linejoin: round;
-  opacity: 0.4;
 }
 
 .c-front-ridge {
   fill: none;
-  stroke: var(--ink-25);
-  stroke-width: 1;
+  stroke: var(--c-hair);
+  stroke-width: 1.5;
 }
 
 .c-front-identity {
-  fill: var(--ink-45);
-  font-family: var(--face);
-  font-weight: 400;
+  fill: var(--c-quiet);
+  font-family: var(--caps);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
 
 .c-front-usb {
-  fill: var(--ink);
-  opacity: 0.08;
+  fill: var(--k-off);
 }
 
+/* The lenses are glass in a round bore: the only round thing drawn. */
 .c-front-cells .c-cell {
   position: absolute;
-  border: 1.25px solid var(--ink);
+  border: var(--k-rule-w) solid var(--c-ink);
   border-radius: 50%;
   background: none;
   padding: 0;
 }
 
+/* Shoot: lenses only, square, like the camera's own lens cells. */
+.c-front.is-bare .c-front-cells .c-cell {
+  border-radius: 0;
+}
+
 button.c-cell:hover {
-  border-width: 1.75px;
+  border-color: var(--k-accent);
 }
 
 .c-cell.is-wiggle,
 .c-cell.is-drag {
-  border: 2px solid var(--accent);
+  border: 3px solid var(--k-accent-mark);
 }
 
 .c-cell.is-selected {
-  border: 2px solid var(--ink);
+  border: 4px solid var(--c-ink);
 }
 
 button.c-cell:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  outline: 3px solid var(--k-accent);
+  outline-offset: 3px;
 }
 
 .c-cell-hint {
@@ -538,39 +703,49 @@ button.c-cell:focus-visible {
   left: 50%;
   top: calc(100% + 8px);
   transform: translateX(-50%);
+  font-family: var(--caps);
   font-size: 13px;
-  color: var(--ink-45);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--c-quiet);
   white-space: nowrap;
 }
 
-/* ---- dialog: paper on a dimmed page, no title bar ---- */
+/* ---- dialog: the page in a 2 px frame, 24 px off a block of acid ---- */
 
 .c-dialog {
-  border: 0;
-  padding: 36px 40px;
-  width: 480px;
-  max-width: calc(100vw - 32px);
-  background: #fbfaf7;
-  color: #141311;
-  border-radius: 2px;
-  font-family: var(--face);
-  font-size: 15px;
+  border: var(--k-rule-w) solid var(--k-ink);
+  padding: 32px 36px;
+  width: 520px;
+  max-width: calc(100vw - 56px);
+  background: var(--k-ground);
+  color: var(--k-ink);
+  border-radius: 0;
+  box-shadow: 24px 24px 0 0 var(--k-accent-mark);
+  font-family: var(--k-sans);
+  font-size: 17px;
   line-height: 1.45;
+  --c-page: var(--k-ground);
+  --c-ink: var(--k-ink);
+  --c-quiet: var(--k-ink-quiet);
+  --c-dim: var(--k-dim);
+  --c-hair: var(--k-rule);
+  --c-on: var(--k-on);
+  --c-on-ink: var(--k-on-ink);
+  --c-fault: var(--k-fault);
+  --c-fault-ink: var(--k-fault-ink);
 }
 
 .c-dialog::backdrop {
-  background: rgb(20 19 17 / 0.5);
+  background: color-mix(in srgb, var(--k-scrim) 60%, transparent);
 }
 
 .c-dialog-actions {
   display: flex;
-  gap: 16px;
+  flex-wrap: wrap;
+  gap: 8px;
   margin-top: 28px;
-}
-
-.c-dialog .c-button--outline {
-  color: #141311;
-  border-color: #141311;
 }
 
 /* ---- reduced motion: cut to the end state ---- */
@@ -588,10 +763,43 @@ button.c-cell:focus-visible {
   .customer {
     --gutter: 24px;
   }
+
+  .c-40 {
+    font-size: 38px;
+  }
+
+  .c-nav button {
+    font-size: 20px;
+    gap: 8px;
+    padding: 0 12px;
+  }
 }
 
 @media (max-width: 600px) {
   .customer {
     --gutter: 16px;
+  }
+
+  .c-40 {
+    font-size: 30px;
+  }
+
+  .c-status {
+    font-size: 13px;
+  }
+
+  .c-nav button {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 2px;
+    min-height: 60px;
+    padding: 0 8px;
+    font-size: 16px;
+    line-height: 1.1;
+  }
+
+  .c-nav button::before {
+    font-size: 11px;
   }
 }

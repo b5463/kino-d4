@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import '@fontsource/ibm-plex-sans/400.css';
-import '@fontsource/ibm-plex-sans/500.css';
+// The camera's two families: Inter for sentences, Oxanium for caps.
+import '@fontsource/inter/400.css';
+import '@fontsource/inter/500.css';
+import '@fontsource/oxanium/600.css';
+import '@fontsource/oxanium/700.css';
+import '../styles/kino-tokens.css';
 import './customer.css';
 import './customer-shoot.css';
 import './customer-pages.css';

@@ -154,7 +154,7 @@ function useLocationPathname(): string {
   return pathname;
 }
 
-/** Guest routes are the dark image browser; `/host` stays the light operator page. */
+/** Guest routes and `/host` share the camera's page; the attribute still scopes host-only rules. */
 function surfaceOf(name: Route['name']): 'guest' | 'host' {
   return name === 'host-dashboard' || name === 'host-new' ? 'host' : 'guest';
 }
@@ -197,19 +197,12 @@ export function AppRoutes() {
   // styles never have to out-specify each other.
   useEffect(() => {
     document.body.dataset.surface = surface;
-    // ...and the browser's own chrome with it. This tag carries the GUEST
-    // colour only, `--k-ground`. The light `/host` page needs a pale status
-    // bar instead, and it cannot be done from here: `vite-plugin-pwa`
-    // rewrites the document's first `theme-color` from the manifest after
-    // startup, so an edit made here comes back as the guest colour a moment
-    // later. `HostDashboardPage` therefore prepends a tag of its own and
-    // holds it - a browser honours the first applicable `theme-color` - and
-    // removes it on the way out. Setting a host value here as well would be
-    // a second declaration that loses to that one, which is how the two
-    // disagreed: this line claimed the header blue while the host page
-    // painted its own ground.
+    // ...and the browser's own chrome with it: the page blue, `--k-ground`.
+    // The host pages are the same blue since 0.7; `useHostThemeColor` still
+    // holds its own tag, because `vite-plugin-pwa` rewrites the first
+    // `theme-color` from the manifest after startup.
     const tag = document.head.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
-    if (tag !== null) tag.content = '#0b0b0c';
+    if (tag !== null) tag.content = '#1a22e0';
   }, [surface]);
 
   return <Suspense fallback={<RouteLoading />}>{pageFor(route)}</Suspense>;

@@ -91,9 +91,9 @@ Two suites are outside `test:unit`:
 
 The desktop app behind one USB cable. The simple shell is the default: photos off the camera, the shutter, firmware updates and the Roll setup. The full workbench behind `?dev=1` reaches all four sensors, power, storage, recipes, calibration, firmware, logs, and recovery.
 
-![KINO Studio's full workbench connected to a simulated D4](docs/assets/product/studio-connected.png)
+![KINO Studio's Shoot page connected to a simulated D4](docs/assets/product/studio-connected.png)
 
-<p align="center"><sub>The full workbench against a simulated camera. Captured before the Studio redesign.</sub></p>
+<p align="center"><sub>The simple shell's Shoot page against the simulated camera in <code>@kino/test-fixtures</code>, in the camera's own blue page, acid selection and type.</sub></p>
 
 ### KINO Roll
 

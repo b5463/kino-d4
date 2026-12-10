@@ -1,0 +1,68 @@
+/* The camera's theme, for the web.
+
+   Copied from the firmware, not invented here:
+     firmware/p4/main/ui_palette.h  the colours (generated from
+                                    packages/design-system/kino-device-palette.json)
+     firmware/p4/main/ui_theme.h    the roles, K_SEL_INK and K_PAIRS
+     firmware/UI_DIRECTION.md       the rule, the grid and the type roles
+
+   A colour is named after its K_ constant: K_INK_QUIET is --k-ink-quiet. The
+   launch shade is row 0 of the K_LAUNCH tables (acid), the row host_preview
+   renders. tests/theme.test.ts parses the two headers and fails when a value
+   here drifts, when a role points somewhere else, or when a K_PAIRS text pair
+   or a pair this app paints falls under its floor.
+
+   The rule, from the camera: one blue page and one cream ink. A thing is set
+   apart by a 2 px ink rule or frame, never by a lighter field. No round
+   corner, no shadow, no gradient. A control under a finger inverts (--k-on,
+   --k-on-ink). What is selected and stays is acid (--k-sel, --k-sel-ink). A
+   fault is salmon. */
+
+:root {
+  /* Colours: ui_palette.h, K_COLOURS. */
+  --k-ground: #1a22e0;
+  --k-scrim: #000000;
+  --k-surface: #2028e6;
+  --k-row: #2831f0;
+  --k-rule: #4b53ff;
+  --k-off: #3038c8;
+  --k-edge: #b9bcff;
+  --k-ink: #f1ece2;
+  --k-ink-quiet: #cdd0ff;
+  --k-fault: #ffa893;
+  --k-fault-ink: #ffc0b0;
+
+  /* The launch shade, row 0 of each K_LAUNCH table. */
+  --k-launch: #d4ff00;
+  --k-launch-down: #a8cc00;
+  --k-launch-ink: #08080a;
+  --k-launch-sel: #d4ff00;
+  --k-launch-mark: #d4ff00;
+
+  /* Roles: what a colour is for. Each points at a colour above. */
+  --k-face: var(--k-ground);
+  --k-on: var(--k-ink);
+  --k-on-ink: var(--k-ground);
+  --k-title: var(--k-ink);
+  --k-mark: var(--k-ink);
+  --k-accent: var(--k-launch);
+  --k-accent-down: var(--k-launch-down);
+  --k-accent-ink: var(--k-launch-ink);
+  --k-sel: var(--k-launch-sel);
+  --k-sel-ink: var(--k-ground);
+  --k-accent-mark: var(--k-launch-mark);
+
+  /* The grid. GRID, PAGE_M and INSET_TEXT are the camera's; the frame is its
+     2 px K_INK rule. A target is 44 px here: a phone thumb, not the camera's
+     52 px at 8.5 px/mm. */
+  --k-grid: 8px;
+  --k-page-m: 16px;
+  --k-inset-text: 18px;
+  --k-frame: 2px;
+  --k-target: 44px;
+
+  /* Type. Caps in Oxanium, sentences in Inter; nothing switches family to
+     make a string fit. */
+  --k-caps: 'Oxanium', 'Arial Narrow', system-ui, sans-serif;
+  --k-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}

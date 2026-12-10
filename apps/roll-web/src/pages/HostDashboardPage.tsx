@@ -6,7 +6,7 @@ import { browserHostGate, hostTokenFromInput, type HostGate } from '../api/hostS
 import { useHostThemeColor } from '../hooks/useHostThemeColor';
 import { HostDashboard } from './HostDashboardView';
 import { Button, Panel } from '@kino/design-system';
-import kinoRoll from '../assets/kino-roll-dark.png';
+import kinoRoll from '../assets/kino-roll-light.png';
 import '../host.css';
 
 type Phase = 'checking' | 'signed-out' | 'signed-in';

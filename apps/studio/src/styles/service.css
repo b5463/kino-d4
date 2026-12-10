@@ -1,6 +1,8 @@
 /* The Service band: the one permanent band in the product, so that a
    screenshot of Service can never be mistaken for the customer app. Sits
-   above the engineering shell and takes nothing else from it. */
+   above the engineering shell and takes nothing else from it. The fault
+   fill with the page's blue on it, as a destructive press is on the glass:
+   4.8:1. */
 
 .service-frame {
   display: flex;
@@ -19,27 +21,25 @@
   gap: 16px;
   height: 26px;
   padding: 0 12px;
-  background: #b4251a;
-  color: #fff;
-  font: 600 11px/1 Tahoma, 'Segoe UI', sans-serif;
+  background: var(--k-fault);
+  color: var(--k-ground);
+  font: 700 11px/1 var(--k-caps);
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
 
 .service-band-unit,
 .service-band-version {
-  font-weight: 400;
-  letter-spacing: 0.04em;
-  text-transform: none;
-  opacity: 0.9;
+  font-weight: 600;
+  letter-spacing: 0.06em;
 }
 
 .service-band-back {
   margin-left: auto;
-  color: #fff;
+  color: var(--k-ground);
   text-decoration: underline;
+  text-decoration-thickness: 2px;
   text-underline-offset: 2px;
-  text-transform: none;
-  letter-spacing: 0.02em;
-  font-weight: 400;
+  letter-spacing: 0.06em;
+  font-weight: 700;
 }

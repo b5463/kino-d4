@@ -163,7 +163,8 @@ export function CaptureDetailPage({ slug, captureId }: CaptureDetailPageProps) {
         <OfflineBanner lost={linkLost} />
         <div className="k-bar">
           <a className="k-back" href={`/r/${encodeURIComponent(slug)}`} aria-label="Back to the roll">
-            <span aria-hidden="true">&#8249;</span>
+            {/* The camera's Back: an arrow in a framed square at the thumb's edge. */}
+            <span aria-hidden="true">&lt;-</span>
           </a>
           <span className="k-who">{rollLabel(roll?.title, slug)}</span>
           {/* The window carries when this frame was taken — the one fact that

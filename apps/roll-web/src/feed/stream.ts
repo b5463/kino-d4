@@ -94,15 +94,25 @@ export function streamItems(captures: readonly CaptureView[], columns: number): 
 }
 
 /**
- * A clock mark's own height: `.k-clock` is 8 + 5 px of padding around one
- * 11 px line. Measured, not guessed — the virtualiser corrects it from the
+ * A clock mark's own height: `.k-clock` is 7 + 5 px of padding around one
+ * 13 px line. Measured, not guessed — the virtualiser corrects it from the
  * real element on the first measure anyway; this only has to be close enough
  * that the scrollbar is not a lie before that happens.
  */
 export const CLOCK_ROW_PX = 28;
 
-/** A day boundary is the same line with a rule above it and more air. */
+/** A day boundary is the same line with a rule beside it and more air. */
 export const DAY_ROW_PX = 46;
+
+/**
+ * The facts strip under every tile (`.k-overlay`): index, four-mark, minute,
+ * state and the heart, on the page rather than over the photograph, as the
+ * camera's GALLERY draws a tile. 44 px, the heart's target.
+ */
+export const TILE_STRIP_PX = 44;
+
+/** The page between two rows of tiles, and between two tiles in a row. */
+export const TILE_GAP_PX = 2;
 
 /**
  * How tall one row of tiles is, from the width it actually has.
@@ -110,14 +120,13 @@ export const DAY_ROW_PX = 46;
  * The estimate used to be a flat 220 px against a real ~300 px row, so the
  * total height was a third short: the scrollbar claimed the roll was shorter
  * than it is and the page grew under the guest's thumb as each page measured
- * itself. A tile is 4:3 and `columns` of them share the stream's width, so
- * the height follows from the width and nothing else. The overlay is
- * absolutely positioned inside the tile and adds none; the `1` is the row's
- * `paddingBottom` hairline, which does.
+ * itself. A tile is a 4:3 picture over the facts strip, and `columns` of them
+ * share the stream's width, so the height follows from the width and nothing
+ * else; the gap is the row's `paddingBottom`.
  */
 export function rowEstimate(streamWidth: number, columns: number): number {
   const tile = Math.max(1, streamWidth) / Math.max(1, columns);
-  return Math.round(tile * 0.75) + 1;
+  return Math.round(tile * 0.75) + TILE_STRIP_PX + TILE_GAP_PX;
 }
 
 /** One entry in the time index: a label and the stream row it jumps to. */

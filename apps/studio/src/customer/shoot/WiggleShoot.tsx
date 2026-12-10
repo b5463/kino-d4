@@ -11,7 +11,7 @@ import { KinoFront } from '../physical/KinoFront';
 import type { CellSpec } from '../physical/KinoFront';
 import { LENS_POSITIONS } from '../physical/fieldBody';
 import { LookBrowser } from '../looks/LookBrowser';
-import { cameraName, resultCaption } from '../copy';
+import { resultCaption } from '../copy';
 import { ResultPhoto } from './ResultPhoto';
 import { lookCssFilter } from './lookFilter';
 import { useLastPhoto } from './useLastPhoto';
@@ -171,7 +171,7 @@ export function WiggleShoot({ layout, readOnly, onOpenPhotos }: { layout: ShootL
   return (
     <>
       <div className="c-stage-left">
-        <KinoFront pxPerMm={layout.pxPerMm} cover="open" cells={cells} identity={cameraName(state.info, config)} reduced={reduced} />
+        <KinoFront pxPerMm={layout.pxPerMm} cover="open" cells={cells} reduced={reduced} bare />
         <div className="c-under" ref={underRef}>
           <WiggleLine
             open={open}
@@ -221,11 +221,9 @@ export function WiggleShoot({ layout, readOnly, onOpenPhotos }: { layout: ShootL
   );
 }
 
-/** The photograph's vertical centre sits on the lens axis. */
-export function resultTop(layout: ShootLayout): number {
-  if (layout.stacked) return 0;
-  const axis = (90 - 43) * layout.pxPerMm;
-  return Math.max(0, Math.round(axis - (layout.resultW * 3) / 4 / 2));
+/** The photograph starts level with the lens strip; the drawn body that set its axis is gone. */
+export function resultTop(_layout: ShootLayout): number {
+  return 0;
 }
 
 export { shutterName };

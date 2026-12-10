@@ -216,15 +216,16 @@ describe('the virtualiser estimate', () => {
   /**
    * 220 px flat against a real ~300 px row made the scrollbar a lie and the
    * page grow under a scrolled thumb as each page measured itself. A tile is
-   * 4:3, so its height follows from the width it was given and nothing else.
+   * a 4:3 picture over a 44 px facts strip, so its height follows from the
+   * width it was given and nothing else.
    */
   it('derives a row from the measured column width', () => {
-    // One column on a 390 px phone: 390 * 0.75 + the row hairline.
-    expect(rowEstimate(390, 1)).toBe(294);
-    // Three columns of a 900 px stream: 300 wide, 225 tall.
-    expect(rowEstimate(900, 3)).toBe(226);
-    // Four columns of the same: half the height, so half the total.
-    expect(rowEstimate(900, 4)).toBe(170);
+    // One column on a 390 px phone: 390 * 0.75, the strip, the 2 px gap.
+    expect(rowEstimate(390, 1)).toBe(293 + 44 + 2);
+    // Three columns of a 900 px stream: 300 wide, a 225 px picture.
+    expect(rowEstimate(900, 3)).toBe(225 + 44 + 2);
+    // Four columns of the same: 225 wide, a 169 px picture.
+    expect(rowEstimate(900, 4)).toBe(169 + 44 + 2);
     // Never zero or negative, whatever it is handed before the first measure.
     expect(rowEstimate(0, 0)).toBeGreaterThan(0);
   });

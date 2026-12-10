@@ -11,13 +11,12 @@
       and those insets carry the real numbers.
     -->
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="color-scheme" content="dark light" />
+    <meta name="color-scheme" content="dark" />
     <!--
-      The guest surface's ground. `/host` is a light page and overrides this
-      at runtime (`routes.tsx#surfaceOf`) — one black value for everything
-      would paint a black bar over a pale operator page.
+      The camera's page blue, `--k-ground` in src/theme.css (K_GROUND). Guest
+      and host pages share it since 0.7.
     -->
-    <meta name="theme-color" content="#0b0b0c" />
+    <meta name="theme-color" content="#1a22e0" />
     <link rel="icon" href="/icon-192.png" type="image/png" />
     <!--
       Without this iOS puts a SCREENSHOT of the page on the home screen. 180px

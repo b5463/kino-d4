@@ -20,6 +20,7 @@ import {
   markGranularity,
   rowEstimate,
   streamItems,
+  TILE_GAP_PX,
   timeIndex,
 } from '../feed/stream';
 import { tileSources } from '../feed/tileSources';
@@ -471,8 +472,8 @@ export function RollFeedPage({ slug }: RollFeedPageProps) {
                           style={{
                             display: 'grid',
                             gridTemplateColumns: `repeat(${String(columns)}, minmax(0, 1fr))`,
-                            gap: '1px',
-                            paddingBottom: '1px',
+                            gap: `${String(TILE_GAP_PX)}px`,
+                            paddingBottom: `${String(TILE_GAP_PX)}px`,
                           }}
                         >
                           {item.captures.map((capture) => (

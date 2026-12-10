@@ -20,7 +20,8 @@ export function ScanQr({ slug }: { slug: string }) {
     void import('qrcode')
       .then(({ default: QRCode }) => {
         if (cancelled) return;
-        return QRCode.toCanvas(canvas, url, { width: 160, margin: 1 });
+        // Blue modules on the cream plate, as the camera's ROLL screen draws it.
+        return QRCode.toCanvas(canvas, url, { width: 160, margin: 1, color: { dark: '#1a22e0ff', light: '#f1ece2ff' } });
       })
       .then(() => {
         if (!cancelled) setFailed(false);

@@ -6,7 +6,7 @@ import { codeSizePx, uploadDetail } from './rollCopy';
 
 /**
  * Active Roll: the one inverted page. It is shown to a room, often a dark
- * one, so the QR sits on a paper tile on ink with the code under it, and
+ * one, so the page is black and the QR sits on an ink plate with the code under it, and
  * the host's facts (the count, the upload state, the PIN if there is one)
  * sit beside it.
  */
@@ -58,7 +58,8 @@ export function ActiveRoll({
     let cancelled = false;
     void import('qrcode').then(({ default: QRCode }) => {
       if (cancelled) return;
-      return QRCode.toCanvas(canvas, guestUrl, { width: 440, margin: 0, color: { dark: '#191816', light: '#f4f2ec' } });
+      // As on the ROLL screen: K_GROUND modules on a K_INK plate.
+      return QRCode.toCanvas(canvas, guestUrl, { width: 440, margin: 0, color: { dark: '#1a22e0', light: '#f1ece2' } });
     });
     return () => {
       cancelled = true;

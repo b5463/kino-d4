@@ -9,7 +9,7 @@ import { KinoFront } from '../physical/KinoFront';
 import type { CellSpec } from '../physical/KinoFront';
 import { bodyGeometry, LENS_POSITIONS } from '../physical/fieldBody';
 import { LookBrowser } from '../looks/LookBrowser';
-import { cameraName, resultCaption } from '../copy';
+import { resultCaption } from '../copy';
 import { ResultPhoto } from './ResultPhoto';
 import { lookCssFilter } from './lookFilter';
 import { matchingSet, QUAD_SETS } from './quadSets';
@@ -198,7 +198,7 @@ export function QuadShoot({ layout, readOnly, onOpenPhotos }: { layout: ShootLay
   return (
     <>
       <div className="c-stage-left">
-        <KinoFront pxPerMm={layout.pxPerMm} cover="open" cells={cells} identity={cameraName(state.info, config)} reduced={reduced} />
+        <KinoFront pxPerMm={layout.pxPerMm} cover="open" cells={cells} reduced={reduced} bare />
         <div className="c-under" ref={underRef}>
           <div className="c-quad-line" ref={lineRef}>
             <div className="c-quad-set" role={setsOpen ? 'radiogroup' : undefined} aria-label={setsOpen ? 'Set' : undefined}>

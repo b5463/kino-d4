@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import type { HostApi, HostRollView } from '../api/hostClient';
 import { Button, Panel, StatusLamp, ToolbarFrame } from '@kino/design-system';
-import kinoRoll from '../assets/kino-roll-dark.png';
+import kinoRoll from '../assets/kino-roll-light.png';
 import { CameraPanel } from '../components/host/CameraPanel';
 import { CaptureGrid, type CaptureFilter } from '../components/host/CaptureGrid';
 import { Confirm } from '../components/host/Confirm';

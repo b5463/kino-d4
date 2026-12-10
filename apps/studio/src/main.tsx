@@ -41,6 +41,8 @@ async function loadShell(): Promise<ComponentType> {
   await import('./styles/pages.css');
   await import('./styles/service.css');
   // The camera's register, on top of the era sheets: same layout, new skin.
+  // Its values are the camera's tokens, copied from the firmware headers.
+  await import('./styles/kino-tokens.css');
   await import('./styles/theme-kino.css');
   // The frame: rail, top bar, workspace, inspector.
   await import('./styles/shell.css');

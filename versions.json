@@ -11,7 +11,7 @@
     },
     {
       "name": "kino-studio",
-      "version": "0.11.0",
+      "version": "0.12.0",
       "package": "apps/studio/package.json",
       "tagPrefix": "kino-studio-v"
     },
@@ -29,7 +29,7 @@
     },
     {
       "name": "kino-roll-web",
-      "version": "0.6.1",
+      "version": "0.7.0",
       "package": "apps/roll-web/package.json",
       "tagPrefix": "kino-roll-web-v"
     },

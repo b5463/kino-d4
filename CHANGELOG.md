@@ -6,6 +6,16 @@ KINO has no published release yet. Changes intended for the first release collec
 
 ### Changed
 
+- **Studio 0.12.0 and Roll web 0.7.0 take the camera's design (#283).**
+  Blue page, cream ink, acid selection, square 2 px frames, no shadows,
+  gradients or rounded corners, Oxanium caps and Inter, big counts and codes,
+  indexed menu rows. Both copy their tokens from `ui_theme.h` and
+  `ui_palette.h`, and a test in each app fails on drift and re-checks the
+  contrast pairs (lowest text pair 4.74:1). Studio's Shoot page drops the
+  drawn camera: the four lenses are a square strip, still the direction and
+  per-lens controls, beside the last photo. Roll's feed puts a lens strip
+  under each photo. The facefinder error overlay in Studio's dev server is
+  gone.
 - **Repository: KINO Twin removed; unused worker jobs, archive and dead
   config removed (#283).** Gone: `apps/twin`, `packages/three-assets`,
   `firmware/p4/twin_ui` (the `kino-ui.wasm` build), `scripts/bake-twin-ui.mjs`,
