@@ -225,7 +225,15 @@ describe('firmware install switches the profile (§35/§36)', () => {
     expect(end.verified).toBe(true);
 
     // Apply timeline: applying @900, version+profile @2200, reboot @2800.
-    await new Promise((r) => setTimeout(r, 3200));
+    // Wait for the reboot itself, not a 3.2 s guess at when it lands.
+    await new Promise<void>((resolve) => {
+      const off = mock.onTelemetry((e) => {
+        if (e.t === 'reboot' && e.reason === 'ota-update') {
+          off();
+          resolve();
+        }
+      });
+    });
     expect(mock.getFirmwareProfile()).toBe('d4-m1b');
 
     const client2 = await connect(mock);

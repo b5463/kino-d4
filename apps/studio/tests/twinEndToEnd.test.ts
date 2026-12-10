@@ -24,10 +24,18 @@ describe('Studio ↔ Twin end to end', () => {
     const chan = `twin-e2e-${Math.random()}`;
     sim = new TwinSimulator({ seed: 11 });
     sim.device.setUartBaud(3000000); // keep the simulated transfer short
+    const ready = new Promise<void>((resolve) => {
+      const off = sim.onEvent((e) => {
+        if (e.t === 'boot' && e.stage === 'READY') {
+          off();
+          resolve();
+        }
+      });
+    });
     sim.powerOn();
     server = new TwinDeviceServer(sim, { channelName: chan });
     server.start();
-    await new Promise((r) => setTimeout(r, 2500)); // boot stages → READY
+    await ready; // boot stages → READY
 
     transport = new BroadcastTransport(chan);
     await transport.open();

@@ -699,18 +699,22 @@ describe('GET /api/rolls/:slug/events (03 §7)', () => {
     const second = await openStream(`/api/rolls/${roll.slug}/events`, {
       'last-event-id': lastEventId,
     });
-    const frames = await second.awaitFrames(2);
-    await sleep(250); // a duplicate would have arrived by now
+    const replayed = await second.awaitFrames(2);
+    expect(replayed.map((frame) => frame.name)).toEqual(['capture.updated', 'processing.completed']);
 
-    expect(frames.map((frame) => frame.name)).toEqual(['capture.updated', 'processing.completed']);
+    // Flush instead of sleeping: one live event goes down the same stream
+    // after the replay, so any duplicate of a replayed or already-seen event
+    // is written ahead of it. Seeing it third proves there was none.
+    await publishRollEvent(app.redis, roll.rollId, { type: 'capture.deleted', captureId });
+    const frames = await second.awaitFrames(3);
+    expect(frames.map((frame) => frame.name)).toEqual([
+      'capture.updated',
+      'processing.completed',
+      'capture.deleted',
+    ]);
     // The event the client already had is not sent again.
     expect(frames.some((frame) => frame.id === lastEventId)).toBe(false);
-    expect(second.frames).toHaveLength(2);
-
-    // Live delivery continues on the reconnected stream.
-    await publishRollEvent(app.redis, roll.rollId, { type: 'capture.deleted', captureId });
-    const after = await second.awaitFrames(3);
-    expect(after[2]?.name).toBe('capture.deleted');
+    expect(second.frames).toHaveLength(3);
 
     second.close();
   });

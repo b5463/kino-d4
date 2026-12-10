@@ -22,10 +22,18 @@ describe('Studio ↔ Twin over raw KDP', () => {
   it('handshakes and diagnoses CAM3 purely through the protocol', async () => {
     const chan = `twin-test-${Math.random()}`;
     sim = new TwinSimulator({ seed: 7 });
+    const ready = new Promise<void>((resolve) => {
+      const off = sim.onEvent((e) => {
+        if (e.t === 'boot' && e.stage === 'READY') {
+          off();
+          resolve();
+        }
+      });
+    });
     sim.powerOn();
     server = new TwinDeviceServer(sim, { channelName: chan });
     server.start();
-    await new Promise((r) => setTimeout(r, 2500)); // boot stages → READY
+    await ready; // boot stages → READY
 
     transport = new BroadcastTransport(chan);
     await transport.open();

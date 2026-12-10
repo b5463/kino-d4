@@ -71,7 +71,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # One target per step, so a failure names the suite. The last step fails
-      # when a `test-all` suite is in neither this job nor idf-build.
+      # when a suite in any host_tests Makefile is in neither this job nor
+      # idf-build.
 
       # Portable KDP framing: CRC-32, encoder, stream decoder.
       - run: make -C firmware/components/kdp_core/host_tests test
@@ -128,19 +129,37 @@ jobs:
       - run: make -C firmware/p4/host_tests test-upload
       # The camera node's update rules (firmware/camnode/main/node_fw_rules.c).
       - run: make -C firmware/camnode/host_tests test
-      - name: Every test-all suite is named in this workflow
+      # Every host_tests Makefile in the tree (p4, camnode, components/*), and
+      # every .PHONY target in it except clean and test-all, must appear here
+      # as `make -C <dir> <target>`. A new suite, or a new host_tests folder,
+      # that no job runs fails this step.
+      - name: Every host test suite is named in this workflow
         run: |
-          targets=$(sed -n 's/^test-all:[[:space:]]*//p' firmware/p4/host_tests/Makefile | tr -d '\r')
-          if [ -z "$targets" ]; then
-            echo "::error::no test-all line in firmware/p4/host_tests/Makefile"
+          set -eu
+          wf=.github/workflows/firmware.yml
+          ran=$(grep -oE 'make -C [^ ]+ [^ ]+[[:space:]]*$' "$wf" | tr -d '\r' | sed 's/[[:space:]]*$//')
+          makefiles=$(git ls-files -- ':(glob)firmware/**/host_tests/Makefile')
+          if [ -z "$makefiles" ]; then
+            echo "::error::no firmware/**/host_tests/Makefile found"
             exit 1
           fi
           missing=0
-          for target in $targets; do
-            if ! grep -Eq "make -C firmware/p4/host_tests ${target}[[:space:]]*\$" .github/workflows/firmware.yml; then
-              echo "::error::${target} is in test-all and in no job here. Add it to host-tests, or to idf-build if it links cJSON."
+          for mk in $makefiles; do
+            dir=${mk%/Makefile}
+            # .PHONY lines, with backslash continuations joined.
+            targets=$(tr -d '\r' < "$mk" | awk '/^\.PHONY:/{p=1; sub(/^\.PHONY:/,"")} p{c=sub(/\\$/,""); printf "%s ", $0; if(!c) p=0}' \
+              | tr ' ' '\n' | grep -vxE 'clean|test-all|' | sort -u)
+            if [ -z "$targets" ]; then
+              echo "::error::${mk} declares no .PHONY test target"
               missing=1
+              continue
             fi
+            for target in $targets; do
+              if ! printf '%s\n' "$ran" | grep -Fxq "make -C ${dir} ${target}"; then
+                echo "::error::${dir} ${target} is in no job here. Add it to host-tests, or to idf-build if it links cJSON."
+                missing=1
+              fi
+            done
           done
           exit "$missing"
 
@@ -181,6 +200,14 @@ jobs:
           # 4.5:1 (3:1 for XL) or a touch target under 52 px (#234). The
           # golden hashes (make check) stay local: gcc versions round the
           # anti-aliasing differently.
+          #
+          # No tolerance compare either (per-pixel channel delta, max count of
+          # differing pixels per frame). It needs reference frames in the
+          # repo, and none are committed: golden.sha256 holds 572 hashes, not
+          # pictures. The frames are 800x480 P6 PPMs, 1.1 MB each, 631 MB per
+          # render; PNG would still be hundreds of MB of binaries that change
+          # on every ui.c edit. Until a small reference set is chosen on
+          # purpose, the audit and the PPM count below are the CI gate.
           ./firmware/p4/host_preview/preview /tmp/preview > /tmp/preview/preview.log
           # The files on disk against the count the renderer was built with,
           # so a renderer that draws nothing, or half of it, is not a pass.

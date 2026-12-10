@@ -25,6 +25,14 @@ describe('Twin over the WebSocket relay', () => {
 
     const sim = new TwinSimulator({ seed: 5 });
     cleanups.push(() => sim.dispose());
+    const ready = new Promise<void>((resolve) => {
+      const off = sim.onEvent((e) => {
+        if (e.t === 'boot' && e.stage === 'READY') {
+          off();
+          resolve();
+        }
+      });
+    });
     sim.powerOn();
     const server = new TwinDeviceServer(sim, { channelName });
     server.start();
@@ -33,7 +41,7 @@ describe('Twin over the WebSocket relay', () => {
     const bridge = await bridgeTwinChannel({ url, channelName });
     cleanups.push(() => bridge.close());
 
-    await new Promise((r) => setTimeout(r, 2500)); // boot stages → READY
+    await ready; // boot stages → READY
 
     expect(await WebSocketTransport.probe(url, 500)).toBe(true);
 

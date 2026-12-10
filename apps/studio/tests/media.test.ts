@@ -1,7 +1,7 @@
 // Media transfer over the full protocol stack: list, info, chunked read
 // with checksum verification — the same path the gallery uses.
 import { afterEach, describe, expect, it } from 'vitest';
-import { KinoProtocolClient } from '@kino/kdp';
+import { Evt, KinoProtocolClient } from '@kino/kdp';
 import { KinoDevice } from '../src/device/KinoDevice';
 import { MockTransport } from '@kino/kdp';
 import { MockKinoDevice } from '@kino/test-fixtures';
@@ -146,8 +146,17 @@ describe('media over the protocol', () => {
     const { device } = await connect();
     const before = await device.measurePhase();
     expect(before.spreadUs).toBeGreaterThan(10000); // free-running
+    // Wait for the device's own "rephase finished" event instead of a 3 s guess.
+    const done = new Promise<void>((resolve) => {
+      const off = device.client.onEvent<{ step: string }>(Evt.PHASE, (e) => {
+        if (e.step === 'result') {
+          off();
+          resolve();
+        }
+      });
+    });
     await device.rephaseSensors();
-    await new Promise((r) => setTimeout(r, 3000));
+    await done;
     const after = await device.measurePhase();
     expect(after.spreadUs).toBeLessThan(before.spreadUs / 3);
   }, 15000);
