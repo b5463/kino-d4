@@ -3,6 +3,9 @@
 # safety property and not an omission.
 set(kino_srcs
   "main.c" "usb_link.c" "storage.c" "cam_link.c" "kdp_server.c" "hardware_validation.c"
+    "kdp_server_tx.c" "kdp_cmd_bench.c" "kdp_cmd_camera.c" "kdp_cmd_camera_test.c"
+    "kdp_cmd_config.c" "kdp_cmd_device.c" "kdp_cmd_diag.c" "kdp_cmd_fw.c" "kdp_cmd_media.c"
+    "kdp_cmd_network.c" "kdp_cmd_soak.c" "kdp_media_store.c"
     "hwv_rules.c"
   "klog.c" "display.c" "touch.c" "ui.c" "gfx.c" "board_i2c.c"
   "audio.c" "config_store.c" "power.c" "lid.c" "viewfinder.c" "buttons.c" "clock.c" "capture.c"
