@@ -6,6 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError, type CaptureDetail, type RollApi } from '../src/api/client';
 import {
   CAPTURE_REFETCH_DEBOUNCE_MS,
+  EVENT_RECONNECT_MIN_MS,
+  LINK_LOST_GRACE_MS,
   ROLL_REFRESH_DEBOUNCE_MS,
   useRollEvents,
   type RollEventHandlers,
@@ -305,6 +307,48 @@ describe('useRollEvents capture filter', () => {
     await settle(60_000);
     expect(refetchHead).toHaveBeenCalledTimes(1);
     expect((api.events as ReturnType<typeof vi.fn>).mock.calls.length).toBe(opened);
+  });
+
+  it('says the link is lost only after the grace, retries with backoff, and clears when a stream answers', async () => {
+    const seen: boolean[] = [];
+    const refetchHead = vi.fn();
+    function Harness() {
+      seen.push(useRollEvents('party', { refetchHead }, api));
+      return null;
+    }
+    await act(async () => {
+      root.render(<Harness />);
+      await Promise.resolve();
+    });
+    const lost = (): boolean => seen[seen.length - 1] ?? false;
+    const opened = (): number => (api.events as ReturnType<typeof vi.fn>).mock.calls.length;
+
+    // A drop that comes back inside the grace never shows the line.
+    act(() => FakeEventSource.latest?.emit('error', {}));
+    await settle(EVENT_RECONNECT_MIN_MS);
+    expect(opened()).toBe(2);
+    act(() => FakeEventSource.latest?.emit('open', {}));
+    await settle(LINK_LOST_GRACE_MS * 2);
+    expect(lost()).toBe(false);
+
+    // The server goes away: every reopen fails.
+    act(() => FakeEventSource.latest?.emit('error', {}));
+    await settle(EVENT_RECONNECT_MIN_MS); // reopen 3, after 1 s
+    act(() => FakeEventSource.latest?.emit('error', {}));
+    await settle(EVENT_RECONNECT_MIN_MS * 2); // reopen 4, after 2 s: the grace is over
+    expect(opened()).toBe(4);
+    expect(lost()).toBe(true);
+    act(() => FakeEventSource.latest?.emit('error', {}));
+    await settle(EVENT_RECONNECT_MIN_MS * 2);
+    expect(opened()).toBe(4); // backoff doubled to 4 s
+    await settle(EVENT_RECONNECT_MIN_MS * 2);
+    expect(opened()).toBe(5);
+    // Every reopen re-reads the head, so the gap is filled when it answers.
+    expect(refetchHead).toHaveBeenCalledTimes(4);
+
+    // Back: the line clears on the first answer.
+    act(() => FakeEventSource.latest?.emit('open', {}));
+    expect(lost()).toBe(false);
   });
 
   it('fetches every capture when no filter is given — the feed wants them all', async () => {

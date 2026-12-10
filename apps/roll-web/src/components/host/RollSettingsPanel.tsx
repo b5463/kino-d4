@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Button, Panel } from '@kino/design-system';
 import type { HostApi, HostRollView } from '../../api/hostClient';
+import { digitsOnly, PIN_MAX, PIN_MIN, pinProblem } from '../../host/pin';
 import { Confirm } from './Confirm';
 
 /** Roll settings: the title, whether guests may download, and the PIN. */
@@ -79,8 +80,10 @@ export function RollSettingsPanel({
               inputMode="numeric"
               autoComplete="new-password"
               value={pin}
-              minLength={4}
-              onChange={(event) => setPin(event.target.value)}
+              minLength={PIN_MIN}
+              maxLength={PIN_MAX}
+              // Digits only, as on Start a roll: the guest gets a number pad.
+              onChange={(event) => setPin(digitsOnly(event.target.value))}
             />
             <Button
               aria-pressed={showPin}
@@ -89,7 +92,7 @@ export function RollSettingsPanel({
             >
               {showPin ? 'Hide' : 'Show'}
             </Button>
-            <Button type="submit" disabled={busy || pin.length < 4}>
+            <Button type="submit" disabled={busy || pinProblem(pin) !== null}>
               Save PIN
             </Button>
             {roll.hasPin ? (
@@ -113,7 +116,7 @@ export function RollSettingsPanel({
             ) : null}
           </div>
           <p className="host-hint">
-            {roll.hasPin ? '' : 'Optional. '}At least 4 digits. Guests type it once. Changing or
+            {roll.hasPin ? '' : 'Optional. '}{PIN_MIN} or more digits. Guests type it once. Changing or
             removing it sends everyone back to the PIN screen. Tell them the new one first.
           </p>
         </div>

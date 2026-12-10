@@ -131,7 +131,7 @@ export function CaptureDetailPage({ slug, captureId }: CaptureDetailPageProps) {
     setCapture((current) => (current === null ? current : next));
   }, [captureId, dropCapture, slug]);
 
-  useRollEvents(
+  const linkLost = useRollEvents(
     slug,
     {
       wants: (id) => id === captureId,
@@ -160,7 +160,7 @@ export function CaptureDetailPage({ slug, captureId }: CaptureDetailPageProps) {
   return (
     <>
       <div className="k-app">
-        <OfflineBanner />
+        <OfflineBanner lost={linkLost} />
         <div className="k-bar">
           <a className="k-back" href={`/r/${encodeURIComponent(slug)}`} aria-label="Back to the roll">
             <span aria-hidden="true">&#8249;</span>

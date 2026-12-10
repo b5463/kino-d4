@@ -26,7 +26,12 @@ export function useLiveFeed({
   /** False until there is a roll to listen to (not loaded, PIN wanted, no roll). */
   enabled: boolean;
   onRollChanged: () => void | Promise<void>;
-}): { freshIds: ReadonlySet<string>; flushPending: () => void } {
+}): {
+  freshIds: ReadonlySet<string>;
+  flushPending: () => void;
+  /** The live stream is down and retrying; see `useRollEvents`. */
+  linkLost: boolean;
+} {
   const removeLive = useCallback(
     (captureId: string): void => {
       const capture = feed.captures.find((candidate) => candidate.captureId === captureId);
@@ -78,7 +83,7 @@ export function useLiveFeed({
     setFreshIds(new Set());
   }, [feed]);
 
-  useRollEvents(
+  const linkLost = useRollEvents(
     slug,
     {
       prepend: prependLive,
@@ -92,5 +97,5 @@ export function useLiveFeed({
     enabled,
   );
 
-  return { freshIds, flushPending };
+  return { freshIds, flushPending, linkLost };
 }

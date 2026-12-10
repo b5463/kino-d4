@@ -15,7 +15,7 @@ Words used here:
 
 Do these at home. None of them can be fixed at the party.
 
-1. **Set the camera up for Roll.** Plug the camera into a computer with a USB-C data cable. Open KINO Studio, press Connect KINO, open Roll, and follow Set up Roll. It asks for the Wi-Fi network and a setup code. The setup code is the `PROVISIONING_TOKEN` of your Roll server, set in that server's environment by you or whoever hosts it. A camera that came set up for Roll skips this. With no Roll server at all, Roll does not work: see [For whoever runs the server](#for-whoever-runs-the-server). This is done once per camera.
+1. **Set the camera up for Roll.** Plug the camera into a computer with a USB-C data cable. Open KINO Studio, press Connect KINO, open Roll, and follow Set up Roll. It asks for the Wi-Fi network and a setup code. Whoever runs your Roll site gives you the setup code. A camera that came set up for Roll skips this. With no Roll site at all, Roll does not work: see [For whoever runs the server](#for-whoever-runs-the-server). This is done once per camera.
 2. **Save the venue's Wi-Fi on the camera.** Use the network you will have at the party. A network that opens a sign-in page in a browser does not work: the camera has no browser.
 3. **Check the site opens.** On your phone, on mobile data, open your Roll site. You should see "Open a roll".
 
@@ -30,7 +30,7 @@ Do these at home. None of them can be fixed at the party.
 
 1. Open `https://<your Roll site>/host/new`. The site's first page has the link: **Start a roll**.
 2. Type a name. Guests see it.
-3. Optional: type a guest PIN (4 characters or more). Leave it empty and anyone with the roll code sees the photos.
+3. Optional: type a guest PIN, digits only, 4 or more. Guests type it on a number pad. Leave it empty and anyone with the roll code sees the photos.
 4. Press **Start roll**.
 
 The next page shows three things: the roll code, your host link, and how to put the camera on the roll.
@@ -96,20 +96,22 @@ Open the dashboard: your host link, or `https://<your Roll site>/host` on a devi
 The top of the dashboard answers three questions:
 
 - **Camera**: is the camera uploading?
-- **Stuck**: is anything stuck on the server?
+- **Stuck**: is any photo stuck?
 - **On this roll**: how many photos, how many guests.
 
 A line above them says how old the numbers are, for example "Updated 12 s ago". The page re-reads every 15 seconds. If the line turns red and says the server is not answering, check your phone's connection and press **Refresh**.
+
+"Lost the connection. Trying again." means the page cannot reach the Roll site, for example after a Wi-Fi drop or while the site restarts. Do nothing: the page keeps trying, the line goes away when it is back, and photos taken in the gap appear then. The guest page shows the same line.
 
 ### What the camera's ROLL screen says
 
 | On the camera | What it means | What to do |
 |---|---|---|
 | **Online**, "Uploading, 12 to go." | Photos are leaving the camera. | Nothing. |
-| **Online**, "All uploaded, 12s ago." | Everything is on the server. | Nothing. |
+| **Online**, "All uploaded, 12s ago." | Everything is on the roll. | Nothing. |
 | **Offline**, "3 waiting, saved on the camera." | The camera has no Wi-Fi. The photos are safe on its card. | Move closer to the Wi-Fi, or wait. They upload when Wi-Fi returns. |
-| **KINO not answering** | Wi-Fi works. The server does not answer. | Keep shooting. Tell whoever runs the server. Photos upload when it is back. |
-| **Paused**, "Check the roll in Studio." | The server refused this camera. Waiting does not fix it. | Keep shooting; photos stay on the card. If the dashboard shows the camera REMOVED, press **Allow camera again**. Otherwise, after the party, set Roll up on the camera again in Studio (section 1, step 1). |
+| **KINO not answering** | Wi-Fi works. The Roll site does not answer. | Keep shooting. Tell whoever runs the server. Photos upload when it is back. |
+| **Paused**, "Check the roll in Studio." | The roll refused this camera. Waiting does not fix it. | Keep shooting; photos stay on the card. If the dashboard shows the camera REMOVED, press **Allow camera again**. Otherwise, after the party, set Roll up on the camera again in Studio (section 1, step 1). |
 | "Counting the card." | The camera has just started and is still counting. | Wait a few seconds. |
 
 The dashboard shows the same camera states in capitals (ONLINE, OFFLINE, KINO NOT ANSWERING, UPLOAD PAUSED).
@@ -125,7 +127,7 @@ Use this for a camera that is not yours, or should not upload to this roll.
 
 The camera stops uploading to this roll at once. Other rolls it is on are not affected. Photos already uploaded stay. Photos still on the camera stay on its card. The camera shows **Paused**, and the dashboard shows it as REMOVED. Typing the roll code on the camera again does not bring it back. To let it upload here again, press **Allow camera again** next to it.
 
-A camera that is lost or stolen is stopped on the whole server by whoever runs it: `POST /api/studio/devices/revoke` with the serial. The dashboard then shows it as STOPPED. To use it again, set Roll up on it again in Studio.
+A camera that is lost or stolen can be stopped for every roll. Give its serial to whoever runs the server. The dashboard then shows it as STOPPED. To use it again, set Roll up on it again in Studio.
 
 ---
 
@@ -178,7 +180,7 @@ Turning off guest downloads does not stop you downloading.
 
 **If it goes wrong**
 
-- "Queued" for more than five minutes: the server is not building ZIPs. Tell whoever runs it. Press **Stop waiting**; nothing is lost.
+- "Queued" for more than five minutes: the Roll site is not making ZIPs. Tell whoever runs it. Press **Stop waiting**; nothing is lost.
 - "The ZIP failed": press **Get all photos** again.
 - "That ZIP is no longer stored": press **Get all photos** to make it again.
 - The download stops halfway: press **Download ZIP** again.
@@ -188,7 +190,7 @@ Turning off guest downloads does not stop you downloading.
 ## 9. Lost or shared the host link
 
 - **You are still signed in on some device.** Dashboard, **Roll setup**, **Host access**, **Replace host link**. The old link stops working at once, for everyone. Other signed-in devices are signed out. The device you pressed it on stays signed in. Save the new link.
-- **Someone has the link who should not.** Do the same. Their link and their session stop working at once.
+- **Someone has the link who should not.** Do the same. Their link stops working at once, and so does any device they signed in on.
 - **You are signed in nowhere and have no link.** Whoever runs the server has to help. There is no email and no account to recover it from.
 
 **Sign out.** Dashboard, **Roll setup**, **Host access**, **Sign out**. Do this on any device that is not yours. The host link still works afterwards.
@@ -200,8 +202,8 @@ Turning off guest downloads does not stop you downloading.
 Tell guests this plainly. They will ask.
 
 - **A photo you delete** is erased 7 days later. Until then you can restore it.
-- **Everything else stays** until you delete it, unless the server has a retention period set.
-- **Retention period.** Whoever runs the server can set a number of days (`ROLL_RETENTION_DAYS`). When it is set, the photos of a closed roll go to the trash that many days after the roll was closed, and are erased 7 days after that. A roll that is still live is never touched. When it is not set, nothing is removed automatically. Ask whoever runs the server which it is, before you promise guests anything.
+- **Everything else stays** until you delete it, unless the site has an automatic clean-up set.
+- **Automatic clean-up.** Whoever runs the server can set a number of days. When it is set, the photos of a closed roll go to the trash that many days after the roll was closed, and are erased 7 days after that. A roll that is still live is never touched. When it is not set, nothing is removed automatically. Ask whoever runs the server which it is, before you promise guests anything.
 - **To remove a roll's photos yourself:** **Clear roll** on the dashboard. They are erased 7 days later.
 - **Photos on the camera's card** are not touched by any of this. Delete them on the camera or the computer.
 
@@ -211,6 +213,9 @@ Tell guests this plainly. They will ask.
 
 Technical detail the host does not need:
 
+- A lost or stolen camera is stopped with `POST /api/studio/devices/revoke` and its serial.
+- The automatic clean-up in section 10 is `ROLL_RETENTION_DAYS`.
+- Guest PINs set from the website are digits only, 4 to 64. The API itself accepts any 4 to 64 characters, so a PIN set some other way may contain letters; the guest PIN screen still accepts it.
 - Starting a roll from the website calls `POST /api/host/rolls`. It needs no token and is limited to 6 a minute per address. Registering a camera is what `PROVISIONING_TOKEN` gates; that is the "setup code" in section 1.
 - The host session is an httpOnly cookie set by `POST /api/host/session`. The browser stores no token. See "The host session cookie" in [`apps/api/README.md`](../../apps/api/README.md).
 - Replacing a host link, removing a camera from a roll, allowing it again, and the retention sweep each write a row to `audit_events`.

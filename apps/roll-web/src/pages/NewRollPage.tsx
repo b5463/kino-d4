@@ -4,21 +4,20 @@ import { Button, Panel } from '@kino/design-system';
 import { ApiError } from '../api/client';
 import { browserHostGate, type CreatedRoll, type HostGate } from '../api/hostSession';
 import { HostLinkOnce } from '../components/host/HostLink';
+import { digitsOnly, PIN_MAX, PIN_MIN, pinProblem } from '../host/pin';
 import { useHostThemeColor } from '../hooks/useHostThemeColor';
 import kinoRoll from '../assets/kino-roll-dark.png';
 import '../host.css';
 
-/** The API's own bounds (`routes/host-rolls.ts`), so the form refuses what the server would. */
+/** The API's own bound (`routes/host-rolls.ts`), so the form refuses what the server would. */
 const TITLE_MAX = 120;
-const PIN_MIN = 4;
-const PIN_MAX = 64;
 
 function createError(caught: unknown): string {
   if (caught instanceof ApiError && caught.status === 429) {
     return 'Too many rolls started from this network. Wait a minute, then press Start roll again.';
   }
   if (caught instanceof ApiError && caught.status === 400) {
-    return 'The server refused the name or the PIN. Shorten the name, or use a PIN of 4 or more characters.';
+    return `The roll was not started. Shorten the name, or use a PIN of ${String(PIN_MIN)} digits or more.`;
   }
   return 'The roll was not started. Check this device is online, then press Start roll again.';
 }
@@ -46,8 +45,9 @@ export function NewRollPage({ gate = browserHostGate }: NewRollPageProps = {}) {
       setError('Give the roll a name. Guests see it at the top of the page.');
       return;
     }
-    if (pin !== '' && (pin.length < PIN_MIN || pin.length > PIN_MAX)) {
-      setError(`A PIN is ${String(PIN_MIN)} characters or more. Make it longer, or leave it empty for no PIN.`);
+    const problem = pin === '' ? null : pinProblem(pin);
+    if (problem !== null) {
+      setError(problem);
       return;
     }
     setBusy(true);
@@ -127,18 +127,28 @@ export function NewRollPage({ gate = browserHostGate }: NewRollPageProps = {}) {
           </div>
           <div className="host-field">
             <label htmlFor="new-roll-pin">Guest PIN (optional)</label>
+            {/* Digits only, the same number pad the guest gets on the PIN
+                screen. A letter typed or pasted is dropped on the spot and the
+                line below says why; the length is checked on Start roll, so the
+                browser's own bubble never stands in for the plain sentence. */}
             <input
               id="new-roll-pin"
               name="pin"
               type="text"
-              inputMode="text"
+              inputMode="numeric"
               autoComplete="off"
-              minLength={PIN_MIN}
               maxLength={PIN_MAX}
+              onInput={(event) => {
+                const field = event.currentTarget;
+                const clean = digitsOnly(field.value);
+                if (clean === field.value) return;
+                field.value = clean;
+                setError('The PIN is digits only. Guests type it on a number pad.');
+              }}
             />
             <p className="host-hint">
-              Empty: anyone with the guest link or QR sees the photos. Set: they must also type
-              this PIN. You can add or remove it later.
+              {PIN_MIN} or more digits. Empty: anyone with the guest link or QR code sees the
+              photos. Set: they must also type this PIN. You can add or remove it later.
             </p>
           </div>
           <p className="host-check">

@@ -6,6 +6,14 @@ KINO has no published release yet. Changes intended for the first release collec
 
 ### Changed
 
+- **Roll web: a party host is told what is happening in plain words (#283).**
+  When the server drops, host and guest pages show "Lost the connection.
+  Trying again." after 3 s and reconnect on their own (1 s backoff doubling
+  to 30 s); the host page re-reads the roll when it is back. A PIN set on the
+  website is digits only, 4 to 64, typed on a number pad like the guests';
+  older letter PINs still open. The photo counter reads "012 PHOTOS" instead
+  of "012 FR". Status lines say what to do; the host guide moves
+  PROVISIONING_TOKEN, revoke and ROLL_RETENTION_DAYS to the operator section.
 - **Firmware 0.4.81: a dark shot with the finder running gets all four
   lenses again (#283).** A lens whose frames came too large to arrive whole
   answered FRAME_DISCARDED on every press: with the finder running each shot

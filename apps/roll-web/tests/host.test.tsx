@@ -17,6 +17,8 @@ import { EXPORT_WAIT_FLOOR_MS, exportWording, formatBytes, waitedFor } from '../
 import { cameraReport, relativeTime, worstCamera } from '../src/components/host/CameraPanel';
 import { stuckItems } from '../src/components/host/StatusStrip';
 import { matchesFilter } from '../src/components/host/CaptureGrid';
+import { LINK_LOST_LINE } from '../src/components/OfflineBanner';
+import { LINK_LOST_GRACE_MS } from '../src/hooks/useRollEvents';
 
 vi.mock('qrcode', () => ({ default: { toDataURL: vi.fn().mockResolvedValue('data:image/png;base64,qr') } }));
 
@@ -160,6 +162,48 @@ describe('host dashboard', () => {
     expect(writeText).toHaveBeenCalledWith(hostLinkUrl('hrt_abc'));
     // And the one-line warning is there on a device that has not seen it.
     expect(container.querySelector('[role="note"]')?.textContent).toContain('This browser does not keep it');
+  });
+
+  it('says the connection is lost while the stream retries, then clears it and re-reads the roll', async () => {
+    let onLink: ((up: boolean) => void) | undefined;
+    const getRoll = vi.fn().mockResolvedValue(roll);
+    const api = fakeApi({
+      getRoll,
+      events: vi.fn((_rollId, _handler, link) => {
+        onLink = link;
+        return vi.fn();
+      }),
+    });
+    await render(api);
+    expect(onLink).toBeDefined();
+    const line = (): boolean => container.textContent?.includes(LINK_LOST_LINE) === true;
+
+    vi.useFakeTimers();
+    try {
+      // A drop that reconnects inside the grace says nothing.
+      act(() => onLink?.(false));
+      await act(async () => vi.advanceTimersByTimeAsync(LINK_LOST_GRACE_MS - 500));
+      act(() => onLink?.(true));
+      await act(async () => vi.advanceTimersByTimeAsync(LINK_LOST_GRACE_MS));
+      expect(line()).toBe(false);
+      expect(getRoll).not.toHaveBeenCalled();
+
+      // A server restart: the stream stays down past the grace.
+      act(() => onLink?.(false));
+      act(() => onLink?.(false));
+      await act(async () => vi.advanceTimersByTimeAsync(LINK_LOST_GRACE_MS));
+      expect(line()).toBe(true);
+
+      // It answers again: the line goes and the roll is read once.
+      await act(async () => {
+        onLink?.(true);
+        await Promise.resolve();
+      });
+      expect(line()).toBe(false);
+      expect(getRoll).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('hides optimistically and reconciles the moderation grid from the event stream', async () => {
@@ -838,7 +882,7 @@ describe('host dashboard', () => {
     expect(tile?.textContent).toContain('Saved safely on camera');
     expect(tile?.textContent).toContain('Check the roll in Studio.');
     // What is at stake, and that waiting is not a plan.
-    expect(tile?.textContent).toContain('nothing uploads until that is fixed');
+    expect(tile?.textContent).toContain('nothing uploads until it is set up again');
     expect(tile?.textContent).toContain('Waiting will not clear it.');
 
     // `null` is "this firmware does not report it" and must not read as a
@@ -876,7 +920,7 @@ describe('host dashboard', () => {
     );
     const tiles = [...container.querySelectorAll('.host-now .host-now-tile')];
     expect(tiles[1]?.textContent).toBe(
-      'StuckNothing stuck on the server. The camera is — read the Camera tile.',
+      'StuckPhotos here are fine. The camera needs you: see Camera.',
     );
     expect(tiles[1]?.getAttribute('data-tone')).toBe('warn');
 
@@ -1212,7 +1256,7 @@ describe('camera panel', () => {
     const never = cameraReport(camera({ lastSeenAt: null, pending: null, uploading: null, failed: null, serverState: null, firmware: '0.3.9' }), now);
     expect(never.word).toBe('NOT REPORTING');
     expect(never.word).not.toBe('OFFLINE');
-    expect(never.note).toContain('does not report at all');
+    expect(never.note).toContain('It may still be uploading');
     expect(never.seen).toBe('never');
     // No counters are invented for a camera that has never sent any.
     expect(never.queue).toBe('');
@@ -1225,7 +1269,7 @@ describe('camera panel', () => {
       await Promise.resolve();
       await Promise.resolve();
     });
-    expect(container.textContent).toContain('does not report camera status');
+    expect(container.textContent).toContain('Camera state is not shown here');
   });
 
   it('shows serial, lamp, waiting count and last seen for each camera', async () => {
@@ -1246,9 +1290,9 @@ describe('camera panel', () => {
     expect(rows.length).toBe(2);
     expect(rows[0]?.textContent).toContain('KINO-D4-001');
     expect(rows[0]?.textContent).toContain('3 waiting to upload');
-    expect(rows[0]?.textContent).toContain('firmware 0.4.43');
+    expect(rows[0]?.textContent).toContain('software 0.4.43');
     expect(rows[1]?.getAttribute('data-word')).toBe('NOT REPORTING');
-    expect(rows[1]?.textContent).toContain('Last status never');
+    expect(rows[1]?.textContent).toContain('Last heard from never');
   });
 });
 
@@ -1308,7 +1352,7 @@ describe('host helpers', () => {
     expect(items[0]?.filter).toBeNull();
     // Each label names who counted it. "failed" on its own belonged to both.
     expect(items[0]?.label).toBe("photos did not upload. They are safe on the camera's card. Copy them off with a computer after the party.");
-    expect(items[1]?.label).toBe('photo could not be processed. The original is kept.');
+    expect(items[1]?.label).toBe('photo could not be finished. The original is kept. Tap to see it.');
     expect(items[1]?.filter).toBe('failed');
     expect(items[2]?.filter).toBe('pending');
     // A trashed capture is not stuck; it is thrown away.

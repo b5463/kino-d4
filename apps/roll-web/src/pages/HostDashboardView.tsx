@@ -12,6 +12,7 @@ import { GuestLinkPanel } from '../components/host/GuestLinkPanel';
 import { RollSettingsPanel } from '../components/host/RollSettingsPanel';
 import { StatusStrip } from '../components/host/StatusStrip';
 import { UpdatedAgo } from '../components/host/UpdatedAgo';
+import { LINK_LOST_LINE } from '../components/OfflineBanner';
 import { CopyHostLink, HostAccessPanel, HostLinkWarning } from '../components/host/HostLink';
 import { useHostRoll } from '../hooks/useHostRoll';
 import { useModeration } from '../hooks/useModeration';
@@ -43,8 +44,18 @@ export function HostDashboard({
 }: HostDashboardProps) {
   const [error, setError] = useState<string | null>(null);
   const [title, setTitle] = useState('');
-  const { roll, setRoll, captures, setCaptures, hasMoreCaptures, loadMoreCaptures, fatal, load, updatedAt } =
-    useHostRoll(api, setError, setTitle, refreshMs);
+  const {
+    roll,
+    setRoll,
+    captures,
+    setCaptures,
+    hasMoreCaptures,
+    loadMoreCaptures,
+    fatal,
+    load,
+    updatedAt,
+    linkLost,
+  } = useHostRoll(api, setError, setTitle, refreshMs);
   /** The link this page can show: the one it arrived with, or the one it just made. */
   const [linkToken, setLinkToken] = useState(token);
   const [busy, setBusy] = useState(false);
@@ -254,6 +265,12 @@ export function HostDashboard({
             Something went wrong. Try again.
             <small className="host-detail">{error}</small>
           </span>
+        </p>
+      ) : null}
+
+      {linkLost ? (
+        <p className="roll-alert" role="status" aria-live="polite">
+          {LINK_LOST_LINE}
         </p>
       ) : null}
 

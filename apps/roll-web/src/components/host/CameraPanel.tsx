@@ -111,7 +111,7 @@ export function cameraReport(camera: HostCameraView, now: number = Date.now()): 
       lamp: 'off',
       queue: '',
       line2: '',
-      note: 'Stopped on this server in KINO Studio. It cannot upload to any roll. Photos on its card stay there. To use it again, set Roll up on it again in KINO Studio.',
+      note: 'Stopped in KINO Studio. It cannot upload to any roll. Photos on its card stay there. To use it again, set Roll up on it again in KINO Studio.',
       seen: camera.lastSeenAt === null ? 'never' : relativeTime(camera.lastSeenAt, now),
       alarm: false,
     };
@@ -123,7 +123,7 @@ export function cameraReport(camera: HostCameraView, now: number = Date.now()): 
       lamp: 'off',
       queue: '',
       line2: '',
-      note: 'This camera has never sent a status. Firmware this old does not report at all — it may be uploading perfectly well.',
+      note: 'This camera does not report how it is doing. It may still be uploading: watch for new photos on this page.',
       seen: 'never',
       alarm: false,
     };
@@ -171,7 +171,7 @@ export function cameraReport(camera: HostCameraView, now: number = Date.now()): 
       lamp: 'err',
       queue,
       line2: 'Saved safely on camera',
-      note: 'Check the roll in Studio. This server refused the camera, so nothing uploads until that is fixed. Photos stay safe on the camera meanwhile. Waiting will not clear it.',
+      note: 'Check the roll in Studio. The roll refused this camera, so nothing uploads until it is set up again. Photos stay safe on the camera meanwhile. Waiting will not clear it.',
       seen,
       alarm: true,
     };
@@ -183,7 +183,7 @@ export function cameraReport(camera: HostCameraView, now: number = Date.now()): 
       lamp: 'err',
       queue,
       line2: 'Saved safely on camera',
-      note: 'Wi-Fi is up, the KINO server is not answering. Photos are safe on the camera and upload when it is back. Nothing to do.',
+      note: 'The camera has Wi-Fi but cannot reach the roll. Photos are safe on the camera and upload when it is back. Nothing to do.',
       seen,
       alarm: true,
     };
@@ -329,8 +329,8 @@ function CameraRow({
       ) : null}
       <p className="host-camera-note">{report.note}</p>
       <div className="host-camera-foot">
-        Last status {report.seen}
-        {camera.firmware === null ? '' : ` · firmware ${camera.firmware}`}
+        Last heard from {report.seen}
+        {camera.firmware === null ? '' : ` · software ${camera.firmware}`}
       </div>
       {camera.removed === true && onAllow !== undefined ? (
         <div className="host-camera-remove">
@@ -398,7 +398,7 @@ export function CameraPanel({
     <Panel title={cameras !== undefined && cameras.length > 1 ? 'Cameras' : 'Camera'}>
       {cameras === undefined ? (
         // The field is not in the reply at all: an older API, not an empty roll.
-        <p className="host-quiet">This Roll server does not report camera status.</p>
+        <p className="host-quiet">Camera state is not shown here. New photos on this page mean it is uploading.</p>
       ) : cameras.length === 0 ? (
         <p className="host-quiet">
           No camera has joined this roll yet. Type the roll code in KINO Studio to join one.

@@ -9,6 +9,7 @@ import {
   type HostApi,
   type HostCameraView,
   type HostCaptureView,
+  type HostRollEvent,
   type HostRollView,
 } from '../src/api/hostClient';
 import {
@@ -323,6 +324,53 @@ describe('the host token never stays in the browser', () => {
     expect(JSON.parse(String(made.calls[0]?.init.body))).toEqual({ title: 'Party', pin: '4321' });
   });
 
+  it('reopens a dropped event stream on its own and reports the link down, then up', async () => {
+    vi.useFakeTimers();
+    const encoder = new TextEncoder();
+    let push: ((text: string) => void) | undefined;
+    const fetchMock = vi
+      .fn()
+      // The server is restarting: the first open fails outright.
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      // Then it answers and the stream stays open.
+      .mockImplementationOnce(() =>
+        Promise.resolve(
+          new Response(
+            new ReadableStream<Uint8Array>({
+              start(controller) {
+                push = (text) => controller.enqueue(encoder.encode(text));
+              },
+            }),
+            { status: 200 },
+          ),
+        ),
+      );
+    vi.stubGlobal('fetch', fetchMock);
+    const links: boolean[] = [];
+    const events: HostRollEvent[] = [];
+    try {
+      const stop = createHostApi().events('roll_1', (event) => events.push(event), (up) => links.push(up));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(links).toEqual([false]);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+
+      // Backoff after one failure is 1 to 2 s: nothing before 1 s, the retry by 2 s.
+      await vi.advanceTimersByTimeAsync(999);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(1_001);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(links).toEqual([false, true]);
+
+      push?.('id: 7\ndata: {"type":"capture.created","captureId":"cap_9"}\n\n');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(events).toEqual([{ type: 'capture.created', captureId: 'cap_9' }]);
+      stop();
+    } finally {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
+  });
+
   it('answers null for a roll that never had an export', async () => {
     recordFetch(404, { code: 'EXPORT_JOB_NOT_FOUND', message: 'none' });
     expect(await createHostApi().latestExport('roll_1')).toBeNull();
@@ -479,7 +527,9 @@ describe('/host/new: start a roll', () => {
     fill('#new-roll-title', 'Party');
     fill('#new-roll-pin', '12');
     await submit(container.querySelector('form'));
-    expect(container.querySelector('[role="alert"]')?.textContent).toContain('4 characters or more');
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe(
+      'The PIN is 4 digits or more. Add digits, or leave it empty for no PIN.',
+    );
     expect(gate.createRoll).not.toHaveBeenCalled();
 
     fill('#new-roll-pin', '4321');
@@ -488,6 +538,38 @@ describe('/host/new: start a roll', () => {
     await waitFor(() => container.querySelector('.host-code') !== null, 'the started roll');
     expect(gate.createRoll).toHaveBeenCalledWith({ title: 'Party', pin: '4321' });
     expect(gate.signIn).toHaveBeenCalledWith('hrt_fresh', false);
+  });
+
+  it('takes digits only for the PIN, the same number pad the guest gets', async () => {
+    const gate = fakeGate();
+    await mount(<NewRollPage gate={gate} />);
+    const pin = container.querySelector<HTMLInputElement>('#new-roll-pin')!;
+    // The host's phone opens a number pad, as PinGate does for the guest.
+    expect(pin.getAttribute('inputmode')).toBe('numeric');
+
+    // A letter typed or pasted is dropped on the spot, and the line says why.
+    await act(async () => {
+      pin.value = '12a34';
+      pin.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(pin.value).toBe('1234');
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe(
+      'The PIN is digits only. Guests type it on a number pad.',
+    );
+
+    // A value that got past the field is refused at Start roll, before the server.
+    fill('#new-roll-title', 'Party');
+    fill('#new-roll-pin', 'abcd');
+    await submit(container.querySelector('form'));
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe(
+      'The PIN is digits only. Guests type it on a number pad.',
+    );
+    expect(gate.createRoll).not.toHaveBeenCalled();
+
+    fill('#new-roll-pin', '20261210');
+    await submit(container.querySelector('form'));
+    await waitFor(() => container.querySelector('.host-code') !== null, 'the started roll');
+    expect(gate.createRoll).toHaveBeenCalledWith({ title: 'Party', pin: '20261210' });
   });
 
   it('refuses an empty name, and says what to do when the server is busy', async () => {

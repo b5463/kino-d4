@@ -165,7 +165,16 @@ export interface HostApi {
    * see `components/host/HostImage.tsx`.
    */
   assetBlob(assetId: string, signal?: AbortSignal): Promise<Blob>;
-  events(rollId: string, onEvent: (event: HostRollEvent) => void): () => void;
+  /**
+   * The roll's event stream, reopened with backoff until the returned stop is
+   * called. `onLink(true)` fires each time a stream answers, `onLink(false)`
+   * each time one fails to open or drops with an error.
+   */
+  events(
+    rollId: string,
+    onEvent: (event: HostRollEvent) => void,
+    onLink?: (up: boolean) => void,
+  ): () => void;
 }
 
 interface ApiErrorBody {
@@ -292,13 +301,14 @@ export function createHostApi(baseUrl = ''): HostApi {
       }
       return res.blob();
     },
-    events(rollId, onEvent) {
+    events(rollId, onEvent, onLink) {
       const controller = new AbortController();
       void keepEventStreamOpen(
         `${baseUrl}${rollPath(rollId)}/events`,
         { ...HOST_REQUEST_HEADERS },
         controller.signal,
         onEvent,
+        onLink,
       );
       return () => controller.abort();
     },
@@ -338,12 +348,15 @@ async function keepEventStreamOpen(
   headers: HeadersInit,
   signal: AbortSignal,
   onEvent: (event: HostRollEvent) => void,
+  onLink?: (up: boolean) => void,
 ): Promise<void> {
   let lastEventId: string | undefined;
   let attempt = 0;
   while (!signal.aborted) {
     try {
-      lastEventId = await readEventStream(url, headers, signal, onEvent, lastEventId);
+      lastEventId = await readEventStream(url, headers, signal, onEvent, lastEventId, () =>
+        onLink?.(true),
+      );
       // The stream ran and then ended on its own (a server-side idle close),
       // which is not a failure — the next attempt starts from the short delay.
       attempt = 0;
@@ -351,6 +364,7 @@ async function keepEventStreamOpen(
       // A deploy or sleeping laptop closes the stream. The durable event id is
       // sent back on reconnect so moderation changes during the gap replay.
       attempt += 1;
+      if (!signal.aborted) onLink?.(false);
     }
     if (!signal.aborted) await abortableDelay(hostReconnectDelayMs(attempt), signal);
   }
@@ -362,11 +376,13 @@ async function readEventStream(
   signal: AbortSignal,
   onEvent: (event: HostRollEvent) => void,
   resumeFrom?: string,
+  onOpen?: () => void,
 ): Promise<string | undefined> {
   const endpoint = new URL(url, typeof window === 'undefined' ? 'http://localhost' : window.location.href);
   if (resumeFrom !== undefined) endpoint.searchParams.set('lastEventId', resumeFrom);
   const res = await fetch(endpoint.toString(), { credentials: 'same-origin', headers, signal });
   if (!res.ok || res.body === null) throw new Error(`host event stream failed (${String(res.status)})`);
+  onOpen?.();
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
   let buffer = '';
   let lastEventId = resumeFrom;

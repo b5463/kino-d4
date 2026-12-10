@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { ApiError } from '../api/client';
 import type { HostApi, HostCaptureView, HostRollEvent, HostRollView } from '../api/hostClient';
+import { LINK_LOST_GRACE_MS } from './useRollEvents';
 
 export interface HostRoll {
   roll: HostRollView | null;
@@ -16,6 +17,11 @@ export interface HostRoll {
   load: () => void;
   /** When the roll was last read from the server (ms), or null before the first read. */
   updatedAt: number | null;
+  /**
+   * The event stream has been down for longer than `LINK_LOST_GRACE_MS` and
+   * is retrying with backoff. False again once a stream answers.
+   */
+  linkLost: boolean;
 }
 
 /**
@@ -47,6 +53,7 @@ export function useHostRoll(
   const loadingMoreRef = useRef(false);
   const [fatal, setFatal] = useState<ApiError | null>(null);
   const [updatedAt, setUpdatedAt] = useState<number | null>(null);
+  const [linkLost, setLinkLost] = useState(false);
 
   /**
    * The first page of captures, and only the first page.
@@ -191,7 +198,49 @@ export function useHostRoll(
       void Promise.all(reads).catch(() => {});
     };
 
-    return api.events(rollId, reconcile);
+    /**
+     * The stream's own state, for the "Lost the connection" line. A drop that
+     * reconnects inside the grace says nothing. When a stream answers after
+     * the line was up, the roll is read once so the counts and the camera
+     * catch up at once instead of on the next timer read; the captures missed
+     * in the gap are replayed by the stream itself (`lastEventId`).
+     */
+    let lostTimer: ReturnType<typeof setTimeout> | null = null;
+    let shown = false;
+    let stopped = false;
+    const onLink = (up: boolean): void => {
+      if (stopped) return;
+      if (!up) {
+        if (lostTimer !== null || shown) return;
+        lostTimer = setTimeout(() => {
+          lostTimer = null;
+          if (stopped) return;
+          shown = true;
+          setLinkLost(true);
+        }, LINK_LOST_GRACE_MS);
+        return;
+      }
+      if (lostTimer !== null) clearTimeout(lostTimer);
+      lostTimer = null;
+      if (!shown) return;
+      shown = false;
+      setLinkLost(false);
+      void api
+        .getRoll(rollId)
+        .then((next) => {
+          setRoll(next);
+          setUpdatedAt(Date.now());
+        })
+        .catch(() => {});
+    };
+
+    const stop = api.events(rollId, reconcile, onLink);
+    return () => {
+      stopped = true;
+      if (lostTimer !== null) clearTimeout(lostTimer);
+      setLinkLost(false);
+      stop();
+    };
   }, [api, patchCapture, refreshCaptures, roll?.rollId]);
 
   /**
@@ -222,6 +271,7 @@ export function useHostRoll(
   }, [api, fatal, refreshMs, roll?.rollId]);
 
   return {
+    linkLost,
     updatedAt,
     roll,
     setRoll,

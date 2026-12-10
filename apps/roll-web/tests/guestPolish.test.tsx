@@ -261,12 +261,12 @@ describe('copy', () => {
     expect(container.textContent).not.toContain('frames');
   });
 
-  it('keeps the 012 FR mark and reads it out as a count of photos', async () => {
+  it('writes the counter as 012 PHOTOS, never the old FR suffix, and reads it out as a count', async () => {
     await act(async () => {
       root.render(<GuestBar name="Loft" count={12} />);
     });
     const mark = container.querySelector('.k-count');
-    expect(mark?.textContent).toBe('012FR');
+    expect(mark?.textContent).toBe('012PHOTOS');
     expect(mark?.getAttribute('aria-label')).toBe('12 photos');
   });
 

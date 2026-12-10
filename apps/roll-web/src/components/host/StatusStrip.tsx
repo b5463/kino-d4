@@ -85,8 +85,8 @@ export function stuckItems(
       count: failed,
       label:
         failed === 1
-          ? 'photo could not be processed. The original is kept.'
-          : 'photos could not be processed. The originals are kept.',
+          ? 'photo could not be finished. The original is kept. Tap to see it.'
+          : 'photos could not be finished. The originals are kept. Tap to see them.',
     });
   }
 
@@ -94,7 +94,11 @@ export function stuckItems(
     (capture) => capture.status !== 'ready' && capture.status !== 'failed',
   ).length;
   if (processing > 0) {
-    out.push({ filter: 'pending', count: processing, label: 'still processing' });
+    out.push({
+      filter: 'pending',
+      count: processing,
+      label: processing === 1 ? 'photo still arriving. Nothing to do.' : 'photos still arriving. Nothing to do.',
+    });
   }
 
   return out;
@@ -161,8 +165,8 @@ export function StatusStrip({
         {report === null || camera === null ? (
           <p className="host-now-line">
             {cameras === undefined
-              ? 'This Roll server does not report camera status.'
-              : 'No camera has joined this roll yet.'}
+              ? 'Camera state is not shown here. New photos on this page mean it is uploading.'
+              : 'No camera on this roll yet. Put one on with the roll code in KINO Studio.'}
           </p>
         ) : (
           <>
@@ -180,8 +184,8 @@ export function StatusStrip({
                 panel is not also rendered for a single camera — see
                 `HostDashboard`. */}
             <p className="host-now-foot">
-              {camera.serial} · last status {report.seen}
-              {camera.firmware === null ? '' : ` · firmware ${camera.firmware}`}
+              {camera.serial} · last heard from {report.seen}
+              {camera.firmware === null ? '' : ` · software ${camera.firmware}`}
               {others === 0 ? '' : ` · ${String(others)} more ${others === 1 ? 'camera' : 'cameras'}`}
             </p>
           </>
@@ -205,7 +209,7 @@ export function StatusStrip({
         {stuck.length === 0 ? (
           <p className="host-now-clear">
             {report?.alarm === true
-              ? 'Nothing stuck on the server. The camera is — read the Camera tile.'
+              ? 'Photos here are fine. The camera needs you: see Camera.'
               : 'Nothing stuck.'}
           </p>
         ) : (

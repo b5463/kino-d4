@@ -181,7 +181,7 @@ export function RollFeedPage({ slug }: RollFeedPageProps) {
 
   const failure = rollError ?? feed.error;
 
-  const { freshIds, flushPending } = useLiveFeed({
+  const { freshIds, flushPending, linkLost } = useLiveFeed({
     slug,
     feed,
     enabled: roll !== null && !(failure instanceof PinRequiredError) && !isNoRollError(failure),
@@ -331,7 +331,7 @@ export function RollFeedPage({ slug }: RollFeedPageProps) {
   return (
     <>
       <div className="k-app">
-        <OfflineBanner />
+        <OfflineBanner lost={linkLost} />
         <GuestBar name={rollLabel(roll?.title, slug)} count={photoCount} hidden={barHidden}>
           <nav className="k-nav" aria-label="Roll sections">
             <button type="button" aria-current={tab === 'photos'} onClick={() => setTab('photos')}>

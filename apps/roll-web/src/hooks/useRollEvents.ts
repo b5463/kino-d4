@@ -1,8 +1,15 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { isNoRollError, rollApi, type CaptureDetail, type RollApi } from '../api/client';
 
 export const EVENT_RECONNECT_MIN_MS = 1_000;
 export const EVENT_RECONNECT_MAX_MS = 30_000;
+
+/**
+ * How long the stream may be down before the page says so. The first retry
+ * goes out after 1 s, so a server closing an idle stream reconnects inside
+ * this window and the line never flashes.
+ */
+export const LINK_LOST_GRACE_MS = 3_000;
 
 /**
  * How long a capture's refetch waits for the rest of its burst. One photograph
@@ -75,20 +82,26 @@ function failureOf(caught: unknown): Error {
  * whenever a fresh connection may have missed state. `createRollApi.events`
  * retains the last delivered stream id, so every reopened source also asks the
  * server to replay its gap.
+ *
+ * Returns true while the stream has been down for longer than
+ * `LINK_LOST_GRACE_MS` and the hook is still retrying; false again as soon as
+ * a reopened stream answers.
  */
 export function useRollEvents(
   slug: string,
   handlers: RollEventHandlers,
   api: RollApi = rollApi,
   enabled = true,
-): void {
+): boolean {
   const handlersRef = useRef(handlers);
   handlersRef.current = handlers;
+  const [lost, setLost] = useState(false);
 
   useEffect(() => {
     if (!enabled) return;
     let source: EventSource | null = null;
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+    let lostTimer: ReturnType<typeof setTimeout> | null = null;
     let reconnectDelay = EVENT_RECONNECT_MIN_MS;
     let stopped = false;
     /**
@@ -104,12 +117,30 @@ export function useRollEvents(
       source = null;
     };
 
+    /** The stream dropped: say so if it is still down after the grace. */
+    const linkDown = (): void => {
+      if (stopped || gone || lostTimer !== null) return;
+      lostTimer = setTimeout(() => {
+        lostTimer = null;
+        if (!stopped && !gone) setLost(true);
+      }, LINK_LOST_GRACE_MS);
+    };
+
+    /** A stream answered, or there is nothing left to retry: clear the line. */
+    const linkUp = (): void => {
+      if (lostTimer !== null) clearTimeout(lostTimer);
+      lostTimer = null;
+      setLost(false);
+    };
+
     const report = (caught: unknown): void => {
       if (isNoRollError(caught)) {
         gone = true;
         if (reconnectTimer !== null) clearTimeout(reconnectTimer);
         reconnectTimer = null;
         closeSource();
+        // Retrying stops here, so "trying again" would be a lie.
+        linkUp();
       }
       handlersRef.current.onError?.(failureOf(caught));
     };
@@ -278,14 +309,19 @@ export function useRollEvents(
         source = api.events(slug);
       } catch (caught) {
         report(caught);
+        linkDown();
         scheduleReconnect();
         return;
       }
 
       source.addEventListener('open', () => {
         reconnectDelay = EVENT_RECONNECT_MIN_MS;
+        linkUp();
       });
-      source.addEventListener('error', scheduleReconnect);
+      source.addEventListener('error', () => {
+        linkDown();
+        scheduleReconnect();
+      });
 
       source.addEventListener('capture.created', (event) => {
         const payload = payloadOf(event);
@@ -352,6 +388,7 @@ export function useRollEvents(
     return () => {
       stopped = true;
       if (reconnectTimer !== null) clearTimeout(reconnectTimer);
+      if (lostTimer !== null) clearTimeout(lostTimer);
       if (rollTimer !== null) clearTimeout(rollTimer);
       for (const slot of slots.values()) if (slot.timer !== null) clearTimeout(slot.timer);
       slots.clear();
@@ -361,4 +398,6 @@ export function useRollEvents(
       window.removeEventListener('pageshow', pageShown);
     };
   }, [api, enabled, slug]);
+
+  return enabled && lost;
 }

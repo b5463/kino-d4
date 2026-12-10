@@ -149,7 +149,7 @@ describe('feed tile media source', () => {
       { cam: '3', pos: '1', missing: false },
       { cam: '4', pos: '2', missing: false },
     ]);
-    expect(container.querySelector('.k-overlay .k-idx .k-state')?.textContent).toBe('3 OF 4');
+    expect(container.querySelector('.k-overlay .k-idx .k-state')?.textContent).toBe('3 OF 4 LENSES');
     expect(container.querySelector('.k-state')?.getAttribute('data-state')).toBe('partial');
   });
 
