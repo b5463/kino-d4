@@ -26,15 +26,18 @@ KINO D4 is a handmade four-lens camera built for house parties. Press the shutte
 
 4:3 frames. No flash is fitted on D4 V1. Originals go to the microSD card first. The shutter does not depend on a network.
 
-![KINO Studio connected to a simulated D4](docs/assets/product/studio-connected.png)
+<p align="center">
+  <img src="hardware/cad/KINO_CARRIER_BODY/previews/KINO_CARRIER_FRONT.png" width="49%" alt="The carrier body, front, rendered from its CAD">
+  <img src="docs/assets/product/firmware-menu-render.png" width="49%" alt="The camera's menu, rendered by the firmware">
+</p>
 
-<p align="center"><sub>The Studio overview, connected to KINO Twin, the simulated camera in this repository.</sub></p>
+<p align="center"><sub>Left: the carrier body around the D1 stack, a render of the CAD in <code>hardware/cad/KINO_CARRIER_BODY</code>. Right: the camera's menu at 800 × 480, drawn by the firmware's own code on a workstation. Neither is a photograph.</sub></p>
 
 ## Why this repository exists
 
 A five-controller camera is slow to service with an IDE, five serial logs, and hand-edited JSON. KINO Studio puts the whole machine behind one USB cable: all four sensors, power, storage, recipes, calibration, firmware, logs, and recovery.
 
-The repository contains that workbench, the wire protocol it speaks, the Roll backend used after capture, shared document schemas, and a reference camera that can fail on command.
+The repository contains the camera firmware, that workbench, the wire protocol it speaks, the Roll backend used after capture, shared document schemas, a reference camera that can fail on command, and the hardware: the carrier board and the printed bodies.
 
 ## Build status
 
@@ -42,10 +45,11 @@ Current versions of every package, the firmware and the hardware design are in [
 
 | Part | State |
 |---|---|
-| Software | Studio, the protocol, the Roll backend and its workers, the guest client, and KINO Twin run against the simulated camera. Their tests need no hardware |
-| Camera firmware | Captures on all four cameras and writes the originals to the card. Draws its own screens. Since 0.4.4 it uploads to a Roll over Wi-Fi from the body. Since 0.4.58 the P4 writes its own updates over KDP and forwards a node's image down its UART |
-| Body | Three printable bodies are in the hardware package. The PETG field body was released at design 0.1.4 and is built on measured inputs |
-| Releases | The current firmware version is in [`firmware/VERSION`](firmware/VERSION) and [`versions.json`](versions.json): 0.4.79 today. The only tag is `kino-fw-v0.4.58` (2026-09-22), and its GitHub release is a draft. Nothing is published |
+| Camera | One unit, KD4-D121BC: the Guition P4 module with the D1 dev carrier and four XIAO nodes in sockets, running since 2026-12-01. Powered from the carrier's USB-C; no battery has run on a D1 stack |
+| Camera firmware | 0.4.82. Captures on all four cameras and writes the originals to the card. Draws its own screens; the interface was redrawn in 0.4.74 (blue page, acid `D4FF00` selection, square corners). Uploads to a Roll over Wi-Fi from the body since 0.4.4. The P4 writes its own updates over KDP and forwards a node's image down its UART since 0.4.58 |
+| Software | Studio, the protocol, the Roll backend and its worker, and the guest web app. Their tests need no hardware |
+| Body | The carrier body for the D1 stack is in work, not released: parts and coupons have been printed and tried on the stack. The PETG field body (loose XIAOs on wires) was released at design 0.1.4 |
+| Releases | The only tag is `kino-fw-v0.4.58` (2026-09-22), and its GitHub release is a draft. Nothing is published |
 
 Not finished:
 
@@ -59,17 +63,12 @@ You need Node.js 22 or newer. [`.nvmrc`](.nvmrc) names 22 for `nvm use`.
 
 ```bash
 npm ci
-npm run build -w @kino/studio -w @kino/twin
-npm run preview:all
+npm run dev -w @kino/studio
 ```
 
-Open <http://localhost:4400/studio/?dev=1>, then open <http://localhost:4400/dev/twin/> in a second tab and press **CONNECT KINO TWIN** back in Studio. KINO Twin is the simulated camera: it speaks the same protocol as hardware, so Studio exercises its full interface without a D4 on the bench.
+Open <http://localhost:5175/>. A plain address opens the simple shell an owner gets: photos, the shutter, the update and the Roll. `?dev=1` opens the full workbench for one visit; the **Developer mode** switch in the simple shell does the same and is remembered. `/service` opens the Service shell.
 
-A plain <http://localhost:4400/studio/> opens the simple shell an owner gets: photos, the shutter, the update and the Roll. `?dev=1` opens the full workbench for one visit; the **Developer mode** switch in the simple shell does the same and is remembered. `?twin=1` makes the simple shell offer the simulated camera.
-
-Both apps must be served from one origin, as `preview:all` does: the bridge between them is a `BroadcastChannel`. To run them on separate dev servers instead, start `npm run twin:relay` and open Twin with `?ws=1`; Studio offers the bridge automatically in a dev build.
-
-A physical D4 needs desktop Chrome or Edge for Web Serial.
+A D4 connects over USB with desktop Chrome or Edge (Web Serial). [`apps/studio/README.md`](apps/studio/README.md) has the rest.
 
 Run the checks:
 
@@ -86,21 +85,15 @@ Two suites are outside `test:unit`:
 - **Firmware, C.** `make -C firmware/p4/host_tests test-all` and `make -C firmware/components/kdp_core/host_tests test`. Neither needs a camera. On Windows run them inside WSL or the IDF container. Four P4 targets link cJSON and need the IDF container: `test-meta`, `test-store`, `test-recipes`, `test-config`.
 - **KINO Print, Python.** `npm run test -w @kino/print`, which needs Python 3 and `pyserial`. Without Python on `PATH` the Python half prints one line saying it was skipped and the root `npm test` still passes. CI's `print-test` job installs Python 3.12; with `CI` set, a missing Python fails the job instead of skipping.
 
-## The three tools
-
-Every screen below is a capture of the running application against the included simulator. No hardware was attached.
+## The tools
 
 ### KINO Studio
 
-The workbench behind one USB cable: all four sensors, power, storage, recipes, calibration, firmware, logs, and recovery. Shown at the top of this page connected to KINO Twin.
+The desktop app behind one USB cable. The simple shell is the default: photos off the camera, the shutter, firmware updates and the Roll setup. The full workbench behind `?dev=1` reaches all four sensors, power, storage, recipes, calibration, firmware, logs, and recovery.
 
-### KINO Twin
+![KINO Studio's full workbench connected to a simulated D4](docs/assets/product/studio-connected.png)
 
-A working 3D copy of the D4. It speaks the same KDP as real hardware: power it on, fire the shutter, watch the display, click any part for its dimensions and clearances. Measurement findings gate the enclosure lock.
-
-![KINO Twin with the simulated D4 powered on](docs/assets/product/twin-workbench-demo.png)
-
-<p align="center"><sub>KINO Twin, simulator powered on. Everything shown is simulated and labelled as such.</sub></p>
+<p align="center"><sub>The full workbench against a simulated camera. Captured before the Studio redesign.</sub></p>
 
 ### KINO Roll
 
@@ -158,46 +151,42 @@ Both modes follow one rule: the microSD card gets the originals before anything 
 | Camera row | 4 × Seeed XIAO ESP32-S3 Sense |
 | Sensors | 4 × OV3660 rolling-shutter sensors, up to 2048 × 1536 |
 | Storage | 32 GB microSD |
-| Battery | 1S 3000 mAh LiPo |
+| Battery | **Open.** No battery has run on a D1 stack; the unit runs from the carrier's USB-C. The cell and its charging path are undecided ([`OPEN-01`](hardware/README.md#open-items)) |
 | Flash | **Not fitted.** `ECN-0003` dropped the direct-flash assembly and gave its enable pin to the shutter; an external module will replace it and is not chosen |
-| Sound | 8 Ω / 2 W speaker |
-| Camera wiring | Four UART pairs plus one shared sync line |
-| Body | Three printable bodies, listed below. The PETG field body is 131 × 90 × 65.5 mm: two-part chassis, glued face shell, sliding lens cover, dovetail rear door |
+| Sound | 8 Ω / 2 W speaker in the BOM. Whether a unit carries one is not decided, and the carrier body has no speaker position yet ([`OPEN-09`](hardware/README.md#open-items)) |
+| Camera wiring | The D1 dev carrier: the four XIAOs stand in sockets on it, each on its own UART pair, plus one shared sync line |
+| Body | The carrier body, below. Not released |
 
-The boards are ordinary, replaceable parts. The exact power limits, wire gauges, battery constraints, mechanical stack, and confidence level of every measurement live in [`docs/HARDWARE.md`](docs/HARDWARE.md).
+The boards are ordinary, replaceable parts. The exact power limits, wire gauges, battery constraints, mechanical stack, and confidence level of every measurement live in [`docs/HARDWARE.md`](docs/HARDWARE.md). The build package, open items and the board are in [`hardware/`](hardware/README.md).
+
+<p align="center">
+  <img src="hardware/cad/KINO_CARRIER_BODY/previews/KINO_CARRIER_EXPLODED.png" width="70%" alt="The carrier body, exploded: face, shell, stack, rear frame, lens cover, shutter button">
+</p>
+
+<p align="center"><sub>The carrier body exploded, rendered from its CAD: B01 lens cover, A02 face, A01 shell, the P4 + D1 stack, A03 rear frame, B02 shutter button.</sub></p>
 
 Three printable bodies are in [`hardware/cad`](hardware/cad/README.md). They are alternatives, not versions of each other. All three take the same P4 module, the same four camera modules and XIAOs, and the same firmware.
 
 | Body | Process | Size | Notes |
 |---|---|---|---|
-| [`KINO_FIELD_BODY`](hardware/cad/KINO_FIELD_BODY/README.md) | PETG, FDM, support-free | 131 × 90 × 65.5 mm | Carries the electronics itself. 82 independent checks run on the shipped meshes; both print jobs fit a 250 × 210 mm bed |
-| [`KINO_RESIN_BODY`](hardware/cad/KINO_RESIN_BODY/README.md) | Printed through JLCPCB: clear SLA shell, black SLA face, black MJF nylon skeleton | 125 × 82 × 65.5 mm | Three parts, no glue, no thread in a resin part. The skeleton carries every piece of electronics. No independent scan yet |
-| [`KINO_CARRIER_BODY`](hardware/cad/KINO_CARRIER_BODY/README.md) | Black PETG and dark blue PLA, FDM, support-free | 131.4 × 83.8 × 52.1 mm | A shell around the dev carrier D1 stack. Five printed parts; the face and frame screw on with M2 heat-set inserts. No independent scan yet |
-
-The field body knows when its cover is shut without a switch:
-
-- The Hall sensor the shell used to be drilled for is gone. It had to be fitted before the face shell was glued on, and that glue-up is the one irreversible step in the assembly.
-- Closed, all four lenses face an opaque plate 0.2 mm away. Firmware reads a mean luminance off the frames the viewfinder already decodes and decides from all four together.
-- It ships observing only. The two thresholds have to be read at the bench: the sensors run auto-exposure, and a covered one reports amplified noise, not zero.
+| [`KINO_CARRIER_BODY`](hardware/cad/KINO_CARRIER_BODY/README.md) | Black PETG and dark blue PLA, FDM, support-free | 131.4 × 83.8 mm, 53.7 mm deep | The body for the D1 stack, the one in work. The carrier is the chassis; the camera heads float in clearance pockets. Coupons print first. Not released; the cuts after the one in the folder are on branch `hw/body-d1-252` |
+| [`KINO_FIELD_BODY`](hardware/cad/KINO_FIELD_BODY/README.md) | PETG, FDM, support-free | 131 × 90 × 65.5 mm | Released in design package 0.1.4. For loose XIAOs on wires, not the D1 stack. 82 independent checks run on the shipped meshes |
+| [`KINO_RESIN_BODY`](hardware/cad/KINO_RESIN_BODY/README.md) | Printed through JLCPCB: clear SLA shell, black SLA face, black MJF nylon skeleton | 125 × 82 × 65.5 mm | Files only. Never ordered |
 
 ### The screen on the camera
 
-The camera runs its own interface on the 4.3-inch panel, 800 × 480 px in landscape. It needs no phone and no laptop. [`firmware/UI_DIRECTION.md`](firmware/UI_DIRECTION.md) is the screen spec, and `npm run ui:doc:check` holds it to the code.
+The camera runs its own interface on the 4.3-inch panel, 800 × 480 px in landscape. It needs no phone and no laptop. [`firmware/UI_DIRECTION.md`](firmware/UI_DIRECTION.md) is the screen spec, [`docs/DEVICE_COPY.md`](docs/DEVICE_COPY.md) is every line it says, and `npm run ui:doc:check` holds the spec to the code.
 
-The renders in this section were made before the 0.4.74 redraw (#280). They show the earlier interface: pink on near-black, rounded cards. The text describes the current one.
+Every screen in this section is a render: the firmware's own drawing code, compiled for a workstation by `firmware/p4/host_preview`, right hand, launch shade 0. None is a photograph of the panel. The host build has no sensor, so the finder shows a test gradient where the camera's picture goes, and two of the four camera stubs are silent, which is why most headers read `2 LENSES DOWN`.
 
-![The D4 home screen, rendered by the firmware](docs/assets/product/firmware-menu-render.png)
-
-<p align="center"><sub>The home screen at 800 × 480, drawn by the firmware's own code through <code>firmware/p4/host_preview</code>. It is not a photograph of the panel. The line at the top of the card is the worst condition. In this render two of the four camera stubs are silent: the line says so, and the four-mark shows which two. A filled cell answers, an outline does not.</sub></p>
-
-**Layout.** The menu is the SHOOT plate across the top 192 px of the glass and five rows under it: LOOK, GALLERY, ROLL, SETTINGS, POWER. There is no status strip. The plate's first line carries the worst condition when there is one. Back buttons, the MENU button and the photo column sit on the side of the hand that holds the body.
+**Layout.** The menu is the SHOOT plate across the top 192 px of the glass and five rows under it: LOOK, GALLERY, ROLL, SETTINGS, POWER. There is no status strip. The plate's first line carries the worst condition when there is one, and its four-mark shows which cameras answer: a filled cell answers, an outline does not. Back buttons, the MENU button and the photo column sit on the side of the hand that holds the body.
 
 **Type.** Two families, rasterised to 8-bit coverage: Oxanium for caps, Inter for sentences. Marks are drawn as coverage, never stepped. The ODD JOBS symbol is baked from the supplied outline by `tools/mkmask.mjs`.
 
 **Colour.** Since 0.4.74 the page is blue (`1A22E0`) and the ink is cream (`F1ECE2`). No corner is rounded.
 
 - The SHOOT plate takes one of four launch shades by boot count and keeps it until the camera restarts: acid `D4FF00`, red `FF2D2D`, cream `F1ECE2`, black `08080A`.
-- A control under a finger inverts: ink fill, page-colour type.
+- A selected choice is acid `D4FF00`. A control under a finger inverts: ink fill, page-colour type.
 - A fault is pale salmon (`FFA893`).
 
 #### It starts by showing you the camera
@@ -209,28 +198,45 @@ The start is the launch shade across the whole glass with the maker's mark, ODD 
   <img src="docs/assets/product/firmware-start-three-render.png" width="49%" alt="The start with the third camera silent">
 </p>
 
-<p align="center"><sub>Left: four cameras answering. Right: the same body with the third camera silent. Both are firmware renders of the start before 0.4.74.</sub></p>
+<p align="center"><sub>Left: all four cameras have answered and their quarters have cut to the page. Right: the same start with the third camera silent; its quarter is the fault colour. Frames of the renderer's <code>start_all4</code> and <code>start_three</code> runs.</sub></p>
 
 - **A quarter cuts to the page colour when its camera answers**, not on a timer.
 - **A camera silent after 1.6 s is drawn missing.** Its quarter cuts to the fault colour, and its cell on the menu's four-mark is an outline.
 - **Then the menu builds.** The SHOOT plate drops from the top edge in four steps and the five rows land one per step. Every change is a cut; nothing fades.
 - **Timing.** With all four cameras answering the menu is up in about 1.8 to 2.3 s. A silent or late camera lands it by 3.0 s. A tap cuts the start short.
 
+#### Shooting
+
+SHOOT opens the finder: one lens full-glass, `SHOW 4` for all four, and a bottom strip with the four-mark, the look, the mode and the timer. The shutter key fires. With DISPLAY's ATTACHED LIGHT on (since 0.4.79) a 116 × 116 SHOOT button sits under MENU on the hand's side, for a light on the body that covers the key; a tap does what the key does.
+
+<p align="center">
+  <img src="docs/assets/product/firmware-shoot-render.png" width="49%" alt="The finder">
+  <img src="docs/assets/product/firmware-shoot-light-render.png" width="49%" alt="The finder with ATTACHED LIGHT on">
+</p>
+
+<p align="center"><sub>Left: the finder. Right: the same with ATTACHED LIGHT on. The gradient stands in for the camera's picture.</sub></p>
+
 #### The rest of it
 
-![The LOOK screen](docs/assets/product/firmware-look-render.png)
+<p align="center">
+  <img src="docs/assets/product/firmware-look-render.png" width="49%" alt="The LOOK screen">
+  <img src="docs/assets/product/firmware-gallery-render.png" width="49%" alt="The GALLERY screen">
+</p>
 
-<p align="center"><sub>LOOK: the recipe in force, what it does at capture, and the three things you can change about it.</sub></p>
+<p align="center"><sub>Left: LOOK, the recipe in force, what it does at capture, colour or B&amp;W, WIGGLE or QUAD. Right: GALLERY, six photos a page, the four-mark under each, QUAD sets marked, favourites starred. The thumbnails are test images.</sub></p>
 
-ROLL shows the QR a guest scans, the address to type instead, one word for the connection, and a count read from the card, not from the server.
+ROLL shows the QR a guest scans, the address to type instead, one word for the connection, and counts read from the card, not from the server.
 
-![The ROLL screen with a QR code and upload state](docs/assets/product/firmware-roll-active-render.png)
+<p align="center">
+  <img src="docs/assets/product/firmware-roll-active-render.png" width="49%" alt="The ROLL screen with a QR code and upload state">
+  <img src="docs/assets/product/firmware-connection-render.png" width="49%" alt="SETTINGS, CONNECTION">
+</p>
 
-<p align="center"><sub>Also a firmware render. The roll name and code are invented for the render.</sub></p>
+<p align="center"><sub>Left: ROLL. Right: SETTINGS › CONNECTION, radio, Wi-Fi, signal as STRONG, OK or WEAK, address, saved networks, Studio, time zone. The roll name, code, network and address are invented for the render.</sub></p>
 
 ![The ABOUT screen](docs/assets/product/firmware-about-render.png)
 
-<p align="center"><sub>ABOUT: what this unit is, what each of the four cameras is running, and who made it.</sub></p>
+<p align="center"><sub>ABOUT: what this unit is, what each of the four cameras is running, and who made it. The firmware field reads <code>host-preview</code> in a render; on a camera it is the version.</sub></p>
 
 `firmware/p4/host_preview` compiles `ui.c` (which includes the `ui_*.inc.c` parts) and draws the screens on a workstation. It renders every screen for both hands, with the frames of every move and every failure state: a card that will not mount, a server that has stopped answering, a capture that saved three frames out of four.
 
@@ -259,10 +265,9 @@ flowchart LR
     P4 --> SD["microSD originals"]
     P4 <-->|"KDP / USB"| Studio["KINO Studio"]
     P4 -->|"Wi-Fi after capture"| Roll["KINO Roll"]
-    Twin["KINO Twin"] -.->|"the same KDP"| Studio
 ```
 
-Feature code in Studio never reaches around the device API to poke a serial port. Real hardware, the test camera, and KINO Twin all go through the same framing, CRC checks, timeouts, commands, and capability negotiation.
+Feature code in Studio never reaches around the device API to poke a serial port. Real hardware and the reference camera in `packages/test-fixtures` go through the same framing, CRC checks, timeouts, commands, and capability negotiation.
 
 A simulator that gets special treatment is a mockup. One that speaks the real protocol can expose real bugs.
 
@@ -296,25 +301,23 @@ The frame period is 112.4 ms at 1600 × 1200 on a 16 MHz XCLK. Frame start is no
 | Path | Owns |
 |---|---|
 | [`firmware`](firmware/README.md) | What runs on the camera: the ESP32-P4 application, the four camera nodes, the C6 radio image, and the host test suites |
-| [`apps/studio`](apps/studio) | Camera setup, shooting, looks, media, firmware, recovery, diagnostics |
-| [`apps/api`](apps/api) | Rolls, authentication, uploads, object storage, live events |
-| [`apps/worker`](apps/worker) | Derivative jobs, recaps, exports, trash purge |
-| [`apps/roll-web`](apps/roll-web) | Public Roll guest PWA and private host dashboard |
-| [`apps/twin`](apps/twin) | KINO Twin: 3D assembly, simulation, measurement, engineering exports |
+| [`apps/studio`](apps/studio/README.md) | Camera setup, shooting, looks, media, firmware, recovery, diagnostics |
+| [`apps/api`](apps/api/README.md) | Rolls, authentication, uploads, object storage, live events |
+| [`apps/worker`](apps/worker/README.md) | Thumbnails, wiggle WebP and MP4, social formats, metadata, exports, trash purge |
+| [`apps/roll-web`](apps/roll-web/README.md) | Public Roll guest PWA and private host dashboard |
 | [`apps/prusa-print-98`](apps/prusa-print-98/README.md) | KINO Print: the local USB print host that prints the body, with the PETG preflight that stops a bad job |
-| [`packages/kdp`](packages/kdp) | The KINO Device Protocol: frames, CRC, commands, transports, request lifecycle |
-| [`packages/schemas`](packages/schemas) | Versioned `kino.*` documents shared across processes |
-| [`packages/test-fixtures`](packages/test-fixtures) | Reference camera, recipes, media, and injected failures |
+| [`packages/kdp`](packages/kdp/README.md) | The KINO Device Protocol: frames, CRC, commands, transports, request lifecycle |
+| [`packages/schemas`](packages/schemas/README.md) | Versioned `kino.*` documents shared across processes |
+| [`packages/test-fixtures`](packages/test-fixtures/README.md) | Reference camera, recipes, media, and injected failures |
 | [`packages/media`](packages/media) | Wiggle sequencing and playback, shared by the worker and the clients |
 | [`packages/design-system`](packages/design-system) | The shared interface vocabulary |
 | [`packages/hardware-profiles`](packages/hardware-profiles) | Board and sensor profiles the simulator and Studio read |
-| [`packages/simulator-engine`](packages/simulator-engine) | The device simulation behind KINO Twin |
-| [`packages/three-assets`](packages/three-assets) | Geometry and materials for the 3D twin |
-| [`firmware-contract`](firmware-contract) | The contract camera firmware must implement, and every recorded deviation from it |
-| [`hardware`](hardware) | BOM, wiring, assembly, acceptance tests, three printable bodies, and the carrier PCB projects |
+| [`packages/simulator-engine`](packages/simulator-engine) | Bus and battery power model of a simulated D4 |
+| [`firmware-contract`](firmware-contract/README.md) | The contract camera firmware must implement, and every recorded deviation from it |
+| [`hardware`](hardware/README.md) | BOM, the D1 dev carrier and the carrier board projects, three printable bodies, assembly, flash-and-test, open items |
 | [`infra`](infra/README.md) | Compose files, the deploy script, backups, and the load and latency harnesses |
 | [`docs/specs/platform`](docs/specs/platform) | Permanent Studio and Roll product specifications |
-| [`docs/specs/twin`](docs/specs/twin) | The 3D twin and virtual-device specification |
+| [`docs/specs/twin`](docs/specs/twin) | Mechanical model, component manifest and source confidence |
 
 ## Read the right thing
 

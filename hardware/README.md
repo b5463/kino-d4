@@ -2,6 +2,13 @@
 
 Everything needed to build a physical camera: boards, printed bodies, wiring, assembly and test records. Software people start in [`../firmware/`](../firmware/README.md); this folder is for whoever orders, prints, solders and tests.
 
+<p align="center">
+  <img src="cad/KINO_CARRIER_BODY/previews/KINO_CARRIER_FRONT.png" width="49%" alt="The carrier body, front">
+  <img src="cad/KINO_CARRIER_BODY/previews/KINO_CARRIER_EXPLODED.png" width="49%" alt="The carrier body, exploded">
+</p>
+
+<p align="center"><sub>The carrier body, rendered from the CAD in <code>cad/KINO_CARRIER_BODY/</code> by its generator. Right: B01 lens cover, A02 face, A01 shell, the P4 + D1 stack, A03 rear frame, B02 shutter button. Renders, not photographs: no complete body is recorded as assembled. Every revision's renders are in <a href="../docs/MAKING_OF.md">the making-of</a>.</sub></p>
+
 ## The build on the bench
 
 | Part | What it is | Where |
@@ -38,7 +45,7 @@ Firmware and hardware versions are in [`../versions.json`](../versions.json) and
 | Carrier A0.2 | [`pcb/kino-d4-carrier-a0/`](pcb/kino-d4-carrier-a0/README.md) | Designed and checked, never ordered. Full-feature 4-layer board; D1 is its cut-down bench version and reads its footprints. Earlier reviews are in its `history/` |
 | Mainboard Rev 1 | [`pcb/superseded/mainboard-rev1/`](pcb/superseded/mainboard-rev1/README.md) | Superseded by the carrier. Architecture study, not for fabrication |
 | Carrier body | [`cad/KINO_CARRIER_BODY/`](cad/KINO_CARRIER_BODY/README.md) | In work, not released. Parts and coupons have been printed and tried on the stack; the repository records no complete assembled body. The cuts after the one in this folder are on branch `hw/body-d1-252` until merged. [`CHANGELOG.md`](CHANGELOG.md) lists every cut under 0.1.10, the version the package first appeared in (OPEN-07) |
-| Field body | [`cad/KINO_FIELD_BODY/`](cad/KINO_FIELD_BODY/README.md) | Released in design package 0.1.4. For loose XIAO modules on wires, not the D1 stack. KINO Twin draws this body |
+| Field body | [`cad/KINO_FIELD_BODY/`](cad/KINO_FIELD_BODY/README.md) | Released in design package 0.1.4. For loose XIAO modules on wires, not the D1 stack |
 | Resin body | [`cad/KINO_RESIN_BODY/`](cad/KINO_RESIN_BODY/README.md) | Files only. Never ordered |
 
 ## Names used in this folder
@@ -90,7 +97,7 @@ What a builder of the D1 stack cannot take from the repository today. Each item 
 - Every design change needs an [engineering change notice](changes/README.md) and an entry in [`CHANGELOG.md`](CHANGELOG.md).
 - A change that breaks enclosure, wiring, firmware pin mapping or replacement-part compatibility needs a new hardware revision. Do not edit V1 into a different camera under the same name.
 - A BOM row is not proof that a dimension fits. Dimensions carry a confidence label from [`../docs/HARDWARE.md`](../docs/HARDWARE.md); `PROVISIONAL`, `CONFLICT` and `MEASURE_REQUIRED` block final CAD.
-- The component list in [`../docs/specs/twin/component-manifest.json`](../docs/specs/twin/component-manifest.json) feeds KINO Twin. Keep it, this folder and `docs/HARDWARE.md` aligned.
+- The component list in [`../docs/specs/twin/component-manifest.json`](../docs/specs/twin/component-manifest.json) records every part's dimensions and their confidence. Keep it, this folder and `docs/HARDWARE.md` aligned.
 
 ## License
 

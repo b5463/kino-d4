@@ -1,9 +1,15 @@
 # @kino/api
 
-Fastify server behind `https://kino.acronym.sk/api/...`. Currently config, the
-postgres/redis/S3 plugins, `GET /api/healthz`, the database schema, the
-device/host/guest authentication described below, roll lifecycle, and the
-capture + resumable upload pipeline.
+KINO Roll's server: Fastify on Node 22, behind `https://kino.acronym.sk/api/...`
+in production and `http://localhost:3000` in development. It holds rolls and
+their device, host and guest authentication, the camera's capture and
+resumable upload pipeline, guest feeds and live events (SSE), host moderation
+and ZIP export, the firmware catalog, and `GET /api/healthz`. Derivatives are
+the worker's job ([`apps/worker`](../worker/README.md)); the guest and host
+pages are [`apps/roll-web`](../roll-web/README.md).
+
+Version: `apps/api/package.json`, also listed in [`versions.json`](../../versions.json).
+The latest migration is named there too.
 
 ## Test precondition — start the dev services
 
@@ -237,7 +243,8 @@ previous run left behind. `kino_test` is dropped again afterwards, and the
 There is deliberately no `build` script. The server is TypeScript run directly
 on Node 22 — nothing bundles it, so a build step would only produce artifacts
 nobody consumes. This matches `@kino/kdp` and `@kino/schemas`; only
-`@kino/studio` builds, because a browser app has to be bundled. Root
+the browser apps (`@kino/studio`, `@kino/roll-web`) build, because a browser
+app has to be bundled. Root
 `npm run build` uses `--if-present` and skips this workspace.
 
 ## Server shape
@@ -453,7 +460,7 @@ is *a* provisioning station and never which one, so a leaked bench secret
 registers devices exactly as the bench does. Per-serial HMAC is the follow-up.
 
 Every client that registers a device therefore has to send the header —
-`apps/studio`, `apps/twin`, the P4 firmware's `roll_client.c`, and the
+`apps/studio`, the P4 firmware's `roll_client.c`, and the
 `infra/scripts` benches.
 
 Task 36 made the safe behavior environment-sensitive and fail-closed:

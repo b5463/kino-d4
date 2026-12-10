@@ -4,8 +4,15 @@ Production firmware for the KINO D4 camera: one ESP32-P4 main controller
 (`p4/`), one ESP32-S3 binary shared by all four camera nodes (`camnode/`), and
 the ESP32-C6 radio coprocessor image (`c6/`).
 The P4 and the camera node implement the contract in [`firmware-contract/`](../firmware-contract/README.md).
-The version is in [`VERSION`](VERSION). The bench record is
-[`HARDWARE_VALIDATION.md`](HARDWARE_VALIDATION.md).
+The version is in [`VERSION`](VERSION); body and node images carry the same
+number. The bench record is [`HARDWARE_VALIDATION.md`](HARDWARE_VALIDATION.md).
+The screen spec is [`UI_DIRECTION.md`](UI_DIRECTION.md) and every line the
+screen says is in [`../docs/DEVICE_COPY.md`](../docs/DEVICE_COPY.md).
+
+The bench unit is KD4-D121BC: the P4 module on the D1 dev carrier with four
+XIAO nodes in sockets ([`../hardware/README.md`](../hardware/README.md)).
+Bench tools that talk KDP to it (`npm run bench`, `bench:ui`, `bench:mem`,
+`scripts/kino-fw-update.mjs`) are in [`../scripts/`](../scripts/).
 
 Dated records, not current state, are under [`docs/history/`](docs/history/):
 the original tree plan ([`FIRMWARE_START_PLAN.md`](docs/history/FIRMWARE_START_PLAN.md))
@@ -21,9 +28,9 @@ and Milestone 1B, which is closed: its plan
 |---|---|
 | `components/kdp_core/` | Portable C99 KDP framing: CRC-32, encoder, stream decoder. No ESP-IDF dependency |
 | `components/kdp_core/host_tests/` | Contract-fixture tests, run under plain gcc |
-| `p4/host_tests/` | 22 host test binaries for P4 logic that needs no board, among them pure helpers, the Roll upload queue, the C6 state model, the radio report seam, the QR encoder, the META.JSON and UPLOAD.JSON mappings, `board_d4v1.h` against the measured JP1 header, the hardware-validation predicates and the four rules modules below. The Makefile header lists every target. To recount, count the prerequisites of `test-all`: `grep '^test-all:' firmware/p4/host_tests/Makefile \| tr ' ' '\n' \| grep -vc ':'` |
-| `camnode/host_tests/` | One host test binary, `test_node_fw_rules`: `make -C firmware/camnode/host_tests test` |
-| `p4/host_preview/` | Renders the P4's UI screens to a file on the host, so layout and the QR can be looked at without a panel |
+| `p4/host_tests/` | 22 host test binaries for P4 logic that needs no board, among them pure helpers, the Roll upload queue, the C6 state model, the radio report seam, the QR encoder, the META.JSON and UPLOAD.JSON mappings, `board_d4v1.h` against the measured JP1 header, the hardware-validation predicates and the rules modules below. The Makefile header lists every target. To recount, count the prerequisites of `test-all`: `grep '^test-all:' firmware/p4/host_tests/Makefile \| tr ' ' '\n' \| grep -vc ':'` |
+| `camnode/host_tests/` | Two host test binaries, `test_node_fw_rules` and `test_node_photo_rules`: `make -C firmware/camnode/host_tests test` |
+| `p4/host_preview/` | Renders the P4's UI screens to PPM on the host, so layout and the QR can be looked at without a panel. The screen renders in the root README come from it |
 | `components/node_link/` | P4↔XIAO command namespace on the same framing |
 | `p4/main/ui.c` + `ui_*.inc.c` | The device UI, one translation unit: `ui.c` includes the parts in order. A screen lives in `ui_screen_<name>.inc.c`; the part list is in [`UI_DIRECTION.md`](UI_DIRECTION.md) |
 | `p4/` | ESP-IDF app, target `esp32p4` — Guition JC4880P443C-I-W |
@@ -44,7 +51,10 @@ Decisions lifted out of code that only runs on the board. Each module has no ESP
 | `p4/main/link_rules.c` | Which received frame is the awaited reply, what a finished request amounts to, when a silent channel's UART driver is reinstalled, the order baud rates are tried to find a node | `cam_link.c` | `p4/host_tests/test_link_rules.c` (`make test-link`) |
 | `p4/main/fw_rules.c` | What `FW_BEGIN`, `FW_CHUNK` and `FW_END` refuse, how a host chunk is cut for a node, when a restarted node is back or lost, what an image signature must say | `fw_update.c` | `p4/host_tests/test_fw_rules.c` (`make test-fw`) |
 | `p4/main/upload_rules.c` | When the upload worker runs, how long a job waits before its next try, which parked job leaves the RAM window, what a step's reply says about the server. Per-job steps are `roll_queue.c` | `upload_queue.c` | `p4/host_tests/test_upload_rules.c` (`make test-upload`) |
+| `p4/main/hwv_rules.c` | When a hardware-validation row may be marked VALIDATED: the evidence that separates the thing itself from a step near it | `net_wifi.c`, `net_time.c`, `net_hosted.c`, `roll_client.c`, `roll_http.c`, `upload_queue.c` | `p4/host_tests/test_hwv_rules.c` (`make test-hwv`) |
+| `p4/main/recipe_rules.c` | What a look document must pass before the camera stores it; the same cases as Studio and the mock | `kdp_recipes.c` | `p4/host_tests/test_recipe_rules.c` (`make test-recipes`, cJSON, IDF container) |
 | `camnode/main/node_fw_rules.c` | What the node's `FW_BEGIN`, `FW_CHUNK` and `FW_END` refuse, which repeated chunk is acknowledged without a second write, when an idle session (60 s) is dropped | `node_fw.c` | `camnode/host_tests/test_node_fw_rules.c` (`make -C firmware/camnode/host_tests test`) |
+| `camnode/main/node_photo_rules.c` | How much coarser than asked a photograph is taken (steps of 2 and 6, at most 20, against 384 KB and 512 KB), and how long after an encoding change a photograph may start (130 ms) | `node_capture.c` | `camnode/host_tests/test_node_photo_rules.c` (same command) |
 
 Pin maps live in exactly two files: `p4/main/board_d4v1.h` and
 `camnode/main/board_xiao_s3.h`. (`p4/main/kino_carrier_a02.h` is an unused
@@ -237,7 +247,7 @@ length, and trailing-magic resync cases under plain gcc.
 
 ## P4 host tests
 
-The same shape, one level up: P4 logic that needs no board, eighteen binaries.
+The same shape, one level up: P4 logic that needs no board, 22 binaries.
 
 ```
 make -C firmware/p4/host_tests test-all
@@ -247,7 +257,7 @@ Four targets compile against ESP-IDF's own cJSON, not a vendored copy that
 could drift from the one the firmware links: `test-meta`, `test-store`,
 `test-recipes` and `test-config`. They want `IDF_PATH` set — run them inside the
 `espressif/idf:v5.5.1` container, which is where CI builds the firmware.
-The other fourteen need only a C compiler. The Makefile header says what each target covers and why it is its
+The other eighteen need only a C compiler. The Makefile header says what each target covers and why it is its
 own target.
 
 `firmware/p4/host_preview/` is next to them and is half a test: `make -C
