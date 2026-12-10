@@ -50,7 +50,7 @@ Current versions of every package, the firmware and the hardware design are in [
 Not finished:
 
 - **No flash.** [`ECN-0003`](hardware/changes/ECN-0003-shutter-on-jp1-21.md) dropped the assembly and gave its enable pin to the shutter. A replacement module has not been chosen.
-- **Exposure skew between the four cameras has never been measured.** The wiggle's quality depends on it. Firmware reports the two skews it can observe and returns `null` for this one, with a reason.
+- **The four exposures are not synchronised, and exposure skew has never been measured.** The P4 sends the four capture commands within about 0.2 ms of each other. Each sensor then starts its frame on its own clock: frame starts measured 42 to 47 ms apart (median) and up to 110 ms. The wiggle's quality depends on that spread. Firmware returns `null` for exposure skew, with a reason. Numbers and where they were measured: [The hard part is time](#the-hard-part-is-time).
 - **No public ingress.** The operator's line sits behind O2 carrier NAT, so `kino.acronym.sk` cannot point at the PC, and no ingress has been selected; see [the standing decision](docs/runbooks/public-ingress-options.md#standing-decision-2026-09-09). A party still works: the camera writes to its card first and uploads when it can.
 
 ## Try Studio
@@ -133,6 +133,16 @@ The Roll is run for an event, not hosted permanently: the origin is a laptop, re
 ### WIGGLE
 
 Four matched frames play `1 → 2 → 3 → 4 → 3 → 2`. Nothing is synthesized between them. The movement comes from the four real viewpoints.
+
+What a KINO wiggle can and cannot do:
+
+- **The four lenses are asked within about 0.2 ms of each other.** That is the P4's dispatch spread: 161 µs median, 443 µs worst of 100 shutters.
+- **They do not expose together.** Each sensor runs on its own clock and starts its frame when its own cycle comes round. Measured frame starts: 42 to 47 ms apart (median), up to 110 ms, one frame period. Exposure skew itself has never been measured.
+- **A still subject works.** A posed face, a table, a room: the parallax is real.
+- **A moving subject does not hold still between frames.** A hand, a dancer or a passing car is in a different place in each frame, by up to 110 ms of motion, and the loop shows it jumping.
+- **No flash, so no flash sync.** D4 V1 has no flash fitted. A flash would not fix the timing: a pulse short enough to freeze motion cannot cover four frames that start up to 110 ms apart.
+
+The numbers, and where they were measured, are under [The hard part is time](#the-hard-part-is-time).
 
 ### QUAD
 
@@ -266,7 +276,20 @@ A shared GPIO edge does not make four rolling shutters expose at the same instan
 | VSYNC phase skew | Where each sensor was in its rolling frame cycle |
 | Effective exposure skew | When the scene was recorded |
 
-A trigger spread under 100 µs can still hide 10 to 30 ms between real exposures. Studio reports the three values separately. If firmware cannot measure one of them, it returns `null` and says why.
+Studio reports the three values separately. If firmware cannot measure one of them, it returns `null` and says why. Today firmware returns `null` for all three: no node arms on the edge and no node reports VSYNC.
+
+What has been measured instead, on unit KD4-D121BC with the hand-wired camera harness (before the D1 carrier), 1600 × 1200, firmware 0.4.30 to 0.4.40, 2026-09-03 and 2026-09-04, 100 shutters a run. The record is [`firmware/HARDWARE_VALIDATION.md`, "Synchronization targets"](firmware/HARDWARE_VALIDATION.md#synchronization-targets) and the runs under it.
+
+| Quantity | What it is | Measured |
+|---|---|---|
+| Dispatch spread (`dispatchSpreadUs`) | When the P4 put the four commands on the four UARTs | 161 µs median, 443 µs max (0.4.30); 212 µs median, 412 µs max with the finder running (0.4.37) |
+| Command take-up | When each node acted on its command, against the shared edge | the four within 129 µs of each other (0.4.30) |
+| Frame-start spread (`frameStartSpreadUs`) | When each sensor's returned frame began readout, against the shared edge | 46.6 ms median, 109.7 ms max (0.4.30); 42.0 ms median, 102.8 ms p95 (0.4.37) |
+| Same, whole-frame slips removed | The sensors' own phase difference | 20.8 ms median, 52.6 ms p95, 54.5 ms max (0.4.30) |
+| Same, after all four nodes powered up together | One run after a reflash cut node power; not a feature | 4.9 ms median, 5.3 ms max over 99 sets (0.4.40) |
+| Exposure skew | When the scene was recorded, rolling shutter included | not measured |
+
+The frame period is 112.4 ms at 1600 × 1200 on a 16 MHz XCLK. Frame start is not exposure: it bounds exposure skew from below and says nothing above it. None of these runs has been repeated on the D1 carrier or at 2048 × 1536.
 
 ## Repository map
 

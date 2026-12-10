@@ -1014,10 +1014,14 @@ number called "trigger skew" hides the only one that affects the photograph.
 | Metric | What it measures | Magnitude |
 |---|---|---|
 | **GPIO distribution skew** | When the shared SYNC edge reaches each XIAO | tens–hundreds of µs |
-| **VSYNC phase skew** | Where each free-running OV3660 sits in its own frame cycle when the trigger arrives | up to a full frame interval (~33 ms) |
+| **VSYNC phase skew** | Where each free-running OV3660 sits in its own frame cycle when the trigger arrives | up to a full frame interval (112.4 ms on D4-V1 at 1600 × 1200; ~33 ms in the Twin) |
 | **Effective exposure skew** | When the scene was really recorded, including rolling-shutter row timing | what the wigglegram actually shows |
 
-A 100 µs GPIO spread can still mean 10–30 ms between actual images. **A tight GPIO trigger is not
+On D4-V1 a sub-millisecond command spread sits beside tens of milliseconds between frames: the P4's
+`dispatchSpreadUs` measured 161 µs median, 443 µs max, while frame-start spread measured 46.6 ms
+median, 109.7 ms max, and 20.8 ms median with whole-frame slips removed (unit KD4-D121BC, 0.4.30,
+2026-09-03; `firmware/HARDWARE_VALIDATION.md`, "Synchronization targets"). Exposure skew is not
+measured. **A tight GPIO trigger is not
 proof of tight exposure on a free-running rolling shutter** (04§14).
 
 `CAMERA_CAPTURE {action:"timing-test"}` returns **typed** `TimingResult`:

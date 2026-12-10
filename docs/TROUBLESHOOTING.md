@@ -105,7 +105,7 @@ Run the skew bench and keep the three timing values separate:
 | VSYNC phase skew | Position of each rolling sensor in its frame cycle |
 | Effective exposure skew | Best measurement or estimate of scene capture time |
 
-A low GPIO number can coexist with a large exposure spread. Check camera order, lens order, per-camera frame identity, VSYNC telemetry, and the physical rigidity of the camera bar. Missing timing data must appear as `null` with a reason.
+A low GPIO number can coexist with a large exposure spread. On D4 V1 it does: the P4 dispatches the four commands within 161 µs (median), and the sensors' frame starts were 42 to 47 ms apart (median), up to 110 ms (KD4-D121BC, 0.4.30 and 0.4.37; [record](../firmware/HARDWARE_VALIDATION.md#synchronization-targets)). A moving subject jumping between frames is that spread, not a fault. Check camera order, lens order, per-camera frame identity, VSYNC telemetry, and the physical rigidity of the camera bar. Missing timing data must appear as `null` with a reason.
 
 ## Flash causes bands or resets
 

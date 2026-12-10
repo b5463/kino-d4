@@ -217,7 +217,7 @@ KDP keeps three values separate:
 2. `vsyncPhaseSkewUs`: sensor frame-phase separation.
 3. `effectiveExposureSkewUs`: the best measurement or estimate of scene exposure separation.
 
-The 100 to 400 µs figure is a trigger-distribution target. It is not a guaranteed exposure result. It was met on hardware on 2026-09-03 (the four nodes act on their commands within 129 µs of each other), and the other two targets - frame-start spread and effective exposure spread - are stated with their measured values in `firmware/docs/history/SYNC_FEASIBILITY.md`, "Synchronization targets". Firmware returns `null` and a reason when a timing value cannot be measured. Studio must preserve that uncertainty.
+The 100 to 400 µs figure is a trigger-distribution target. It is not a guaranteed exposure result. It was met on hardware on 2026-09-03 (the four nodes act on their commands within 129 µs of each other; the P4's dispatch spread is 161 µs median, 443 µs max over 100 shutters). Dispatch spread is when the P4 put four commands on four UARTs, not when light reached a sensor. Frame-start spread, the closest quantity the firmware can observe, measured 46.6 ms median and 109.7 ms max on 0.4.30 (42.0 ms median on 0.4.37, finder running), and 20.8 ms median, 52.6 ms p95 with whole-frame slips removed. Effective exposure skew is not measured. All on unit KD4-D121BC, hand-wired harness, 1600 × 1200, 2026-09-03; the record is [`firmware/HARDWARE_VALIDATION.md`, "Synchronization targets"](../firmware/HARDWARE_VALIDATION.md#synchronization-targets). Firmware returns `null` and a reason when a timing value cannot be measured. Studio must preserve that uncertainty.
 
 Host-side grading for effective exposure spread uses these bands:
 

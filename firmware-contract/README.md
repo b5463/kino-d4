@@ -297,14 +297,17 @@ pulse is timed and logged. **The camera nodes do not arm on that edge.** They ex
 `NL_CMD_CAPTURE` arrives over their own UART, exactly as they did before the wire was driven.
 
 The pulse exists so the trace is proven and the node-side arm becomes a node change alone. Until it
-does, the four frames of a capture are separated by however long it takes to wake four workers and
-put four commands on four UARTs. `kino.capture.timing` reports that figure as `dispatchSpreadUs`,
+does, the four commands of a capture are separated by however long it takes to wake four workers
+and put them on four UARTs: 161 µs median, 443 µs max over 100 shutters on unit KD4-D121BC
+(0.4.30, 2026-09-03). `kino.capture.timing` reports that figure as `dispatchSpreadUs`,
 under its own name, and reports all three of `gpioTriggerSkewUs`, `vsyncPhaseSkewUs` and
 `effectiveExposureSkewUs` as `null` with an `unavailableReason`.
 
 Dispatch spread is not exposure skew and must never be presented as it: the sensors free-run with a
 rolling shutter, so when a command arrived says nothing certain about when light was integrated (04
-§14). `CAMERA_CAPTURE` with `action: "timing-test"` is refused with `UNSUPPORTED_COMMAND` rather than
+§14). The four frames are separated by each sensor's own frame phase: frame-start spread
+measured 46.6 ms median, 109.7 ms max on the same run, 20.8 ms median with whole-frame slips
+removed (`firmware/HARDWARE_VALIDATION.md`, "Synchronization targets"). `CAMERA_CAPTURE` with `action: "timing-test"` is refused with `UNSUPPORTED_COMMAND` rather than
 answered, and `GET_CAPABILITIES` reports `vsyncTelemetry: false`.
 
 `SYNC_OUT` is its own net (`GPIO32`, JP1 pin 19, in

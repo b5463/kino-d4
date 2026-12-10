@@ -17,6 +17,36 @@ Rules:
 - Do not rewrite history. A failed assumption keeps its row, marked `FAILED`,
   with the replacement in a new row.
 
+## Status — updated 2026-12-10, firmware 0.4.78 to 0.4.81: four lenses every shot, and one defect open
+
+Unit KD4-D121BC, each image flashed and shot at the bench (#283). Figures are from the commit messages and `CHANGELOG.md` for each
+version.
+
+- Link rate: 3 Mbaud by default again from 0.4.78, not 5 Mbaud;
+  `body.linkBaud` still takes 4 or 5 Mbaud. From 0.4.79 a body that cannot
+  hold 3 Mbaud steps to 2 Mbaud before the 921600 default.
+- 0.4.78 (a CAPTURE reply that arrives short is recovered through node
+  STATUS `frameId` / `frameSize`; a chunk is asked for five times, not
+  three). Shots 4.5 s after a restart. On 0.4.77: 5 Mbaud 23 of 24 sets
+  complete, 3 Mbaud 36 of 36 (one chunk retried), 921600 24 of 24. On
+  0.4.78: 48 of 48 at 5 Mbaud, 30 of 30 at 3 Mbaud.
+- 0.4.79 (the first shot after power-on waits for the boot sweep, 8 s at
+  most; lost-reply recovery bound to the CAPTURE seq, CRC-checked end to
+  end): 24 of 24 sets 4 of 4 with the shot 1.5 s and 4.5 s after a restart,
+  against 1 short set in 20 on 0.4.78. ATTACHED LIGHT: one tap at (726, 223)
+  took a 4 of 4 set.
+- 0.4.80 (screen code only): boots; the ATTACHED LIGHT button took 4 of 4
+  sets.
+- 0.4.81 (finder-on freshness retries fetch in 450 ms slices and step the
+  JPEG coarser): dark room, finder on, nodes power-cycled. 0.4.80 took 7 of
+  15 sets 4 of 4 after a P4 reset, one lens failing 5 in a row. 0.4.81 took
+  22 of 22 after a P4 reset and 10 of 10 after `REBOOT`; the ATTACHED LIGHT
+  button took 4 of 4.
+- **Open defect:** a cut frame of 7 to 8 KB can be stored in a set counted
+  4 of 4 (`CAP_002468`, `CAP_002481`, `CAP_002482`, `CAP_002488`,
+  `CAP_002489`). A 4 of 4 count does not prove four whole frames. Fix in
+  progress.
+
 ## Status — updated 2026-12-01 (evening), firmware 0.4.65 to 0.4.68: the same stack, the body's memory and the picture
 
 Later the same day on the same unit, each flashed over the link and measured:

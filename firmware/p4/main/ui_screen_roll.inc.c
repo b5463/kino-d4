@@ -229,12 +229,16 @@ static void draw_roll(void) {
 
   /* ---- right column: the roll, and what is happening to it ----
    *
-   * Name, code, one word for the connection, one big number for the card,
-   * and then only what is useful right now: nothing waiting reads "All
-   * uploaded" and when the last one landed; work in flight reads a count, a
-   * bar and "Uploading now"; work waiting with no way to send it reads the
-   * count and "saved on the camera". No queue internals reach a guest at a
-   * party. */
+   * The roll's name, then four fact rows: Code, Status (one word and a
+   * lamp), Photos (the card's count) and Uploaded ("N of M"). Under them one
+   * or two lines, first match wins: a halted queue reads "N waiting, saved on
+   * the camera."; no server reads "N saved on the camera."; work that can be
+   * sent reads "Uploading, N to go." (or "Starting, ...") over a bar; work
+   * with no way to send it reads "N waiting, saved on the camera." and when
+   * it will go; a card scan still running reads "Counting the card."; an
+   * empty queue reads "All uploaded" and how long ago the last one landed,
+   * or "Nothing waiting." when it cannot send. No queue internals reach a
+   * guest at a party. */
   const int64_t now = esp_timer_get_time() / 1000;
   const bool server_quiet = online && q.server_state == UPLOAD_SERVER_UNREACHABLE;
   const bool can_send = online && !server_quiet && !q.halted;
