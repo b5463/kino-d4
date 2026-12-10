@@ -6,6 +6,24 @@ KINO has no published release yet. Changes intended for the first release collec
 
 ### Changed
 
+- **Firmware 0.4.79: the first shot after power-on gets all four lenses;
+  ATTACHED LIGHT puts a SHOOT button on the finder (#283).**
+  A shot taken in the first seconds after power-on fired before the body had
+  set the link rate and greeted every camera, so the slowest lens was left
+  out (saved as 3 of 3) or refused mid-switch (3 of 4). The first shot now
+  waits for that boot sweep, 8 s at most; the log says `cameras ready: N
+  answering`. Bench on KD4-D121BC: 24 of 24 sets 4 of 4 with the shot 1.5 s
+  and 4.5 s after a restart, against 1 short set in 20 on 0.4.78. Recovery of
+  a lost CAPTURE reply is now bound to the request: the node's STATUS names
+  the CAPTURE seq that made the held frame, with its CRC and freshness
+  (`frameSeq`, `frameCrc`, `frameFresh`), and the body takes only that frame,
+  CRC-checked end to end; STATUS is asked three times at 400 ms. A body that
+  cannot hold 3 Mbaud steps to 2 Mbaud before the 921600 default. A refused
+  capture names its error. DISPLAY gets ATTACHED LIGHT (`shoot.attachedLight`,
+  default off): ON puts a 116 x 116 SHOOT button on the finder under MENU on
+  the shutter hand's side, for a light that covers the key. It fires like the
+  key: timer, refusals, sounds and queueing behind a save. Checked on the
+  panel: one tap at (726, 223) took a 4 of 4 set.
 - **Roll: a host starts, recovers and cleans up a roll without an engineer (#283).**
   roll-web: new "Start a roll" page at `/host/new` (name, optional PIN) that
   shows the roll code, the host link once and the camera steps. The host

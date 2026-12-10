@@ -55,6 +55,8 @@ static const char *TAG = "capture";
  * 380-520 ms for that; four seconds is generous enough that a timeout means
  * something is wrong rather than merely slow. */
 #define NODE_CAPTURE_TIMEOUT_MS 4000
+/* How long the first shot after power-on waits for the boot camera sweep. */
+#define BOOT_READY_WAIT_MS 8000
 
 /* The chunk timeout, its retries, the frame budget and the largest frame a
  * node is believed about are capture_rules.h's, with their reasons. */
@@ -470,30 +472,29 @@ static void do_frame(worker_t *w) {
    * outcome — a node that failed is not going to expose again this shot. */
   xEventGroupSetBits(s_exposed, 1u << cam);
 
-  bool adopted = false;
   if (err == ESP_ERR_TIMEOUT) {
     /*
      * First ask the node what it holds. The usual cause of this timeout is
      * not a slow node: the reply left the node and the body's UART dropped
      * bytes out of it (logged as `disc` on the TIMEOUT line), most often in
      * the seconds after start-up while the radio comes up. The node exposed
-     * on time and still holds the frame, so STATUS gives back the id and the
-     * size the reply carried and the transfer goes ahead. What is lost is the
-     * reply's timing fields and the node's CRC; every READ chunk is still
-     * CRC-checked on the link.
+     * on time and still holds the frame, so STATUS gives back its id, size,
+     * CRC and freshness and names the CAPTURE seq that made it; only a frame
+     * made by THIS capture's request is transferred. What is lost is the
+     * reply's timing fields. Three STATUS attempts of 400 ms: the reply is
+     * small, but it crosses the link that just dropped one.
      */
     camlink_held_t held;
-    const esp_err_t asked = camlink_held_frame_ch(cam, NODE_CAPTURE_TIMEOUT_MS, &held);
-    if (asked == ESP_OK &&
-        cr_adopt_held(held.held, held.frame_id, held.size, held.has_prev, held.prev_id)) {
+    const esp_err_t asked = camlink_held_frame_ch(cam, 400, 3, &held);
+    if (asked == ESP_OK && cr_adopt_held(held.held, held.size, held.has_seq, held.frame_seq,
+                                         held.want_seq, held.crc32[0] != '\0')) {
       memset(&cap, 0, sizeof cap);
       cap.frame_id = held.frame_id;
       cap.size = held.size;
-      cap.frame_fresh = true;
+      cap.frame_fresh = held.frame_fresh;
+      snprintf(cap.crc32, sizeof cap.crc32, "%s", held.crc32);
       cap.heap_kb = -1;
       cap.psram_kb = -1;
-      camlink_note_frame_ch(cam, held.frame_id);
-      adopted = true;
       err = ESP_OK;
       klog(cam_tag(cam), "capture reply lost, frame %lu (%lu B) recovered from the node",
            (unsigned long)held.frame_id, (unsigned long)held.size);
@@ -525,7 +526,7 @@ static void do_frame(worker_t *w) {
     return;
   }
   if (err != ESP_OK) {
-    frame_failf(f, "node refused the capture");
+    frame_failf(f, "node refused the capture (%s)", esp_err_to_name(err));
     return;
   }
   if (!cr_size_plausible(cap.size)) {
@@ -694,9 +695,6 @@ static void do_frame(worker_t *w) {
   snprintf(transfer_hex, sizeof transfer_hex, "%08lx", (unsigned long)transfer_crc);
   /* CRC against the node's own, then SOI and EOI: cr_frame_accept, with the
    * reason for each in capture_rules.h. */
-  /* A recovered frame has no node CRC to compare: the reply that carried it
-   * was the thing lost. Its chunks were each CRC-checked by the link. */
-  if (adopted) snprintf(cap.crc32, sizeof cap.crc32, "%s", transfer_hex);
   const cr_frame_t verdict = cr_frame_accept(w->jpeg, cap.size, transfer_crc, cap.crc32);
   if (verdict != CR_FRAME_OK) {
     if (verdict == CR_FRAME_CRC) {
@@ -1383,6 +1381,18 @@ esp_err_t capture_fire(const char *source, capture_report_t *out) {
    * a node mid-update cannot take a picture, and the P4's own update is
    * erasing and writing the flash this would log to. BUSY to the host. */
   if (fw_update_busy()) return ESP_ERR_INVALID_STATE;
+  /*
+   * The first shot after power-on waits for the cameras, up to
+   * BOOT_READY_WAIT_MS. Until the boot sweep has set the link rate and
+   * greeted every channel, a fitted camera can still read offline, and the
+   * shot was saved with three lenses (or a lens refused, caught mid-switch).
+   * Measured 2026-12-10 on KD4-D121BC, shots 4.5 s after a restart. Waited
+   * before capture_lock(), because the sweep cannot probe while a capture is
+   * admitted. After that wait the shot goes ahead with what answers.
+   */
+  for (int waited = 0; !camlink_boot_ready() && waited < BOOT_READY_WAIT_MS; waited += 50) {
+    vTaskDelay(pdMS_TO_TICKS(50));
+  }
   if (!capture_lock(0)) return ESP_ERR_INVALID_STATE;
   /* Admitted. Photography wins from here; a probe already on a wire gets its
    * one bounded transaction and the capture starts the instant it returns. */

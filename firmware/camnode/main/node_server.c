@@ -75,6 +75,13 @@ static camera_fb_t *s_fb;
  */
 static uint32_t s_frame_id;
 
+/* The CAPTURE request that made the held frame, the frame's CRC and its
+ * freshness verdict. STATUS repeats them so a body that lost the CAPTURE
+ * reply can tell this frame is the one it asked for (0.4.79). */
+static uint32_t s_frame_seq;
+static char s_frame_crc[12];
+static bool s_frame_fresh;
+
 /*
  * Inbound frames only, and they are small.
  *
@@ -112,7 +119,14 @@ void node_frame_drop(void) {
 /* Hold `fb` as the frame READ serves. Returns its id. */
 uint32_t node_frame_hold(camera_fb_t *fb) {
   s_fb = fb;
+  s_frame_crc[0] = '\0';
   return ++s_frame_id;
+}
+
+void node_frame_describe(uint32_t seq, const char *crc_hex, bool fresh) {
+  s_frame_seq = seq;
+  snprintf(s_frame_crc, sizeof s_frame_crc, "%s", crc_hex);
+  s_frame_fresh = fresh;
 }
 
 static const char *reset_reason_str(void) {
@@ -301,6 +315,11 @@ static void handle_status(uint32_t seq) {
   if (s_fb != NULL) {
     cJSON_AddNumberToObject(json, "frameId", s_frame_id);
     cJSON_AddNumberToObject(json, "frameSize", (double)s_fb->len);
+    if (s_frame_crc[0] != '\0') {
+      cJSON_AddNumberToObject(json, "frameSeq", (double)s_frame_seq);
+      cJSON_AddStringToObject(json, "frameCrc", s_frame_crc);
+      cJSON_AddBoolToObject(json, "frameFresh", s_frame_fresh);
+    }
   } else {
     cJSON_AddNullToObject(json, "frameId");
   }

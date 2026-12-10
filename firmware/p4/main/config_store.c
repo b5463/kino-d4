@@ -170,6 +170,11 @@ static cJSON *default_config(void) {
   cJSON_AddStringToObject(sh, "shutterSound", "click");
   cJSON_AddNumberToObject(sh, "volume", 6);
   cJSON_AddNumberToObject(sh, "displayAfterShotS", 2);
+  /* A light on the body's top wall that covers the shutter key: true puts a
+   * SHOOT button on the finder (DISPLAY > ATTACHED LIGHT). The key keeps
+   * working either way. Firmware-only, like shoot.finder (firmware-contract
+   * D27). */
+  cJSON_AddBoolToObject(sh, "attachedLight", false);
 
   cJSON *b = cJSON_AddObjectToObject(c, "body");
   /* What someone calls this camera, 0..24 characters. Empty by default and

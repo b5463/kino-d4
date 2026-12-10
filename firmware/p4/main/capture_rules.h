@@ -63,13 +63,14 @@ bool cr_chunk_retry(int attempt);
  * True when a frame found held on the node after a lost CAPTURE reply is the
  * frame that CAPTURE made, and may be transferred as if the reply had arrived.
  *
- * It must be a size that can be staged, and it must not be the frame the last
- * decoded reply named: that one is older than this shutter press. A node
- * numbers frames upward, so an equal id is the only stale case; a node that
- * restarted in between starts again from a low id, which is still a new frame.
+ * The node must name the CAPTURE seq that made the frame and it must be the
+ * seq the body sent, with a CRC to check the transfer against and a size that
+ * can be staged. Anything else - a node too old to say, a finder frame whose
+ * reply was also lost, a frame from before a node restart - is refused, and
+ * the lens fails as it did before recovery existed.
  */
-bool cr_adopt_held(bool held, uint32_t held_id, uint32_t held_size, bool has_prev,
-                   uint32_t prev_id);
+bool cr_adopt_held(bool held, uint32_t held_size, bool has_seq, uint32_t frame_seq,
+                   uint32_t want_seq, bool has_crc);
 
 /** True when a transfer `elapsed_ms` old is over budget and must be failed. */
 bool cr_xfer_over_budget(uint32_t elapsed_ms);

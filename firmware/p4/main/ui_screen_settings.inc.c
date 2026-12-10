@@ -287,15 +287,22 @@ static void draw_settings(void) {
  * both walk it. A row moved here moves in both.
  *
  * The item indices are the row bases plus the segment: 0..2 DIM, 3..5 SLEEP,
- * 6..10 AFTER SHOT, 11..13 CAM IDLE. DSP_IT_COUNT is what item_count() returns
- * and what the focus clamp in ui_task bounds against.
+ * 6..10 AFTER SHOT, 11..13 CAM IDLE, 14..15 ATTACHED LIGHT. DSP_IT_COUNT is
+ * what item_count() returns and what the focus clamp in ui_task bounds
+ * against.
+ *
+ * Five settings on four lines: CAM IDLE and ATTACHED LIGHT share the fourth,
+ * half a line each, ATTACHED LIGHT at the hand's end. A fifth full line does
+ * not fit over the brightness note at the 52 px band floor.
  */
-#define DSP_ROWS 4
+#define DSP_ROWS 5
+#define DSP_LINES 4
 #define DSP_IT_DIM 0
 #define DSP_IT_SLEEP 3
 #define DSP_IT_SHOT 6
 #define DSP_IT_IDLE 11
-#define DSP_IT_COUNT 14
+#define DSP_IT_LIGHT 14
+#define DSP_IT_COUNT 16
 
 /* Label, band, and the pitch between rows. The brightness note sits under the
  * fourth band, so all five have to fit BODY_Y..UI_H with room to read. */
@@ -318,7 +325,10 @@ static void draw_settings(void) {
  * one BODY line (24 px) where a band would be. The assert and the draw both
  * use this height, so the assert checks what is drawn. */
 #define DSP_NOTE_H (GROUP_LEGEND_H + 24)
-#define DSP_NOTE_Y DSP_LABEL_Y(DSP_ROWS)
+#define DSP_NOTE_Y DSP_LABEL_Y(DSP_LINES)
+/* A half line: two bands GRID * 2 apart across DSP_W. */
+#define DSP_HALF_GAP (2 * GRID)
+#define DSP_HALF_W ((DSP_W - DSP_HALF_GAP) / 2)
 
 _Static_assert(DSP_GROUP_GAP > GROUP_LEGEND_H - 14,
                "a DISPLAY legend is nearer the band above it than its own");
@@ -333,6 +343,11 @@ _Static_assert(DSP_NOTE_Y + DSP_NOTE_H <= UI_H - PAGE_M, "the DISPLAY note runs 
 static const int SHOT_S[5] = {0, 1, 2, 3, -1};
 static const char *const SHOT_NAMES[5] = {"OFF", "1 S", "2 S", "3 S", "HOLD"};
 
+/* shoot.attachedLight: a light on the body that covers the shutter key. ON
+ * puts a SHOOT button on the finder. Stored as a bool; 0 and 1 here. */
+static const int LIGHT_V[2] = {0, 1};
+static const char *const LIGHT_NAMES[2] = {"OFF", "ON"};
+
 /* body.camIdleTimeoutS: how long before the camera bank is powered down.
  * 0 is NEVER, which is the contract's own encoding, not a sentinel invented
  * here - so NEVER is a value like the other two and not a missing setting. */
@@ -345,12 +360,23 @@ static const struct {
   const int *values;
   int count;
   int base;
+  int line; /* which of the DSP_LINES lines the band is on */
+  int half; /* 0 the full line, 1 the far half, 2 the hand's half */
 } DSP_ROW[DSP_ROWS] = {
-    {"DIM AFTER", SECS_15, DIM_S, 3, DSP_IT_DIM},
-    {"SLEEP AFTER", SECS_60, SLEEP_S, 3, DSP_IT_SLEEP},
-    {"AFTER SHOT", SHOT_NAMES, SHOT_S, 5, DSP_IT_SHOT},
-    {"CAM IDLE", IDLE_NAMES, IDLE_S, 3, DSP_IT_IDLE},
+    {"DIM AFTER", SECS_15, DIM_S, 3, DSP_IT_DIM, 0, 0},
+    {"SLEEP AFTER", SECS_60, SLEEP_S, 3, DSP_IT_SLEEP, 1, 0},
+    {"AFTER SHOT", SHOT_NAMES, SHOT_S, 5, DSP_IT_SHOT, 2, 0},
+    {"CAM IDLE", IDLE_NAMES, IDLE_S, 3, DSP_IT_IDLE, 3, 1},
+    {"ATTACHED LIGHT", LIGHT_NAMES, LIGHT_V, 2, DSP_IT_LIGHT, 3, 2},
 };
+
+/* Band r's left edge and width. The draw and the hit test both read these. */
+static int dsp_band_x(int r) {
+  if (DSP_ROW[r].half == 0) return DSP_X;
+  const bool hand_right = (DSP_ROW[r].half == 2) == s_right_hand;
+  return hand_right ? DSP_X + DSP_W - DSP_HALF_W : DSP_X;
+}
+static int dsp_band_w(int r) { return DSP_ROW[r].half == 0 ? DSP_W : DSP_HALF_W; }
 
 /* Exact match, not nearest.
  *
@@ -370,7 +396,8 @@ static int dsp_selected(int row) {
     case 0: return nearest_idx(config_int("body.autoDimS", 30), DIM_S);
     case 1: return nearest_idx(config_int("body.sleepS", 120), SLEEP_S);
     case 2: return exact_idx(config_int("shoot.displayAfterShotS", 2), SHOT_S, 5);
-    default: return exact_idx(config_int("body.camIdleTimeoutS", 300), IDLE_S, 3);
+    case 3: return exact_idx(config_int("body.camIdleTimeoutS", 300), IDLE_S, 3);
+    default: return config_bool("shoot.attachedLight", false) ? 1 : 0;
   }
 }
 
@@ -381,8 +408,9 @@ static void draw_display(void) {
   const int f0 = s_focus_shown ? s_focus[SCR_DISPLAY] : -1;
   for (int r = 0; r < DSP_ROWS; r++) {
     /* Each band under its own word, on the band's left edge. */
-    text(K_TYPE_CAPTION, DSP_X, DSP_LABEL_Y(r), DSP_ROW[r].label, K_INK);
-    draw_segments(DSP_X, DSP_BAND_Y(r), DSP_W, DSP_BAND_H, DSP_ROW[r].names, DSP_ROW[r].count,
+    const int bx = dsp_band_x(r), ln = DSP_ROW[r].line;
+    text(K_TYPE_CAPTION, bx, DSP_LABEL_Y(ln), DSP_ROW[r].label, K_INK);
+    draw_segments(bx, DSP_BAND_Y(ln), dsp_band_w(r), DSP_BAND_H, DSP_ROW[r].names, DSP_ROW[r].count,
                   dsp_selected(r), band_rel(s_pressed, DSP_ROW[r].base, DSP_ROW[r].count),
                   band_rel(f0, DSP_ROW[r].base, DSP_ROW[r].count));
   }

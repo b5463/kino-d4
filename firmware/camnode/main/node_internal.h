@@ -23,6 +23,9 @@ bool node_frame_held(void);
 void node_frame_drop(void);
 /** Hold `fb` as the frame READ serves. Returns its id. */
 uint32_t node_frame_hold(camera_fb_t *fb);
+/** Record which CAPTURE made the held frame, its CRC and its freshness, so
+ *  STATUS can repeat them when the CAPTURE reply is lost on the way. */
+void node_frame_describe(uint32_t seq, const char *crc_hex, bool fresh);
 
 uint32_t node_heap_kb(void);
 uint32_t node_psram_kb(void);

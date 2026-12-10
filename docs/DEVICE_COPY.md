@@ -99,6 +99,7 @@ The actions under the list on STATUS, each a framed button:
 | `RESTART THE CAMERAS` | The button under it, on that pane. The same action as the STATUS row, with no confirm. Not offered while a photograph is being taken or the self-timer counts: NO PICTURE alone then, and a tap on the pane during the count cancels it. |
 | `STARTING` | Instead of both, on a pane with no picture for 7 s after a restart from either place, while the lenses boot. No button then. |
 | `SHOW 4` / `SHOW LIVE` / `SHOW 1` | The VIEW button beside MENU, in the hand's corner: what a tap does, the finder's view it goes to (`shoot.finder`), in the order 1 LENS, 4 LENSES, LIVE. The tap says nothing else. 1 LENS is the aiming lens the width of the glass; 4 LENSES the four panes; LIVE the four lenses played as a wigglegram off the live measurement, the debug view, with one reading at the top for the bench: the box's move and the far plane's move in tile pixels for one lens pitch, how many lenses matched, and the pass's time (`NEAR +4  FAR +31  3/4  180 MS`; numbers, so the check script lists it under NOT_COPY). |
+| `SHOOT` | With DISPLAY's ATTACHED LIGHT on: the shutter on the glass, a square under MENU at the hand's edge. A tap does what the key does: a photograph, or with TIMER 10 S the count, and during the count the cancel. The key works either way. |
 | `GOOD DEPTH` / `FLAT. STEP CLOSER` / `TOO CLOSE. STEP BACK` | 1 LENS and LIVE: under the pin box, the depth between the box's plane and the far plane, measured between the aiming lens and its neighbour every half second. Under 6 tile pixels a lens is flat, over 29 is too close. The box is the face when one is found, else the middle of the frame: what the next photograph will be pinned on. |
 | `NOTHING TO PIN. AIM AT A FACE` | The same place, when the box's plane did not match between the two lenses: a wall, a lens cap, the dark. |
 
@@ -312,6 +313,7 @@ calls and fails when one of them is not in this table.
 | `SLEEP AFTER` | `1 MIN` / `2 MIN` / `5 MIN` |
 | `AFTER SHOT` | `OFF` / `1 S` / `2 S` / `3 S` / `HOLD` |
 | `CAM IDLE` | `1 MIN` / `5 MIN` / `NEVER` |
+| `ATTACHED LIGHT` | `OFF` / `ON`. ON puts a SHOOT button on the finder, for a light on the body that covers the shutter key. Beside CAM IDLE, at the hand's end. |
 | `BRIGHTNESS AND POWER` | The box over the note under the bands. |
 | `On or off, not dimmable. Tap the screen to wake. Hold the slide to switch off.` | Under BRIGHTNESS AND POWER: the backlight is a switch, not a dimmer. |
 

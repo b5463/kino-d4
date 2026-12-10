@@ -376,6 +376,7 @@ void node_handle_capture(uint32_t seq, cJSON *req) {
   // the transfer and the stored file against.
   char crc_hex[12];
   snprintf(crc_hex, sizeof crc_hex, "%08lx", (unsigned long)kdp_crc32(fb->buf, fb->len));
+  node_frame_describe(seq, crc_hex, frame_fresh);
 
   cJSON *json = cJSON_CreateObject();
   cJSON_AddBoolToObject(json, "ok", true);

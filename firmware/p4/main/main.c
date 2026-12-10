@@ -299,6 +299,12 @@ static void cam_probe_task(void *arg) {
       }
       was_online[cam] = online;
     }
+    /* The first full sweep after the rate is settled: from here every fitted
+     * camera has answered once, and a shot asks all of them (capture_fire). */
+    if (!deferred && baud_settled && !camlink_boot_ready()) {
+      camlink_set_boot_ready();
+      klog("P4", "cameras ready: %d answering", online_count);
+    }
     if (deferred) {
       /* A capture has the cameras. Come back when it is likely done: one
        * capture is ~1.5 s on this body. No lock is held while waiting. */

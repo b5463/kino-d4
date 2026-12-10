@@ -254,7 +254,10 @@ static bool g_calibrated = false;
 /* A body that has seen the first-start note and runs the version it last
  * ran: the start runs that land on the menu, not on a note. */
 static bool g_first_seen;
+/* shoot.attachedLight: the SHOOT button on the finder, and DISPLAY's row on. */
+static bool g_attached_light;
 bool config_bool(const char *path, bool fallback) {
+  if (strcmp(path, "shoot.attachedLight") == 0) return g_attached_light;
   if (g_first_seen && strcmp(path, "body.firstRunSeen") == 0) return true;
   if (!g_sounds_ui && strcmp(path, "body.sounds.ui") == 0) return false;
   if (g_calibrated && strcmp(path, "body.calibration.done") == 0) return true;
@@ -1473,6 +1476,7 @@ static const struct {
   const char *what;
 } HAND_SIDE[] = {
     {SCR_SHOOT, SH_IT_BACK, "SHOOT back"},
+    {SCR_SHOOT, SH_IT_FIRE, "SHOOT shutter"},
     /* A dead pane's RESTART THE CAMERAS is that pane's content, centred on
      * it wherever it is, not chrome on the hand's side. */
     {SCR_PHOTO, IT_BACK, "PHOTO back"},
@@ -1674,7 +1678,7 @@ static int g_ppm_n;
  * reviewer approves, the way the golden hashes are (make check). CI checks
  * the files on disk against `preview --ppms`, which is twice this.
  */
-#define PPMS_PER_HAND 281
+#define PPMS_PER_HAND 286
 /* Set when the capture landing under the review move is not in the shade
  * when it should be (scenes(), capture_review_stash). Fails the run. */
 static bool g_land_failed;
@@ -4374,6 +4378,48 @@ static void scenes(void) {
   SHOT(SCR_SHOOT, "shoot_long_look");
   g_look = "party-neg";
 
+  /* ATTACHED LIGHT on: the SHOOT button on the hand's edge, at rest and
+   * held, on the one view and the four. A tap is the key: a photograph with
+   * the timer off, the count with TIMER 10 S, and the cancel while it runs.
+   * Off, nothing is drawn and nothing is hit. */
+  g_attached_light = true;
+  SHOT(SCR_SHOOT, "shoot_light");
+  {
+    const int fx = sh_fire_x();
+    review_expect(hit_test(fx + SH_FIRE_W / 2, SH_FIRE_Y + SH_FIRE_H / 2) == SH_IT_FIRE,
+                  "the SHOOT button's face is not its target");
+    review_expect(s_right_hand ? fx >= UI_W / 2 : fx + SH_FIRE_W <= UI_W / 2,
+                  "the SHOOT button is not on the hand's side");
+    review_expect(SH_FIRE_W >= 96 && SH_FIRE_H >= 96, "the SHOOT button is under 96 px");
+    const int n0 = g_shutter_n;
+    const bool acc0 = g_capture_accept;
+    g_capture_accept = true;
+    activate(SH_IT_FIRE);
+    review_expect(g_shutter_n == n0 + 1, "the SHOOT button took no photograph");
+    g_stage = CAPTURE_IDLE;
+    s_timer_on = true;
+    activate(SH_IT_FIRE);
+    review_expect(s_timer_end_us != 0 && g_shutter_n == n0 + 1,
+                  "the SHOOT button with TIMER 10 S did not start the count");
+    activate(SH_IT_FIRE);
+    review_expect(s_timer_end_us == 0 && strcmp(s_toast, "Timer cancelled") == 0,
+                  "the SHOOT button did not cancel the count");
+    s_toast[0] = '\0';
+    s_timer_on = false;
+    g_capture_accept = acc0;
+  }
+  s_pressed = SH_IT_FIRE;
+  SHOT(SCR_SHOOT, "shoot_light_pressed");
+  s_pressed = -1;
+  g_finder = "four";
+  SHOT(SCR_SHOOT, "shoot_light_four");
+  g_finder = "one";
+  g_attached_light = false;
+  s_screen = SCR_SHOOT;
+  draw_screen();
+  review_expect(!s_sh_fire && hit_test(sh_fire_x() + SH_FIRE_W / 2, SH_FIRE_Y + SH_FIRE_H / 2) != SH_IT_FIRE,
+                "ATTACHED LIGHT off still offers the SHOOT button");
+
   /* ---- capture feedback, over the viewfinder it will most often cover ---- */
   s_screen = SCR_SHOOT;
   g_stage = CAPTURE_READING;
@@ -4827,6 +4873,13 @@ static void scenes(void) {
   SHOT(SCR_DISPLAY, "settings_display_hold_never");
   g_after_shot_s = 2;
   g_cam_idle_s = 300;
+  /* ATTACHED LIGHT on, and its OFF segment under a finger. */
+  g_attached_light = true;
+  SHOT(SCR_DISPLAY, "settings_display_light");
+  s_pressed = DSP_IT_LIGHT;
+  SHOT(SCR_DISPLAY, "settings_display_light_pressed");
+  s_pressed = -1;
+  g_attached_light = false;
   SHOT(SCR_SOUND, "settings_sound");
   /* A pressed control beside selected ones: the picker's button under a
    * finger is K_ON, the two switches and the live segment K_SEL. On no start

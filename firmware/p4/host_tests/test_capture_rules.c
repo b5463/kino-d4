@@ -61,13 +61,13 @@ static void test_size_and_chunks(void) {
         "one chunk's worst case is at most a quarter of the frame budget");
 
   /* A frame found held after a lost CAPTURE reply. */
-  CHECK(cr_adopt_held(true, 8, 300000, true, 7), "the frame after the last one named is adopted");
-  CHECK(cr_adopt_held(true, 1, 300000, false, 0), "a first frame with no reply ever seen is adopted");
-  CHECK(cr_adopt_held(true, 1, 300000, true, 90), "a node that restarted counts from low again");
-  CHECK(!cr_adopt_held(true, 7, 300000, true, 7), "the frame the last reply named is stale");
-  CHECK(!cr_adopt_held(false, 8, 300000, true, 7), "nothing held, nothing adopted");
-  CHECK(!cr_adopt_held(true, 8, 0, true, 7), "an empty frame is not adopted");
-  CHECK(!cr_adopt_held(true, 8, CR_MAX_JPEG + 1, true, 7), "an implausible size is not adopted");
+  CHECK(cr_adopt_held(true, 300000, true, 41, 41, true), "the frame this CAPTURE made is adopted");
+  CHECK(!cr_adopt_held(true, 300000, true, 40, 41, true), "a frame an earlier CAPTURE made is refused");
+  CHECK(!cr_adopt_held(true, 300000, false, 0, 41, true), "a node that names no seq is refused");
+  CHECK(!cr_adopt_held(true, 300000, true, 41, 41, false), "a frame with no node CRC is refused");
+  CHECK(!cr_adopt_held(false, 300000, true, 41, 41, true), "nothing held, nothing adopted");
+  CHECK(!cr_adopt_held(true, 0, true, 41, 41, true), "an empty frame is not adopted");
+  CHECK(!cr_adopt_held(true, CR_MAX_JPEG + 1, true, 41, 41, true), "an implausible size is not adopted");
 
   CHECK(!cr_xfer_over_budget(0), "a fresh transfer is in budget");
   CHECK(!cr_xfer_over_budget(CR_XFER_BUDGET_MS), "exactly the budget is in budget");

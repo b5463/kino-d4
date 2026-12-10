@@ -149,7 +149,7 @@
     "latestMigration": "0016_device_token_revoked"
   },
   "firmware": {
-    "version": "0.4.78",
+    "version": "0.4.79",
     "source": "firmware/VERSION",
     "protocolHeader": "firmware/components/kdp_core/include/kdp/protocol.h",
     "tagPrefix": "kino-fw-v"

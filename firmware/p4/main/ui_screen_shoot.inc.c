@@ -120,6 +120,18 @@ static void draw_shoot(void) {
   btn_text(sh_view_x(), SH_VIEW_Y, SH_VIEW_W, SH_VIEW_H,
            s_pressed == SH_IT_VIEW ? CTL_DOWN : CTL_REST, K_GROUND, FINDER_NAMES[(fv + 1) % 3], ICON_N);
 
+  /* ATTACHED LIGHT on: the shutter on the glass, for a light that covers the
+   * key. Off: nothing here is drawn and nothing is hit. */
+  s_sh_fire = config_bool("shoot.attachedLight", false);
+  if (s_sh_fire) {
+    /* The word a row is set in, not the bar's caption: it is read at a
+     * glance, with the camera up. */
+    const int fx = sh_fire_x();
+    const uint16_t ink = ctl_face(fx, SH_FIRE_Y, SH_FIRE_W, SH_FIRE_H, UI_R,
+                                  s_pressed == SH_IT_FIRE ? CTL_DOWN : CTL_REST, K_GROUND);
+    text_mid(K_TYPE_LABEL, fx + SH_FIRE_W / 2, SH_FIRE_Y + (SH_FIRE_H - K_TYPE_LABEL->line_h) / 2, "SHOOT", ink);
+  }
+
   /* ---- how it will shoot ---- */
 
   /* No flash fitted, no flash panel (#247): D4-V1 has had nothing to fire

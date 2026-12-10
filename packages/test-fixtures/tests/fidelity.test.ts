@@ -353,7 +353,10 @@ describe('looks, sounds and media', () => {
 
   it('the default config carries the firmware-only finder key', async () => {
     const { client } = await connect();
-    const { config } = await client.request<{ config: { shoot: { finder?: string } } }>(Cmd.GET_CONFIG);
+    const { config } = await client.request<{ config: { shoot: { finder?: string; attachedLight?: boolean } } }>(
+      Cmd.GET_CONFIG,
+    );
     expect(config.shoot.finder).toBe('one');
+    expect(config.shoot.attachedLight).toBe(false);
   });
 });

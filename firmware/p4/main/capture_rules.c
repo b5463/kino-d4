@@ -19,10 +19,10 @@ bool cr_chunk_retry(int attempt) { return attempt >= 0 && attempt < CR_CHUNK_RET
 
 bool cr_xfer_over_budget(uint32_t elapsed_ms) { return elapsed_ms > CR_XFER_BUDGET_MS; }
 
-bool cr_adopt_held(bool held, uint32_t held_id, uint32_t held_size, bool has_prev,
-                   uint32_t prev_id) {
-  if (!held || !cr_size_plausible(held_size)) return false;
-  return !has_prev || held_id != prev_id;
+bool cr_adopt_held(bool held, uint32_t held_size, bool has_seq, uint32_t frame_seq,
+                   uint32_t want_seq, bool has_crc) {
+  if (!held || !has_seq || !has_crc || !cr_size_plausible(held_size)) return false;
+  return frame_seq == want_seq;
 }
 
 cr_frame_t cr_frame_accept(const uint8_t *jpeg, uint32_t size, uint32_t transfer_crc,

@@ -183,6 +183,12 @@ static void activate(int item) {
         s_fm.valid = false;
         break;
       }
+      if (item == SH_IT_FIRE) {
+        /* The key's path, whole: a count started or cancelled, a refusal
+         * said, a press queued behind a save. */
+        fire_shutter();
+        return;
+      }
       if (item >= SH_IT_PANE0 && item < SH_IT_PANE0 + 4) {
         /* A press that beat the repaint which took the button away: the
          * count is cancelled, as a tap on the picture would, and nothing is
@@ -263,11 +269,13 @@ static void activate(int item) {
        * four cannot get out of step with the four bands that were drawn. */
       static const char *const DSP_PATH[DSP_ROWS] = {"body.autoDimS", "body.sleepS",
                                                      "shoot.displayAfterShotS",
-                                                     "body.camIdleTimeoutS"};
+                                                     "body.camIdleTimeoutS", "shoot.attachedLight"};
       for (int r = 0; r < DSP_ROWS; r++) {
         const int rel = band_rel(item, DSP_ROW[r].base, DSP_ROW[r].count);
         if (rel < 0) continue;
-        cfg_set_int(DSP_PATH[r], DSP_ROW[r].values[rel]);
+        /* ATTACHED LIGHT is a bool in the config, OFF / ON on the band. */
+        if (DSP_ROW[r].base == DSP_IT_LIGHT) cfg_set_bool(DSP_PATH[r], DSP_ROW[r].values[rel] != 0);
+        else cfg_set_int(DSP_PATH[r], DSP_ROW[r].values[rel]);
         break;
       }
       break;

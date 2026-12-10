@@ -141,10 +141,10 @@ struct channel_s {
   kdp_decoder_t decoder;
   uint8_t *tx; /* LINK_TX_BUF, PSRAM */
   pending_t pending;
-  /* The id of the last frame this node announced in a CAPTURE reply, so a
-   * frame found held after a lost reply can be told from that older one. */
-  uint32_t last_frame_id;
-  bool has_last_frame;
+  /* The seq of the last CAPTURE sent on this channel. Written in request()
+   * under the lock; a frame the node reports for this seq (STATUS frameSeq)
+   * is the one that CAPTURE made, even if its reply was lost. */
+  uint32_t capture_seq;
   /* Timeout log throttling. An absent node is a permanent condition, and the
    * viewfinder asks each camera for a frame several times a second - so an
    * unwired channel produced three log lines a second forever, filling the
@@ -291,6 +291,7 @@ static esp_err_t request_coded(int cam, uint8_t cmd, uint8_t flags, const uint8_
   ch->pending.cmd = cmd;
   ch->seq = kdp_next_seq(ch->seq);
   ch->pending.seq = ch->seq;
+  if (cmd == NL_CMD_CAPTURE) ch->capture_seq = ch->seq;
   ch->pending.dst = resp;
   ch->pending.dst_cap = resp_cap;
   ch->stats.last_sequence = ch->seq;
@@ -497,7 +498,7 @@ static void drain_rx(channel_t *ch) {
  *
  * The RX interrupt fires at 32 of the 128 FIFO bytes (#158), not the
  * driver's default 120. That leaves the ISR 96 bytes before an overflow:
- * 1.04 ms at 921600 baud, 0.19 ms at 5 Mbaud (NL_BAUD_PREFERRED). Longer
+ * 1.04 ms at 921600 baud, 0.32 ms at 3 Mbaud (NL_BAUD_PREFERRED). Longer
  * stalls come from cache writebacks on either core, so capture.c keeps card
  * writes and decodes out of the transfer window. Costs ~2,900 interrupts/s
  * per channel under a full transfer at 921600. No event queue and no IRAM
@@ -907,8 +908,6 @@ esp_err_t camlink_capture_pll_ch(int cam, const char *resolution, int jpeg_quali
   }
   memset(out, 0, sizeof *out);
   out->frame_id = (uint32_t)id->valuedouble;
-  s_ch[cam].last_frame_id = out->frame_id;
-  s_ch[cam].has_last_frame = true;
   /* Optional: a node built before these fields existed simply omits them and
    * they stay zero, which reads as "not reported" rather than as a real zero. */
   const cJSON *fb_us = cJSON_GetObjectItem(json, "fbGetUs");
@@ -1190,6 +1189,10 @@ static uint32_t s_wanted_baud = NL_DEFAULT_BAUD;
 void camlink_set_wanted_baud(uint32_t baud) { s_wanted_baud = baud; }
 uint32_t camlink_wanted_baud(void) { return s_wanted_baud; }
 
+static volatile bool s_boot_ready;
+bool camlink_boot_ready(void) { return s_boot_ready; }
+void camlink_set_boot_ready(void) { s_boot_ready = true; }
+
 /*
  * Find a node wherever it is and bring it to the wanted rate.
  *
@@ -1391,14 +1394,25 @@ esp_err_t camlink_fw_abort_ch(int cam) {
   return request(cam, NL_CMD_FW_ABORT, "{}", resp, sizeof resp - 1, NULL, DEFAULT_TIMEOUT_MS);
 }
 
-esp_err_t camlink_held_frame_ch(int cam, uint32_t timeout_ms, camlink_held_t *out) {
-  if (!valid_cam(cam) || out == NULL) return ESP_ERR_INVALID_ARG;
+esp_err_t camlink_held_frame_ch(int cam, uint32_t timeout_ms, int attempts, camlink_held_t *out) {
+  if (!valid_cam(cam) || out == NULL || attempts < 1) return ESP_ERR_INVALID_ARG;
+  channel_t *ch = &s_ch[cam];
   memset(out, 0, sizeof *out);
-  out->has_prev = s_ch[cam].has_last_frame;
-  out->prev_id = s_ch[cam].last_frame_id;
+  /* Taken before the STATUS goes out: request() moves ch->seq, and only a
+   * CAPTURE moves capture_seq. The capture worker is the only task sending
+   * CAPTURE on this channel while the finder is held. */
+  if (xSemaphoreTake(ch->lock, pdMS_TO_TICKS(timeout_ms)) != pdTRUE) return ESP_ERR_TIMEOUT;
+  out->want_seq = ch->capture_seq;
+  xSemaphoreGive(ch->lock);
+
   uint8_t resp[512];
   size_t len = 0;
-  const esp_err_t err = request(cam, NL_CMD_STATUS, NULL, resp, sizeof resp - 1, &len, timeout_ms);
+  esp_err_t err = ESP_ERR_TIMEOUT;
+  /* A STATUS reply is small, but it crosses the same link that just lost a
+   * reply, so it gets more than one go. */
+  for (int a = 0; a < attempts && err != ESP_OK; a++) {
+    err = request(cam, NL_CMD_STATUS, NULL, resp, sizeof resp - 1, &len, timeout_ms);
+  }
   if (err != ESP_OK) return err;
   resp[len] = '\0';
   cJSON *json = cJSON_Parse((const char *)resp);
@@ -1410,14 +1424,16 @@ esp_err_t camlink_held_frame_ch(int cam, uint32_t timeout_ms, camlink_held_t *ou
     out->frame_id = (uint32_t)id->valuedouble;
     out->size = (uint32_t)size->valuedouble;
   }
+  const cJSON *fseq = cJSON_GetObjectItem(json, "frameSeq");
+  if (cJSON_IsNumber(fseq)) {
+    out->has_seq = true;
+    out->frame_seq = (uint32_t)fseq->valuedouble;
+  }
+  copy_str(out->crc32, sizeof out->crc32, cJSON_GetObjectItem(json, "frameCrc"));
+  const cJSON *fresh = cJSON_GetObjectItem(json, "frameFresh");
+  out->frame_fresh = cJSON_IsBool(fresh) ? cJSON_IsTrue(fresh) : false;
   cJSON_Delete(json);
   return ESP_OK;
-}
-
-void camlink_note_frame_ch(int cam, uint32_t frame_id) {
-  if (!valid_cam(cam)) return;
-  s_ch[cam].last_frame_id = frame_id;
-  s_ch[cam].has_last_frame = true;
 }
 
 esp_err_t camlink_release_held_ch(int cam, uint32_t timeout_ms) {

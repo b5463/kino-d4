@@ -93,6 +93,7 @@ const NOT_COPY = new Map([
   ['body.autoDimS', 'a config key'],
   ['body.sleepS', 'a config key'],
   ['shoot.displayAfterShotS', 'a config key'],
+  ['shoot.attachedLight', 'a config key'],
   ['body.camIdleTimeoutS', 'a config key'],
   ['click', 'a built-in sound id; SND_BUILTIN_NAME holds what is drawn'],
   ['cheap-digi', 'a built-in sound id'],

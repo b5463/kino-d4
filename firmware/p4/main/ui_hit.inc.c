@@ -106,6 +106,9 @@ static int hit_test(int x, int y) {
         sh_dead_layout(i, &ly, &bx, &by);
         if (in(x, y, bx, by, SH_DEAD_BTN_W, SH_DEAD_BTN_H)) return SH_IT_PANE0 + i;
       }
+      /* The SHOOT button, after the panes' own buttons: its slop is the
+       * picture's, and a dead pane's face is that pane's. */
+      if (s_sh_fire && hit_hand_button(x, y, sh_fire_x(), SH_FIRE_Y, SH_FIRE_W, SH_FIRE_H)) return SH_IT_FIRE;
       return -1;
 
     case SCR_PHOTO: {
@@ -191,11 +194,11 @@ static int hit_test(int x, int y) {
        * draw_segments() uses, so a band with five segments is tested at five
        * segments rather than at the three the old literal assumed. */
       for (int r = 0; r < DSP_ROWS; r++) {
-        const int by = DSP_BAND_Y(r);
+        const int by = DSP_BAND_Y(DSP_ROW[r].line);
         if (y < by || y >= by + DSP_BAND_H) continue;
-        const int cw = DSP_W / DSP_ROW[r].count;
+        const int bx = dsp_band_x(r), cw = dsp_band_w(r) / DSP_ROW[r].count;
         for (int i = 0; i < DSP_ROW[r].count; i++) {
-          if (in(x, y, DSP_X + i * cw, by, cw, DSP_BAND_H)) return DSP_ROW[r].base + i;
+          if (in(x, y, bx + i * cw, by, cw, DSP_BAND_H)) return DSP_ROW[r].base + i;
         }
       }
       return -1;

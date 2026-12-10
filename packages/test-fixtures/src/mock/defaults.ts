@@ -41,6 +41,9 @@ export function defaultConfig(): KinoConfig {
       // Firmware 0.4.73: the finder view on the body's screen. Studio shows
       // no control; it rides a config round trip untouched.
       finder: 'one',
+      // ATTACHED LIGHT, the SHOOT button on the body's
+      // finder. Firmware-only, like finder.
+      attachedLight: false,
     },
     body: {
       // Default is the empty string, not a demo name: an unnamed camera is

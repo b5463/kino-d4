@@ -24,7 +24,7 @@
 
 /*
  * The rate a node powers on at and both ends fall back to: 921600. The body
- * drives the link to NL_BAUD_PREFERRED (5 Mbaud) once it has found its nodes.
+ * drives the link to NL_BAUD_PREFERRED (3 Mbaud) once it has found its nodes.
  *
  * The overrun margin is set by the RX full threshold, not the FIFO size: both
  * ends interrupt at 32 of 128 bytes, about 1 ms at this rate. At the IDF
@@ -86,9 +86,10 @@
  * `body.linkBaud` and the link bench.
  */
 #define NL_BAUD_PREFERRED 3000000
-/* What the body steps down to when the configured rate does not hold: the
- * fastest rate every node since 0.4.59 takes. */
-#define NL_BAUD_FALLBACK 3000000
+/* What the body steps down to when the configured rate does not hold. One
+ * step below the preferred rate, so a body that cannot hold 3 Mbaud keeps
+ * 2 Mbaud instead of dropping to the default (0.4.79). */
+#define NL_BAUD_FALLBACK 2000000
 
 /*
  * How long a provisional baud lasts without a clean frame.
@@ -127,7 +128,9 @@ typedef enum {
   //   <sync>, here and in STATUS: syncSeq,syncRawEdges,syncRejected,
   //           syncEdgeUs|null,syncDeadtimeUs,syncInput (#165).
   NL_CMD_HELLO = 0x01,
-  // -> {} <- {state,frameId,frameSize?,heapKB,psramKB,tempC,crcFailures,resyncs,
+  // -> {} <- {state,frameId,frameSize?,frameSeq?,frameCrc?,frameFresh?,heapKB,psramKB,tempC,crcFailures,resyncs,
+  //   frameSeq/frameCrc/frameFresh (0.4.79): the seq of the CAPTURE that made the held
+  //   frame, its CRC-32 and freshness, so a lost CAPTURE reply can be recovered.
   //           txWriteErrors,rxBadFraming,<sync>,sensor?,loop?}
   //   loop: as in the SENSOR reply, absent when the sensor bus did not answer.
   /*

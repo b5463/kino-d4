@@ -193,6 +193,19 @@ static int sh_view_x(void) { return from_hand(PAGE_M + SH_BACK_W + PAIR_GAP, SH_
 /* The top band the two buttons leave, from the far margin to GRID short of
  * VIEW. The card pill, the hints and the live view's numbers are centred in
  * it. */
+/* ATTACHED LIGHT (shoot.attachedLight): a light on the body's top wall can
+ * sit over the shutter key, so the finder carries a SHOOT button of its own.
+ * A square the width of MENU, under it on the hand's edge, centred in the
+ * picture above the bar, where the thumb rests. It fires fire_shutter(), the
+ * key's own path: the timer, the refusals, the sounds and the queue behind a
+ * save are the key's. s_sh_fire is what the draw read, and the hit test
+ * reads it back, so a setting written between the two moves nothing. */
+#define SH_IT_FIRE 9
+#define SH_FIRE_W SH_BACK_W
+#define SH_FIRE_H SH_BACK_W
+#define SH_FIRE_Y ((SH_BAR_Y - SH_FIRE_H) / 2)
+static bool s_sh_fire;
+static int sh_fire_x(void) { return from_hand(PAGE_M, SH_FIRE_W); }
 static void sh_top_band(int *lo, int *hi) {
   const int vx = sh_view_x();
   *lo = s_right_hand ? PAGE_M : vx + SH_VIEW_W + GRID;

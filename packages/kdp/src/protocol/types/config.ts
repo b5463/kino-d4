@@ -122,6 +122,13 @@ export interface ShootConfig {
    * round trip untouched. Optional and additive, no protocol version bump.
    */
   finder?: 'one' | 'four' | 'live';
+  /**
+   * A light fitted to the body that covers or crowds the shutter key: `true`
+   * puts a SHOOT button on the body's finder. The key keeps working either
+   * way. Firmware-only (firmware-contract D27), default `false`;
+   * Studio shows no control and carries it through a round trip untouched.
+   */
+  attachedLight?: boolean;
 }
 
 export interface BodyConfig {

@@ -21,6 +21,14 @@ import { defineSchema } from './registry';
  */
 const section = z.object({}).passthrough();
 
+/**
+ * `shoot` names one key so a wrong type is caught: `attachedLight` (firmware-contract
+ * D27), a light on the body that covers the shutter
+ * key; `true` puts a SHOOT button on the body's finder. Optional, because no
+ * older firmware sends it. Everything else in the section still passes through.
+ */
+const shootSection = section.extend({ attachedLight: z.boolean().optional() });
+
 export const deviceConfig = defineSchema({
   schema: 'kino.device-config',
   version: 1,
@@ -40,7 +48,7 @@ export const deviceConfig = defineSchema({
           mode: z.string().min(1),
           wiggle: section,
           quad: section,
-          shoot: section,
+          shoot: shootSection,
           body: section,
           roll: section.optional(),
           network: section.optional(),

@@ -998,3 +998,12 @@ and Studio shows no control for it. `META.JSON`'s optional `pivot` block
 pinned: written by a tap on the body's PHOTO screen and by `MEDIA_PIVOT`,
 read back by the player and by `MEDIA_INFO` (`meta.pivot`). Absent means the
 face when one is found, else the centre.
+
+### D27 — `shoot.attachedLight` is a firmware-only config key
+
+`shoot.attachedLight` (boolean, default `false`) is DISPLAY's ATTACHED LIGHT
+row: a light fitted to the body that covers or crowds the shutter key. `true`
+puts a SHOOT button on the body's finder that fires the shutter the way the
+key does; the key keeps working either way. Typed as optional in
+`ShootConfig` and in `kino.device-config`'s `shoot` section, which still passes
+every other key through. Studio shows no control for it.
