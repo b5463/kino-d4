@@ -167,8 +167,22 @@ static void test_shot(void) {
   CHECK(cr_fire_spread(fire, 0, 4) == 0, "no lens has no spread");
 }
 
+static void test_whole_for(void) {
+  CHECK(!cr_size_whole_for(8374, "2048x1536"), "the 8 KB short frame of CAP_002468 is refused");
+  CHECK(!cr_size_whole_for(39320, "2048x1536"), "one byte under the floor is refused");
+  CHECK(cr_size_whole_for(39321, "2048x1536"), "the floor is accepted");
+  CHECK(cr_size_whole_for(348000, "2048x1536"), "the smallest bench photograph is accepted");
+  CHECK(!cr_size_whole_for(20000, "1600x1200"), "1600x1200 needs 24,000 B");
+  CHECK(cr_size_whole_for(24000, "1600x1200"), "and takes it");
+  CHECK(cr_size_whole_for(10, ""), "no resolution refuses nothing");
+  CHECK(cr_size_whole_for(10, NULL), "NULL refuses nothing");
+  CHECK(cr_size_whole_for(10, "2048x1536p"), "a resolution with a tail refuses nothing");
+  CHECK(cr_size_whole_for(10, "abc"), "garbage refuses nothing");
+}
+
 int main(void) {
   test_size_and_chunks();
+  test_whole_for();
   test_frame_accept();
   test_shot();
   if (fails == 0) {

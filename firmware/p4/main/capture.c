@@ -537,6 +537,15 @@ static void do_frame(worker_t *w) {
     frame_failf(f, "node reported an implausible %lu B", (unsigned long)cap.size);
     return;
   }
+  if (!cr_size_whole_for(cap.size, s_resolution)) {
+    /* A scan the sensor closed early: the top rows under a valid header and
+     * EOI, 7-8 KB at 2048x1536, stored as a good photograph until 0.4.82. A
+     * lost lens says what happened; a grey frame in a 4/4 set does not. */
+    camlink_release_ch(cam, cap.frame_id);
+    frame_failf(f, "node sent %lu B, too few for a whole %s frame", (unsigned long)cap.size,
+                s_resolution);
+    return;
+  }
   f->node_ms = cap.duration_ms;
   /* The node's own view, for the stale-frame check. Node esp_timer domain:
    * comparable only against other figures from the SAME node. */

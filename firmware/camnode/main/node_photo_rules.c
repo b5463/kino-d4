@@ -21,3 +21,11 @@ int64_t nph_must_start_after(int64_t cmd_us, int64_t encoding_us, int64_t loop_u
   const int64_t settled_us = changed_us + NPH_ENCODE_SETTLE_US;
   return settled_us > cmd_us ? settled_us : cmd_us;
 }
+
+uint32_t nph_min_whole_bytes(uint32_t width, uint32_t height) {
+  return (uint32_t)(((uint64_t)width * height) / NPH_PIXELS_PER_MIN_BYTE);
+}
+
+bool nph_whole_enough(uint32_t len, uint32_t width, uint32_t height) {
+  return len >= nph_min_whole_bytes(width, height);
+}

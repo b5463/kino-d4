@@ -73,12 +73,31 @@ static int s_quality_step;
  * in a row after a body reset had power-cycled the nodes).
  */
 static camera_fb_t *fetch_photo(int64_t budget_end_us, uint32_t *duration_ms,
-                                camsensor_timing_t *timing) {
+                                camsensor_timing_t *timing, uint32_t *short_frames) {
   for (;;) {
     int64_t slice_end_us = esp_timer_get_time() + PHOTO_FETCH_SLICE_US;
     if (slice_end_us > budget_end_us) slice_end_us = budget_end_us;
     const uint32_t discards_at = camsensor_fetch_discards();
     camera_fb_t *fb = camsensor_capture_by(slice_end_us, true, duration_ms, timing);
+    /*
+     * A scan the sensor closed early: SOI, the full header and an EOI, and
+     * only the top rows between them. The whole-JPEG check below passes it,
+     * because the markers are all there, and it was stored as a photograph
+     * (0.4.81 and before). Too few bytes to hold every MCU of its size is the
+     * test (node_photo_rules.h); the next frame is taken instead, inside the
+     * same budget. Not a size problem, so no quality step.
+     */
+    if (fb != NULL && !nph_whole_enough((uint32_t)fb->len, (uint32_t)fb->width,
+                                        (uint32_t)fb->height)) {
+      ESP_LOGW(TAG, "short frame: %u B for %ux%u, a whole one is %lu B at least; taking the next",
+               (unsigned)fb->len, (unsigned)fb->width, (unsigned)fb->height,
+               (unsigned long)nph_min_whole_bytes((uint32_t)fb->width, (uint32_t)fb->height));
+      camsensor_release(fb);
+      fb = NULL;
+      (*short_frames)++;
+      if (esp_timer_get_time() >= budget_end_us) return NULL;
+      continue;
+    }
     if (fb != NULL || esp_timer_get_time() >= budget_end_us) return fb;
     if (camsensor_fetch_discards() != discards_at) {
       const int step = nph_step_after_cut(s_quality_step);
@@ -171,10 +190,11 @@ void node_handle_capture(uint32_t seq, cJSON *req) {
   node_sync_snapshot(&sync_seq, &sync_edge_us, &sync_raw, NULL);
   const int64_t cmd_us = esp_timer_get_time();
   const uint32_t discards_before = camsensor_fetch_discards();
+  uint32_t short_frames = 0; /* closed-early scans thrown away; see fetch_photo() */
   /* A photograph is fetched in slices with the quality fallback (fetch_photo);
    * a preview takes whatever comes inside the budget. */
   camera_fb_t *fb = preview ? camsensor_capture_by(budget_end_us, false, &duration_ms, &timing)
-                            : fetch_photo(budget_end_us, &duration_ms, &timing);
+                            : fetch_photo(budget_end_us, &duration_ms, &timing, &short_frames);
   /* Whether the sensor gave a whole frame at all. The fetches below only run
    * on one, so this is the last place the answer can change to yes. */
   const bool had_frame = fb != NULL;
@@ -291,7 +311,7 @@ void node_handle_capture(uint32_t seq, cJSON *req) {
        * labelled frameFresh:false, which is what the note below promises. */
       if (budget_end_us - esp_timer_get_time() < FRESHNESS_RETRY_MIN_US) break;
       camsensor_release(fb);
-      fb = fetch_photo(budget_end_us, &duration_ms, &timing);
+      fb = fetch_photo(budget_end_us, &duration_ms, &timing, &short_frames);
       freshness_retries++;
       must_start_after = nph_must_start_after(cmd_us, camsensor_encoding_changed_us(),
                                               camsensor_loop_changed_us());
@@ -326,6 +346,14 @@ void node_handle_capture(uint32_t seq, cJSON *req) {
       ESP_LOGW(TAG, "no whole frame in the budget, %d coarser", s_quality_step);
       node_server_set_state(NL_STATE_READY);
       node_send_nack(NL_CMD_CAPTURE, seq, "FRAME_DISCARDED", "No whole frame from the sensor");
+      return;
+    }
+    /* Only closed-early scans in the whole budget: the lens is lost for this
+     * press and says why; the sensor works, so the node stays READY. */
+    if (!preview && short_frames > 0) {
+      ESP_LOGW(TAG, "only short frames in the budget (%lu)", (unsigned long)short_frames);
+      node_server_set_state(NL_STATE_READY);
+      node_send_nack(NL_CMD_CAPTURE, seq, "FRAME_SHORT", "Only part of a frame from the sensor");
       return;
     }
     /* ERROR is for a sensor that gave nothing in the whole budget. One that
@@ -401,6 +429,8 @@ void node_handle_capture(uint32_t seq, cJSON *req) {
    * preview, which does not ask for freshness. */
   cJSON_AddBoolToObject(json, "frameFresh", frame_fresh);
   cJSON_AddNumberToObject(json, "freshnessRetries", (double)freshness_retries);
+  /* Closed-early scans thrown away before this frame (0.4.82). */
+  cJSON_AddNumberToObject(json, "shortFrames", (double)short_frames);
   /* Stale-frame diagnostics. All microseconds in THIS node's esp_timer domain,
    * which shares no epoch with the P4 or with any other node - only
    * differences within one node are meaningful. See camsensor_timing_t.

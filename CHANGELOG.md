@@ -14,6 +14,21 @@ KINO has no published release yet. Changes intended for the first release collec
   older letter PINs still open. The photo counter reads "012 PHOTOS" instead
   of "012 FR". Status lines say what to do; the host guide moves
   PROVISIONING_TOKEN, revoke and ROLL_RETENTION_DAYS to the operator section.
+- **Firmware 0.4.82: a frame with only its top rows is no longer stored as a
+  photo (#283).** The sensor sometimes closes a 2048x1536 scan after about 16
+  rows under a valid header and EOI: 7-8 KB, the rest of the picture grey.
+  The node checked SOI and EOI only, so the frame went to the card in a 4 of
+  4 set (CAP_002468, 002481, 002482 on 0.4.80; 002488, 002489 on 0.4.81, the
+  first shots after the nodes powered up). A whole 4:2:2 frame with the
+  standard tables needs at least 20 bits per 16 x 8 MCU, 61,440 B at
+  2048x1536 even for a flat picture; the floor is one byte per 80 pixels
+  (39,321 B). Under it the node throws the frame away and takes the next
+  inside the same budget (`shortFrames` in the reply), or answers
+  FRAME_SHORT. The body refuses an undersized frame too, as a lost lens, for
+  a node older than 0.4.82. Rules in `node_photo_rules.c` and
+  `capture_rules.c` with host tests. Bench on KD4-D121BC, dark room, finder
+  on: 20 of 20 sets 4 of 4 after a body reset that powered the nodes up and
+  10 of 10 after a REBOOT; the smallest of the 120 stored frames is 340 KB.
 - **Firmware 0.4.81: a dark shot with the finder running gets all four
   lenses again (#283).** A lens whose frames came too large to arrive whole
   answered FRAME_DISCARDED on every press: with the finder running each shot

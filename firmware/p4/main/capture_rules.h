@@ -46,6 +46,19 @@ _Static_assert((CR_CHUNK_RETRIES + 1) * CR_CHUNK_READ_TIMEOUT_MS <= CR_XFER_BUDG
  *  bound is what keeps cr_staged_size() from wrapping. */
 bool cr_size_plausible(uint32_t size);
 
+/* One byte per 80 pixels: under it a frame cannot hold every MCU of its size
+ * (the node's NPH_PIXELS_PER_MIN_BYTE, node_photo_rules.h, says why). */
+#define CR_PIXELS_PER_MIN_BYTE 80u
+
+/**
+ * True when `size` bytes can be a whole frame at `resolution` ("2048x1536").
+ * A frame under the floor is a scan the sensor closed early under a valid
+ * header and EOI, and the lens is failed rather than stored. A node from
+ * 0.4.82 refetches such a frame itself; this is the body's own check, for an
+ * older node. An unparsable resolution refuses nothing.
+ */
+bool cr_size_whole_for(uint32_t size, const char *resolution);
+
 /** `size` rounded up to 64 bytes: the staging buffer is handed to the JPEG
  *  decoder, which checks the cache line on the address and the length. */
 size_t cr_staged_size(uint32_t size);

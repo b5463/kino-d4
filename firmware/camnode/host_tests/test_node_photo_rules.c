@@ -61,10 +61,26 @@ static void test_fresh(void) {
         "a step inside the capture moves the bound");
 }
 
+static void test_whole(void) {
+  CHECK(nph_min_whole_bytes(2048, 1536) == 39321, "2048x1536 needs 39,321 B");
+  CHECK(nph_min_whole_bytes(1600, 1200) == 24000, "1600x1200 needs 24,000 B");
+  CHECK(!nph_whole_enough(8374, 2048, 1536), "the 8 KB short frame of CAP_002468 is refused");
+  CHECK(!nph_whole_enough(7700, 2048, 1536), "a 7 KB one too");
+  /* A flat 2048x1536 frame cannot be under 61,440 B of scan (4:2:2), nor
+   * 49,152 B (4:2:0): the floor must never refuse a whole frame. */
+  CHECK(nph_whole_enough(49152, 2048, 1536), "the 4:2:0 minimum passes");
+  CHECK(nph_whole_enough(61440, 2048, 1536), "the 4:2:2 minimum passes");
+  CHECK(nph_whole_enough(348000, 2048, 1536), "the smallest bench photograph passes");
+  CHECK(nph_whole_enough(3000, 320, 240), "a finder frame passes at its own size");
+  CHECK(nph_whole_enough(1, 0, 0), "an unknown size refuses nothing");
+  CHECK(nph_min_whole_bytes(65535, 65535) > 0, "no 32-bit overflow");
+}
+
 int main(void) {
   test_cut();
   test_photo();
   test_fresh();
+  test_whole();
   if (fails == 0) {
     printf("camnode photo-rules tests: %d checks passed\n", checks);
     return 0;

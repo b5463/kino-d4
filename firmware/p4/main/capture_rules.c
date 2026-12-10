@@ -5,6 +5,14 @@
 
 bool cr_size_plausible(uint32_t size) { return size >= 4 && size <= CR_MAX_JPEG; }
 
+bool cr_size_whole_for(uint32_t size, const char *resolution) {
+  unsigned w = 0, h = 0;
+  char tail = 0;
+  if (resolution == NULL || sscanf(resolution, "%ux%u%c", &w, &h, &tail) != 2) return true;
+  if (w > 65535u || h > 65535u) return true;
+  return size >= (uint32_t)(((uint64_t)w * h) / CR_PIXELS_PER_MIN_BYTE);
+}
+
 size_t cr_staged_size(uint32_t size) { return ((size_t)size + 63u) & ~(size_t)63u; }
 
 size_t cr_chunk_want(uint32_t size, uint32_t offset, size_t chunk_max) {
