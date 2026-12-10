@@ -10,7 +10,11 @@ Flash and test before the stack goes into the body. The P4's USB-C ports are not
 
 - A PC with this repository, Node.js and `npm ci` done. Commands run from the repository root.
 - `esptool.py` or ESP-IDF v5.5.1 on that PC. The Docker build image cannot reach a serial port on Windows or macOS.
-- Built images for the version in [`../firmware/VERSION`](../firmware/VERSION): `firmware/p4/build/` and `firmware/camnode/build/`. Build commands are in the firmware README, "Build".
+- Built images for the version in [`../firmware/VERSION`](../firmware/VERSION), 0.4.79 on 2026-12-10. Build commands are in the firmware README, "Build". Build directories are git-ignored: each builder builds them.
+  - P4: the radio build, `firmware/p4/build-radio`, configured with `-DSDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.radio"`. That is the image on KD4-D121BC. The plain `firmware/p4/build` has no radio overlay; do not flash it on a unit.
+  - Nodes: `firmware/camnode/build-audit/kino-camnode.bin`, the 0.4.79 node image on KD4-D121BC.
+  - `build-hand-radio`, named in older notes and in `scripts/kino-fw-update.mjs`'s usage line, also exists on the bench PC with the same defaults, but holds 0.4.59 from 2026-09-22. `build-radio` holds 0.4.79 and is the one to use.
+  - No hashed release images exist for 0.4.79. The only tag is `kino-fw-v0.4.58`, a draft release. A unit is flashed from a local build.
 - A 5 V 3 A USB Type-C source for the carrier's J1000, and a USB-C data cable for the P4.
 - A microSD card in the P4's slot.
 - A multimeter.
@@ -38,7 +42,7 @@ Board README, bring-up step 1. No P4, no XIAOs, 5 V on J1000.
 
 The P4 on its own USB-C, off the carrier or stacked: U1001 keeps the two 5 V sources apart.
 
-A new module has never held this partition table. Erase first, then write the four images, from `firmware/p4/build`:
+A new module has never held this partition table. Erase first, then write the four images, from `firmware/p4/build-radio`:
 
 ```
 esptool.py --chip esp32p4 -p <port> erase_flash
@@ -49,6 +53,12 @@ esptool.py --chip esp32p4 -p <port> write_flash \
   0x10000 kino-p4.bin
 ```
 
+A module that already holds this partition table needs only `otadata` and the app. This is the command that flashed 0.4.79 on KD4-D121BC, from `firmware/p4`:
+
+```
+python -m esptool --chip esp32p4 --port <PORT> --baud 921600 --before default-reset --after hard-reset write-flash -fm dio -ff 80m -fs 16MB 0xa000 build-radio/ota_data_initial.bin 0x10000 build-radio/kino-p4.bin
+```
+
 Pass: esptool reports every image written and verified, the panel lights after reset, and the unit answers step 5.
 
 The radio (ESP32-C6) is OPEN-06 in [`README.md`](README.md#open-items): the coprocessor image and its flash-size gate were done on KD4-D121BC only. Read [`../firmware/c6/README.md`](../firmware/c6/README.md) before writing C6 flash on another module. A unit without the radio work still captures to the card and talks to Studio over USB.
@@ -57,7 +67,7 @@ The radio (ESP32-C6) is OPEN-06 in [`README.md`](README.md#open-items): the copr
 
 Once per XIAO, over its own USB, before or after it is seated. A factory XIAO is not on the two-slot partition table and refuses an update over the link with `HARDWARE_ERROR`.
 
-Seated on the carrier: pull that channel's LINK shunt, plug the XIAO's USB-C, flash, unplug, refit the shunt. From `firmware/camnode/build`:
+Seated on the carrier: pull that channel's LINK shunt, plug the XIAO's USB-C, flash, unplug, refit the shunt. From `firmware/camnode/build-audit`:
 
 ```
 esptool.py --chip esp32s3 -p <port> write_flash 0x0 bootloader/bootloader.bin 0x8000 partition_table/partition-table.bin 0x10000 ota_data_initial.bin 0x20000 kino-camnode.bin
@@ -97,11 +107,11 @@ An empty `cameraFirmware` entry is a node that does not answer. Check its LINK s
 After the first flash, every update is pushed over the P4's port. The P4 writes its own image and forwards a node's image down that node's UART:
 
 ```
-npx tsx scripts/kino-fw-update.mjs --port COM8 --target p4 --image firmware/p4/build/kino-p4.bin
-npx tsx scripts/kino-fw-update.mjs --port COM8 --target cam1 --image firmware/camnode/build/kino-camnode.bin
-npx tsx scripts/kino-fw-update.mjs --port COM8 --target cam2 --image firmware/camnode/build/kino-camnode.bin
-npx tsx scripts/kino-fw-update.mjs --port COM8 --target cam3 --image firmware/camnode/build/kino-camnode.bin
-npx tsx scripts/kino-fw-update.mjs --port COM8 --target cam4 --image firmware/camnode/build/kino-camnode.bin
+npx tsx scripts/kino-fw-update.mjs --port COM8 --target p4 --image firmware/p4/build-radio/kino-p4.bin
+npx tsx scripts/kino-fw-update.mjs --port COM8 --target cam1 --image firmware/camnode/build-audit/kino-camnode.bin
+npx tsx scripts/kino-fw-update.mjs --port COM8 --target cam2 --image firmware/camnode/build-audit/kino-camnode.bin
+npx tsx scripts/kino-fw-update.mjs --port COM8 --target cam3 --image firmware/camnode/build-audit/kino-camnode.bin
+npx tsx scripts/kino-fw-update.mjs --port COM8 --target cam4 --image firmware/camnode/build-audit/kino-camnode.bin
 ```
 
 Pass: the script ends without an error for each target, and step 5 repeated shows the new version in `p4Firmware` and in all four `cameraFirmware` entries. On a new unit run one node update this way even if the version is unchanged: it proves the update path of that unit.
@@ -127,7 +137,14 @@ npx tsx scripts/kino-soak.mjs --port COM8 --n 10 --gap 12000
 | every `#n ok` line | `frames=4`, no `PARTIAL` |
 | `summary:` | `10/10 ok, 0 partial, 0 failed` |
 | `log` lines after the summary | none |
-| `worst` | record it. The bench unit completes a four-camera 2048 x 1536 capture in 1.5 to 1.9 s; there is no pass limit yet |
+| `worst` | record it. A four-lens capture takes about 3.5 to 4 s end to end, card writes included (MEDIA meta `totalMs` 3553 to 3953 ms on KD4-D121BC, 0.4.79). |
+
+Pass limits, from the bench of 2026-12-10 on KD4-D121BC with 0.4.79 (24 of 24 four-lens sets complete with the shot fired 1.5 s and 4.5 s after a restart):
+
+- A set is 4 of 4 frames. A set under 4 of 4 fails the unit.
+- A `TRANSFER_TIMEOUT` or a refused lens fails the unit.
+- One chunk retry in the run is allowed.
+- The first shot after power-on waits up to 8 s for the camera sweep. The log line is `cameras ready: N answering`; N under 4 fails the unit.
 
 Then the physical shutter, three presses (the standing rule of 2026-09-05: a host capture runs on another task and does not prove the product path). Pass: three captures appear on the panel, four frames each.
 
@@ -146,8 +163,9 @@ Repeat for `cam2`, `cam3`, `cam4`. In PowerShell the JSON needs its quotes escap
 | `connected` | `true` |
 | `rxFrames` | above 0. Zero means the counters restarted and saw no traffic: fire the shutter once and read again |
 | `crcErrors` | 0 |
-| `baud` | record it. 3000000 on the bench unit after the boot ladder; 921600 is the start rate |
-| `timeouts`, `retries`, `decoderResyncs` | record them. No pass limit is set yet |
+| `baud` | 3000000, the default link rate since 0.4.78. 2000000 passes but is recorded: it is the fallback for a channel that cannot hold 3 Mbaud (0.4.79). 921600 is the start rate |
+| `retries` | 0 or 1: one chunk retry is allowed |
+| `timeouts`, `decoderResyncs` | record them. No pass limit is set |
 
 ## 10. Card
 

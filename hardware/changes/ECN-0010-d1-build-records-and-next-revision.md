@@ -37,7 +37,7 @@ Staged for the next carrier revision (D2). Not applied to D1:
 
 | Item | D1 as built | Next revision | Reason |
 |---|---|---|---|
-| R1002, PWR LED series resistor | 1k | 10k | The owner, 2026-11-27, first board on the bench: PWR is a lamp, about 3 mA through a 0603 green. The standard for this camera's boards is a glow. 10k gives about 0.3 mA by the same arithmetic; not measured |
+| R1002, PWR LED series resistor | 1k | 10k | The owner, 2026-11-27, first board on the bench: PWR is a lamp, about 3 mA through an 0805 green (KT-0805G). The standard for this camera's boards is a glow. 10k gives about 0.3 mA by the same arithmetic; not measured |
 | R1003, CAM LED series resistor (from GPIO31) | 470 ohm | 10k | Same decision |
 | R1004, FLT LED resistor and the FAULT_N pull-up | 1k | 4.7k | Same decision. 4.7k and no further, as the board README sets it: the LED and this resistor are the pull-up for the four FAULT_N open drains |
 | SMT BOM | 20 lines: 1k (C21190) x 2, 470 ohm (C23179) x 1 | 19 lines: the 1k and 470 ohm lines go, one 10k 0603 line is added, 4.7k (C23162, already on the board for R100 and R101) goes from 2 to 3 | Follows from the three values. Take the 10k part's LCSC number and library class from the JLC parts API when `design/circuit.py` changes, as on 2026-11-05 |
@@ -63,7 +63,7 @@ None of the staged values touches a power path. R1004 is also the FAULT_N pull-u
 ## Files changed
 
 - `hardware/BOM-D1-STACK.csv` (new), `hardware/BOM.csv`
-- `hardware/PRODUCTION.md` (new), `hardware/builds/UNIT-RECORD-TEMPLATE.md` (new)
+- `hardware/PRODUCTION.md` (new), `hardware/builds/UNIT-RECORD-TEMPLATE.md` (new), `hardware/builds/KD4-D121BC.md` (new)
 - `hardware/README.md`, `hardware/manifest.json`, `hardware/CHANGELOG.md`
 - `hardware/pcb/README.md`, `hardware/pcb/kino-d4-dev-carrier/README.md`, `hardware/pcb/kino-d4-carrier-a0/README.md`
 - `hardware/pcb/kino-d4-dev-carrier/design/release.py`, `outputs/fab-d1/BOM-D1-HANDFIT.csv`, `outputs/fab-d1/FAB-NOTES.txt`

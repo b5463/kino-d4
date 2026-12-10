@@ -143,7 +143,7 @@ Since 0.4.58 the P4 writes its own updates (`FW_BEGIN`..`FW_END`, `main/fw_updat
 and forwards a node's image down its UART. From the bench:
 
 ```
-npx tsx scripts/kino-fw-update.mjs --port COM8 --target p4 --image firmware/p4/build-hand-radio/kino-p4.bin
+npx tsx scripts/kino-fw-update.mjs --port COM8 --target p4 --image firmware/p4/build-radio/kino-p4.bin
 npx tsx scripts/kino-fw-update.mjs --port COM8 --target cam2 --image firmware/camnode/build/kino-camnode.bin
 ```
 
