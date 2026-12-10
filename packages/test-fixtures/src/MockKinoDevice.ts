@@ -16,6 +16,8 @@ import type {
   KinoConfig,
   LogEntry,
   LogSource,
+  MediaPivotResponse,
+  Pivot,
   SelfTestCheck,
   StorageBenchPass,
   StorageBenchRequest,
@@ -154,6 +156,9 @@ function defaultConfig(): KinoConfig {
       shutterSound: 'cheap-digi',
       volume: 6,
       displayAfterShotS: 2,
+      // Firmware 0.4.73: the finder view on the body's screen. Studio shows
+      // no control; it rides a config round trip untouched.
+      finder: 'one',
     },
     body: {
       // Default is the empty string, not a demo name: an unnamed camera is
@@ -169,6 +174,14 @@ function defaultConfig(): KinoConfig {
       buttons: { fn: 'flash', slide: 'mode' },
     },
   };
+}
+
+/** A MEDIA_PIVOT pin off the wire: `{x, y}`, both numbers in 0..1. Undefined when it is not one. */
+function parsePivot(raw: unknown): Pivot | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const { x, y } = raw as { x?: unknown; y?: unknown };
+  const ok = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1;
+  return ok(x) && ok(y) ? { x, y } : undefined;
 }
 
 function neutralCalibration() {
@@ -1082,7 +1095,7 @@ export class MockKinoDevice implements MockDeviceLike {
   }
 
   /** Twin-side equivalent of SET_LINK_BAUD — drives simulated transfer durations. */
-  setUartBaud(baud: 921600 | 1500000 | 2000000 | 3000000): void {
+  setUartBaud(baud: 921600 | 1500000 | 2000000 | 3000000 | 4000000 | 5000000): void {
     this.uartBaud = baud;
     this.log('P4', `camera UART baud set to ${baud}`);
   }
@@ -3243,6 +3256,7 @@ export class MockKinoDevice implements MockDeviceLike {
       case Cmd.MEDIA_READ:
       case Cmd.MEDIA_DELETE:
       case Cmd.MEDIA_FAVORITE:
+      case Cmd.MEDIA_PIVOT:
         void this.handleMedia(frame, cmd);
         return;
       case Cmd.CAMERA_PREVIEW: {
@@ -3334,7 +3348,7 @@ export class MockKinoDevice implements MockDeviceLike {
           return;
         }
         const { baud } = decodeJson<{ baud: number }>(frame.payload);
-        if (![921600, 1500000, 2000000, 3000000].includes(baud)) {
+        if (![921600, 1500000, 2000000, 3000000, 4000000, 5000000].includes(baud)) {
           this.respondError(frame, 'BAD_BAUD', `Unsupported baud ${baud}`);
           return;
         }
@@ -3933,6 +3947,24 @@ export class MockKinoDevice implements MockDeviceLike {
           if (!this.media.setFavorite(id, favorite)) this.respondError(frame, 'NOT_FOUND', `No capture ${id}`);
           else {
             this.respond(frame, { ok: true });
+            this.emitTelemetry({ t: 'sd', activity: 'write' });
+          }
+          return;
+        }
+        case Cmd.MEDIA_PIVOT: {
+          // Firmware 0.4.73: the pin goes into META.JSON as a top-level
+          // block, fractions of the aiming lens's frame. Null removes it.
+          const req = decodeJson<{ id?: unknown; pivot?: unknown }>(frame.payload);
+          const id = typeof req.id === 'string' ? req.id : '';
+          const pivot = req.pivot === null ? null : parsePivot(req.pivot);
+          if (!id || pivot === undefined) {
+            this.respondError(frame, 'BAD_REQUEST', 'MEDIA_PIVOT needs an id and a pivot {x, y} in 0..1, or null');
+            return;
+          }
+          if (!this.media.setPivot(id, pivot)) this.respondError(frame, 'NOT_FOUND', `No META.JSON for ${id}`);
+          else {
+            this.log('SD', pivot ? `${id} pinned at ${pivot.x.toFixed(2)},${pivot.y.toFixed(2)}` : `${id} pin removed`);
+            this.respond(frame, { id, pivot: this.media.pivot(id) } satisfies MediaPivotResponse);
             this.emitTelemetry({ t: 'sd', activity: 'write' });
           }
           return;

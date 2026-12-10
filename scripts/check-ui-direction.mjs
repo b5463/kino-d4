@@ -14,7 +14,8 @@
 //     the RGB565 code and the contrast on K_GROUND that the palette JSON does.
 //   - The table after <!-- ui-doc:launch --> must give each launch shade and
 //     its pressed shade as K_LAUNCH and K_LAUNCH_DOWN hold them, with the
-//     three contrasts. Contrast is computed the way ui.c's rel_lum() does it,
+//     three contrasts (the row's K_LAUNCH_INK on each, its K_LAUNCH_MARK on
+//     the ground). Contrast is computed the way ui.c's rel_lum() does it,
 //     on the RGB565 code.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -200,14 +201,16 @@ const launch = tableAfter('<!-- ui-doc:launch -->');
 if (!launch) fail(0, 'no <!-- ui-doc:launch --> table');
 else {
   const L = palette.arrays.K_LAUNCH.values, D = palette.arrays.K_LAUNCH_DOWN.values;
-  const inkHex = palette.colours.K_ACCENT_INK.hex, ground = palette.colours.K_GROUND.hex;
+  const INK = palette.arrays.K_LAUNCH_INK.values, MARK = palette.arrays.K_LAUNCH_MARK.values;
+  const ground = palette.colours.K_GROUND.hex;
   if (launch.length !== L.length) fail(0, `launch table has ${launch.length} rows, K_LAUNCH has ${L.length}`);
   for (const { n, c } of launch) {
     const i = Number(c[0]);
     if (!(i >= 0 && i < L.length)) { fail(n, `row ${c[0]} is not a K_LAUNCH row`); continue; }
     if (c[1].toLowerCase() !== L[i]) fail(n, `K_LAUNCH[${i}] is ${L[i]}, ${c[1]} here`);
     if (c[2].toLowerCase() !== D[i]) fail(n, `K_LAUNCH_DOWN[${i}] is ${D[i]}, ${c[2]} here`);
-    const want = [contrast(inkHex, L[i]), contrast(L[i], ground), contrast(inkHex, D[i])];
+    // Each shade's own ink on it, its mark on the ground, its ink on the pressed shade (#280).
+    const want = [contrast(INK[i], L[i]), contrast(MARK[i], ground), contrast(INK[i], D[i])];
     want.forEach((w, k) => {
       if (!near(w, Number(c[3 + k]))) fail(n, `row ${i} column ${4 + k} is ${w.toFixed(2)}, ${c[3 + k]} here`);
     });

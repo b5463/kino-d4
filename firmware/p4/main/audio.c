@@ -437,14 +437,20 @@ static void play_click(const int16_t *pcm, size_t bytes) {
     return;
   }
 
-  /* shoot.volume is 0..10 in the contract. Map it around the stock working
-   * point rather than across the codec's whole range: 0 is silence, and the
-   * rest spans -30 dB to -10 dB, which brackets the -20 dB that Espressif's
-   * own example uses for this codec and amp. Handing a 0..100 codec scale
-   * straight to a 0..10 setting would make step 10 painfully loud and steps
-   * 1-3 inaudible. */
+  /* shoot.volume is 0..10 in the contract. 0 is silence; 1..10 span codec
+   * volume 42..100, which is -29 dB to 0 dB (dB = -50 + vol/2).
+   *
+   * It was 42..60 (-29 to -20 dB), bracketing the -20 dB of Espressif's own
+   * example for this codec and amp. That was set with the speaker in free
+   * air. Closed in the printed body it was too quiet at step 9, and still
+   * too quiet with the top at -8 dB (owner, twice on 2026-12-08), so the
+   * range now ends at the codec's 0 dB and the per-sound levels below went
+   * up with it: step 9 is -3 dB, the default step 6 is -12.5 dB, step 1 is
+   * where it always was. Whether the NS4150 clips at step 10 has not been
+   * measured (audio_calibrate() is the tool); the levels stay under full
+   * scale so the codec itself does not. */
   const int want = config_int("shoot.volume", 6);
-  const int vol = want <= 0 ? 0 : 40 + want * 2;
+  const int vol = want <= 0 ? 0 : 36 + (want * 64) / 10;
   esp_codec_dev_set_out_vol(s_dev, vol);
   if (want <= 0) {
     /* Muted: still open and close so the amp state machine stays identical,
@@ -490,7 +496,7 @@ static const click_t CLICK_SHUTTER = {.total_ms = 200,
                                       .decay = 90.0f,
                                       .thump_hz = 0.0f,
                                       .thump_amp = 0.0f,
-                                      .level = 0.24f};
+                                      .level = 0.48f};
 
 /* Full scale at the master volume above, and rings more than twice as long as
  * the first attempt.
@@ -506,7 +512,7 @@ static const click_t CLICK_TICK = {.total_ms = 130,
                                    .decay = 40.0f,
                                    .thump_hz = 170.0f,
                                    .thump_amp = 0.25f,
-                                   .level = 0.60f};
+                                   .level = 0.90f};
 
 /*
  * Something did not work: two low pulses, 200 ms apart.
@@ -534,7 +540,7 @@ static const click_t CLICK_WARNING = {.total_ms = 460,
                                       .decay = 22.0f,
                                       .thump_hz = 220.0f,
                                       .thump_amp = 1.4f,
-                                      .level = 0.45f};
+                                      .level = 0.80f};
 
 /*
  * Four became one: the sync cue.
@@ -554,7 +560,7 @@ static const click_t CLICK_SYNC = {.total_ms = 150,
                                    .decay = 150.0f,
                                    .thump_hz = 740.0f,
                                    .thump_amp = 1.6f,
-                                   .level = 0.30f};
+                                   .level = 0.55f};
 
 /*
  * Landed: the transfer-complete cue, and anything else that finishes.
@@ -572,7 +578,7 @@ static const click_t CLICK_DONE = {.total_ms = 220,
                                    .decay = 30.0f,
                                    .thump_hz = 520.0f,
                                    .thump_amp = 1.8f,
-                                   .level = 0.30f};
+                                   .level = 0.55f};
 
 /* The three alternative shutter sounds, built from the same click_t fields.
  *
@@ -600,7 +606,7 @@ static const click_t CLICK_CHEAP_DIGI = {.total_ms = 150,
                                          .decay = 260.0f,
                                          .thump_hz = 1200.0f,
                                          .thump_amp = 1.2f,
-                                         .level = 0.28f};
+                                         .level = 0.56f};
 
 /* A single short high beep. decay 500 leaves the noise transient as barely an
  * onset, so what is left is the 1.8 kHz tone - the only one of the four with
@@ -611,7 +617,7 @@ static const click_t CLICK_TINY_BEEP = {.total_ms = 120,
                                         .decay = 500.0f,
                                         .thump_hz = 1800.0f,
                                         .thump_amp = 2.5f,
-                                        .level = 0.26f};
+                                        .level = 0.52f};
 
 /* Heavier than the shipping shutter: two duller transients 90 ms apart with a
  * 110 Hz body under them. This is the one place the thump is deliberately
@@ -624,7 +630,7 @@ static const click_t CLICK_MECHANICAL = {.total_ms = 240,
                                          .decay = 55.0f,
                                          .thump_hz = 110.0f,
                                          .thump_amp = 0.45f,
-                                         .level = 0.26f};
+                                         .level = 0.52f};
 
 /**
  * Render both sounds, once, at init.

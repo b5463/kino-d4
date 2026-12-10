@@ -35,6 +35,45 @@ static jpeg_encoder_handle_t s_enc;
 static ppa_client_handle_t s_srm;
 static SemaphoreHandle_t s_lock;
 
+/* The view of each tile last loaded: the photograph's still and its four
+ * frames, with room. Under its own short lock, so a read from the UI task
+ * never waits behind a decode that holds s_lock for the length of a JPEG. */
+#define VIEW_SLOTS 8
+static struct {
+  const uint16_t *tile;
+  thumb_view_t v;
+} s_views[VIEW_SLOTS];
+static portMUX_TYPE s_view_mux = portMUX_INITIALIZER_UNLOCKED;
+
+static void view_note(const uint16_t *tile, const thumb_view_t *v) {
+  portENTER_CRITICAL(&s_view_mux);
+  int at = -1;
+  for (int i = 0; i < VIEW_SLOTS; i++) {
+    if (s_views[i].tile == tile) { at = i; break; }
+    if (at < 0 && s_views[i].tile == NULL) at = i;
+  }
+  if (at >= 0) {
+    s_views[at].tile = tile;
+    s_views[at].v = *v;
+  }
+  portEXIT_CRITICAL(&s_view_mux);
+}
+
+bool thumb_view_of(const uint16_t *tile, thumb_view_t *out) {
+  bool found = false;
+  if (tile == NULL || out == NULL) return false;
+  portENTER_CRITICAL(&s_view_mux);
+  for (int i = 0; i < VIEW_SLOTS; i++) {
+    if (s_views[i].tile == tile) {
+      *out = s_views[i].v;
+      found = true;
+      break;
+    }
+  }
+  portEXIT_CRITICAL(&s_view_mux);
+  return found;
+}
+
 /* Allocated on the first thumbnail and kept. Six megabytes is a lot to hold
  * before anyone has taken a picture, and a lot to allocate and release on
  * every shutter press for thousands of presses - PSRAM fragments like any
@@ -288,6 +327,9 @@ esp_err_t thumb_load(const char *path, uint16_t *tile, int tile_w, int tile_h, u
      * caller's blit reads what the DMA engine actually wrote. */
     esp_cache_msync(tile, THUMB_TILE_BYTES(tile_w, tile_h),
                     ESP_CACHE_MSYNC_FLAG_DIR_M2C);
+    const thumb_view_t view = {(int)info.width, (int)info.height, 0, 0, (int)info.width,
+                               (int)info.height, (int)ox, (int)oy, (int)out_w, (int)out_h};
+    view_note(tile, &view);
     result = ESP_OK;
   }
   else
@@ -355,13 +397,24 @@ esp_err_t thumb_load_aligned(const char *path, uint16_t *tile, int tile_w, int t
       pure_align_plan((int)info.width, (int)info.height, offsets, PURE_WIGGLE_FRAMES_MAX, xf);
   if (crop.w < 8 || crop.h < 8) goto out;
 
-  int sx = crop.x - align_round(xf[cam].dx);
-  int sy = crop.y - align_round(xf[cam].dy);
+  /* The block of the crop that fills the tile at one whole number of
+   * sixteenths, centred in the crop (0.4.73, pure_fill_sixteenths). The crop
+   * itself went to the engine with tile/crop on each axis, which it rounds
+   * down to sixteenths one axis at a time: 490x446 of a 600x450 tile, in
+   * the corner, on the body. */
+  int bw = 0, bh = 0;
+  const int n16 = pure_fill_sixteenths(crop.w, crop.h, tile_w, tile_h, &bw, &bh);
+  if (n16 == 0) goto out;
+  const int out_w = (bw * n16) / 16, out_h = (bh * n16) / 16;
+  if (out_w < 4 || out_h < 4 || out_w > tile_w || out_h > tile_h) goto out;
+  int sx = crop.x + (crop.w - bw) / 2 - align_round(xf[cam].dx);
+  int sy = crop.y + (crop.h - bh) / 2 - align_round(xf[cam].dy);
   if (sx < 0) sx = 0;
   if (sy < 0) sy = 0;
-  if (sx + crop.w > (int)info.width) sx = (int)info.width - crop.w;
-  if (sy + crop.h > (int)info.height) sy = (int)info.height - crop.h;
+  if (sx + bw > (int)info.width) sx = (int)info.width - bw;
+  if (sy + bh > (int)info.height) sy = (int)info.height - bh;
   if (sx < 0 || sy < 0) goto out; /* a crop larger than the frame - refuse */
+  const int ox = (tile_w - out_w) / 2, oy = (tile_h - out_h) / 2;
 
   /* Fill the whole tile with pad and flush it, exactly as thumb_load does and
    * for the same reason: the PPA DMA-writes over the middle, and dirty pad lines
@@ -375,8 +428,8 @@ esp_err_t thumb_load_aligned(const char *path, uint16_t *tile, int tile_w, int t
       .in = {.buffer = s_full,
              .pic_w = pad_w,
              .pic_h = pad_h,
-             .block_w = (uint32_t)crop.w,
-             .block_h = (uint32_t)crop.h,
+             .block_w = (uint32_t)bw,
+             .block_h = (uint32_t)bh,
              .block_offset_x = (uint32_t)sx,
              .block_offset_y = (uint32_t)sy,
              .srm_cm = PPA_SRM_COLOR_MODE_RGB565},
@@ -384,22 +437,25 @@ esp_err_t thumb_load_aligned(const char *path, uint16_t *tile, int tile_w, int t
               .buffer_size = THUMB_TILE_BYTES(tile_w, tile_h),
               .pic_w = (uint32_t)tile_w,
               .pic_h = (uint32_t)tile_h,
-              .block_offset_x = 0,
-              .block_offset_y = 0,
+              .block_offset_x = (uint32_t)ox,
+              .block_offset_y = (uint32_t)oy,
               .srm_cm = PPA_SRM_COLOR_MODE_RGB565},
       .rotation_angle = PPA_SRM_ROTATION_ANGLE_0,
-      /* Fill the tile from the crop. The crop is ~4:3 and the tile is 4:3, so
-       * the two scales are within rounding of each other; the calibration's
+      /* One scale, in the engine's own sixteenths, so nothing is rounded
+       * behind this call and the picture keeps its shape. The calibration's
        * rotation term is NOT applied here - the SRM PPA rotates only in 90 deg
        * steps, and a degree or two of lens-mount rotation is folded into the
        * crop's slack rather than turned into pixels. */
-      .scale_x = (float)tile_w / (float)crop.w,
-      .scale_y = (float)tile_h / (float)crop.h,
+      .scale_x = (float)n16 / 16.0f,
+      .scale_y = (float)n16 / 16.0f,
       .mode = PPA_TRANS_MODE_BLOCKING,
   };
   const esp_err_t perr = ppa_do_scale_rotate_mirror(s_srm, &srm);
   if (perr == ESP_OK) {
     esp_cache_msync(tile, THUMB_TILE_BYTES(tile_w, tile_h), ESP_CACHE_MSYNC_FLAG_DIR_M2C);
+    const thumb_view_t view = {(int)info.width, (int)info.height, sx, sy, bw, bh,
+                               ox, oy, out_w, out_h};
+    view_note(tile, &view);
     result = ESP_OK;
   } else {
     klog("P4", "thumb align PPA fail %s crop %dx%d@%d,%d tile %dx%d", esp_err_to_name(perr), crop.w,

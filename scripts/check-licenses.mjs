@@ -87,6 +87,10 @@ for (const marker of [
   // The camera's type. firmware/** is MIT; the rasterised glyphs are a
   // derivative of two OFL faces and stay under the OFL.
   '"firmware/p4/main/ui_font.h"',
+  // Nenad Markus's face cascade, shipped in Studio's bundle. packages/** is
+  // MIT under our name; losing this line would claim his file as ours.
+  '"packages/media/assets/facefinder"',
+  'SPDX-FileCopyrightText = "2013 Nenad Markus"',
   // The marks the camera draws are coverage tables of the reserved artwork.
   // firmware/** is MIT; losing these lines would relicense the marks.
   '"firmware/p4/main/logo_kino_d4.h"',
@@ -107,6 +111,7 @@ for (const marker of [
   'firmware/p4/main/logo_kino_d4.h',
   'firmware/p4/main/ui_mark_odd_jobs.h',
   'firmware/c6/partitions_eh_cp_ota_4m.csv',
+  'packages/media/assets/facefinder',
   'THIRD_PARTY_NOTICES.md',
 ]) check(license.includes(marker), `LICENSE no longer mentions ${marker}`);
 

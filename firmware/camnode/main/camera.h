@@ -118,6 +118,12 @@ void camsensor_applied(camsensor_settings_t *out);
  * one of them.
  */
 esp_err_t camsensor_set_resolution(const char *resolution);
+/**
+ * The sensor clock for preview frames: `mul` is the PLL multiplier, 0 for
+ * the driver's own. Call after camsensor_set_resolution(), which puts the
+ * driver's clock back whenever the size changes. See camera.c.
+ */
+esp_err_t camsensor_set_preview_pll(int mul);
 
 /** True for the sizes that exist only to feed the viewfinder. */
 bool camsensor_is_preview_resolution(const char *resolution);
@@ -204,5 +210,18 @@ void camsensor_release(camera_fb_t *fb);
  * what the discard, rather than the exposure, paid for. See
  * SYNC_FEASIBILITY.md, "Stale frames". */
 uint32_t camsensor_discard_queued(void);
+
+/** Take photographs `steps` coarser than the quality asked for, in the
+ * sensor's units; 0 for as asked. The finder's sizes are not affected and
+ * the applied block goes on reporting what was asked (#274). */
+esp_err_t camsensor_set_quality_coarser(int steps);
+
+/** Fetches that found a frame queued and came back with none: the driver
+ * discarded it, which for a JPEG means it outgrew the buffer (#274). A
+ * running count; compare it across a capture. */
+uint32_t camsensor_fetch_discards(void);
+
+/** Bytes one frame buffer holds. A JPEG larger than this is lost. */
+size_t camsensor_frame_capacity(void);
 
 #endif

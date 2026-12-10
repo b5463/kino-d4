@@ -6,6 +6,357 @@ KINO has no published release yet. Changes intended for the first release collec
 
 ### Changed
 
+- **Studio 0.10.0: the customer Studio, complete (#230).** Studio opens on a
+  customer shell under `apps/studio/src/customer/` with four sections, Shoot ·
+  Photos · Roll · KINO, as four words on the last line of the page. The front
+  of KINO is drawn from the released field body (`customer/physical/`:
+  131 × 90 mm, lens centres at 32.5 / 54.5 / 76.5 / 98.5 mm on Y 43, 22 mm
+  pitch, Ø18.4 cells, the bar, the sliding cover with the wordmark trace, the
+  serial line; design 0.1.4, a measured-fit fixture, not the production
+  enclosure; the USB-C position is drawn on No KINO only and is provisional)
+  at 5.5 px/mm, and its four cells are the controls. No KINO shows the cover
+  closed; recognition drops it 21.4 mm to the shooting position. Wiggle holds
+  the four frames of the last wigglegram in the cells with one accent ring
+  walking at the feel while the photograph beside the body snaps from the
+  same sequencer; the end cells set the direction; the line under the body is
+  the look, the feel and More. Quad holds each lens's frame through its look,
+  names on the lens axes, one editor under the selected axis (look, Darker ↔
+  Brighter, Colour · B&W), and the four set names travel to their lenses when
+  a set is chosen. Looks open as a list under the photograph; Adjust offers
+  Contrast, Colour, Warmth, Grain and Vignette and makes a built-in "(yours)"
+  on the first move. Photos groups the card by day, plays a wigglegram under
+  the pointer, opens one photo the page wide with Save (MP4, GIF, the four
+  photos), Send to Roll, Favourite and Delete, and can save new photos to a
+  folder as they land. Roll starts, joins (the server's six characters or the
+  camera's own slug), inverts while active and ends. KINO is a quiet list:
+  name, screen sleep, button sounds, brightness only on a body that dims,
+  Wi-Fi by name and password with the signal as one word, Update as one bar
+  and three sentences over the real per-target store, Match the lenses as a
+  guided run on the four cells, back up, restore, restart, reset, erase, Check
+  KINO. Attention is one line above the page that stays empty when nothing
+  matters. Every write goes through `applyConfigChecked` and the line says
+  "Saved", "KINO adjusted this." or offers a retry. The engineering surface
+  moved to `/service` under a permanent SERVICE band (`/legacy` and
+  `?legacy=1` still open it); the customer shell never links to it. The
+  review time offers 3 s and Until you tap because the firmware keeps 1–3 s
+  or hold. Time zone is not a setting: Studio sets the clock on connect.
+- **Firmware 0.4.74: louder, for a speaker closed in the body (#278).**
+  `shoot.volume` 1..10 now spans codec volume 42..100, -29 dB to 0 dB; it
+  was 42..60, -29 dB to -20 dB, set with the speaker in free air. The sounds
+  themselves are rendered hotter too: the shutter sounds at about half of
+  full scale (they were a quarter), the tick at 0.90 (0.60), the warning at
+  0.80 (0.45), the sync and done sounds at 0.55 (0.30). Together the shutter
+  is 24 dB up at step 9 and the tick 21.5 dB up; step 1 moves only by the
+  levels. Whether the amplifier clips at step 10 has not been measured.
+- **Firmware 0.4.74: the device interface is redrawn square and raw (#280).**
+  No rounded corner is left: `round_rect`, `round_outline` and `cut_corners`
+  draw at radius 0. A control is the ground inside a 2 px ink frame and a
+  press inverts it (ink face, ground type); the launch shade is no longer the
+  pressed colour. Icons are characters (`<-`, `<`, `>`, `*`, `F`), a switch
+  is the word `ON` or `OFF` in a box, a segment row is hard cells, a list row
+  is the ground over a 2 px rule with no chevron, and panels, dialogs and the
+  LOOK card are a frame with no grey field. A toast is the inverted chip.
+  The menu has a new layout: SHOOT is a 192 px plate across the top in the
+  launch shade with the word at twice the 75 px face (`text_big`, a whole
+  multiple of a baked face carried through the display list) and the four
+  lens cells at its right; LOOK, GALLERY, ROLL, SETTINGS and POWER are 56 px
+  rows the panel's full width, with the look in use, the photo count and the
+  firmware version at the right edge. The menu no longer mirrors by hand,
+  because every target runs bezel to bezel. An open move parts the menu
+  vertically: what is above the touched item lifts, what is below drops.
+  `TAP TO OPEN` is gone. Host preview: the pressed-face check reads `K_ON`,
+  the dialog checks read the ground, the menu plate is off the hand-side
+  list, and the lift-carry tolerance is 0.20 G6 (an inverted press is 0.11
+  off by itself).
+- **Firmware 0.4.74: the shutter held 2 s puts the body to sleep (#282).**
+  The body cannot cut its own power; the slide does that. A shutter held
+  2 s now sleeps at once and cuts the lens bank, whatever `body.sleepS` and
+  `body.camIdleTimeoutS` say (`power_sleep_force()`); the next key or touch
+  ends it. Not from the finder or a review: a press there has taken a
+  photograph on its down edge. `UI_KEY shutter` with a long press does the
+  same over KDP.
+- **Firmware 0.4.74: a second pass on the square interface (#280).** What is
+  selected is set in one clashing colour, `K_SEL` (0xd4ff00): a switch that
+  is on, the live cell of a segment row, the LOOK target. A press stays the
+  inverted face. Menu rows and every numbered list row carry their index
+  (`01`..), and a page-wide row's rule runs to both bezels. A dialog sits 24 px off centre on a
+  block of the launch shade. Tried and taken out because they read as
+  faults: screen titles at twice the face (62 px of capital in a 60 px bar,
+  cut by the glass), SHOOT cut by the left bezel, and LOOK's position and
+  the volume step as large numbers (the owner was not sold on them). SHOOT
+  at twice its face showed stairs on the glass with each sample repeated
+  as a block; the coverage is now interpolated and steepened. Type set at
+  a multiple is outside the page-margin audit.
+- **Firmware 0.4.74: a blue page, and the SHOOT plate changes colour each
+  start (#280).** The page is blue, `K_GROUND` 0x1a22e0, with cream type; the
+  greys of the fields, rules and dead controls are blues of the same hue. The
+  pink is out. `K_LAUNCH` holds four plate colours and the boot count picks
+  one, so each start wears the next: acid 0xd4ff00, red 0xff2d2d, cream
+  0xf1ece2, black 0x08080a. Each row carries its own ink (`K_LAUNCH_INK`),
+  its selection colour (`K_LAUNCH_SEL`: cream on the acid start, acid on
+  the other three, so the selection never matches the plate) and the colour
+  it lends to marks on the page (`K_LAUNCH_MARK`: the landing, the dialog's
+  offset block, a pressed tile's surround), because a red, cream or black
+  plate would not stand off the blue there. A pressed red plate goes
+  lighter, not darker, to keep its black type at 4.5:1. Fault type and fills moved to a pale
+  salmon (0xffc0b0, 0xffa893) to keep 4.5:1 on blue. The start mark fades
+  on a straight mix from the page. The theme test checks each launch row
+  for its ink at 4.5:1 rest and pressed, and its mark at 3:1 on the page.
+- **Firmware 0.4.74: the last filled fields are the page in a frame
+  (#280).** A gallery tile with no picture yet, a tile's facts strip, the
+  star's plate, a missing quarter of a quad and the photograph's letterbox
+  are `K_GROUND`. The Roll's QR panel, the capture strip and the storage
+  bar are `K_GROUND` in a 2 px `K_INK` frame; the strip's accent is a 6 px
+  bar down its edge. A dead control's mark is `dim_ink(K_INK_QUIET,
+  K_GROUND)`: at `K_INK_QUIET` it sat one step under a live one and read
+  as live. `firmware/UI_DIRECTION.md` describes the square design, and the
+  mock screen in `packages/test-fixtures` paints the blue palette, the
+  four launch shades and the full-width menu.
+- **Firmware 0.4.74: a move back to the menu holds 60 fps again (#280).**
+  SHOOT at twice its face cost a divide per pixel in every tile the plate
+  crosses. Measured on the body, eight moves each: before #280 a back move
+  drew in 6 to 7 ms a frame, 61 to 64 fps, no gap over 20 ms; with the
+  large SHOOT 10 to 12 ms, 55 to 57 fps, two 32.8 ms gaps a move. The
+  column positions are now worked out once a glyph, and a sample that is
+  all ink or all page skips the blend: 9 to 10 ms, 60 to 63 fps, no gap
+  over 20 ms. The menu's pixels are unchanged. Opens were 56 to 63 fps
+  with a 49.2 ms gap on three of eight before #280 and are 60 to 62 fps
+  with none.
+- **Firmware 0.4.74: a new start, all cuts, and its mark is on the centre
+  (#280).** The ODD JOBS mark is placed by its own axis: the slit that
+  runs down from its peak stands on the panel's centre line, at the start,
+  at sleep and at power-down. On its coverage centroid the peak stood 6 px
+  right of the line, and on its box's middle 24 px right; the owner called
+  both off centre. The start itself is a different picture. The whole glass is the launch shade with the mark on it. The
+  glass is four quarters, one a lens, each with its number (`01` to `04`)
+  in its outer corner; a quarter cuts to the blue page when its lens
+  answers, and the mark changes ink where the quarters meet, inside its
+  own slit. A lens silent
+  at 1.6 s cuts its quarter to `K_FAULT`. Then the SHOOT plate drops from
+  the top edge in four steps, the rows land one a step, and the plate's
+  mark and words cut in. Nothing fades and nothing travels. The mark and
+  the four small cells under it, the box that grew into the plate and the
+  rows that flew in are gone, and with them `MOTION_START_MARK_IN_MS`,
+  `MOTION_START_SLOTS_IN_MS`, `MOTION_START_RECEDE_MS`,
+  `MOTION_START_RISE_PX`, `MOTION_START_INK_MS` and
+  `MOTION_START_WORDS_MS`. It runs slower than the start it replaces, at
+  the owner's word: the build is 1050 ms (was 820), the quarters cut at
+  least 120 ms apart (was 70) and the build never starts before 1000 ms
+  (was 800). A start with a silent lens lands the menu by 3.00 s (was
+  2.77 s). The last frame is still the menu.
+- **Firmware 0.4.74: the soft shutter is off the finder (#279).** The SHOOT
+  button of 0.4.70 stood in for a shutter switch that is now fitted. The
+  button, its hit test and `ui.softShutter` are removed; the key and
+  `UI_KEY shutter` are the ways to take a photograph.
+- **Firmware 0.4.74: the four lenses of a wigglegram shoot on one exposure
+  (#275).** `wiggle.lockLoops` is on by default. Each sensor's exposure loop
+  stops once its own average is inside 59..70, so a lens that climbs from
+  below stops at the bottom of that band and one that comes down stops at
+  the top, and exposure moves a whole 50 Hz band (98 lines) at a time. On
+  the bench on 2026-12-08, facing a lamp, after the camera bank woke from
+  its idle power-down: lenses 1, 3 and 4 stayed on one band of exposure and
+  lens 2 landed on two, three or five from one wake to the next, 30 % apart
+  in mean luma, and none of them moved again in ten minutes. With the lock
+  the body reads the finder lens's exposure, gain and white balance before
+  the trigger and writes them into all four; the same scene came out 8 %
+  apart across the lenses. A press takes about 0.5 s longer (2.2 s against
+  1.4 to 1.8 s). The modules' own sensitivity differences now show (5 to 8
+  luma points on a flat scene, 2026-12-01); the per-lens trim of #263 is
+  what removes them. Quad is unchanged: each slot keeps its own loops. Set
+  `wiggle.lockLoops` to false to shoot on the sensors' own loops.
+- **Firmware 0.4.74: four frames in a dark room (#274).** A shutter press in
+  a dim scene saved 2/4 or 3/4, or nothing, and took 5 s. Three causes on the
+  node, found on the bench on 2026-12-08:
+  - The JPEG frame buffer was width x height / 5, 629,145 B at 2048x1536,
+    and a dim scene at the photograph's quality made frames of 560 to 620 KB.
+    It is a fixed 1 MiB now (`sdkconfig.defaults`); `camera.c` refuses to
+    build against a smaller one, which is what a stale `sdkconfig` gives.
+  - The driver does not return a queued frame that has no end marker: it
+    waits for the next one inside its own 4000 ms. The node's 3 s budget
+    could not see that wait, so its refusal reached the body after the
+    body's 4 s timeout. The node now calls the driver's `cam_take()` with
+    its own remaining time, at all three fetches.
+  - With the larger buffer, frames past about 640 KB still arrived without
+    their end, up to thirteen in a row. A photograph over 512 KB makes the
+    next one two quality steps coarser; under 384 KB a step comes back; and
+    a 450 ms slice with frames queued and none whole makes this one six
+    steps coarser and fetches again inside the same press. The step is held
+    in the node's sensor layer, applies to photograph sizes only, and the
+    reply goes on naming the quality asked for, so the body does not write
+    it back.
+  Measured in the same dim scene (mean luma 44 to 57 of 255): 0.4.73 lost a
+  lens or the whole capture in 2 of 6 presses, at 2.6 to 5.0 s; 0.4.74
+  saved 4/4 in 28 of 28, at 2.2 to 3.0 s, the first press after a node
+  restart included, with frames of 400 to 515 KB. A node that still has no
+  whole frame answers `FRAME_DISCARDED` and stays ready. Also from the node
+  audit (#211): `frameId` in READ and RELEASE is range-checked before the
+  cast, the capture reply takes `syncRawEdges` from the same snapshot as its
+  sequence, `heapKB` is internal RAM only, and an update session with no
+  chunk for 60 s is dropped on the node as it is on the body (built and
+  running on four nodes; the timeout itself was not provoked on the bench:
+  a transfer takes 4.4 s). On the body, with
+  `body.log.telemetry` on, each capture logs every lens's exposure, gain and
+  white balance gains before the trigger and after the frames (#275). No
+  KDP change.
+- **Studio 0.10.4: no power source where the camera does not measure one
+  (#239).** On a body without `capabilities.powerTelemetry` the camera fills
+  `PowerStatus.state` from link traffic, so a connected Studio always read
+  USB POWER. The Overview battery row now ends at NOT MEASURED and the Device
+  page's State lamp reads NOT MEASURED; a body that senses its power path
+  keeps the labels. CHARGING is unchanged. No KDP or schema change.
+- **Firmware 0.4.73: the pivot is a choice, and the finder shows it (#272).**
+  Measured on six K4MERA reels: the subject is pinned to a few pixels, the
+  vertical residual is under a pixel, the far plane steps 4 to 6 % of the
+  width per lens, and the pivot is a choice (one reel pins the background and
+  lets the subject swing). On PHOTO a tap on the picture pins the wigglegram
+  there: the frames are measured again on a window round the tap
+  (`cal_pin_window`, two fifths of each axis) instead of the face or the
+  centre, the pin's square sits on the still while they are, and the pin is
+  written into the capture's `META.JSON` (`pivot: {x, y}`, fractions of the
+  frame) so the next open, and Studio, pin the same point. A tap on the far
+  wall pins the wall; a second tap on the pin takes it out. `MEDIA_PIVOT`
+  (0x76, `{id, pivot | null}`) writes the same block from Studio, and
+  `MEDIA_INFO` reads it back as `meta.pivot`; the gallery reads it off the
+  same parse as the calibration. The finder has three views (`shoot.finder`,
+  the VIEW button at the far top corner, contract D26): 1 LENS, the default,
+  is the aiming lens the width of the glass with the window the next
+  photograph will be pinned on drawn over it (a face, else the middle) and a
+  word for the depth between that window and the far plane, measured
+  between the aiming lens and its neighbour every half second on the
+  finder's own 320x240 tiles (`GOOD DEPTH`, `FLAT. STEP CLOSER` under 6 px a
+  lens, `TOO CLOSE. STEP BACK` over 29, `NOTHING TO PIN. AIM AT A FACE` when
+  the window did not match); 4 LENSES is the four panes as before; LIVE is
+  the debug view, the four lenses played as the photograph screen plays
+  them, corrected by the live measurement, with the two moves, the lens
+  count and the pass time at the top, so the camera can be watched finding
+  and correcting the wiggle. The measurement runs on its own lowest-priority
+  task, never while a photograph is in flight. Hard cuts and the bounce
+  stay; `wiggle.lockLoops` stays off (#263). The aligned frames of a swing
+  now fill the well: the pixel engine scales in sixteenths, and asked for
+  tile/crop on each axis it rounded each down on its own, so a swing sat in
+  the top left corner, stretched, with a blank band down two sides (490x446
+  of the 600x450 well on the body). `pure_fill_sixteenths` picks one scale
+  that covers the well and the block of the crop it turns into exactly the
+  well. Each loaded tile records its view (`thumb_view_of`), and the tap and
+  the pin's square go through it, because neither the fitted still nor the
+  cropped swing is the well corner to corner. The 1 LENS view blends
+  neighbouring pixels, and the lens it shows sends its own stream
+  (`viewfinder_focus`): 640x480 instead of 320x240, at a quality that
+  follows the frame's size so it stays under the 32 KB a preview may be;
+  the body halves it into that lens's tile, so the measurement is
+  unchanged, and the other three lenses keep the setting. The node
+  already took 640x480 as a preview size. On the body at 3 Mbaud: 10.8 KB a
+  frame at 18 fps on the shown lens (period 56 ms: 9 ms for the node's
+  frame, 38 on the link, 7 decoding). It was 10 fps until the four camera
+  tasks came off core 1: they were pinned there in 0.4.28 by a fix that
+  commit records as changing nothing, beside the UI task at a higher
+  priority, and every redraw of the one view stalled the stream (the 34 ms
+  transfer measured 52 to 69 ms). They run on either core now; twelve
+  photographs and 1669 preview frames after, every capture was 4/4 with no
+  chunk retries and one lens had one short read in 605 frames. While one
+  lens is shown the other three rest 150 ms between frames. Three more
+  steps took the shown lens to 27.8 fps, and each exposed the next limit.
+  Its decode runs on its own task (`vf_decode`, stack in PSRAM) while the
+  next frame is on the link: that left the node with no frame ready, the
+  sensor's own 17.8 fps. The link runs at 5 Mbaud (`NL_BAUD_PREFERRED`; 4
+  and 5 Mbaud are new in the node's list, so this needs node firmware
+  0.4.73): the slowest link's 357 KB photograph crosses in 815 ms against
+  1302 at 3 Mbaud, 445 KB/s a link, no CRC failure, resync, timeout or retry
+  over six captures a rate, and the finder's 9.8 KB frame in 21 ms against
+  34. A body with an older node steps down to 3 Mbaud, not to 921600 as a
+  refused rate did before. And the shown lens's preview frames run the
+  sensor on a faster clock (`pll` in the node's CAPTURE request,
+  `camsensor_set_preview_pll`; the photograph always gets the driver's
+  clock back): 22.3 fps at a 40 MHz system clock, 27.8 at 50 MHz, which is
+  what the body asks for. Fifteen screens at 50 MHz showed no damaged
+  column, and over thirteen photographs the shown lens's exposure did not
+  move with the clock; the longest exposure a preview frame can have is 36
+  ms against 56, so in a dim room that lens's preview is darker than its
+  photograph. Final image, 1 LENS: 4488 frames at 27.8 fps with no link or
+  decode drop, then 4 short reads in 10318 frames across ten shutter
+  presses. This bench also found a leak: the finder's measuring task
+  (and, since 0.4.60, the photograph's) ended in `vTaskDelete(NULL)` on a
+  PSRAM stack, which leaves its TCB in internal RAM. In 1 LENS and LIVE
+  that was 0.3 KB a second, and after about 17 minutes the card driver had
+  no memory left and every photograph failed with a card error until a
+  restart. Both tasks now park and are deleted by the UI task, as the
+  calibration's is; internal RAM holds 167 KB free, 84 KB largest block,
+  through three minutes of both views. Quality 10 at 320x240 was tried first (4.6
+  KB, 18.8 fps): no blocks, still soft. Asked for quality 38 the node sent
+  8.15 KB frames whose header did not parse and the view froze; the quality
+  is now held between 8 and the panes' 30 and an unparsable frame is
+  counted as a decode drop. On the D1 carrier, a desk shot of a
+  ceiling, no face: the finder pass took 305 to 390 ms on one lens and 600
+  to 820 ms on all four, every lens held 20 to 24 fps in all three views,
+  and internal RAM stood at 162 KB free, 84 KB largest block. One tap on the
+  review pinned the photograph (`pinned at 0.47,0.30`, then `measured 3/4 on
+  the pin`); a tap on a corner in the swing put the square on that corner
+  in the still; a tap on the same corner removed it and `MEDIA_INFO` lost
+  the block; pinned again, the next photograph and back measured `on the
+  pin` from the card (`pivot: {x: 0.707, y: 0.376}`). Not shown yet: a face
+  in front of the lenses, and the three physical shutter presses. Host
+  suites (pure 7046, meta 173), the host preview and the Twin wasm
+  (re-baked) build.
+- **Studio 0.10.3, `@kino/kdp` 0.2.1, `@kino/test-fixtures` 0.1.1: the pin
+  from Studio (#272).** A click on a playing wigglegram in Photos pins it:
+  the frames in memory are measured again on a window round the click (two
+  fifths of each axis, as the camera does, no second read of the card), the
+  pin shows as a square on hover, and a click on the pin removes it. On a
+  camera at 0.4.73 or later the pin is sent with `MEDIA_PIVOT` and the next
+  open starts from `meta.pivot`; an older camera or a folder keeps it for
+  the session and the line says KINO did not save it. KDP gains
+  `Cmd.MEDIA_PIVOT` (0x76), `Pivot`, `MediaPivotRequest`/`Response`,
+  `CaptureInfo.meta.pivot` and `ShootConfig.finder`, all additive. The mock
+  answers the command, writes `pivot` at the top of the META.JSON it
+  serves, and the current-firmware profile reports 0.4.73 and lists the
+  command.
+- **Firmware 0.4.72: the review after a shot swings (#230).** The player
+  paused whenever the capture was not idle, and a finished capture is not
+  idle until its report is acknowledged: under AFTER SHOT = HOLD that is a
+  finger, so every review after a shot sat as a still until it was touched,
+  measured and loaded or not. The player now pauses only while a capture is
+  running (triggering, reading, writing), never on a waiting report. The
+  review's floor goes from 3 s to 7 s, because the measurement (about 3 s)
+  and the frame load (about 2 s) come before the first loop. The measurement
+  also says in the log when it starts (`wiggle <id>: measuring against camN
+  from the calibration`), when one is still running, and when no task could
+  be made for it, so with `measured` and `playing` the ring reads as a
+  timeline. On the D1 carrier running 0.4.71: a tap on the newest photograph
+  to its first swing took 6.1 s (1.1 s slide-in, 2.9 s measuring, 2.0 s
+  frames); nine photographs each measured 3 of 4 frames against cam2, every
+  one on the centre, there being no face in a desk shot. On 0.4.72 the
+  review after a shot swung untouched under HOLD: shutter to first swing
+  11.2 s (3.3 s capture, 3.6 s measuring, 3.6 s frames on a busy card).
+- **Firmware 0.4.71: every wigglegram measured on the camera, the face pinned,
+  the vertical axis held (#230).** The camera has to do what Studio does: a
+  wigglegram's smoothness is alignment per photograph, and the player had one
+  measurement per body, taken off the first photograph, which pins the
+  distance that photograph was shot at. Now a wiggle's frames job waits while
+  the capture's own tiles are measured on a task of their own (`match_task`,
+  the calib_task pattern: PSRAM stack, the card taken for the decodes) and
+  begins with that measurement when every decoded frame measured, with the
+  calibration as the prior and the fallback otherwise - all or nothing,
+  because a swing half measured and half calibrated puts the subject in two
+  places. The lenses sit in a row, so vertical motion between frames is the
+  mount and never the picture; the search corrects both axes and the reference
+  reel's residual is the bar. The search is `pure_match_search()` in pure.c,
+  host-tested: a coarse sweep around the prior, a refinement, a parabola
+  through the three best for a fraction of a pixel, the exposure difference
+  between two lenses taken out first. The tiles are 320x240 (one working pixel
+  is five sensor pixels, the fraction under it under a pixel of the 600-wide
+  frame on screen); they were 160x120, a display pixel coarse. The window is
+  the face's when the aiming lens's frame has one: `faces.c` is the pico
+  cascade (Nenad Markus's facefinder, MIT, embedded from
+  `packages/media/assets/facefinder`, the file Studio reads), a fresh
+  implementation that answers to the pixel what `packages/media/src/faces.ts`
+  answers, run on a 480x360 tile and scaled down; no face, and the window is
+  the middle of the frame as before. Rotation is not measured on the camera:
+  the PPA rotates in 90 degree steps and a number the player cannot apply is
+  not written. The first-photograph calibration keeps its sweep around zero
+  on the same code. The measured offsets go to telemetry
+  (`body.log.telemetry`), not the ring. Bench proof outstanding: a
+  wigglegram played on the body with the subject still and the time from
+  opening it to the first swing.
 - **Firmware 0.4.70: a soft shutter on the finder, temporary.** The dev carrier's
   shutter switch is not in its pod yet (the fifty-third cut is on the bench),
   so SHOOT carries a SHOOT button at the hand's edge, mid-height, over the

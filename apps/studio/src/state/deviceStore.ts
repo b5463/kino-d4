@@ -12,6 +12,7 @@ import type {
   SoundInfo,
   StorageStatus,
 } from '@kino/kdp';
+import { compareVersions } from '../firmware/manifest';
 import type { Recipe } from '../recipes/recipeTypes';
 import type { NetworkStatus, RollView } from '../roll/rollTypes';
 
@@ -55,7 +56,7 @@ export function pollAgeMs(poll: PollHealth, now: number): number | null {
 // Everything in this store is device-reported truth, refreshed by the
 // session poller or by explicit commands. Unsaved form drafts live in page
 // state, never here.
-interface DeviceState {
+export interface DeviceState {
   info: DeviceInfo | null;
   cameras: CameraInfo[];
   power: PowerStatus | null;
@@ -248,4 +249,19 @@ export function supports(state: DeviceState, name: keyof Capabilities): boolean 
  */
 export function supportsRollUpload(state: DeviceState): boolean {
   return supports(state, 'rollUpload');
+}
+
+/** The first firmware whose MEDIA_PIVOT writes a pin into META.JSON. */
+export const MEDIA_PIVOT_FIRMWARE = '0.4.73';
+
+/**
+ * MEDIA_PIVOT gate. No capability flag covers it, so this is the P4's
+ * reported version against the release that added the command. Older
+ * firmware NACKs UNSUPPORTED_COMMAND; Studio pins locally on those and
+ * sends nothing. Nothing connected is nothing to send to.
+ */
+export function supportsMediaPivot(state: DeviceState): boolean {
+  const version = state.info?.p4Firmware;
+  if (!version) return false;
+  return compareVersions(version, MEDIA_PIVOT_FIRMWARE) >= 0;
 }

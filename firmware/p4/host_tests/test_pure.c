@@ -368,6 +368,34 @@ static void test_dirname(void) {
 /* pure_scale_sixteenths                                               */
 /* ------------------------------------------------------------------ */
 
+static void test_fill_sixteenths(void) {
+  /* The case off the body: 1024x768 frames, a crop of 836x612 after the
+   * offsets, a 600x450 well. 12/16 covers both axes; the block is the 4:3
+   * middle of the crop and comes out as the whole well. */
+  int bw = 0, bh = 0;
+  int n = pure_fill_sixteenths(836, 612, 600, 450, &bw, &bh);
+  CHECK(n == 12, "836x612 into 600x450 -> %d/16, want 12", n);
+  CHECK(bw == 800 && bh == 600, "block %dx%d, want 800x600", bw, bh);
+
+  /* Every crop a wigglegram can leave: the block is inside the crop, the
+   * output never passes the tile, and it is short of it by under one step
+   * of the scale. */
+  for (int cw = 200; cw <= 2048; cw += 37) {
+    for (int ch = 150; ch <= 1536; ch += 41) {
+      n = pure_fill_sixteenths(cw, ch, 600, 450, &bw, &bh);
+      if (n == 0) continue;
+      const int ow = (bw * n) / 16, oh = (bh * n) / 16;
+      CHECK(bw >= 1 && bw <= cw && bh >= 1 && bh <= ch, "%dx%d: block %dx%d outside the crop", cw,
+            ch, bw, bh);
+      CHECK(ow <= 600 && oh <= 450, "%dx%d: %dx%d overflows the tile", cw, ch, ow, oh);
+      CHECK(ow > 600 - 1 - n / 16 && oh > 450 - 1 - n / 16, "%dx%d: %dx%d leaves the tile short",
+            cw, ch, ow, oh);
+    }
+  }
+  CHECK(pure_fill_sixteenths(0, 100, 600, 450, &bw, &bh) == 0, "zero crop must refuse");
+  CHECK(pure_fill_sixteenths(10, 10, 600, 450, &bw, &bh) == 0, "over 255/16 must refuse");
+}
+
 static void test_sixteenths(void) {
   /* The documented case: UXGA into a 320x240 box comes out 3/16 -> 300x225,
    * NOT 320x240. If this ever returns 4 the PPA writes outside the tile. */
@@ -1278,6 +1306,132 @@ static void test_lid(void) {
 }
 
 /* ------------------------------------------------------------------ */
+/* pure_match_search                                                   */
+/* ------------------------------------------------------------------ */
+
+#define MATCH_W 160
+#define MATCH_H 120
+
+/* A scene with structure in it and no libm: noise, blurred twice, so there
+ * are soft blobs a few pixels across for the search to find. */
+static void match_scene(uint8_t *px) {
+  static uint8_t tmp[MATCH_W * MATCH_H];
+  uint32_t seed = 12345;
+  for (int i = 0; i < MATCH_W * MATCH_H; i++) {
+    seed = seed * 1103515245u + 12345u;
+    tmp[i] = (uint8_t)(seed >> 24);
+  }
+  for (int pass = 0; pass < 2; pass++) {
+    for (int y = 0; y < MATCH_H; y++)
+      for (int x = 0; x < MATCH_W; x++) {
+        int sum = 0, n = 0;
+        for (int yy = y - 2; yy <= y + 2; yy++)
+          for (int xx = x - 2; xx <= x + 2; xx++) {
+            if (yy < 0 || yy >= MATCH_H || xx < 0 || xx >= MATCH_W) continue;
+            sum += tmp[yy * MATCH_W + xx];
+            n++;
+          }
+        px[y * MATCH_W + x] = (uint8_t)(sum / n);
+      }
+    memcpy(tmp, px, sizeof tmp);
+  }
+}
+
+/* `a` moved right by sx and down by sy, `gain` added: the frame another lens
+ * saw, with its own exposure. b(x + sx, y + sy) = a(x, y), so the search
+ * must answer (sx, sy). */
+static void match_moved(const uint8_t *a, uint8_t *b, int sx, int sy, int gain) {
+  for (int y = 0; y < MATCH_H; y++)
+    for (int x = 0; x < MATCH_W; x++) {
+      int xs = x - sx, ys = y - sy;
+      if (xs < 0) xs = 0;
+      if (xs >= MATCH_W) xs = MATCH_W - 1;
+      if (ys < 0) ys = 0;
+      if (ys >= MATCH_H) ys = MATCH_H - 1;
+      int v = a[ys * MATCH_W + xs] + gain;
+      if (v < 0) v = 0;
+      if (v > 255) v = 255;
+      b[y * MATCH_W + x] = (uint8_t)v;
+    }
+}
+
+static double match_abs(double v) { return v < 0 ? -v : v; }
+
+static void test_match(void) {
+  static uint8_t a[MATCH_W * MATCH_H], b[MATCH_W * MATCH_H], c[MATCH_W * MATCH_H];
+  match_scene(a);
+  /* calibrate.h's shape: a fifth of the frame off each edge, every second
+   * pixel, 12 px of reach in strides of 3. */
+  pure_match_params_t p = {MATCH_W / 5, MATCH_H / 5, MATCH_W - MATCH_W / 5, MATCH_H - MATCH_H / 5,
+                           2, 12, 3, 0, 0};
+  pure_match_t m;
+
+  /* A whole-pixel move under a different exposure comes back exactly. */
+  match_moved(a, b, 3, -2, 20);
+  CHECK(pure_match_search(a, b, MATCH_W, MATCH_H, &p, &m), "the search runs");
+  CHECK(match_abs(m.dx - 3.0) < 0.15, "dx %.2f, want 3", m.dx);
+  CHECK(match_abs(m.dy + 2.0) < 0.15, "dy %.2f, want -2", m.dy);
+  CHECK(m.conf > 0.3, "a scene with structure stands out: conf %.2f", m.conf);
+
+  /* The vertical axis alone: the mount's error, which the player must hold
+   * to under a pixel. */
+  match_moved(a, b, 0, 4, -10);
+  CHECK(pure_match_search(a, b, MATCH_W, MATCH_H, &p, &m), "the search runs");
+  CHECK(match_abs(m.dx) < 0.15 && match_abs(m.dy - 4.0) < 0.15, "dx %.2f dy %.2f, want 0, 4",
+        m.dx, m.dy);
+
+  /* Half a pixel: the frame as the mean of two whole moves reads as the
+   * fraction between them. */
+  match_moved(a, b, 3, 0, 0);
+  match_moved(a, c, 4, 0, 0);
+  for (int i = 0; i < MATCH_W * MATCH_H; i++) b[i] = (uint8_t)(((int)b[i] + (int)c[i]) / 2);
+  CHECK(pure_match_search(a, b, MATCH_W, MATCH_H, &p, &m), "the search runs");
+  CHECK(match_abs(m.dx - 3.5) < 0.25, "half-pixel dx %.2f, want 3.5", m.dx);
+
+  /* A guess puts a move beyond the reach of the sweep inside it. */
+  match_moved(a, b, 14, 1, 0);
+  p.guess_dx = 12;
+  CHECK(pure_match_search(a, b, MATCH_W, MATCH_H, &p, &m), "the search runs");
+  CHECK(match_abs(m.dx - 14.0) < 0.15 && match_abs(m.dy - 1.0) < 0.15,
+        "with a guess of 12: dx %.2f dy %.2f, want 14, 1", m.dx, m.dy);
+  p.guess_dx = 0;
+
+  /* A window that is not the middle: a face's, off to one side. */
+  pure_match_params_t side = p;
+  side.x0 = 8;
+  side.x1 = 72;
+  side.y0 = 60;
+  side.y1 = 112;
+  match_moved(a, b, -5, 2, 0);
+  CHECK(pure_match_search(a, b, MATCH_W, MATCH_H, &side, &m), "the search runs");
+  CHECK(match_abs(m.dx + 5.0) < 0.15 && match_abs(m.dy - 2.0) < 0.15,
+        "on a side window: dx %.2f dy %.2f, want -5, 2", m.dx, m.dy);
+
+  /* A flat scene measures nothing and says so: zero confidence. */
+  memset(a, 128, sizeof a);
+  memset(b, 128, sizeof b);
+  CHECK(pure_match_search(a, b, MATCH_W, MATCH_H, &p, &m), "the search runs on a flat scene");
+  CHECK(m.conf < 0.01, "a flat scene has nothing to stand out: conf %.2f", m.conf);
+
+  /* Refusals, and the output zeroed with them. */
+  m.dx = 9;
+  CHECK(!pure_match_search(NULL, b, MATCH_W, MATCH_H, &p, &m) && m.dx == 0, "NULL plane");
+  pure_match_params_t bad = p;
+  bad.x0 = bad.x1 = MATCH_W / 2;
+  CHECK(!pure_match_search(a, b, MATCH_W, MATCH_H, &bad, &m), "a window with no pixels");
+  bad = p;
+  bad.x1 = MATCH_W + 1;
+  CHECK(!pure_match_search(a, b, MATCH_W, MATCH_H, &bad, &m), "a window off the plane");
+  CHECK(!pure_match_search(a, b, 8, 8, &p, &m), "a plane too small to match on");
+  bad = p;
+  bad.guess_dx = 100000;
+  CHECK(!pure_match_search(a, b, MATCH_W, MATCH_H, &bad, &m), "a guess beyond the plane");
+  bad = p;
+  bad.range = 100000;
+  CHECK(!pure_match_search(a, b, MATCH_W, MATCH_H, &bad, &m), "a reach beyond the plane");
+}
+
+/* ------------------------------------------------------------------ */
 /* pure_shoot_dim_due                                                  */
 /* ------------------------------------------------------------------ */
 
@@ -1545,6 +1699,7 @@ int main(void) {
   test_resolution();
   test_reserve();
   test_dirname();
+  test_fill_sixteenths();
   test_sixteenths();
   test_epoch_bounds();
   test_utc_offset();
@@ -1560,6 +1715,7 @@ int main(void) {
   test_wiggle_words();
   test_wiggle_period();
   test_align();
+  test_match();
   test_json_depth();
   test_lid();
   test_shoot_dim();

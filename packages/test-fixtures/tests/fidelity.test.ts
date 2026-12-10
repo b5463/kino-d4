@@ -52,11 +52,11 @@ async function uploadSound(client: KinoProtocolClient, id: string, data: Uint8Ar
 }
 
 describe('profiles: 0.4.9..0.4.56 answer what the dispatcher answers', () => {
-  it('SETTINGS_0_4_9_COMMANDS adds SYNC_BENCH and STORAGE_BENCH to the 0.4.8 surface, and only those', () => {
+  it('SETTINGS_0_4_9_COMMANDS adds SYNC_BENCH, STORAGE_BENCH and MEDIA_PIVOT (0.4.73) to the 0.4.8 surface, and only those', () => {
     const looks = FIRMWARE_PROFILES['d4-looks-0-4-8'].implementedCommands!;
     const settings = FIRMWARE_PROFILES['d4-settings-0-4-9'].implementedCommands!;
     expect(settings).toBe(SETTINGS_0_4_9_COMMANDS);
-    expect(settings.filter((c) => !looks.includes(c))).toEqual([Cmd.SYNC_BENCH, Cmd.STORAGE_BENCH]);
+    expect(settings.filter((c) => !looks.includes(c))).toEqual([Cmd.SYNC_BENCH, Cmd.STORAGE_BENCH, Cmd.MEDIA_PIVOT]);
     expect(looks).not.toContain(Cmd.SYNC_BENCH);
     expect(looks).not.toContain(Cmd.STORAGE_BENCH);
     expect(PROFILE_FOR_VERSION['0.4.56']).toBe('d4-settings-0-4-9');
@@ -322,4 +322,38 @@ describe('looks, sounds and media', () => {
     expect(rich.files[0].sha256).toMatch(/^[0-9a-f]{64}$/);
     expect(rich.meta).toBeDefined();
   }, 20000);
+
+  it('MEDIA_PIVOT writes the pin into META.JSON as a top-level block and MEDIA_INFO folds it into meta', async () => {
+    const { mock, client } = await connect();
+    mock.setScenario('mediaInfoAsShipped', false);
+    const page = await client.request<{ items: { id: string }[] }>(Cmd.MEDIA_LIST, { cursor: 0, limit: 1 });
+    const id = page.items[0].id;
+    // Absent until pinned: absent means face, else centre.
+    expect((await client.request<CaptureInfo>(Cmd.MEDIA_INFO, { id })).meta).not.toHaveProperty('pivot');
+
+    expect(await client.request(Cmd.MEDIA_PIVOT, { id, pivot: { x: 0.52, y: 0.41 } })).toEqual({ id, pivot: { x: 0.52, y: 0.41 } });
+    expect((await client.request<CaptureInfo>(Cmd.MEDIA_INFO, { id })).meta?.pivot).toEqual({ x: 0.52, y: 0.41 });
+    const bytes = await client.requestBytes(Cmd.MEDIA_READ, { id, file: 'META.JSON', offset: 0, length: 8192 }, 8000);
+    const doc = JSON.parse(new TextDecoder().decode(bytes)) as { pivot?: unknown; meta?: Record<string, unknown> };
+    expect(doc.pivot).toEqual({ x: 0.52, y: 0.41 });
+    expect(doc.meta).not.toHaveProperty('pivot');
+
+    // Null removes it.
+    expect(await client.request(Cmd.MEDIA_PIVOT, { id, pivot: null })).toEqual({ id, pivot: null });
+    expect((await client.request<CaptureInfo>(Cmd.MEDIA_INFO, { id })).meta).not.toHaveProperty('pivot');
+
+    // NACKs like MEDIA_FAVORITE: a bad body, a capture that is not there.
+    await expect(client.request(Cmd.MEDIA_PIVOT, { id, pivot: { x: 1.5, y: 0.5 } })).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+    await expect(client.request(Cmd.MEDIA_PIVOT, { id, pivot: { x: 0.5 } })).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+    await expect(client.request(Cmd.MEDIA_PIVOT, { pivot: null })).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+    await expect(client.request(Cmd.MEDIA_PIVOT, { id: 'WG000000', pivot: null })).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    // The corrupt fixture is a folder with no readable META.JSON: nothing to write into.
+    await expect(client.request(Cmd.MEDIA_PIVOT, { id: 'WG999901', pivot: { x: 0.5, y: 0.5 } })).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  }, 20000);
+
+  it('the default config carries the firmware-only finder key', async () => {
+    const { client } = await connect();
+    const { config } = await client.request<{ config: { shoot: { finder?: string } } }>(Cmd.GET_CONFIG);
+    expect(config.shoot.finder).toBe('one');
+  });
 });

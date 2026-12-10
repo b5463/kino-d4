@@ -30,6 +30,7 @@ static char s_max_res[16];
 #define CAMERA_DEFAULT_FRAMESIZE FRAMESIZE_UXGA
 
 static framesize_t s_framesize;
+static int s_preview_pll; /* camsensor_set_preview_pll(); 0 is the driver's clock */
 static int s_quality;
 
 /* What NL_CMD_SENSOR has actually got into the sensor since this node booted.
@@ -75,11 +76,13 @@ esp_err_t camsensor_init(void) {
        * reports FB-OVF and fb_get returns NULL, so a QXGA capture fails on a
        * node that had been working at UXGA all session.
        *
-       * QXGA is 2048*1536/5 = 629145 B per buffer, 1258290 B for the two, in
-       * PSRAM on the 8 MB part. The owner shoots at 2048x1536, so that is the
-       * size the buffers have to be cut for; the drop to the configured
-       * default below is a register write into buffers that are already large
-       * enough.
+       * Since #274 the size is not width*height/5 at all but a fixed 1 MiB
+       * per buffer (CONFIG_CAMERA_JPEG_MODE_FRAME_SIZE, 2 MiB for the two, in
+       * PSRAM on the 8 MB part): 629145 B was too small for 2048x1536 at the
+       * photograph's quality in a dark scene. frame_size still has to be the
+       * largest the node is asked for, because the DMA and the sensor are set
+       * up from it; the drop to the configured default below is a register
+       * write.
        */
       .frame_size = CAMERA_ALLOC_FRAMESIZE,
       .jpeg_quality = 12,
@@ -366,20 +369,77 @@ esp_err_t camsensor_unlock_loop(void) {
 
 int64_t camsensor_loop_changed_us(void) { return s_loop_changed_us; }
 
-esp_err_t camsensor_set_quality(int quality) {
+/*
+ * One fetch from the driver, bounded by the caller.
+ *
+ * esp_camera_fb_get() is cam_take() with a fixed 4000 ms, and cam_take() does
+ * not return a queued frame that has no EOI: it hands the buffer back and
+ * waits for the next frame inside that time. A node that asks "is a frame
+ * queued" and then fetches therefore still blocks for the driver's 4 s when
+ * the queued frame is a cut one and the next is too, which is how a capture
+ * with a 3 s budget answered after the body's 4 s (#274). cam_take() is the
+ * driver's own entry point; calling it puts the wait on the caller's clock.
+ * The three fields esp_camera_fb_get() fills are filled here.
+ */
+extern camera_fb_t *cam_take(TickType_t timeout);
+
+static camera_fb_t *fetch_within_ms(int64_t ms) {
+  if (ms < 10) ms = 10;
+  if (ms > 4000) ms = 4000;
+  camera_fb_t *fb = cam_take(pdMS_TO_TICKS((uint32_t)ms));
+  if (fb != NULL) {
+    const sensor_t *sensor = esp_camera_sensor_get();
+    if (sensor != NULL) {
+      fb->width = resolution[sensor->status.framesize].width;
+      fb->height = resolution[sensor->status.framesize].height;
+      fb->format = sensor->pixformat;
+    }
+  }
+  return fb;
+}
+
+/*
+ * The quality asked for, and how much coarser a photograph is taken (#274).
+ *
+ * The body asks for one quality and re-sends it whenever the node reports
+ * another, so the step cannot be added where the request arrives: it would
+ * be written back every capture. It lives here instead. `applied` reports
+ * what was asked, which keeps the body's change-only cache quiet; the sensor
+ * holds asked + step while the frame size is a photograph's, and the asked
+ * value alone at the finder's sizes.
+ */
+static int s_quality_asked = -1;
+static int s_quality_coarser;
+
+static esp_err_t apply_quality(void) {
   sensor_t *sensor = esp_camera_sensor_get();
   if (sensor == NULL) return ESP_ERR_INVALID_STATE;
+  /* Nothing asked yet: what the sensor holds is the asked value. */
+  if (s_quality_asked < 0) s_quality_asked = s_quality;
+  int quality = s_quality_asked + (s_framesize > FRAMESIZE_VGA ? s_quality_coarser : 0);
   if (quality < 5) quality = 5;
   if (quality > 63) quality = 63;
+  s_applied.has_quality = true;
+  s_applied.quality = s_quality_asked;
   /* Already there: writing it again is a register transaction the viewfinder
    * would pay on every frame for no change in the picture. */
   if (quality == s_quality) return ESP_OK;
   if (sensor->set_quality(sensor, quality) != 0) return ESP_FAIL;
   s_encode_changed_us = esp_timer_get_time();
   s_quality = quality;
-  s_applied.has_quality = true;
-  s_applied.quality = quality;
   return ESP_OK;
+}
+
+esp_err_t camsensor_set_quality(int quality) {
+  if (quality < 5) quality = 5;
+  if (quality > 63) quality = 63;
+  s_quality_asked = quality;
+  return apply_quality();
+}
+
+esp_err_t camsensor_set_quality_coarser(int steps) {
+  s_quality_coarser = steps < 0 ? 0 : steps;
+  return apply_quality();
 }
 
 /*
@@ -578,6 +638,7 @@ esp_err_t camsensor_set_resolution(const char *resolution) {
   if (size == s_framesize) return ESP_OK;
   if (sensor->set_framesize(sensor, size) != 0) return ESP_FAIL;
   s_encode_changed_us = esp_timer_get_time();
+  s_preview_pll = 0; /* set_framesize wrote the driver's clock */
   /*
    * What the sensor ACCEPTED, read back - not what was requested.
    *
@@ -595,6 +656,8 @@ esp_err_t camsensor_set_resolution(const char *resolution) {
   if (s_framesize != size) {
     ESP_LOGW(TAG, "set_framesize %d accepted as %d", (int)size, (int)s_framesize);
   }
+  /* The photograph's coarser step comes on and off with the size (#274). */
+  (void)apply_quality();
 
   /*
    * Throw away what is queued, because it is the previous size.
@@ -624,10 +687,43 @@ esp_err_t camsensor_set_resolution(const char *resolution) {
      * when a frame is actually coming.
      */
     if (!esp_camera_available_frames()) break;
-    camera_fb_t *stale = esp_camera_fb_get();
+    camera_fb_t *stale = fetch_within_ms(30); /* queued, so at once; never the driver's 4 s */
     if (stale == NULL) break;
     esp_camera_fb_return(stale);
   }
+  return ESP_OK;
+}
+
+/*
+ * A faster sensor clock, for preview frames only.
+ *
+ * The driver clocks every JPEG size from one setting at 16 MHz XCLK:
+ * multiplier 24 over a divide by 3, a 32 MHz system clock. A binned frame
+ * is 2300 x 783 clocks, so the sensor makes 17.8 frames a second at
+ * 640x480 and below, and once the body stopped waiting on its own decode
+ * that was the finder's rate (P4 0.4.73, #272).
+ *
+ * `mul` over a divide by 2 instead: 20 is a 40 MHz system clock and 22
+ * frames a second, 25 is 50 MHz and 27.8. PCLK is held near 10 MHz. 50 MHz
+ * is the setting the driver uses at 20 MHz XCLK, where board_xiao_s3.h
+ * measured damaged JPEGs, so the body asks for it only where it has been
+ * measured clean.
+ *
+ * The photograph never runs on it: camsensor_set_resolution() puts the
+ * driver's clock back on every size change, and the capture handler passes
+ * 0 for any size a photograph is stored at.
+ */
+esp_err_t camsensor_set_preview_pll(int mul) {
+  sensor_t *sensor = esp_camera_sensor_get();
+  if (sensor == NULL || sensor->set_pll == NULL) return ESP_ERR_INVALID_STATE;
+  if (mul != 0 && (mul < 16 || mul > 25)) return ESP_ERR_INVALID_ARG;
+  if (mul == s_preview_pll) return ESP_OK;
+  /* bypass, multiplier, sys_div, root_2x, pre_div, seld5, pclk_manual, pclk_div */
+  const int err = mul == 0 ? sensor->set_pll(sensor, 0, 24, 1, 0, 3, 0, 1, 8)
+                           : sensor->set_pll(sensor, 0, mul, 1, 0, 2, 0, 1, (mul * 2 + 2) / 5);
+  if (err != 0) return ESP_FAIL;
+  s_preview_pll = mul;
+  s_encode_changed_us = esp_timer_get_time();
   return ESP_OK;
 }
 
@@ -637,6 +733,34 @@ bool camsensor_is_preview_resolution(const char *resolution) {
          (strcmp(resolution, "640x480") == 0 || strcmp(resolution, "320x240") == 0 ||
           strcmp(resolution, "160x120") == 0);
 }
+
+/*
+ * The frame buffer is cut once, at init, and a JPEG that outgrows it is lost
+ * in a way that costs four seconds (#274).
+ *
+ * cam_hal.c stops copying when the buffer is full (FB-OVF) and still queues
+ * the truncated frame. esp_camera_available_frames() then says a frame is
+ * waiting, the fetch finds no EOI in it, gives it back and waits for the
+ * next one inside the driver's own 4000 ms, which the deadline above cannot
+ * see. In a dark scene every frame is noise at the photograph's quality and
+ * every one overflows, so the fetch returns NULL after 4 s and the body, which
+ * allows 4 s, has already written the lens off. Measured 2026-12-07: frames
+ * of 460 to 540 KB against 629,145 B (width x height / 5), 2/4 and 3/4
+ * captures.
+ *
+ * The buffer is therefore a fixed 1 MiB (sdkconfig.defaults), which is also
+ * the largest JPEG the body stores (CAPTURE_MAX_JPEG), and the capture
+ * handler coarsens the quality before a frame can reach it.
+ */
+#if !defined(CONFIG_CAMERA_JPEG_MODE_FRAME_SIZE_CUSTOM) || CONFIG_CAMERA_JPEG_MODE_FRAME_SIZE < 1048576
+#error "The JPEG frame buffer must be 1 MiB (#274): a stale sdkconfig is overriding sdkconfig.defaults. Delete firmware/camnode/sdkconfig and build again."
+#endif
+
+static uint32_t s_fetch_discards;
+
+uint32_t camsensor_fetch_discards(void) { return s_fetch_discards; }
+
+size_t camsensor_frame_capacity(void) { return (size_t)CONFIG_CAMERA_JPEG_MODE_FRAME_SIZE; }
 
 camera_fb_t *camsensor_capture(uint32_t *duration_ms, camsensor_timing_t *timing) {
   /* The driver's own ceiling, for the callers that have no deadline of their
@@ -671,7 +795,10 @@ camera_fb_t *camsensor_capture_by(int64_t deadline_us, uint32_t *duration_ms,
     }
     vTaskDelay(pdMS_TO_TICKS(5));
   }
-  camera_fb_t *fb = esp_camera_fb_get();
+  camera_fb_t *fb = fetch_within_ms((deadline_us - esp_timer_get_time()) / 1000);
+  /* A frame was queued and the driver handed nothing back: it threw the
+   * frame away inside the fetch. See camsensor_fetch_discards(). */
+  if (fb == NULL) s_fetch_discards++;
   const int64_t end = esp_timer_get_time();
   if (duration_ms != NULL) *duration_ms = (uint32_t)((end - start) / 1000);
   if (timing != NULL) {
@@ -772,7 +899,7 @@ uint32_t camsensor_discard_queued(void) {
    */
   if (!esp_camera_available_frames()) return 0;
   const int64_t t0 = esp_timer_get_time();
-  camera_fb_t *stale = esp_camera_fb_get();
+  camera_fb_t *stale = fetch_within_ms(30); /* queued, so at once; never the driver's 4 s */
   if (stale != NULL) esp_camera_fb_return(stale);
   return (uint32_t)((esp_timer_get_time() - t0) / 1000);
 }

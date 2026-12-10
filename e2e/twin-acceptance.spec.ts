@@ -97,13 +97,15 @@ test('Twin acceptance walk', async ({ context, page }) => {
   async function connectStudioToTwin(): Promise<void> {
     await expect(connectTwin).toBeVisible({ timeout: CROSS_APP_MS });
     await connectTwin.click();
-    await expect(studio.locator('.conn-footer')).toContainText('KD4-SIM-0001 · TWIN', {
+    // The top bar's chip carries the serial and the transport once the
+    // handshake is through.
+    await expect(studio.locator('.topbar-chip')).toContainText('KD4-SIM-0001 · TWIN', {
       timeout: CROSS_APP_MS,
     });
   }
 
   async function openStudioPage(label: string): Promise<void> {
-    await studio.locator('.nav .nav-item').filter({ hasText: label }).click();
+    await studio.locator('.rail-nav .rail-item').filter({ hasText: label }).click();
     await expect(studio.locator('.pagehead h1')).toContainText(label);
   }
 
@@ -166,9 +168,14 @@ test('Twin acceptance walk', async ({ context, page }) => {
   await test.step('Studio connects to the Twin over KDP', async () => {
     await studio.goto('/studio/');
     await connectStudioToTwin();
-    // A populated Overview means HELLO, DEVICE_INFO, CAPABILITIES and
-    // CONFIG_SCHEMA all completed — the page renders nothing without them.
-    await expect(studio.locator('.pagehead .microlabel')).toContainText('KD4-SIM-0001');
+    // Shoot is the home page, and its head line (shots remaining, or no
+    // card) renders only once HELLO, DEVICE_INFO, CAPABILITIES and
+    // CONFIG_SCHEMA have all completed. The inspector column beside it is
+    // what the Overview page used to be; its STATUS section fills from the
+    // same replies.
+    await expect(studio.locator('.pagehead .microlabel')).toContainText(/SHOTS REMAINING|NO SD CARD/);
+    await expect(studio.locator('.insp-sec[data-section="status"] .readybar')).toContainText('KINO IS READY');
+    await expect(studio.locator('.insp-sec[data-section="nextshot"]')).toContainText('Mode');
     await expect(header).toContainText('Studio CONNECTED');
   });
 
@@ -197,8 +204,9 @@ test('Twin acceptance walk', async ({ context, page }) => {
     const cam3 = page.locator('.twin-control-row').filter({ hasText: 'CAM3' }).locator('select');
     await cam3.selectOption('offline');
 
-    await openStudioPage('Overview');
-    const cam3Card = studio.locator('.camcard').filter({ hasText: 'CAM 3' });
+    // The cameras live in the inspector column, open beside whichever page
+    // is up; there is no Overview page to walk to.
+    const cam3Card = studio.locator('.insp-cam').filter({ hasText: 'CAM 3' });
     await expect(cam3Card).toContainText('OFFLINE', { timeout: CROSS_APP_MS });
     await expect(studio.locator('.readybar')).toContainText('CAM 3 OFFLINE');
 

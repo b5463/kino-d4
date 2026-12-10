@@ -341,6 +341,9 @@ export const SETTINGS_0_4_9_COMMANDS: readonly number[] = [
   ...LOOKS_0_4_8_COMMANDS,
   Cmd.SYNC_BENCH,
   Cmd.STORAGE_BENCH,
+  /* 0.4.73 (#272): the one command added since 0.4.9 that Studio gates on
+   * the version this profile reports, so the two move together. */
+  Cmd.MEDIA_PIVOT,
 ];
 
 const SETTINGS_0_4_9_CAPABILITIES: ProfileCapabilities = {
@@ -423,23 +426,24 @@ export const FIRMWARE_PROFILES: Record<FirmwareProfileId, FirmwareProfile> = {
   },
   'd4-settings-0-4-9': {
     id: 'd4-settings-0-4-9',
-    label: 'CURRENT FIRMWARE 0.4.63 — settings reach the hardware',
+    label: 'CURRENT FIRMWARE 0.4.74 — settings reach the hardware',
     simulatedFuture: false,
     /* This profile covers every release from 0.4.9 up to the current
-     * firmware/VERSION (see PROFILE_FOR_VERSION) — none of them added a KDP
+     * firmware/VERSION (see PROFILE_FOR_VERSION) — one of them (0.4.73) added a KDP
      * command or a capability — so it reports the newest of them, which is
      * what a camera flashed with today's build answers. Bump alongside
      * firmware/VERSION. */
-    p4Fw: '0.4.63',
+    p4Fw: '0.4.74',
     /* The node image is built from the same firmware/VERSION, so a camera
      * node on this body reports the same version — 0.4.9 was the first
      * release where the node has work of its own to do (NL_CMD_SENSOR). */
-    camFw: '0.4.63',
+    camFw: '0.4.74',
     /* Unchanged: one node is jumpered to the bench harness. Per-camera
      * exposure reaches the one sensor that is wired. */
     camsOnline: [true, false, false, false],
     capabilities: SETTINGS_0_4_9_CAPABILITIES,
-    /* 0.4.8 plus SYNC_BENCH and STORAGE_BENCH — see SETTINGS_0_4_9_COMMANDS. */
+    /* 0.4.8 plus SYNC_BENCH, STORAGE_BENCH and MEDIA_PIVOT — see
+     * SETTINGS_0_4_9_COMMANDS. */
     implementedCommands: SETTINGS_0_4_9_COMMANDS,
     maxUartBaud: 921600,
   },
@@ -451,11 +455,11 @@ export const FIRMWARE_PROFILES: Record<FirmwareProfileId, FirmwareProfile> = {
      * capabilities it does not have yet (labelled SIMULATED FUTURE wherever
      * they surface), and the version a body reports is the build's. Bump
      * alongside firmware/VERSION. */
-    p4Fw: '0.4.63',
-    camFw: '0.4.63',
+    p4Fw: '0.4.74',
+    camFw: '0.4.74',
     camsOnline: [true, true, true, true],
     capabilities: null,
-    maxUartBaud: 3_000_000,
+    maxUartBaud: 5_000_000,
     implementedCommands: null,
   },
 };
@@ -696,4 +700,19 @@ export const PROFILE_FOR_VERSION: Record<string, FirmwareProfileId> = {
   '0.4.68': 'd4-settings-0-4-9',
   '0.4.69': 'd4-settings-0-4-9',
   '0.4.70': 'd4-settings-0-4-9',
+  // 0.4.71: every wigglegram measured on the camera, the face pinned, the
+  // vertical axis held (#230). Player only, same profile.
+  '0.4.71': 'd4-settings-0-4-9',
+  // 0.4.72: the measurement says in the log when it starts and when it could
+  // not (#230). Player only, same profile.
+  '0.4.72': 'd4-settings-0-4-9',
+  // 0.4.73: a tap on the review pins the wigglegram (META.JSON pivot,
+  // MEDIA_PIVOT 0x76), the one-lens finder with the pin box and the depth
+  // word, the live debug view (#272). shoot.finder is firmware-only (D26);
+  // same profile.
+  '0.4.73': 'd4-settings-0-4-9',
+  // 0.4.74: the node keeps a photograph small enough to arrive whole in a
+  // dark scene and answers inside the body's timeout when it cannot (#274).
+  // Node link only; no KDP change, same profile.
+  '0.4.74': 'd4-settings-0-4-9',
 };

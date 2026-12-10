@@ -25,31 +25,25 @@ const rgb = (r: number, g: number, b: number) => ((r & 0xf8) << 8) | ((g & 0xfc)
 
 /* firmware/p4/main/ui_palette.h, generated from kino-device-palette.json. */
 const K = {
-  ground: rgb(0x08, 0x08, 0x0a),
+  ground: rgb(0x1a, 0x22, 0xe0),
   scrim: 0,
-  surface: rgb(0x10, 0x10, 0x10),
-  row: rgb(0x18, 0x18, 0x18),
-  rule: rgb(0x28, 0x28, 0x28),
-  off: rgb(0x30, 0x30, 0x30),
-  edge: rgb(0x82, 0x80, 0x7b),
+  surface: rgb(0x20, 0x28, 0xe6),
+  row: rgb(0x28, 0x31, 0xf0),
+  rule: rgb(0x4b, 0x53, 0xff),
+  off: rgb(0x30, 0x38, 0xc8),
+  edge: rgb(0xb9, 0xbc, 0xff),
   ink: rgb(0xf1, 0xec, 0xe2),
-  inkQuiet: rgb(0x8f, 0x8b, 0x85),
-  accentInk: rgb(0x2a, 0x0e, 0x1c),
-  fault: rgb(0xe5, 0x48, 0x4d),
-  faultInk: rgb(0xf2, 0x6a, 0x60),
+  inkQuiet: rgb(0xcd, 0xd0, 0xff),
+  fault: rgb(0xff, 0xa8, 0x93),
+  faultInk: rgb(0xff, 0xc0, 0xb0),
 };
 const COLOURS = [
   K.ground, K.scrim, K.surface, K.row, K.rule, K.off,
-  K.edge, K.ink, K.inkQuiet, K.accentInk, K.fault, K.faultInk,
+  K.edge, K.ink, K.inkQuiet, K.fault, K.faultInk,
 ];
-const LAUNCH = [
-  rgb(0xf3, 0xa2, 0xc4), rgb(0xef, 0xa2, 0xc6), rgb(0xef, 0xa6, 0xce), rgb(0xef, 0xa2, 0xce),
-  rgb(0xef, 0xa2, 0xd6), rgb(0xe7, 0xa6, 0xd6), rgb(0xe7, 0xa2, 0xd6), rgb(0xe7, 0xa6, 0xde),
-];
-const LAUNCH_DOWN = [
-  rgb(0xc6, 0x7d, 0x9c), rgb(0xc6, 0x79, 0x9c), rgb(0xc6, 0x7d, 0xa5), rgb(0xc6, 0x79, 0xa5),
-  rgb(0xc6, 0x7d, 0xad), rgb(0xbd, 0x7d, 0xad), rgb(0xbd, 0x79, 0xad), rgb(0xbd, 0x7d, 0xb5),
-];
+/* Acid, red, cream, black: the body wears row boot_count % 4, the mock row 0. */
+const LAUNCH = [rgb(0xd4, 0xff, 0x00), rgb(0xff, 0x2d, 0x2d), rgb(0xf1, 0xec, 0xe2), rgb(0x08, 0x08, 0x0a)];
+const LAUNCH_DOWN = [rgb(0xa8, 0xcc, 0x00), rgb(0xff, 0x66, 0x66), rgb(0xc9, 0xc4, 0xba), rgb(0x2a, 0x2a, 0x30)];
 
 /** Where a screen goes back to: SCREEN_PARENT in ui.c. */
 const PARENT: Record<ScreenId, ScreenId> = {
@@ -63,14 +57,14 @@ const MENU_ROWS: ScreenId[] = ['look', 'gallery', 'roll', 'settings', 'power'];
 const SETTINGS_ROWS: ScreenId[] = ['display', 'sound', 'connection', 'storage', 'about', 'status'];
 const LIST_SCREENS = new Set<ScreenId>(['settings', 'display', 'sound', 'connection', 'storage', 'about', 'status', 'power', 'roll']);
 
-/* The right-hand layout, from ui.c: HEAD_H 62, list rows from y 79 at 64 px,
- * the menu card on the hand side and five rows on the other. */
+/* The layout, from ui.c: HEAD_H 62, list rows from y 79 at 64 px. The menu
+ * is the SHOOT plate across the top 192 rows (MZ_CARD_H) and five 56 px rows
+ * under it (MZ_ROW_H), bezel to bezel. */
 const HEAD_H = 62;
 const LIST_TOP = 79;
 const ROW_PITCH = 64;
-const CARD_X = 396;
-const MENU_ROW_Y0 = 16;
-const MENU_ROW_PITCH = 91;
+const MENU_PLATE_H = 192;
+const MENU_ROW_PITCH = 56;
 
 class Picture {
   readonly px = new Uint16Array(SCREEN_W * SCREEN_H);
@@ -99,8 +93,9 @@ function drawPlate(): Picture {
   }
   const cw = Math.floor(SCREEN_W / COLOURS.length);
   COLOURS.forEach((c, i) => p.fill(i * cw, 80, i === COLOURS.length - 1 ? SCREEN_W - i * cw : cw, 80, c));
-  LAUNCH.forEach((c, i) => p.fill(i * 100, 160, 100, 40, c));
-  LAUNCH_DOWN.forEach((c, i) => p.fill(i * 100, 200, 100, 40, c));
+  const lw = Math.floor(SCREEN_W / LAUNCH.length);
+  LAUNCH.forEach((c, i) => p.fill(i * lw, 160, lw, 40, c));
+  LAUNCH_DOWN.forEach((c, i) => p.fill(i * lw, 200, lw, 40, c));
   for (let x = 0; x < SCREEN_W; x += 20) p.fill(x, 240, 1, 240, K.ink);
   p.fill(SCREEN_W - 1, 240, 1, 240, K.ink);
   for (let y = 240; y < SCREEN_H; y += 20) p.fill(0, y, SCREEN_W, 1, K.ink);
@@ -112,8 +107,8 @@ function drawScreen(screen: ScreenId, settingsRows: number): Picture {
   const p = new Picture();
   p.fill(0, 0, SCREEN_W, SCREEN_H, K.ground);
   if (screen === 'menu') {
-    p.fill(CARD_X, 16, SCREEN_W - 8 - CARD_X, SCREEN_H - 32, LAUNCH[0]);
-    for (let i = 0; i < MENU_ROWS.length; i++) p.fill(8, MENU_ROW_Y0 + i * MENU_ROW_PITCH, 372, 84, K.row);
+    p.fill(0, 0, SCREEN_W, MENU_PLATE_H, LAUNCH[0]);
+    for (let i = 0; i < MENU_ROWS.length; i++) p.fill(0, MENU_PLATE_H + i * MENU_ROW_PITCH, SCREEN_W, 2, K.ink);
     return p;
   }
   if (screen === 'shoot') {
@@ -124,8 +119,7 @@ function drawScreen(screen: ScreenId, settingsRows: number): Picture {
     p.fill(700, 5, 64, 52, K.off);
     return p;
   }
-  p.fill(0, 0, SCREEN_W, HEAD_H, K.surface);
-  p.fill(0, HEAD_H, SCREEN_W, 1, K.rule);
+  p.fill(0, HEAD_H - 2, SCREEN_W, 2, K.ink);
   p.fill(720, 5, 64, 52, K.off);
   if (screen === 'settings') {
     for (let i = 0; i < settingsRows; i++) p.fill(16, LIST_TOP + i * ROW_PITCH, 768, 56, K.row);
@@ -260,8 +254,8 @@ export class MockScreen {
   private tap(x: number, y: number) {
     const s = this.screen;
     if (s === 'menu') {
-      if (x >= CARD_X) return this.go('shoot');
-      const row = Math.floor((y - MENU_ROW_Y0) / MENU_ROW_PITCH);
+      if (y < MENU_PLATE_H) return this.go('shoot');
+      const row = Math.floor((y - MENU_PLATE_H) / MENU_ROW_PITCH);
       if (row >= 0 && row < MENU_ROWS.length) this.go(MENU_ROWS[row]);
       return;
     }

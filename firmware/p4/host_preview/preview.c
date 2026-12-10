@@ -536,6 +536,8 @@ static unsigned g_vf_dead;
 
 esp_err_t viewfinder_init(void) { return ESP_OK; }
 bool viewfinder_ready(void) { return true; }
+void viewfinder_focus(int cam) { (void)cam; }
+const uint16_t *viewfinder_tile_hi(int cam) { (void)cam; return NULL; }
 void viewfinder_run(bool on) { (void)on; }
 const uint16_t *viewfinder_tile(int cam) {
   if (cam < 0 || cam >= 4) return NULL;
@@ -880,6 +882,12 @@ void klog(const char *src, const char *fmt, ...) {
   (void)fmt;
 }
 
+/* Telemetry (klog.h): off by default on the device, and nowhere to go here. */
+void klog_tel(const char *src, const char *fmt, ...) {
+  (void)src;
+  (void)fmt;
+}
+
 /* No card on a workstation, so every decode fails and the photograph view
  * renders its own "no image" state - which is a state worth photographing. */
 esp_err_t thumb_load(const char *path, uint16_t *tile, int tile_w, int tile_h, uint16_t pad) {
@@ -912,6 +920,11 @@ bool media_favorite_get(const char *id) {
   (void)id;
   return false;
 }
+esp_err_t media_pivot_set(const char *id, const double *pivot) {
+  (void)id;
+  (void)pivot;
+  return ESP_OK;
+}
 
 /* The stage power_get() reports. AWAKE for every scene; the move checks set
  * DIM to hold a dim that is still arriving. g_idle_s is its idle time, set by
@@ -922,6 +935,7 @@ static uint32_t g_idle_s = 12;
  * paths (a host tap, key or plate) call it from ui.c. */
 void power_activity(void) { g_power_stage = POWER_AWAKE; }
 void power_wake(void) {}
+void power_sleep_force(void) {}
 bool power_sleep_pending(void) { return false; }
 void power_sleep_shown(void) {}
 /* Counted, so the harness can check a restart that must not cycle. */
@@ -1124,6 +1138,13 @@ void upload_queue_status(upload_queue_report_t *out) {
 int upload_queue_retry_all(void) { return 0; }
 
 #include "ui.c"
+
+/* After ui.c, for thumb.h's type. Nothing is loaded here, so nothing has a
+ * view: the well is the frame. */
+bool thumb_view_of(const uint16_t *tile, thumb_view_t *out) {
+  (void)tile; (void)out;
+  return false;
+}
 
 /* Every scene here goes through ui_render(): recorded into the display list
  * and replayed, exactly as the camera draws a frame. So the byte-compare of
@@ -1487,7 +1508,6 @@ static const struct {
   int item;
   const char *what;
 } HAND_SIDE[] = {
-    {SCR_MENU, 0, "menu card"},
     {SCR_SHOOT, SH_IT_BACK, "SHOOT back"},
     /* A dead pane's RESTART THE CAMERAS is that pane's content, centred on
      * it wherever it is, not chrome on the hand's side. */
@@ -2193,7 +2213,10 @@ static void check_move_takes_lift(void) {
    * as the two frames do with no scrim. Without the carry the first frame is
    * the whole scrim brighter. */
   const double drift = (first[1] - before[1]) - (first[0] - before[0]);
-  if (drift > 0.10 || drift < -0.10) {
+  /* 0.20, not 0.10: since #280 a pressed row is the inverted face, so the
+   * first frame is 0.11 off the pressed menu with no scrim at all. A dropped
+   * scrim is whole units. */
+  if (drift > 0.20 || drift < -0.20) {
     fprintf(stderr, "the row move's first frame is %.2f G6 off the scrimmed menu before it\n", drift);
     g_motion_failed = true;
   }
@@ -2702,9 +2725,9 @@ static void check_dead_send(void) {
       prev_vclock_us += 15000;
     }
     const uint16_t face = g_canvas[(PH_BTN_Y(1) + PH_BTN_H / 2) * UI_W + ph_col_x() + 6];
-    if ((face == K_PRESS) != (live != 0)) {
+    if ((face == K_ON) != (live != 0)) {
       fprintf(stderr, "send: SEND TO ROLL %s a Roll is %sdrawn pressed\n", live ? "on" : "off",
-              face == K_PRESS ? "" : "not ");
+              face == K_ON ? "" : "not ");
       g_motion_failed = true;
     }
     if (!live) {
@@ -3501,10 +3524,19 @@ static void check_photo_steps(void) {
   review_expect(photo_is("preview-1"), "a 100 px drag stepped the photograph");
   pass_swipe(wx + 100, wy, wx - 100, wy + 80);
   review_expect(photo_is("preview-1"), "a diagonal drag stepped the photograph");
+  /* A tap on the well is the pin (0.4.73, #272): it stays on the
+   * photograph and presses nothing; a second tap on the pin removes it. */
   s_toast[0] = '\0';
   pass_tap(wx, wy);
-  review_expect(photo_is("preview-1") && s_toast[0] == '\0' && s_pressed == -1,
-                "a tap on the well did something");
+  review_expect(photo_is("preview-1") && s_pressed == -1 && s_wig_pin &&
+                    strcmp(s_toast, "Pinned here") == 0,
+                "a tap on the well did not pin, or did more than pin");
+  s_toast[0] = '\0';
+  pass_tap(wx, wy);
+  review_expect(photo_is("preview-1") && s_pressed == -1 && !s_wig_pin &&
+                    strcmp(s_toast, "Pin removed") == 0,
+                "a second tap on the pin did not remove it");
+  s_toast[0] = '\0';
 
   /* From the well's edge onto DELETE: a swipe, and never the button. */
   const int cx = ph_col_x() + PH_BTN_W / 2, dy = PH_BTN_Y(0) + PH_BTN_H / 2;
@@ -3646,11 +3678,11 @@ static void check_dialog_room(void) {
   const int f0 = DLG_ROW_Y(sub, 0), f1 = DLG_ROW_Y(sub, 1);
   const int cx = dlg_x() + DLG_PAD, cw = DLG_W - 2 * DLG_PAD;
   const int cy = DLG_Y(sub) + DLG_TOP + K_TYPE_CAPTION->line_h + GRID, ch = K_TYPE_TITLE->line_h;
-  review_expect(dlg_box_not(cx, cy, cw, ch, K_SURFACE) == 0, "FORMAT drew a count before the card was counted");
+  review_expect(dlg_box_not(cx, cy, cw, ch, K_GROUND) == 0, "FORMAT drew a count before the card was counted");
   g_fake_total = 14;
   timer_passes(2);
   dlg_rows_expect(f0, f1, "FORMAT, the count arriving");
-  review_expect(dlg_box_not(cx, cy, cw, ch, K_SURFACE) > 0, "FORMAT's count arrived and was not drawn");
+  review_expect(dlg_box_not(cx, cy, cw, ch, K_GROUND) > 0, "FORMAT's count arrived and was not drawn");
   pass_unrig(scr0);
 
   /* DELETE, the tile not decoded at the open: no room, and none later. */
@@ -3824,7 +3856,7 @@ typedef struct {
 
 static void start_run(const start_case_t *c) {
   static const char *const OPN[] = {"fill", "rrect", "routl", "cut", "disc", "scrim", "text",
-                                    "shblit", "blit", "bits", "focus", "mask", "half"};
+                                    "shblit", "shblit1", "blit", "bits", "focus", "mask", "half"};
   _Static_assert(sizeof OPN / sizeof OPN[0] == DL_OPS, "one name per display-list op");
   for (int i = 0; i < 3; i++)
     if (g_start_ring[i] == NULL) g_start_ring[i] = calloc((size_t)UI_W * UI_H, sizeof(uint16_t));
@@ -4454,9 +4486,9 @@ static void scenes(void) {
       fprintf(stderr, "landing: the review did not open on a DONE report\n");
       g_land_failed = true;
     } else {
-      if (stash[by * UI_W + bx] != K_ACCENT) {
+      if (stash[by * UI_W + bx] != K_ACCENT_MARK) {
         fprintf(stderr, "landing: review stash bar is %04x, not the shade %04x\n",
-                stash[by * UI_W + bx], K_ACCENT);
+                stash[by * UI_W + bx], K_ACCENT_MARK);
         g_land_failed = true;
       }
       char path[600];
@@ -4483,7 +4515,7 @@ static void scenes(void) {
     const int gap210 = s_strip_gap;
     prev_vclock_us += 140 * 1000;
     const bool moving350 = land_step();
-    if (!moving0 || ink0 != K_ACCENT || ink210 == K_ACCENT || ink210 == K_INK || moving350 ||
+    if (!moving0 || ink0 != K_ACCENT_MARK || ink210 == K_ACCENT_MARK || ink210 == K_INK || moving350 ||
         s_land_ink != K_INK || gap210 >= FM_GAP || s_strip_gap != FM_GAP) {
       fprintf(stderr, "landing: after the move %04x/%d, +210 ms %04x, +350 ms %04x/%d\n", ink0,
               moving0, ink210, s_land_ink, moving350);
@@ -5317,8 +5349,11 @@ static void bench(void) {
     printf("\n  the mark's fade, ground to ink: %d of 254 levels lean green with mix(), %d with fade_in(); "
            "the dark half's chroma is at most %d\n",
            lean_mix, lean_fade, chroma_dark);
-    if (lean_fade > 0 || chroma_dark > 3) {
-      fprintf(stderr, "the mark's fade leans green on %d levels, dark-half chroma %d\n", lean_fade, chroma_dark);
+    /* Reported, not failed, since #280: the ground is blue, so the fade is a
+     * line from blue to the ink and has chroma all the way. What must hold is
+     * that it starts on the ground and ends on the ink. */
+    if (fade_in(K_INK, 0) != K_GROUND || fade_in(K_INK, 255) != K_INK) {
+      fprintf(stderr, "the mark's fade does not run from the ground to the ink\n");
       g_start_failed = true;
     }
   }

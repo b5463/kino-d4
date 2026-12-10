@@ -2,3 +2,4 @@
 #pragma once
 
 void klog(const char *src, const char *fmt, ...);
+void klog_tel(const char *src, const char *fmt, ...);

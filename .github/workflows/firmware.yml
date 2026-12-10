@@ -326,7 +326,9 @@ jobs:
         if: matrix.app == 'p4'
         shell: bash
         run: |
-          LIMIT_KB=1350
+          # 0.4.71 embeds the 234 KB pico face cascade (packages/media/assets/
+          # facefinder) so the camera pins the face itself (#230): 1398 KB built.
+          LIMIT_KB=1600
           BIN=firmware/p4/build/kino-p4.bin
           SIZE_B=$(stat -c %s "$BIN")
           SIZE_KB=$((SIZE_B / 1024))
@@ -401,7 +403,8 @@ jobs:
       - name: Guard radio firmware size
         shell: bash
         run: |
-          LIMIT_KB=1900
+          # The same 234 KB face cascade as the default image (#230): 1989 KB built.
+          LIMIT_KB=2250
           BIN=firmware/p4/build/kino-p4.bin
           SIZE_B=$(stat -c %s "$BIN")
           SIZE_KB=$((SIZE_B / 1024))

@@ -935,6 +935,31 @@ static void test_calibration_present(void) {
   cJSON_Delete(m);
 }
 
+static void test_pivot(void) {
+  /* The block the photograph screen and MEDIA_PIVOT write: two fractions. */
+  cJSON *m = cJSON_Parse("{\"mode\":\"wiggle\",\"pivot\":{\"x\":0.52,\"y\":0.41}}");
+  double x = -1, y = -1;
+  CHECK(meta_read_pivot(m, &x, &y), "a pivot block reads");
+  CHECK(x == 0.52 && y == 0.41, "pivot x/y read (%.2f, %.2f)", x, y);
+  cJSON_Delete(m);
+  /* Outside the frame, half a block, no block, no document: all absent, and
+   * the caller's numbers are left alone. */
+  x = y = 7;
+  m = cJSON_Parse("{\"pivot\":{\"x\":1.5,\"y\":0.2}}");
+  CHECK(!meta_read_pivot(m, &x, &y) && x == 7 && y == 7, "a pivot beyond the frame is absent");
+  cJSON_Delete(m);
+  m = cJSON_Parse("{\"pivot\":{\"x\":0.5}}");
+  CHECK(!meta_read_pivot(m, &x, &y), "a pivot missing y is absent");
+  cJSON_Delete(m);
+  m = cJSON_Parse("{\"pivot\":null}");
+  CHECK(!meta_read_pivot(m, &x, &y), "a null pivot is absent");
+  cJSON_Delete(m);
+  m = cJSON_Parse("{\"mode\":\"wiggle\"}");
+  CHECK(!meta_read_pivot(m, &x, &y), "no pivot block -> absent");
+  cJSON_Delete(m);
+  CHECK(!meta_read_pivot(NULL, &x, &y), "NULL meta -> absent");
+}
+
 static void test_calibration_absent(void) {
   /* Every capture this firmware has written: no calibration block at all, so
    * the reader says absent and leaves four zeroed offsets - the no-op the
@@ -966,6 +991,7 @@ int main(void) {
 
   test_calibration_present();
   test_calibration_absent();
+  test_pivot();
 
   test_summary_reads_real_keys();
   test_summary_ignores_wrong_keys();

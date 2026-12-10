@@ -1,7 +1,7 @@
 {
   "schema": "kino.version-manifest",
   "manifestVersion": 1,
-  "updated": "2026-12-01",
+  "updated": "2026-12-07",
   "software": [
     {
       "name": "kino-workspace",
@@ -11,7 +11,7 @@
     },
     {
       "name": "kino-studio",
-      "version": "0.9.1",
+      "version": "0.10.4",
       "package": "apps/studio/package.json",
       "tagPrefix": "kino-studio-v"
     },
@@ -41,13 +41,13 @@
     },
     {
       "name": "kino-kdp",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "package": "packages/kdp/package.json",
       "tagPrefix": "kino-kdp-v"
     },
     {
       "name": "kino-media",
-      "version": "0.1.0",
+      "version": "0.3.0",
       "package": "packages/media/package.json",
       "tagPrefix": "kino-media-v"
     },
@@ -71,7 +71,7 @@
     },
     {
       "name": "kino-test-fixtures",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "package": "packages/test-fixtures/package.json",
       "tagPrefix": "kino-test-fixtures-v"
     },
@@ -149,7 +149,7 @@
     "latestMigration": "0014_roll_device_upload_paused"
   },
   "firmware": {
-    "version": "0.4.70",
+    "version": "0.4.74",
     "source": "firmware/VERSION",
     "protocolHeader": "firmware/components/kdp_core/include/kdp/protocol.h",
     "tagPrefix": "kino-fw-v"

@@ -908,6 +908,13 @@ export interface ShootConfig {
   shutterSound: string;
   volume: number; // 0..10 master
   displayAfterShotS: number; // 0 off, 1..3 seconds, -1 hold
+  /**
+   * The finder view on the body's own screen: one lens, all four, or the
+   * live wiggle. Firmware-only (0.4.73): the body reads and writes it,
+   * Studio shows no control for it and must carry it through a config
+   * round trip untouched. Optional and additive, no protocol version bump.
+   */
+  finder?: 'one' | 'four' | 'live';
 }
 
 export interface BodyConfig {
@@ -1284,7 +1291,38 @@ export interface CaptureInfo extends CaptureSummary {
       version: string;
       cams: Partial<Record<CamId, { x: number; y: number; rot: number }>>;
     };
+    /** The point the wigglegram is pinned on, as fractions (0..1) of the
+     * aiming lens's frame width and height. Optional and additive (no
+     * protocol version bump): firmware 0.4.73 writes it into META.JSON on
+     * MEDIA_PIVOT and reads it back here. Absent means pin the face when one
+     * is found, else the centre — a consumer must never invent a point. */
+    pivot?: Pivot;
   };
+}
+
+/** A pivot: fractions (0..1) of the aiming lens's frame width and height. */
+export interface Pivot {
+  x: number;
+  y: number;
+}
+
+/**
+ * MEDIA_PIVOT — pin or unpin one wigglegram (firmware 0.4.73).
+ *
+ * `null` removes the pin. The body rewrites the capture's META.JSON with the
+ * `pivot` block and answers with what it stored. NACKs: `BAD_REQUEST` (no
+ * id, a fraction outside 0..1), `NOT_FOUND` (no capture or no META.JSON to
+ * write into), `STORAGE_ERROR` (the rewrite failed). Needs the card, like
+ * every other MEDIA_* command.
+ */
+export interface MediaPivotRequest {
+  id: string;
+  pivot: Pivot | null;
+}
+
+export interface MediaPivotResponse {
+  id: string;
+  pivot: Pivot | null;
 }
 
 export interface MediaListRequest {

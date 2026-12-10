@@ -55,6 +55,18 @@ export interface SupplyInput {
  * Per-camera state belongs to the camera strip, and the link lamp belongs to
  * the status bar — this list is only what neither of them says.
  */
+/**
+ * What follows the battery reading. `state` is a power source only on a body
+ * that senses its power path (`powerTelemetry`). D4-V1 fills it from link
+ * traffic: a camera on a charger with Studio closed reads `battery`, one on
+ * its cell with Studio open reads `usb` (#239). Unsensed, the row adds nothing.
+ */
+function supplyNote(power: PowerStatus, capabilities: Capabilities | null): string {
+  if (power.charging) return ' · CHARGING';
+  if (capabilities?.powerTelemetry !== true) return '';
+  return power.state === 'usb' ? ' · USB POWER' : '';
+}
+
 export function supplyRows(input: SupplyInput): HealthRow[] {
   const { storage, power, capabilities, network, roll, hasNetwork, hasRoll, hasFlashHardware } = input;
   return [
@@ -74,14 +86,14 @@ export function supplyRows(input: SupplyInput): HealthRow[] {
           name: 'BATTERY',
           state: power.batteryPct <= 15 && !power.charging ? 'warn' : 'ok',
           label: `${power.batteryPct}% · ${power.batteryV.toFixed(2)} V${
-            power.charging ? ' · CHARGING' : power.state === 'usb' ? ' · USB POWER' : ''
+            supplyNote(power, capabilities)
           }`,
         }
       : power
         ? {
             name: 'BATTERY',
             state: 'off',
-            label: `NOT MEASURED${power.charging ? ' · CHARGING' : power.state === 'usb' ? ' · USB POWER' : ''}`,
+            label: `NOT MEASURED${supplyNote(power, capabilities)}`,
           }
         : { name: 'BATTERY', state: 'off', label: '—' },
     // Device-reported only: firmware without a rail ADC omits busV and this

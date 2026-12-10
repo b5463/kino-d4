@@ -217,6 +217,28 @@ describe('the rows the 5 V precedent set are unchanged', () => {
   });
 });
 
+describe('BATTERY row and the power source (#239)', () => {
+  const usb: PowerStatus = { ...POWER, state: 'usb' };
+  const unmeasured: PowerStatus = { batteryV: null, batteryPct: null, state: 'usb', charging: false };
+
+  it('names no source on a body that does not sense its power path', () => {
+    // D4-V1: `state` follows link traffic, so a connected Studio always reads `usb`.
+    expect(row(rows({ power: unmeasured }), 'BATTERY').label).toBe('NOT MEASURED');
+    expect(row(rows({ power: usb }), 'BATTERY').label).toBe('80% · 4.02 V');
+    expect(row(rows({ power: usb, capabilities: null }), 'BATTERY').label).toBe('80% · 4.02 V');
+  });
+
+  it('names USB POWER when the body senses it', () => {
+    const caps = { ...CAPS, powerTelemetry: true };
+    expect(row(rows({ power: usb, capabilities: caps }), 'BATTERY').label).toBe('80% · 4.02 V · USB POWER');
+    expect(row(rows({ power: unmeasured, capabilities: caps }), 'BATTERY').label).toBe('NOT MEASURED · USB POWER');
+  });
+
+  it('keeps CHARGING, which the camera reports for itself', () => {
+    expect(row(rows({ power: { ...unmeasured, charging: true } }), 'BATTERY').label).toBe('NOT MEASURED · CHARGING');
+  });
+});
+
 describe('ARMED camera lamp', () => {
   it('is its own state, not a shade of READY or BUSY', () => {
     expect(camLed(cam('cam1', 'armed'))).toEqual({ state: 'busy', label: 'ARMED' });

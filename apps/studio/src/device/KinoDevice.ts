@@ -24,6 +24,9 @@ import type {
   LinkBenchResult,
   MediaListRequest,
   MediaListResponse,
+  MediaPivotRequest,
+  MediaPivotResponse,
+  Pivot,
   PhaseResult,
   PowerStatus,
   RecipesResponse,
@@ -489,6 +492,11 @@ export class KinoDevice {
 
   mediaFavorite(id: string, favorite: boolean) {
     return this.client.request(Cmd.MEDIA_FAVORITE, { id, favorite });
+  }
+
+  /** Pin a wigglegram on a point (fractions of the aiming lens's frame); null removes the pin. Firmware 0.4.73. */
+  mediaPivot(id: string, pivot: Pivot | null) {
+    return this.client.request<MediaPivotResponse>(Cmd.MEDIA_PIVOT, { id, pivot } satisfies MediaPivotRequest);
   }
 
   // ---- network / roll / upload queue (04 §7) ----

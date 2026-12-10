@@ -99,6 +99,7 @@ typedef enum {
   KDP_CMD_MEDIA_READ = 0x73,
   KDP_CMD_MEDIA_DELETE = 0x74,
   KDP_CMD_MEDIA_FAVORITE = 0x75,
+  KDP_CMD_MEDIA_PIVOT = 0x76,
 
   // Network / Roll / upload queue. Deliberately above the event range so a
   // command id and an event id can never collide in a protocol trace.

@@ -58,15 +58,18 @@ LICENSES/LicenseRef-KINO-Reserved.txt.
 Third-party files
 -----------------
 
-Two committed files are neither ours to license nor covered by the grants
-above, and REUSE.toml overrides the blanket declaration on firmware/** for
-both:
+Three committed files are neither ours to license nor covered by the grants
+above, and REUSE.toml overrides the blanket declarations on firmware/** and
+packages/** for them:
 
   firmware/p4/main/ui_font.h                Inter and Oxanium, rasterised;
                                             OFL-1.1, text in
                                             LICENSES/OFL-1.1.txt
   firmware/c6/partitions_eh_cp_ota_4m.csv   Espressif Systems, Apache-2.0,
                                             text in LICENSES/Apache-2.0.txt
+  packages/media/assets/facefinder          Nenad Markus's pico face cascade,
+                                            MIT (2013), notice beside it in
+                                            facefinder-NOTICE.txt
 
 Those annotations record ownership. THIRD_PARTY_NOTICES.md states what each
 one means for anyone distributing a build.

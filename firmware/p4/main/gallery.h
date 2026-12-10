@@ -71,6 +71,11 @@ typedef struct {
    * Never a guessed offset - a missing block or camera stays zero. */
   bool cal_present;
   pure_cam_offset_t cal[PURE_WIGGLE_FRAMES_MAX];
+  /* META.JSON's `pivot`: where the wigglegram is pinned, as fractions of the
+   * frame. Absent on every capture nobody has tapped, and then the player
+   * pins the face, else the centre. */
+  bool pivot_present;
+  float pivot_x, pivot_y;
   tile_state_t state;
   const uint16_t *pixels; /* GALLERY_TILE_W * GALLERY_TILE_H, valid when READY */
 } gallery_item_t;

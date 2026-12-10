@@ -29,3 +29,10 @@ CONFIG_COMPILER_OPTIMIZATION_PERF=y
 # bench record identifies the source. See firmware/p4/sdkconfig.defaults for
 # the measurement.
 CONFIG_APP_REPRODUCIBLE_BUILD=y
+
+# One frame buffer is 1 MiB, not width x height / 5 (629,145 B at 2048x1536).
+# A dark scene at the photograph's quality outgrew the smaller one and every
+# overflow cost a 4 s capture timeout (#274). Two buffers, 2 MiB of the 8 MB
+# PSRAM. camera.c refuses to build against anything smaller.
+CONFIG_CAMERA_JPEG_MODE_FRAME_SIZE_CUSTOM=y
+CONFIG_CAMERA_JPEG_MODE_FRAME_SIZE=1048576

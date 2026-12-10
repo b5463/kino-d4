@@ -22,7 +22,7 @@ import {
 import type { LinkBenchResult } from '@kino/kdp';
 import { downloadJson } from '../../utils/download';
 
-const LADDER = [921600, 1500000, 2000000, 3000000];
+const LADDER = [921600, 1500000, 2000000, 3000000, 4000000, 5000000];
 
 const OWNER = 'link';
 const LABEL = 'UART LINK';
