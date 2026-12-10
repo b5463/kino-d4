@@ -1002,7 +1002,7 @@ making-of page (`docs/MAKING_OF.md`).
 
 ## Gates
 
-`node generate-carrier-body.mjs` writes `.candidate/` and runs 230 gates,
+`node generate-carrier-body.mjs` writes `.candidate/` and runs 261 gates (the report of 2026-12-09),
 throwing on the first failure (`KINO_SOFT_GATES=1` collects them): the depth
 chain re-added over the lens band, the lens front 1.0 short of the pocket floor and the head bracket's plate in its relief under it, the
 module PCB with the plate to land on, the battery bay tall enough for the cell
@@ -1014,16 +1014,9 @@ of the shell, the face and the stowed cover at every station, the closed
 cover blanketing every cell, the ledge standing round the whole cavity and
 bearing on bare carrier edge inside the front-face keep-out, nothing of the
 body within 1 mm of any carrier screw head, the stack refused turned round,
-every frame insert hole open in the wall end with a 1.0 mm ring of wall
-round it, every frame screw hole and counterbore open through the frame,
-the counterbores inside the frame's chamfer, the frame's screw reaching
-its insert and short of the floor, the walls carrying the holes without a
-boss, the frame refused turned round, every face screw hole and
-counterbore open through the plate with a full ring of plate under the
-head and the head flush and clear of the stack, every face insert hole
-open, blind with 0.8 of face ahead and a 1.0 mm ring of face round it,
-the face's screw reaching its insert, the stations off the mouth and the
-pod, the carrier's sweep
+the frame refused turned round, the stations off the mouth and the
+pod (the body has no insert and no screw: the report's `print.inserts` is
+0, the face glued to the plate, the frame on two latches), the carrier's sweep
 from the rear clear up to the ledge with the pod above it, the USB plug and
 the frame window over the whole
 active area with 3 mm of border, the cover on the top rim closed and on
@@ -1044,15 +1037,15 @@ anything down-facing outside them fails, with its position; a chamfer
 counts only past 45 degrees, so every chamfer here is exactly 45) and on a
 250 x 210 bed, the horizon above the track's lips with plate under the
 grip, the battery bay with 10 % of swell, the foam's clamp on the stack and
-six inserts' hold against it, the horizon channel as both pry points and open
-to the joint, the first groove leaving wall outside the insert holes, the corner coupon
-carrying a face screw station and the ledge, the strap coupon two strap slots, the face coupon its station and the left wall's lower tooth, the track coupon all four teeth, both rims and the cover's whole run,
+the two latches' hold against it, the horizon channel as both pry points and open
+to the joint, the ledge coupon carrying the ledge and a piece of the glue land, the strap coupon two strap slots, the face coupon the left wall's lower tooth, the track coupon all four teeth, both rims and the cover's whole run,
 every coupon labelled with its ID in material, the frame off the glass, the gasket
 groove on the glass's margin, open, and its squeeze over the stack's
 tolerance, and every coupon one piece on the bed.
 
-`node promote.mjs` validates the candidates, copies the five parts into
-`print/`, the five coupons into `coupons/` and the report into `reports/`,
+`node promote.mjs` validates the candidates, copies the seven files of
+`print/` (A01 to A03, B01 to B03 and the jig J01), the eleven coupons and three
+coupon plates into `coupons/` and the report into `reports/`,
 sweeps stale files and validates again. There is no independent scan yet; promote says so every run.
 
 ## Print plan
