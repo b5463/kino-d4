@@ -528,7 +528,7 @@ static void publish_walk(int count) {
  *
  * Unbounded retries were a livelock: index_write() returns false whenever a
  * capture holds or wants the card, the task retried every 80 ms, and on a busy
- * camera that is for ever. Eight attempts spread over roughly a second is
+ * camera that is for ever. Eight attempts spread over whole turns are
  * plenty for a transient - a capture is seconds, not minutes, and a note or a
  * walk arriving later sets s_index_dirty again with a fresh budget.
  *
@@ -537,7 +537,13 @@ static void publish_walk(int count) {
  * puts it right. An index that is merely stale is exactly the case the count
  * check exists for.
  */
-#define INDEX_WRITE_TRIES 8
+#define INDEX_WRITE_TRIES 16
+/* How many of those are retried 80 ms apart, ahead of the page decode and the
+ * verify count, so a host's MEDIA_LIST sees a new capture promptly. A capture
+ * keeps the card for about 450 ms after its done callbacks (5 and 6 refusals
+ * measured on KD4-D121BC, 2026-12-11); eight covers that with room. The other
+ * eight are the old budget, one per whole turn. */
+#define INDEX_FAST_TRIES 8
 static int s_index_tries;
 
 /**
@@ -1472,13 +1478,54 @@ static void gallery_task(void *arg) {
       s_verify = false;
     }
 
-    if (decode) decode_page();
-
     /* Whether the card refused either piece of background work below. Both
      * carry a 2 s acquire budget, so retrying them back to back is a task
      * spinning against a capture that is holding the card - which is the one
      * thing this file is not allowed to do. */
     bool refused = false;
+
+    /*
+     * The index file before the page, and a refused write is retried before
+     * anything else runs.
+     *
+     * MEDIA_LIST reads INDEX.TXT, and a host asks for it on EVT_CAPTURE. The
+     * note arrives from the capture's done callback, which runs with the
+     * capture still holding the card, so the first write is always refused.
+     * The retry used to come after decode_page() and the verify count: six
+     * tiles by path and a readdir of 1013 folders, 3.6 s on KD4-D121BC
+     * (2026-12-11), with the list one shot behind for 4.0-5.2 s after the
+     * event. The capture lets go about 450 ms after its callbacks, so five
+     * or six 80 ms waits are all the write needs, and the list then holds
+     * the shot 1.1-1.4 s after the event. Only the first
+     * INDEX_FAST_TRIES refusals wait here: a second shot fired straight after
+     * holds the card for seconds, and the rest of the budget has to be spread
+     * over whole turns as before or it is spent in 640 ms and the file is
+     * left stale.
+     */
+    if (s_index_dirty) {
+      if (index_write()) {
+        s_index_dirty = false;
+        s_index_tries = 0;
+      } else if (++s_index_tries >= INDEX_WRITE_TRIES) {
+        /* Said out loud, because the next gallery open pays a full rebuild for
+         * it and that is otherwise an unexplained slow open. Not an error: the
+         * list in memory is right, only the file is behind. */
+        klog("SD", "order index not written in %d attempts; the next open rebuilds", INDEX_WRITE_TRIES);
+        ESP_LOGW(TAG, "could not write the order index in %d attempts; the next open rebuilds",
+                 INDEX_WRITE_TRIES);
+        s_index_dirty = false;
+        s_index_tries = 0;
+      } else if (s_index_tries <= INDEX_FAST_TRIES) {
+        /* The page decode this turn latched is still owed. */
+        if (decode) s_dirty = true;
+        vTaskDelay(pdMS_TO_TICKS(80));
+        continue;
+      } else {
+        refused = true;
+      }
+    }
+
+    if (decode) decode_page();
 
     if (s_verify) {
       const int seen = count_pass();
@@ -1500,24 +1547,6 @@ static void gallery_task(void *arg) {
           s_rescan = true;
           s_dirty = true;
         }
-      }
-    }
-
-    if (s_index_dirty) {
-      if (index_write()) {
-        s_index_dirty = false;
-        s_index_tries = 0;
-      } else if (++s_index_tries >= INDEX_WRITE_TRIES) {
-        /* Said out loud, because the next gallery open pays a full rebuild for
-         * it and that is otherwise an unexplained slow open. Not an error: the
-         * list in memory is right, only the file is behind. */
-        klog("SD", "order index not written in %d attempts; the next open rebuilds", INDEX_WRITE_TRIES);
-        ESP_LOGW(TAG, "could not write the order index in %d attempts; the next open rebuilds",
-                 INDEX_WRITE_TRIES);
-        s_index_dirty = false;
-        s_index_tries = 0;
-      } else {
-        refused = true;
       }
     }
 
