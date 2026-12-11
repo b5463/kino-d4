@@ -355,8 +355,25 @@ if (typeof window !== 'undefined') {
   (window as unknown as { kinoStudioRelease?: () => Promise<void> }).kinoStudioRelease = () => disconnect();
 }
 
+/**
+ * Let go of a camera that is mid-update. Left alone it holds the shutter
+ * until its own deadlines pass: 60 s for the session, 600 s for maintenance
+ * (measured on KD4-D121BC, 2026-12-11: Studio closed during CAM3, first
+ * photograph 607 s later). Bounded, because the window is closing.
+ */
+async function releaseUpdate(): Promise<void> {
+  const device = session.device;
+  const phase = useConnectionStore.getState().phase;
+  if (!device || (phase !== 'updating' && phase !== 'maintenance')) return;
+  // Both on the wire at once, in this order: waiting for the abort's reply
+  // first used the whole 1.5 s and the exit was never sent.
+  const release = Promise.allSettled([device.fwAbort(), device.exitMaintenance()]);
+  await Promise.race([release, sleep(1500)]);
+}
+
 export async function disconnect(): Promise<void> {
   session.expectRebootUntil = 0;
+  await releaseUpdate();
   await teardown(true);
   setConnection({ phase: 'disconnected', transportKind: null, error: null, fault: null });
 }

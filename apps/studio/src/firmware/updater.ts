@@ -124,6 +124,9 @@ async function runSequence(pkg: FwPackage, queue: TargetId[]): Promise<void> {
   try {
     await dev.enterMaintenance();
   } catch (err) {
+    // A reply that came late still entered: the camera then held its shutter
+    // for 600 s with nobody updating it. Ask it to leave, whatever it answers.
+    void dev.exitMaintenance().catch(() => {});
     setUpdateState({ running: false, fatalError: `Could not enter maintenance mode: ${msg(err)}` });
     setConnection({ phase: 'connected' });
     return;
