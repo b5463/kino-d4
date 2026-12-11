@@ -64,13 +64,6 @@ void power_wake(void);
 void power_sleep_now(void);
 
 /**
- * Sleep now and cut the lens bank, whatever body.sleepS and
- * body.camIdleTimeoutS say (#282: the shutter held 2 s). The next activity
- * ends it.
- */
-void power_sleep_force(void);
-
-/**
  * True while the gesture that woke the screen is still on the glass.
  *
  * The UI uses this to swallow that whole press, so a camera pulled out of a

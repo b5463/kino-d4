@@ -1031,8 +1031,10 @@ esp_err_t viewfinder_init(void) {
      * are gone - which is what a shortRead with crcErrors 0 is. Same fault,
      * same fix and same core as ui_task's compositor (ui.c).
      */
-    if (xTaskCreatePinnedToCore(camera_task, name, TASK_STACK_VF_CAM, (void *)(intptr_t)i, 3, &vh, tskNO_AFFINITY) !=
-        pdPASS) {
+    /* PSRAM stack (#257): the pump reads its link and never writes flash.
+     * Four of these were 32 KB of internal RAM. */
+    if (xTaskCreatePinnedToCoreWithCaps(camera_task, name, TASK_STACK_VF_CAM, (void *)(intptr_t)i, 3, &vh,
+                                        tskNO_AFFINITY, MALLOC_CAP_SPIRAM) != pdPASS) {
       /* Said, not swallowed: a pane whose task never started would otherwise
        * report NO LINK for a camera that is wired and answering, and the real
        * fault - no internal RAM for a stack - would be invisible. main.c logs

@@ -43,7 +43,4 @@ bool buttons_fitted(void);
 
 void buttons_on_press(button_handler_t handler);
 
-/** True while the shutter is physically held. */
-bool button_held(button_id_t id);
-
 #endif

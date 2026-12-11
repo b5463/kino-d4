@@ -43,7 +43,6 @@ bool ui_key_post(bool shutter, bool long_press) {
   if (long_press) {
     const btn_event_t hold = {.id = down.id, .long_press = true};
     (void)xQueueSend(s_btn_q, &hold, 0);
-    if (shutter) s_off_host = true;
   }
   klog("P4", "host key %s%s", shutter ? "SHUTTER" : "FN", long_press ? " held" : "");
   return true;
@@ -237,7 +236,6 @@ static uint32_t ui_pass(void) {
     /* Physical keys first: they were recorded on the buttons task and this
      * is the task that owns the canvas and the compositor. */
     drain_buttons();
-    shutter_off_check();
 
     /*
      * The conditions, on a slow schedule of their own.
