@@ -41,6 +41,7 @@ not reach them:
   apps/studio/src/assets/**
   apps/roll-web/src/assets/**
   apps/studio/public/icon-*.png
+  apps/studio-desktop/assets/icon-*.png
   apps/roll-web/public/icon-*.png
 
 The marks the camera draws are generated coverage tables of the same
