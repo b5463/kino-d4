@@ -631,6 +631,7 @@ esp_err_t camlink_init(void) {
     ch->info.chip_revision = -1;
     ch->info.heap_kb = -1;
     ch->info.psram_kb = -1;
+    ch->info.stack_free_b = -1;
     ch->info.temp_c = CAMLINK_TEMP_UNKNOWN;
     if (ch->tx == NULL) {
       ch->tx = heap_caps_malloc(LINK_TX_BUF, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
@@ -774,6 +775,8 @@ esp_err_t camlink_hello_ch_timeout(int cam, uint32_t timeout_ms) {
   ch->info.heap_kb = cJSON_IsNumber(heap) ? (int32_t)heap->valuedouble : -1;
   const cJSON *psram = cJSON_GetObjectItem(json, "psramKB");
   ch->info.psram_kb = cJSON_IsNumber(psram) ? (int32_t)psram->valuedouble : -1;
+  const cJSON *stack = cJSON_GetObjectItem(json, "stackFreeB");
+  ch->info.stack_free_b = cJSON_IsNumber(stack) ? (int32_t)stack->valuedouble : -1;
   cJSON_Delete(json);
   const bool sensor_seen = ch->info.sensor_detected;
   char sensor_name[sizeof ch->info.sensor];
@@ -827,6 +830,8 @@ esp_err_t camlink_ping_ch(int cam, uint32_t *rtt_ms) {
       if (cJSON_IsNumber(heap)) ch->info.heap_kb = (int32_t)heap->valuedouble;
       const cJSON *psram = cJSON_GetObjectItem(json, "psramKB");
       if (cJSON_IsNumber(psram)) ch->info.psram_kb = (int32_t)psram->valuedouble;
+      const cJSON *stack = cJSON_GetObjectItem(json, "stackFreeB");
+      if (cJSON_IsNumber(stack)) ch->info.stack_free_b = (int32_t)stack->valuedouble;
       const cJSON *temp = cJSON_GetObjectItem(json, "tempC");
       ch->info.temp_c = cJSON_IsNumber(temp) ? (int32_t)temp->valuedouble : CAMLINK_TEMP_UNKNOWN;
       xSemaphoreGive(ch->lock);

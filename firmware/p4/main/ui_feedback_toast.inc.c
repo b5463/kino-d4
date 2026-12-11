@@ -120,6 +120,9 @@ static void calib_task(void *arg) {
     storage_release(STORAGE_USER_UI);
     res = n > 0 ? n : -1;
   }
+#ifdef ESP_PLATFORM
+  taskmon_task_done_sized("calib", 8192); /* before the result: the UI task deletes this task on it */
+#endif
   s_calib_result = res;
   /*
    * Parked, and deleted from the UI task by calib_poll().

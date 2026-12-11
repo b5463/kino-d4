@@ -506,6 +506,9 @@ static void finder_task(void *arg) {
   }
   m->at_us = esp_timer_get_time();
   m->took_ms = (uint32_t)((m->at_us - t0) / 1000);
+#ifdef ESP_PLATFORM
+  taskmon_task_done_sized("finder", 12288); /* before the result: the UI task deletes this task on it */
+#endif
   s_fm_done = true;
 #ifdef ESP_PLATFORM
   vTaskSuspend(NULL); /* parked; the UI task deletes it and clears busy */

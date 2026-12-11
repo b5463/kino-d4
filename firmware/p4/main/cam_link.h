@@ -22,6 +22,7 @@ typedef struct {
   int chip_revision;   /* -1 unknown */
   int32_t heap_kb;     /* -1 unknown */
   int32_t psram_kb;    /* -1 unknown */
+  int32_t stack_free_b; /* least free stack of the node's server task since its boot; -1 unknown */
   int32_t temp_c;      /* node die temperature; CAMLINK_TEMP_UNKNOWN when unread */
   char state[24];      /* node-reported state string, "" when never seen */
   uint32_t latency_ms; /* last successful request RTT */

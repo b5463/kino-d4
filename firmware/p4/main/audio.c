@@ -1010,6 +1010,7 @@ static void rec_task(void *arg) {
     got += chunk;
   }
   c->got = got;
+  taskmon_task_done_sized("audcal_rec", 4096);
   xTaskNotifyGive(c->parent);
   vTaskDelete(NULL);
 }

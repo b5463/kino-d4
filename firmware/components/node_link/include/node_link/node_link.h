@@ -121,14 +121,16 @@
 
 typedef enum {
   // -> {} <- {product,protocol,firmware,slot,sessionId,resetReason,chipRevision,
-  //           heapKB,psramKB,baud,<sync>,sensor,sensorPid,sensorDetected,
+  //           heapKB,psramKB,stackFreeB,baud,<sync>,sensor,sensorPid,sensorDetected,
   //           autofocus,maxResolution}
   //   slot: the OTA partition running. baud: the rate this reply left at.
+  //   stackFreeB (0.4.86), here and in STATUS: least free stack of the node's
+  //   server task since its boot, in bytes.
   //   sessionId: "boot-<count>-<4 hex>", new on every boot; compare, do not parse.
   //   <sync>, here and in STATUS: syncSeq,syncRawEdges,syncRejected,
   //           syncEdgeUs|null,syncDeadtimeUs,syncInput (#165).
   NL_CMD_HELLO = 0x01,
-  // -> {} <- {state,frameId,frameSize?,frameSeq?,frameCrc?,frameFresh?,heapKB,psramKB,tempC,crcFailures,resyncs,
+  // -> {} <- {state,frameId,frameSize?,frameSeq?,frameCrc?,frameFresh?,heapKB,psramKB,stackFreeB,tempC,crcFailures,resyncs,
   //   frameSeq/frameCrc/frameFresh (0.4.79): the seq of the CAPTURE that made the held
   //   frame, its CRC-32 and freshness, so a lost CAPTURE reply can be recovered.
   //           txWriteErrors,rxBadFraming,<sync>,sensor?,loop?}
