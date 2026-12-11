@@ -14,7 +14,7 @@ import { useUpdateStore } from '../state/updateStore';
 import { useReducedMotion } from '../hooks/useReducedMotion';
 import { localImportSupported, pickLocalCaptures } from '../device/localImport';
 import type { LocalCapture } from '../device/localImport';
-import { BottomNav } from './BottomNav';
+import { BottomNav, pageWord } from './BottomNav';
 import type { CustomerPage } from './BottomNav';
 import { StatusLine } from './StatusLine';
 import { NoKino } from './NoKino';
@@ -161,11 +161,20 @@ export function CustomerApp() {
     updateVersion: available?.release ?? null,
   });
   const locked = phase === 'updating' || phase === 'reconnecting';
+  const word = pageWord(page);
 
   return (
     <div className={`customer${inverted ? ' is-inverted' : ''}`}>
       <div className="c-page">
-        <StatusLine sentence={statusSentence(phase, busyLabel, unanswered)} rows={rows} onAction={onAttention} />
+        <header className="c-head">
+          <h1 className="c-head-word">
+            <span className="c-head-n" aria-hidden="true">
+              {word.index}
+            </span>
+            {word.label}
+          </h1>
+          <StatusLine sentence={statusSentence(phase, busyLabel, unanswered)} rows={rows} onAction={onAttention} />
+        </header>
         <main className="c-main">
           {page === 'shoot' ? (
             <ShootPage onOpenPhotos={() => setPage('photos')} />

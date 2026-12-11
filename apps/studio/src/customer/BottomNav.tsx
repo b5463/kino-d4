@@ -7,6 +7,12 @@ const NAV: { id: CustomerPage; label: string }[] = [
   { id: 'kino', label: 'KINO' },
 ];
 
+/** The page's word and its menu index, for the head band: SHOOT, 01. */
+export function pageWord(page: CustomerPage): { label: string; index: string } {
+  const i = NAV.findIndex((n) => n.id === page);
+  return { label: NAV[i]!.label, index: String(i + 1).padStart(2, '0') };
+}
+
 /**
  * The four rows of the camera's menu, laid along the foot of the page: framed
  * cells with their index (CSS counters), the page in view selected in acid.
