@@ -25,5 +25,7 @@ interface SerialPort extends EventTarget {
   getInfo(): SerialPortInfo;
   open(options: SerialOptions): Promise<void>;
   close(): Promise<void>;
+  /** Absent on a fake port and on browsers older than the control-signal API. */
+  setSignals?(signals: { dataTerminalReady?: boolean; requestToSend?: boolean; break?: boolean }): Promise<void>;
   forget(): Promise<void>;
 }

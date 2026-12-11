@@ -901,3 +901,94 @@ body:has(> #root > .customer.is-inverted) {
     font-size: 28px;
   }
 }
+
+/* ---- the edit under a wigglegram, and aligning by hand ---- */
+
+/* Rows on hard rules: a caps label, joined cells, one grey line. */
+.c-edit {
+  margin-top: 24px;
+  border-top: var(--c-rule);
+}
+
+.c-edit-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+  padding: 10px 0;
+  border-bottom: var(--c-rule);
+}
+
+.c-edit-label {
+  flex: 0 0 120px;
+  font-family: var(--caps);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.c-edit-note {
+  font-size: 14px;
+  color: var(--c-quiet);
+  white-space: pre-wrap;
+}
+
+.c-align {
+  position: fixed;
+  inset: 0;
+  z-index: 6;
+  overflow-y: auto;
+  padding: var(--bar-h, 0px) var(--gutter) 40px;
+  background: var(--c-page);
+}
+
+.c-align-stage {
+  margin-top: 24px;
+  background: var(--k-scrim);
+}
+
+.c-align-stage canvas {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: calc(100vh - 420px);
+  min-height: 240px;
+  margin: 0 auto;
+}
+
+.c-align-stage .c-photo-loading {
+  padding: 120px var(--gutter);
+  color: var(--k-ink);
+}
+
+/* Wide window: the edit sits beside the frame, not a screen below it. */
+@media (min-width: 1200px) {
+  .c-photo-stage:has(> .c-edit) {
+    display: grid;
+    grid-template-columns: minmax(0, auto) minmax(380px, 1fr);
+    column-gap: 40px;
+    align-items: start;
+  }
+
+  .c-photo-stage:has(> .c-edit) > .c-photo-frame {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .c-photo-stage:has(> .c-edit) > .c-photo-hint {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  .c-photo-stage:has(> .c-edit) > .c-edit {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    margin-top: 0;
+  }
+
+  .c-photo-stage:has(> .c-edit) .c-edit-label {
+    flex-basis: 88px;
+  }
+}

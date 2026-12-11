@@ -486,7 +486,7 @@ sources rather than trusting these numbers — they have been stale twice.
 
 | Family | Commands | Roadmap |
 |---|---|---|
-| Camera control beyond capture | `CAMERA_ARM` `0x31`, `CAMERA_PREVIEW` `0x34`, `CAMERA_CALIBRATE` `0x35`, `CAMERA_PHASE` `0x36`, `CAMERA_FOCUS` `0x37` | Yes |
+| Camera control beyond capture | `CAMERA_ARM` `0x31`, `CAMERA_CALIBRATE` `0x35`, `CAMERA_PHASE` `0x36`, `CAMERA_FOCUS` `0x37` | Yes |
 | Firmware update | `FW_ROLLBACK` `0x66` only. `FW_BEGIN`..`FW_STATUS` are implemented since 0.4.58 — see [D15](#d15--targetid-gained-c6-and-fw_query-is-implemented-without-the-rest-of-fw_) | Yes |
 | Bench | `LINK_BENCH` `0x44` | Yes |
 | Link | `SET_LINK_BAUD` `0x45` | Yes |
@@ -532,12 +532,13 @@ fitted on that unit.
 | Case | Opcode | Why it cannot pass |
 |---|---|---|
 | `CAMERA_CALIBRATE (get)` | `0x35` | Not dispatched. Per-camera alignment calibration is not built; the D4 V1 body has no stored calibration to read back. |
-| `CAMERA_PREVIEW frame` | `0x34` | Not dispatched, and **nothing replaces it**. There is no KDP way to get a preview frame off this body. |
 | `FW_BEGIN gate (outside maintenance)` | `0x61` | Dispatched since 0.4.58 and still accepted outside maintenance in 0.4.62 (see D15): the case reports `ERROR`, aborts the session it opened, and passes against the mock, which answers `MAINT_REQUIRED`. Passes on the body once the gate lands. It opens a real `cam1` session first, so the node erases the first 4 KB sector of its inactive OTA slot before the abort. |
 
 `MAINTENANCE enter/exit` (`0x50`) left this table at 0.4.62: both commands are dispatched (D15).
 
-**There is no live-viewfinder KDP command.** This entry named
+`CAMERA_PREVIEW frame` (`0x34`) left it at 0.4.83. Request `{ "cam": "cam1".."cam4" }`, `cam2` when absent. The reply is one binary frame: a 320x240 JPEG at the finder's quality, at most 12288 B, straight off the node. NACKs: `INVALID_ARGUMENT` (bad `cam`), `BUSY` (a capture, a bench run or an update has the lenses; ask again), `CAM_OFFLINE` (the lens did not answer in 900 ms, or the lens bank was dark and this request woke it), `HARDWARE_ERROR` (the frame came short or three frames ran over the size). It counts as activity: it keeps the panel and the lens bank awake. It does not take the capture lock, so a shutter press during a host's live view is never refused; the capture waits out the frame in flight. Measured on KD4-D121BC, 2026-12-11: 19 to 205 ms a frame.
+
+**There is no streaming viewfinder KDP command.** This entry named
 `CAMERA_VIEWFINDER` as "the live viewfinder path"; no such identifier exists in
 `packages/kdp/src/protocol/commands.ts`, in
 `firmware/components/kdp_core/include/kdp/protocol.h`, or in the dispatcher. The
@@ -547,10 +548,12 @@ panel. What reaches KDP is a read-only `camera.viewfinder` block in
 `GET_CAMERA_INFO` (`{ frames, fpsX10, drops }`, firmware 0.4.18+) plus
 `viewfinderFpsX10` — statistics, not pixels. `shoot.viewfinder` in the config
 store chooses which camera feeds it. A host cannot start, stop or read the
-finder, and `CAMERA_PREVIEW` — the one command that would hand over a frame —
-is not dispatched. Do not build a Studio preview against this body.
+finder. Since 0.4.83 a host pulls its own frames, one per `CAMERA_PREVIEW`
+request (above); the finder's pumps stand aside for that frame. A body before
+0.4.83 answers `UNSUPPORTED_COMMAND` and Studio says the camera needs an
+update.
 
-All four are dispatcher-default NACKs, which is the documented degradation
+The remaining three are dispatcher-default NACKs, which is the documented degradation
 path, so the run is what a correct 0.4.17 body looks like. A fifth status —
 `error`, not `unsupported` — is a regression signal and not expected here: an
 `UNSUPPORTED` case whose opcode is on the table above is an expected gap, and

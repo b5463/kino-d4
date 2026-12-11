@@ -325,7 +325,7 @@ export function CalibrationPage() {
         <Unsupported
           feature="Calibration"
           firmware={firmwareLabel}
-          note="The camera reports no calibration store. Bench diagnostics on the Developer page work today; calibration arrives with a later firmware milestone."
+          note="This body keeps no lens calibration. Each wigglegram is measured on its own frames. To line one up by hand: open the photo, …, Align lenses by hand."
         />
       ) : null}
 

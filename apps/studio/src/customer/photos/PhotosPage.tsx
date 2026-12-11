@@ -110,7 +110,13 @@ function CardPhotos() {
         </p>
       ) : null}
       {index.error ? <p className="c-photos-empty">{cardReadLine(index.error)}</p> : null}
-      {index.photos && visible.length === 0 ? (
+      {index.photos === null && !index.error ? <p className="c-photos-new c-grey">Reading the card…</p> : null}
+      {index.reading ? (
+        <p className="c-photos-new c-grey" role="status">
+          Reading the card: {index.reading.have} of {index.reading.total}.
+        </p>
+      ) : null}
+      {index.photos && visible.length === 0 && !index.reading ? (
         <p className="c-photos-empty">{filter === 'favorites' ? 'No favourites yet.' : 'No photos on the card yet. Press the shutter to take one.'}</p>
       ) : null}
       {slice.map((group) => (

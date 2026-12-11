@@ -199,10 +199,20 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 0 8px 0 14px;
+  /* In the desktop app the window buttons are drawn over the top right
+     corner: the bar stops short of them (0 in a browser) and drags the
+     window; its controls stay clickable. */
+  padding: 0 calc(8px + 100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw)) 0 14px;
   background: var(--panel);
   border-bottom: 1px solid var(--border-mid);
   user-select: none;
+  -webkit-app-region: drag;
+}
+
+.topbar button,
+.topbar a,
+.topbar [role='menu'] {
+  -webkit-app-region: no-drag;
 }
 
 .topbar-title {

@@ -52,11 +52,11 @@ async function uploadSound(client: KinoProtocolClient, id: string, data: Uint8Ar
 }
 
 describe('profiles: 0.4.9..0.4.56 answer what the dispatcher answers', () => {
-  it('SETTINGS_0_4_9_COMMANDS adds SYNC_BENCH, STORAGE_BENCH and MEDIA_PIVOT (0.4.73) to the 0.4.8 surface, and only those', () => {
+  it('SETTINGS_0_4_9_COMMANDS adds SYNC_BENCH, STORAGE_BENCH, MEDIA_PIVOT (0.4.73) and CAMERA_PREVIEW (0.4.83) to the 0.4.8 surface, and only those', () => {
     const looks = FIRMWARE_PROFILES['d4-looks-0-4-8'].implementedCommands!;
     const settings = FIRMWARE_PROFILES['d4-settings-0-4-9'].implementedCommands!;
     expect(settings).toBe(SETTINGS_0_4_9_COMMANDS);
-    expect(settings.filter((c) => !looks.includes(c))).toEqual([Cmd.SYNC_BENCH, Cmd.STORAGE_BENCH, Cmd.MEDIA_PIVOT]);
+    expect(settings.filter((c) => !looks.includes(c))).toEqual([Cmd.SYNC_BENCH, Cmd.STORAGE_BENCH, Cmd.MEDIA_PIVOT, Cmd.CAMERA_PREVIEW]);
     expect(looks).not.toContain(Cmd.SYNC_BENCH);
     expect(looks).not.toContain(Cmd.STORAGE_BENCH);
     expect(profileForVersion('0.4.56')).toBe('d4-settings-0-4-9');

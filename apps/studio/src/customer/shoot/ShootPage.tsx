@@ -6,12 +6,14 @@ import { useReadOnly } from '../useReadOnly';
 import { WiggleShoot } from './WiggleShoot';
 import { QuadShoot } from './QuadShoot';
 import { TakePhoto } from './TakePhoto';
+import { LiveView } from './LiveView';
+import { Filmstrip } from './Filmstrip';
 import { shootLayout, stageVars } from './shootLayout';
 import type { ShootLayout } from './shootLayout';
 
 /**
- * Shoot: the mode words, then the front of KINO with the latest result
- * beside it. The two words are the control; clicking the grey one switches
+ * Shoot: the mode words, the live view with the last shots beside it, the
+ * shutter plate, then the front of KINO with the latest result beside it. The two words are the control; clicking the grey one switches
  * the camera. Everything below belongs to that mode.
  */
 export function ShootPage({ onOpenPhotos }: { onOpenPhotos: () => void }) {
@@ -78,6 +80,11 @@ export function ShootPage({ onOpenPhotos }: { onOpenPhotos: () => void }) {
         ))}
         {note ? <span className="c-mark">{note}</span> : null}
       </h1>
+      <div className="c-bench">
+        <LiveView defaultCam={config.shoot.viewfinder} />
+        <Filmstrip onOpenPhotos={onOpenPhotos} />
+      </div>
+      <TakePhoto readOnly={readOnly} />
       <div className={`c-stage${layout.stacked ? ' is-stacked' : ''}`} style={stageVars(layout) as React.CSSProperties}>
         {mode === 'wiggle' ? (
           <WiggleShoot layout={layout} readOnly={readOnly} onOpenPhotos={onOpenPhotos} />
@@ -85,7 +92,6 @@ export function ShootPage({ onOpenPhotos }: { onOpenPhotos: () => void }) {
           <QuadShoot layout={layout} readOnly={readOnly} onOpenPhotos={onOpenPhotos} />
         )}
       </div>
-      <TakePhoto readOnly={readOnly} />
     </section>
   );
 }

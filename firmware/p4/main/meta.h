@@ -86,6 +86,20 @@ void meta_build_capture(const capture_report_t *r, const char *device_id, void *
 void meta_capture_summary(const void *meta, void *out);
 
 /**
+ * The stored JPEG bytes of a capture, summed from `frames[].bytes`.
+ *
+ * MEDIA_LIST used to stat C1..C4.JPG for this: four path lookups per capture,
+ * each a linear scan of the CAPTURES directory. With 990 captures on the card
+ * a 20-item page took 8.6 s and the KDP task answered nothing else meanwhile.
+ * The document is already parsed, and it has carried the sizes since the
+ * first four-camera build.
+ *
+ * -1 when the document has no frame with a `bytes` number (NULL, a bench
+ * capture, a corrupt file): the caller then asks the card.
+ */
+long meta_frames_bytes(const void *meta);
+
+/**
  * Recursively merge `patch` into `dst`.
  *
  * Objects recurse; everything else replaces. An array is replaced whole rather

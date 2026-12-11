@@ -112,3 +112,22 @@ describe('singleFlight', () => {
     expect(started).toEqual([1, 2]);
   });
 });
+
+describe('a long card is shown as it is read', () => {
+  it('hands over the rows so far after every page', async () => {
+    const dev = card(40);
+    const seen: [number, number | null][] = [];
+    await readCardIndex(dev, { limit: 16, cap: 5000, onPage: (items, total) => seen.push([items.length, total]) });
+    expect(seen).toEqual([
+      [16, 40],
+      [32, 40],
+      [40, 40],
+    ]);
+  });
+  it('stops on the page that reaches a row the reader already has', async () => {
+    const dev = card(100);
+    const { items } = await readCardIndex(dev, { limit: 16, cap: 5000, until: (page) => page.some((p) => p.id === 'WG000020') });
+    expect(dev.requests).toHaveLength(2);
+    expect(items).toHaveLength(32);
+  });
+});

@@ -43,7 +43,8 @@ export async function alignedSources(
   return buildAlignedFrames(imgs, offsets) ?? imgs;
 }
 
-export function buildGifBytes(sources: FrameSource[], fps: number): Uint8Array {
+/** `sequence` is the order one loop plays, as indices into `sources`; out and back over all of them when absent. */
+export function buildGifBytes(sources: FrameSource[], fps: number, sequence?: number[]): Uint8Array {
   if (sources.length === 0) throw new Error('This capture has no frames to export.');
   const first = sources[0];
   const srcW = first instanceof HTMLImageElement ? first.naturalWidth : first.width;
@@ -55,17 +56,17 @@ export function buildGifBytes(sources: FrameSource[], fps: number): Uint8Array {
   canvas.height = h;
   const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
   const delayMs = 1000 / fps;
-  const gifFrames: GifFrame[] = bounceSequence(sources.length).map((idx) => {
+  const gifFrames: GifFrame[] = (sequence ?? bounceSequence(sources.length)).map((idx) => {
     ctx.drawImage(sources[idx], 0, 0, w, h);
     return { rgba: ctx.getImageData(0, 0, w, h).data, delayMs };
   });
   return encodeGif(w, h, gifFrames);
 }
 
-export async function buildMp4Bytes(sources: FrameSource[], fps: number): Promise<Uint8Array> {
+export async function buildMp4Bytes(sources: FrameSource[], fps: number, sequence?: number[]): Promise<Uint8Array> {
   // The encoder and mp4-muxer load on the first MP4 save, not at startup.
   const { encodeWiggleMp4 } = await import('../../utils/mp4');
-  return encodeWiggleMp4(sources, fps);
+  return encodeWiggleMp4(sources, fps, 4, sequence);
 }
 
 export function buildZipBytes(frames: CaptureFrame[], info: CaptureInfo): Uint8Array {

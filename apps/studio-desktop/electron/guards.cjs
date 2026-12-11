@@ -141,6 +141,25 @@ function isRemembered(remembered, device) {
   return remembered.some((r) => JSON.stringify(r) === key);
 }
 
+/** True for an Espressif port, in either shape Electron names one. */
+function isEspressif(device) {
+  const instance = device.deviceInstanceId || device.device_instance_id;
+  if (instance) return /VID_303A/i.test(String(instance));
+  return usbId(device.vendorId ?? device.vendor_id) === ESPRESSIF_VID;
+}
+
+/**
+ * May the page open or list this port without the person choosing it?
+ * A port chosen before: yes. On a machine where nothing was ever chosen,
+ * any Espressif port: yes, so a KINO that is plugged in is recognised with no
+ * click (Studio itself opens one only when it is the only one). Once a port
+ * has been chosen, only that one, so a lens is never opened by a reconnect.
+ */
+function mayOpenUnasked(remembered, device) {
+  if (isRemembered(remembered, device)) return true;
+  return remembered.length === 0 && isEspressif(device);
+}
+
 /** Browser permissions the app grants its own page; every other one is refused. */
 const ALLOWED_PERMISSIONS = new Set(['serial', 'clipboard-sanitized-write', 'fileSystem']);
 
@@ -173,6 +192,8 @@ module.exports = {
   choosePort,
   portKey,
   isRemembered,
+  isEspressif,
+  mayOpenUnasked,
   allowPermission,
   isExternalLink,
 };

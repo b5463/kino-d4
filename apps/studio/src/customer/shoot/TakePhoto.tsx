@@ -3,6 +3,7 @@ import { getDevice } from '../../app/session';
 import { SHUTTER_OWNER, takePhoto } from '../../pages/Shoot/shutter';
 import type { ShotOutcome } from '../../pages/Shoot/shutter';
 import { partialShotLine } from '../copy';
+import { holdLive } from './liveGate';
 
 /** The customer's sentence for a shot. The inspector line the developer shell shows never appears here. */
 export function takePhotoNote(shot: ShotOutcome, partialBefore: boolean): string {
@@ -27,7 +28,8 @@ export function TakePhoto({ readOnly }: { readOnly: boolean }) {
     setBusy(true);
     setNote(null);
     try {
-      const shot = await takePhoto(dev, SHUTTER_OWNER, 'Taking a photo');
+      // The live view lets go of the link for the shot.
+      const shot = await holdLive(() => takePhoto(dev, SHUTTER_OWNER, 'Taking a photo'));
       setNote(takePhotoNote(shot, lastPartial.current));
       if (shot.ok) lastPartial.current = shot.partialFrames !== undefined;
     } finally {

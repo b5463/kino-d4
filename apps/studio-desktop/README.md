@@ -1,6 +1,6 @@
 # KINO Studio desktop
 
-Studio in its own window, `KINO Studio.exe`. It is Studio's own build (`apps/studio`), not a copy. Plug KINO in and press Connect KINO. No Chrome or Edge needed.
+Studio in its own window, `KINO Studio.exe`. It is Studio's own build (`apps/studio`), not a copy. Plug KINO in: Studio opens its port on its own, at start and when the cable goes in. With several Espressif ports and none chosen before, press Connect KINO once. No Chrome or Edge needed.
 
 ## Commands
 

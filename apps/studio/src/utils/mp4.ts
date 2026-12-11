@@ -22,6 +22,7 @@ export async function encodeWiggleMp4(
   images: FrameSource[],
   fps: number,
   durationS = 4,
+  sequence?: number[],
 ): Promise<Uint8Array> {
   if (images.length === 0) throw new Error('This capture has no frames to export.');
   const src = sourceSize(images[0]);
@@ -54,7 +55,7 @@ export async function encodeWiggleMp4(
     framerate: fps,
   });
 
-  const bounce = bounceSequence(images.length);
+  const bounce = sequence && sequence.length > 0 ? sequence : bounceSequence(images.length);
   const totalFrames = Math.max(bounce.length, Math.round(durationS * fps));
   const frameUs = Math.round(1_000_000 / fps);
 

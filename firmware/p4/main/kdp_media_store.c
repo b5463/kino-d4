@@ -260,11 +260,16 @@ cJSON *kdp_media_summary(const char *id) {
    * firmware/p4/host_tests now pin it. */
   meta_capture_summary(meta, item);
 
-  long total = 0;
-  static const char *FILES[4] = {"C1.JPG", "C2.JPG", "C3.JPG", "C4.JPG"};
-  for (int i = 0; i < 4; i++) {
-    const long sz = kdp_media_file_size(id, FILES[i]);
-    if (sz > 0) total += sz;
+  /* From the document when it has the sizes (meta.h: the stat calls were
+   * 8.6 s a page on a full card); from the card only when it does not. */
+  long total = meta_frames_bytes(meta);
+  if (total < 0) {
+    total = 0;
+    static const char *FILES[4] = {"C1.JPG", "C2.JPG", "C3.JPG", "C4.JPG"};
+    for (int i = 0; i < 4; i++) {
+      const long sz = kdp_media_file_size(id, FILES[i]);
+      if (sz > 0) total += sz;
+    }
   }
   cJSON_AddNumberToObject(item, "totalKB", (double)(total / 1024));
 
