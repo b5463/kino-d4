@@ -142,7 +142,7 @@ export function MatchLenses({ onClose }: { onClose: () => void }) {
       </h1>
       {body ? <p className="c-quiet" style={{ marginTop: 12 }}>{body}</p> : null}
       <div className="c-match-front">
-        <KinoFront pxPerMm={SCALE} cover="open" cells={cells} reduced={reduced} />
+        <KinoFront pxPerMm={SCALE} cover="open" cells={cells} reduced={reduced} bare />
       </div>
       <div className="c-flow-actions">
         {step === 'aim' ? (

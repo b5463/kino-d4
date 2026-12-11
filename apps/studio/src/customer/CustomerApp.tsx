@@ -129,7 +129,6 @@ export function CustomerApp() {
       <div className="customer">
         <NoKino
           recognised={recognised}
-          reduced={reduced}
           onOpenFolder={localImportSupported() ? () => void openFolder() : null}
           folderNote={folderNote}
         />

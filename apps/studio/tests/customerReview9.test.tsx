@@ -140,7 +140,7 @@ describe('opening photos from a card or folder', () => {
   });
 
   const noKino = (onOpenFolder: (() => void) | null, folderNote: string | null = null) =>
-    renderToStaticMarkup(createElement(NoKino, { recognised: null, reduced: true, onOpenFolder, folderNote }));
+    renderToStaticMarkup(createElement(NoKino, { recognised: null, onOpenFolder, folderNote }));
 
   it('offers the folder only where the browser can open one', () => {
     expect(noKino(() => undefined)).toContain('Open photos from a card or folder.');
