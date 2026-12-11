@@ -11,6 +11,7 @@
 #include "freertos/task.h"
 #include "klog.h"
 #include "storage.h"
+#include "taskmon.h"
 #include "viewfinder.h"
 
 // ---- soak test job ----
@@ -190,6 +191,7 @@ static void soak_task(void *arg) {
   viewfinder_release();
   capture_unlock();
   free(args);
+  taskmon_task_done_sized("soak", 8192);
   vTaskDelete(NULL);
 }
 

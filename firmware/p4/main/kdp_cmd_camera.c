@@ -80,6 +80,7 @@ static cJSON *build_camera_info(int index) {
       if (info.chip_revision >= 0) cJSON_AddNumberToObject(node, "chipRevision", info.chip_revision);
       if (info.heap_kb >= 0) cJSON_AddNumberToObject(node, "heapKB", info.heap_kb);
       if (info.psram_kb >= 0) cJSON_AddNumberToObject(node, "psramKB", info.psram_kb);
+      if (info.stack_free_b >= 0) cJSON_AddNumberToObject(node, "stackFreeB", info.stack_free_b);
       if (info.sensor_pid[0] != '\0') cJSON_AddStringToObject(node, "sensorPid", info.sensor_pid);
       cJSON_AddBoolToObject(node, "autofocus", info.autofocus);
       cJSON_AddNumberToObject(node, "baud", (double)camlink_baud_ch(index));

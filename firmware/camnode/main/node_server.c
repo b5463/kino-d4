@@ -245,6 +245,9 @@ static void handle_hello(uint32_t seq) {
   cJSON_AddNumberToObject(json, "chipRevision", chip.revision);
   cJSON_AddNumberToObject(json, "heapKB", node_heap_kb());
   cJSON_AddNumberToObject(json, "psramKB", node_psram_kb());
+  /* The least this task's stack has had free since boot, in bytes (#211). Every
+   * request is served on this task, so this is the node's deepest call. */
+  cJSON_AddNumberToObject(json, "stackFreeB", (double)uxTaskGetStackHighWaterMark(NULL));
   /* The rate this reply is leaving at, not the power-on default. */
   cJSON_AddNumberToObject(json, "baud", (double)node_baud());
   node_sync_add_json(json);
@@ -325,6 +328,9 @@ static void handle_status(uint32_t seq) {
   }
   cJSON_AddNumberToObject(json, "heapKB", node_heap_kb());
   cJSON_AddNumberToObject(json, "psramKB", node_psram_kb());
+  /* The least this task's stack has had free since boot, in bytes (#211). Every
+   * request is served on this task, so this is the node's deepest call. */
+  cJSON_AddNumberToObject(json, "stackFreeB", (double)uxTaskGetStackHighWaterMark(NULL));
   add_temp(json);
   cJSON_AddNumberToObject(json, "crcFailures", s_decoder.stats.crc_failures);
   cJSON_AddNumberToObject(json, "resyncs", s_decoder.stats.resyncs);

@@ -354,6 +354,7 @@ static void selftest_task(void *arg) {
 
   klog("P4", "self-test done — %d/%d pass", passed, SELFTEST_TOTAL);
   s_selftest_running = false;
+  taskmon_task_done_sized("selftest", 6144);
   vTaskDelete(NULL);
 }
 

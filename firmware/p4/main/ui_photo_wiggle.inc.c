@@ -14,6 +14,9 @@ static void match_task(void *arg) {
   s_match_n = n;
   s_match_decoded = decoded;
   s_match_pinned = pinned;
+#ifdef ESP_PLATFORM
+  taskmon_task_done_sized("match", 12288); /* before the result: the UI task deletes this task on it */
+#endif
   s_match_result = 1;
 #ifdef ESP_PLATFORM
   vTaskSuspend(NULL);

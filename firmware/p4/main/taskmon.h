@@ -55,11 +55,12 @@
  * The count said "thirteen" and the ceiling was 20, so the build had already
  * grown into it exactly: one more task and registrations start being dropped,
  * which shows up as tasks missing from GET_RUNTIME_STATS rather than as an
- * error anyone is looking at. 28 leaves room for the bench-only tasks that
- * come and go. A slot is a name, a handle and two small fields, so the
+ * error anyone is looking at. 36 leaves room for the tasks that come and go:
+ * 25 stay for the life of the boot and six report a final reading when they
+ * end (selftest, soak, audcal_rec, calib, finder, match). A slot is a name, a handle and two small fields, so the
  * headroom costs tens of bytes. Registration past this is dropped and
  * reported rather than overwriting a slot. */
-#define TASKMON_MAX 28
+#define TASKMON_MAX 36
 
 /*
  * The stack each long-lived task is created with, in bytes, next to the
@@ -129,6 +130,11 @@ void taskmon_register_sized(const char *name, TaskHandle_t handle, uint32_t stac
  * boot-time number as live telemetry.
  */
 void taskmon_task_done(const char *name);
+
+/** The same, with the stack the task was created with. For a task nobody
+ * registered: one that runs for a moment and whose handle is not worth
+ * tracking. Its row is its last run's final reading. */
+void taskmon_task_done_sized(const char *name, uint32_t stack_bytes);
 
 /** One row of the report. */
 typedef struct {

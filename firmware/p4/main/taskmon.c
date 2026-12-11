@@ -108,7 +108,9 @@ void taskmon_register_sized(const char *name, TaskHandle_t handle, uint32_t stac
   unlock();
 }
 
-void taskmon_task_done(const char *name) {
+void taskmon_task_done(const char *name) { taskmon_task_done_sized(name, 0); }
+
+void taskmon_task_done_sized(const char *name, uint32_t stack_bytes) {
   if (name == NULL) return;
   /* Read the watermark BEFORE taking the lock and before the handle is
    * cleared: the caller is the task itself, still running on the stack being
@@ -131,6 +133,7 @@ void taskmon_task_done(const char *name) {
     strlcpy(s_slots[i].name, name, sizeof s_slots[i].name);
     s_slots[i].name[sizeof s_slots[i].name - 1] = '\0';
     s_slots[i].final_free_bytes = final_free;
+    s_slots[i].stack_bytes = stack_bytes;
     s_slots[i].exited = true;
     s_slots[i].handle = NULL;
     s_count++;
@@ -138,6 +141,7 @@ void taskmon_task_done(const char *name) {
     return;
   }
   s_slots[i].final_free_bytes = final_free;
+  if (stack_bytes != 0) s_slots[i].stack_bytes = stack_bytes;
   s_slots[i].exited = true;
   s_slots[i].handle = NULL;
   unlock();
