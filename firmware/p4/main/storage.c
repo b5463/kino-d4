@@ -609,7 +609,9 @@ void storage_self_test(storage_selftest_result_t *out) {
      * would write and unlink the same file through the same buffer, and the
      * loser would report a healthy card as failed (#210).
      */
-    static uint8_t block[SELFTEST_CHUNK];
+    /* In PSRAM: it is touched only by tasks, never from an ISR or with the
+     * cache off, and internal RAM is the scarce pool (#210, #162). */
+    static EXT_RAM_BSS_ATTR uint8_t block[SELFTEST_CHUNK];
     uint32_t written_state = kdp_crc32_begin();
     FILE *f = fopen(path, "wb");
     if (f == NULL) { phase = STORAGE_ST_WRITE_FAILED; break; }

@@ -414,8 +414,10 @@ export class KinoDevice {
     return this.client.request<UiKeyResponse>(Cmd.UI_KEY, longPress === undefined ? { key } : { key, longPress });
   }
 
+  /** 10 s: the body waits up to 2 s for its capture lock, and one that has just
+   * started answered after the default 3 s (KD4-D121BC, 2026-12-11). */
   enterMaintenance() {
-    return this.client.request(Cmd.ENTER_MAINTENANCE);
+    return this.client.request(Cmd.ENTER_MAINTENANCE, undefined, 10000);
   }
 
   exitMaintenance() {
@@ -434,8 +436,10 @@ export class KinoDevice {
     return this.client.request<FwQueryResponse>(Cmd.FW_QUERY);
   }
 
+  /** 20 s: a body 15 s into its start began CAM1's session and answered after
+   * the 8 s this used to wait (KD4-D121BC, 2026-12-11). */
   fwBegin(req: FwBeginRequest) {
-    return this.client.request<FwBeginResponse>(Cmd.FW_BEGIN, req, 8000);
+    return this.client.request<FwBeginResponse>(Cmd.FW_BEGIN, req, 20000);
   }
 
   fwChunk(sessionId: number, offset: number, data: Uint8Array) {

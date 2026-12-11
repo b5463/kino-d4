@@ -7,6 +7,8 @@
 #include "cam_link.h"
 #include "capture.h"
 #include "config_store.h"
+#include "fw_update.h"
+#include "maint.h"
 #include "esp_heap_caps.h"
 #include "kdp/packet.h"
 #include "klog.h"
@@ -300,7 +302,13 @@ void kdp_handle_camera_capture(uint32_t seq, cJSON *req) {
   capture_report_t r;
   const esp_err_t err = capture_fire("host", &r);
   if (err == ESP_ERR_INVALID_STATE) {
-    kdp_send_nack(KDP_CMD_CAMERA_CAPTURE, seq, "BUSY", "A capture is already running");
+    /* capture_fire() refuses for an update too (capture.c). Say which: a host
+     * told "a capture is already running" for ten minutes after an abandoned
+     * update went looking for a capture (KD4-D121BC, 2026-12-11). The words are
+     * the glass's own (DEVICE_COPY.md). */
+    kdp_send_nack(KDP_CMD_CAMERA_CAPTURE, seq, "BUSY",
+                  fw_update_busy() || maint_active() ? "Updating. Keep the camera on."
+                                                     : "A capture is already running");
     return;
   }
   if (!r.ok) {

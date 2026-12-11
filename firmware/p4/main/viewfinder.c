@@ -21,7 +21,7 @@
 
 static const char *TAG = "viewfinder";
 
-/* 320x240 at quality 18. Quality is looser than a capture's 12 because these
+/* 320x240 at VF_QUALITY below. Quality is looser than a capture's because these
  * bytes are crossing a UART several times a second and will never be stored -
  * a viewfinder frame exists to be looked at once and thrown away. */
 #define VF_RESOLUTION "320x240"

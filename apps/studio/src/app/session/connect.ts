@@ -252,6 +252,35 @@ export function linkSilent(): void {
   void t.close().catch(() => {});
 }
 
+/**
+ * A restart that leaves the port open.
+ *
+ * The D1 body restarts by software with its USB port still enumerated: the
+ * port never closes, so the close handler that starts the reconnect loop never
+ * runs. Measured on KD4-D121BC, 2026-12-11: REBOOT answered, no close event,
+ * and the same open port answered HELLO 4.5 s later under a new boot id.
+ * Studio waited on the close; an update ended "KINO did not come back within
+ * 60s" on a camera that was up on the new image.
+ *
+ * So after a command that restarts KINO: give the port `graceMs` to close on
+ * its own (a board that does drop USB), then treat the still-open link as
+ * closed and reconnect on it.
+ */
+export function reconnectIfPortStaysOpen(graceMs = 2500): void {
+  const t = session.transport;
+  const gen = session.generation;
+  if (!t) return;
+  setTimeout(() => {
+    if (session.transport !== t || session.generation !== gen) return; // it closed, or the session ended
+    if (Date.now() >= session.expectRebootUntil) return;
+    const factory = session.lastFactory;
+    if (!factory) return;
+    handleTransportClose(gen, factory, 'KINO restarted');
+    session.generation++;
+    void t.close().catch(() => {});
+  }, graceMs);
+}
+
 function handleTransportClose(gen: number, factory: () => Transport, reason?: string) {
   if (gen !== session.generation) return; // stale transport from a previous session
   stopPolling();
@@ -326,8 +355,25 @@ if (typeof window !== 'undefined') {
   (window as unknown as { kinoStudioRelease?: () => Promise<void> }).kinoStudioRelease = () => disconnect();
 }
 
+/**
+ * Let go of a camera that is mid-update. Left alone it holds the shutter
+ * until its own deadlines pass: 60 s for the session, 600 s for maintenance
+ * (measured on KD4-D121BC, 2026-12-11: Studio closed during CAM3, first
+ * photograph 607 s later). Bounded, because the window is closing.
+ */
+async function releaseUpdate(): Promise<void> {
+  const device = session.device;
+  const phase = useConnectionStore.getState().phase;
+  if (!device || (phase !== 'updating' && phase !== 'maintenance')) return;
+  // Both on the wire at once, in this order: waiting for the abort's reply
+  // first used the whole 1.5 s and the exit was never sent.
+  const release = Promise.allSettled([device.fwAbort(), device.exitMaintenance()]);
+  await Promise.race([release, sleep(1500)]);
+}
+
 export async function disconnect(): Promise<void> {
   session.expectRebootUntil = 0;
+  await releaseUpdate();
   await teardown(true);
   setConnection({ phase: 'disconnected', transportKind: null, error: null, fault: null });
 }
@@ -384,6 +430,7 @@ export async function rebootAndReconnect(): Promise<void> {
     session.expectRebootUntil = 0;
     throw err;
   }
+  reconnectIfPortStaysOpen();
 }
 
 export async function factoryResetAndReconnect(): Promise<void> {
@@ -396,4 +443,5 @@ export async function factoryResetAndReconnect(): Promise<void> {
     session.expectRebootUntil = 0;
     throw err;
   }
+  reconnectIfPortStaysOpen();
 }

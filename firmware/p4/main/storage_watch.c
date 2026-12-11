@@ -1,4 +1,5 @@
 #include "storage_watch.h"
+#include "taskmon.h"
 
 #include <dirent.h>
 #include <stdio.h>
@@ -175,9 +176,11 @@ esp_err_t storage_watch_start(void) {
   snprintf(s_log_path, sizeof s_log_path, LOG_DIR "/BOOT-%05lu.TXT", (unsigned long)s_boot);
   s_log_buf = heap_caps_malloc(LOG_BUF, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
   /* The stack in PSRAM: this task touches the card and the log, never flash. */
-  if (xTaskCreateWithCaps(watch_task, "cardwatch", 6144, NULL, 2, NULL, MALLOC_CAP_SPIRAM) !=
+  TaskHandle_t h = NULL;
+  if (xTaskCreateWithCaps(watch_task, "cardwatch", 6144, NULL, 2, &h, MALLOC_CAP_SPIRAM) !=
       pdPASS) {
     return ESP_ERR_NO_MEM;
   }
+  taskmon_register_sized("cardwatch", h, 6144);
   return ESP_OK;
 }

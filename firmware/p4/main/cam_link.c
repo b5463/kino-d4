@@ -1019,8 +1019,8 @@ esp_err_t camlink_set_sensor_ch(int cam, const camlink_sensor_t *want,
    * 160 bytes: five fields at their longest are
    * {"aeLevel":-2,"gainCeiling":128,"denoise":8,"sharpness":-3,"quality":63}
    * which is 72, so this is over twice the largest request that can be built.
-   * It stays well inside the node's 256-byte decode payload cap
-   * (node_server.c, LINK_DECODE_PAYLOAD_MAX).
+   * It stays well inside the node's decode payload cap
+   * (node_server.c, LINK_DECODE_PAYLOAD_MAX = NL_FW_CHUNK_MAX + 260).
    */
   /*
    * `n` is clamped after every append, and the buffer is asserted big enough.
@@ -1037,11 +1037,12 @@ esp_err_t camlink_set_sensor_ch(int cam, const camlink_sensor_t *want,
    *   {"aeLevel":-2,"gainCeiling":128,"denoise":8,"sharpness":-3,"quality":63}
    * is 73 bytes with both braces, and the loop lock (#263) adds at most
    *   ,"loop":{"exposure":1048575,"gain":1023,"awbR":4095,"awbG":4095,"awbB":4095}
-   * which is 75: 148 all told. 240 leaves room and stays inside the node's
-   * 256-byte decode payload cap (node_server.c, LINK_DECODE_PAYLOAD_MAX) or
-   * the node resyncs past the request. */
+   * which is 75: 148 all told. 240 leaves room. The node's decode payload
+   * cap is NL_FW_CHUNK_MAX + 260 (node_server.c, LINK_DECODE_PAYLOAD_MAX);
+   * 256 is the share of it a request without a firmware chunk may use, and
+   * a request past the cap makes the node resync past it. */
   _Static_assert(sizeof req_json <= 256,
-                 "an NL_CMD_SENSOR request must fit node_server's 256-byte payload cap");
+                 "an NL_CMD_SENSOR request must fit the 256 bytes node_server allows a plain request");
   int n = snprintf(req_json, sizeof req_json, "{");
   const char *sep = "";
   bool built = n > 0 && (size_t)n < sizeof req_json;

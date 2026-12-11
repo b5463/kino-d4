@@ -1,7 +1,7 @@
 {
   "name": "@kino/studio-desktop",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.2.1",
   "license": "MIT",
   "author": "KINO",
   "description": "KINO Studio as a desktop app: Studio's build in its own window, Web Serial and the folder picker without a browser",

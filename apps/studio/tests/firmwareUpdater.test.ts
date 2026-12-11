@@ -40,9 +40,9 @@ async function smallPackage(): Promise<FwPackage> {
  * built with, and one built on the real clock never finishes a camera reboot
  * in fake time. No ambient captures: one in progress refuses maintenance mode.
  */
-async function connectQuietDevice(): Promise<MockKinoDevice> {
+async function connectQuietDevice(rebootKeepsPortOpen = false): Promise<MockKinoDevice> {
   vi.useFakeTimers();
-  const mock = new MockKinoDevice({ ambientCaptures: false });
+  const mock = new MockKinoDevice({ ambientCaptures: false, rebootKeepsPortOpen });
   const pending = connectTransport(() => new MockTransport(mock), 'mock');
   await vi.advanceTimersByTimeAsync(6000);
   await pending;
@@ -129,6 +129,18 @@ describe('startUpdate', () => {
     await drive(startUpdate(await smallPackage()));
 
     expect(useUpdateStore.getState().targets.map((t) => t.status)).toEqual(['updated', 'updated', 'updated', 'updated', 'updated']);
+    expect(useUpdateStore.getState()).toMatchObject({ halted: false, finished: true });
+    expect(useConnectionStore.getState().phase).toBe('connected');
+  }, 60_000);
+
+  // KD4-D121BC, 2026-12-11: the body restarted into the new image with COM4
+  // still open, no close event, and the update ended "did not come back".
+  it('finishes when the body restarts with its port still open', async () => {
+    await connectQuietDevice(true);
+
+    await drive(startUpdate(await smallPackage()));
+
+    expect(target('p4')).toMatchObject({ status: 'updated', error: null });
     expect(useUpdateStore.getState()).toMatchObject({ halted: false, finished: true });
     expect(useConnectionStore.getState().phase).toBe('connected');
   }, 60_000);

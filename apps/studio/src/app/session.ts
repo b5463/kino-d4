@@ -10,6 +10,7 @@ export type { PhaseEvent } from './session/bus';
 export { cancelExpectedReboot, expectDeviceReboot, getDevice, isSessionStale, isSimulated } from './session/state';
 export {
   connectSerial,
+  reconnectIfPortStaysOpen,
   connectSerialPort,
   connectTransport,
   disconnect,
