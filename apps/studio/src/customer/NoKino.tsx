@@ -39,7 +39,7 @@ export function NoKino({
   return (
     <div className="c-nokino">
       <div className={`c-nokino-text${!recognised && copy.faint ? ' is-faint' : ''}`}>
-        <h1 className="c-nokino-sentence" role="status">
+        <h1 className={`c-nokino-sentence${sentence.length > 18 ? ' is-long' : ''}`} role="status">
           {sentence}
         </h1>
         {recovery ? (

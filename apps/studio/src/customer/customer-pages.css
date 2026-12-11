@@ -7,7 +7,7 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  min-height: 100vh;
+  min-height: calc(100vh - var(--bar-h));
   padding: 0 var(--gutter);
 }
 
@@ -34,6 +34,14 @@
   font-size: 17px;
   color: var(--c-quiet);
   max-width: 600px;
+}
+
+/* A long sentence (a fault, a busy port) is set smaller, so the plate and
+   what to do stay on the first screen. */
+.c-nokino-sentence.is-long {
+  font-size: clamp(36px, 5.2vw, 84px);
+  letter-spacing: 0;
+  line-height: 0.95;
 }
 
 .c-nokino-text.is-faint .c-nokino-sentence {
@@ -870,6 +878,10 @@ body:has(> #root > .customer.is-inverted) {
 
   .c-nokino-sentence {
     font-size: 56px;
+  }
+
+  .c-nokino-sentence.is-long {
+    font-size: 32px;
   }
 
   .c-nokino-actions .c-button {
