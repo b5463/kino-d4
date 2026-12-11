@@ -34,8 +34,16 @@ export function allowedResolutions(limits: DeviceLimits | null): Resolution[] {
   return RESOLUTIONS.filter((res) => pixels(res) <= ceiling);
 }
 
-/** Studio's own preference for one MEDIA_LIST page. */
-export const GALLERY_REQUEST_PAGE = 100;
+/**
+ * Rows Studio asks for in one MEDIA_LIST page.
+ *
+ * Each row costs the camera one directory lookup, about 90 ms on a card
+ * holding 990 photographs, and KINO answers nothing else while it builds the
+ * page. 16 rows keep one page under the 3 s a status poll waits. It was 100:
+ * the first page took longer than its own timeout and Studio reported a
+ * camera that was not answering.
+ */
+export const GALLERY_REQUEST_PAGE = 16;
 
 /**
  * How many rows to ask MEDIA_LIST for.

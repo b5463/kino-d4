@@ -317,6 +317,15 @@ async function reconnectLoop(factory: () => Transport) {
   });
 }
 
+/**
+ * The desktop shell calls this before its window closes. A window that just
+ * goes away leaves Chromium to close the port, and that restarts the camera
+ * (SerialTransport.closePort, #292); an orderly disconnect does not.
+ */
+if (typeof window !== 'undefined') {
+  (window as unknown as { kinoStudioRelease?: () => Promise<void> }).kinoStudioRelease = () => disconnect();
+}
+
 export async function disconnect(): Promise<void> {
   session.expectRebootUntil = 0;
   await teardown(true);

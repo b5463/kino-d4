@@ -564,3 +564,210 @@ button.c-quad-name:hover {
     min-height: 244px;
   }
 }
+
+/* ---- the bench: live view and the last shots ---- */
+
+/* Full bleed between two hard rules. The well takes what the strip leaves. */
+.c-bench {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 336px;
+  margin: 32px calc(var(--gutter) * -1) 0;
+  border-top: var(--c-rule);
+  border-bottom: var(--c-rule);
+}
+
+.c-live {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-right: var(--c-rule);
+}
+
+/* The well: black glass, the frame whole inside it, nothing rounded. */
+.c-live-well {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* Sized so the bar under it and the shutter plate stay on the first screen. */
+  height: clamp(280px, calc(100vh - 420px), 720px);
+  background: var(--k-scrim);
+}
+
+.c-live-well img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.c-live-well.is-idle img {
+  opacity: 0.35;
+}
+
+.c-live-line {
+  position: absolute;
+  left: var(--gutter);
+  bottom: 20px;
+  font-family: var(--caps);
+  font-size: clamp(22px, 2.6vw, 40px);
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  line-height: 1;
+  text-transform: uppercase;
+  color: var(--k-ink);
+}
+
+.c-live-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+  padding: 12px var(--gutter);
+  border-top: var(--c-rule);
+}
+
+.c-live-lenses,
+.c-edit-set {
+  display: inline-flex;
+  flex-wrap: wrap;
+}
+
+.c-live-lenses button.c-word,
+.c-edit-set button.c-word {
+  min-width: var(--k-btn-sq);
+}
+
+.c-live-lenses button.c-word + button.c-word,
+.c-edit-set button.c-word + button.c-word {
+  margin-left: calc(var(--k-rule-w) * -1);
+}
+
+.c-live-rate {
+  font-size: 14px;
+  color: var(--c-quiet);
+}
+
+/* The last shots: a two-wide stack, newest at the top left. */
+.c-strip-col {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.c-strip-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+  padding: 12px 16px;
+  border-bottom: var(--c-rule);
+  font-family: var(--caps);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.c-strip-head button.c-word {
+  min-height: 36px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+
+.c-strip-col > .c-quiet {
+  padding: 16px;
+}
+
+.c-strip-cells {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-content: start;
+}
+
+.c-strip-cell {
+  position: relative;
+  display: block;
+  aspect-ratio: 4 / 3;
+  padding: 0;
+  border-right: var(--k-rule-w) solid var(--c-ink);
+  border-bottom: var(--k-rule-w) solid var(--c-ink);
+  background: var(--c-hair);
+  overflow: hidden;
+}
+
+.c-strip-cell:nth-child(2n) {
+  border-right: 0;
+}
+
+.c-strip-cell img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.c-strip-cell:hover img,
+.c-strip-cell:focus-visible img {
+  opacity: 0.8;
+}
+
+.c-strip-new,
+.c-strip-time {
+  position: absolute;
+  left: 0;
+  padding: 3px 6px;
+  font-family: var(--caps);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.c-strip-new {
+  top: 0;
+  background: var(--k-accent);
+  color: var(--k-accent-ink);
+}
+
+.c-strip-time {
+  bottom: 0;
+  background: var(--c-page);
+  color: var(--c-ink);
+}
+
+.c-strip-cell.is-new {
+  outline: 3px solid var(--k-accent);
+  outline-offset: -3px;
+}
+
+@media (max-width: 1000px) {
+  .c-bench {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .c-live {
+    border-right: 0;
+    border-bottom: var(--c-rule);
+  }
+
+  .c-live-well {
+    height: min(52vh, 560px);
+    min-height: 220px;
+  }
+
+  .c-strip-cells {
+    grid-template-columns: repeat(4, 1fr);
+  }
+
+  .c-strip-cell,
+  .c-strip-cell:nth-child(2n) {
+    border-right: var(--k-rule-w) solid var(--c-ink);
+  }
+
+  .c-strip-cell:nth-child(4n) {
+    border-right: 0;
+  }
+}

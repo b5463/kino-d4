@@ -344,6 +344,9 @@ export const SETTINGS_0_4_9_COMMANDS: readonly number[] = [
   /* 0.4.73 (#272): the one command added since 0.4.9 that Studio gates on
    * the version this profile reports, so the two move together. */
   Cmd.MEDIA_PIVOT,
+  /* 0.4.83 (#293): one preview JPEG a request. Studio's live view asks and
+   * reads UNSUPPORTED_COMMAND on a body before it. */
+  Cmd.CAMERA_PREVIEW,
 ];
 
 const SETTINGS_0_4_9_CAPABILITIES: ProfileCapabilities = {
@@ -426,23 +429,23 @@ export const FIRMWARE_PROFILES: Record<FirmwareProfileId, FirmwareProfile> = {
   },
   'd4-settings-0-4-9': {
     id: 'd4-settings-0-4-9',
-    label: 'CURRENT FIRMWARE 0.4.82 — settings reach the hardware',
+    label: 'CURRENT FIRMWARE 0.4.83 — settings reach the hardware',
     simulatedFuture: false,
     /* This profile covers every release from 0.4.9 up to the current
      * firmware/VERSION (the last range of PROFILE_FOR_VERSION) — one of them
      * (0.4.73) added a KDP command — so it reports the newest of them, which is
      * what a camera flashed with today's build answers. Bump alongside
      * firmware/VERSION. */
-    p4Fw: '0.4.82',
+    p4Fw: '0.4.83',
     /* The node image is built from the same firmware/VERSION, so a camera
      * node on this body reports the same version — 0.4.9 was the first
      * release where the node has work of its own to do (NL_CMD_SENSOR). */
-    camFw: '0.4.82',
+    camFw: '0.4.83',
     /* Unchanged: one node is jumpered to the bench harness. Per-camera
      * exposure reaches the one sensor that is wired. */
     camsOnline: [true, false, false, false],
     capabilities: SETTINGS_0_4_9_CAPABILITIES,
-    /* 0.4.8 plus SYNC_BENCH, STORAGE_BENCH and MEDIA_PIVOT — see
+    /* 0.4.8 plus SYNC_BENCH, STORAGE_BENCH, MEDIA_PIVOT and CAMERA_PREVIEW — see
      * SETTINGS_0_4_9_COMMANDS. */
     implementedCommands: SETTINGS_0_4_9_COMMANDS,
     maxUartBaud: 921600,
@@ -455,8 +458,8 @@ export const FIRMWARE_PROFILES: Record<FirmwareProfileId, FirmwareProfile> = {
      * capabilities it does not have yet (labelled SIMULATED FUTURE wherever
      * they surface), and the version a body reports is the build's. Bump
      * alongside firmware/VERSION. */
-    p4Fw: '0.4.82',
-    camFw: '0.4.82',
+    p4Fw: '0.4.83',
+    camFw: '0.4.83',
     camsOnline: [true, true, true, true],
     capabilities: null,
     maxUartBaud: 5_000_000,

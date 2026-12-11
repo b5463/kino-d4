@@ -10,6 +10,7 @@
 
 #include "esp_heap_caps.h"
 #include "esp_log.h"
+#include "esp_timer.h"
 #include "gallery.h"
 #include "gallery_index.h"
 #include "klog.h"
@@ -61,6 +62,37 @@ static void media_card_done(void) {
   storage_release(STORAGE_USER_UI);
 }
 
+/*
+ * The file the last MEDIA_READ or MEDIA_THUMB read, kept open.
+ *
+ * A host reads a photograph 8 KiB at a time and every chunk used to fopen()
+ * the file again. An open by path scans the CAPTURES directory from its start:
+ * with 990 captures on the card one chunk measured 200 ms, nearly all of it
+ * the scan, and a 2.4 MB wigglegram took a minute to open in Studio
+ * (KD4-D121BC, 2026-12-11). The next chunk of the same file now reads from
+ * the handle it already has.
+ *
+ * One handle, read-only, touched by the KDP task alone. It is closed when a
+ * different file is asked for, before any other card command, on a read
+ * error, and by kdp_media_idle() once nothing has read it for SLICE_KEEP_MS,
+ * so it does not outlive the transfer it serves.
+ */
+#define SLICE_KEEP_MS 1500
+static FILE *s_slice_file;
+static char s_slice_path[200];
+static int64_t s_slice_used_us;
+
+static void slice_close(void) {
+  if (s_slice_file != NULL) fclose(s_slice_file);
+  s_slice_file = NULL;
+  s_slice_path[0] = '\0';
+}
+
+void kdp_media_idle(void) {
+  if (s_slice_file == NULL) return;
+  if (esp_timer_get_time() - s_slice_used_us > (int64_t)SLICE_KEEP_MS * 1000) slice_close();
+}
+
 void kdp_with_card(uint8_t cmd, uint32_t seq, const cJSON *req, kdp_media_handler_t fn) {
   if (!storage_acquire(STORAGE_USER_UI, MEDIA_CARD_WAIT_MS)) {
     /* Whoever is actually holding it, not "a capture".
@@ -76,6 +108,8 @@ void kdp_with_card(uint8_t cmd, uint32_t seq, const cJSON *req, kdp_media_handle
     return;
   }
   s_media_card_held = true;
+  /* A list, a delete or a metadata write: nothing stays open across it. */
+  if (cmd != KDP_CMD_MEDIA_READ && cmd != KDP_CMD_MEDIA_THUMB) slice_close();
   /*
    * The yield, polled before any card work starts.
    *
@@ -144,27 +178,35 @@ static uint8_t *media_buf_alloc(size_t n) {
  * name and in what they say when it is not there. */
 static void media_send_slice(uint8_t cmd, uint32_t seq, const cJSON *req, const char *path,
                              const char *not_found) {
-  FILE *f = fopen(path, "rb");
-  if (f == NULL) {
-    kdp_send_nack(cmd, seq, "NOT_FOUND", not_found);
-    return;
+  FILE *f = s_slice_file;
+  if (f == NULL || strcmp(s_slice_path, path) != 0) {
+    slice_close();
+    f = fopen(path, "rb");
+    if (f == NULL) {
+      kdp_send_nack(cmd, seq, "NOT_FOUND", not_found);
+      return;
+    }
+    s_slice_file = f;
+    strlcpy(s_slice_path, path, sizeof s_slice_path);
   }
+  s_slice_used_us = esp_timer_get_time();
   const long offset = kdp_clamp_num(cJSON_GetObjectItem(req, "offset"), 0, MEDIA_OFFSET_MAX, 0);
   const long length =
       kdp_clamp_num(cJSON_GetObjectItem(req, "length"), 1, MEDIA_READ_MAX, MEDIA_READ_MAX);
   if (fseek(f, offset, SEEK_SET) != 0) {
-    fclose(f);
+    slice_close();
     kdp_send_nack(cmd, seq, "BAD_REQUEST", "Offset is past the end of the file");
     return;
   }
   uint8_t *buf = media_buf_alloc((size_t)length);
   if (buf == NULL) {
-    fclose(f);
     kdp_send_nack(cmd, seq, "BUSY", "Out of memory");
     return;
   }
   const size_t got = fread(buf, 1, (size_t)length, f);
-  fclose(f);
+  /* A short read is the end of the file or a card that went away. Either
+   * way the handle is done; the next request opens the file again. */
+  if (got < (size_t)length) slice_close();
   /* The bytes are in RAM; the card is not needed to put them on the wire, and
    * the wire can take 3.5 s. See media_card_done(). */
   media_card_done();

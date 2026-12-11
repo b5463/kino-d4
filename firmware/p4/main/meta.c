@@ -267,6 +267,22 @@ void meta_capture_summary(const void *meta_in, void *out_in) {
                           (cJSON_IsString(st) && st->valuestring) ? st->valuestring : "unknown");
 }
 
+long meta_frames_bytes(const void *meta_in) {
+  const cJSON *meta = meta_in;
+  const cJSON *frames = meta ? cJSON_GetObjectItem(meta, "frames") : NULL;
+  if (!cJSON_IsArray(frames)) return -1;
+  long total = 0;
+  bool any = false;
+  const cJSON *f;
+  cJSON_ArrayForEach(f, frames) {
+    const cJSON *b = cJSON_GetObjectItem(f, "bytes");
+    if (!cJSON_IsNumber(b) || b->valuedouble < 0) continue;
+    total += (long)b->valuedouble;
+    any = true;
+  }
+  return any ? total : -1;
+}
+
 bool meta_read_calibration(const void *meta_in, pure_cam_offset_t *out) {
   if (out == NULL) return false;
   for (int i = 0; i < PURE_WIGGLE_FRAMES_MAX; i++) {

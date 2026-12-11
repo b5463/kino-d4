@@ -146,6 +146,26 @@ bool viewfinder_ready(void);
  */
 uint32_t viewfinder_quality_writes(int cam);
 
+/**
+ * One preview JPEG from one node into the caller's buffer, for a host
+ * (KDP CAMERA_PREVIEW). Nothing is decoded and no tile changes.
+ *
+ * The node keeps one frame, so this parks the finder's pumps for the length
+ * of the frame and counts as a pump itself. It never takes the capture lock:
+ * a shutter press must not be refused because a host was looking. A capture's
+ * viewfinder_hold() waits this frame out, and a frame asked for while a
+ * capture or an update holds the finder is refused.
+ *
+ * A frame larger than `cap` is asked for again at a coarser quality, twice
+ * at most.
+ *
+ * ESP_OK with *len set; ESP_ERR_INVALID_STATE when the finder is held (busy);
+ * ESP_ERR_TIMEOUT when the node did not answer;
+ * ESP_ERR_INVALID_SIZE when three frames were all larger than `cap`;
+ * ESP_FAIL for an empty frame or a read that stopped short.
+ */
+esp_err_t viewfinder_grab(int cam, uint8_t *buf, size_t cap, size_t *len);
+
 /** Begin or end asking the nodes for frames. Off by default: a viewfinder
  *  that runs when nobody is looking is four sensors and four UARTs burning
  *  battery for a dark screen.

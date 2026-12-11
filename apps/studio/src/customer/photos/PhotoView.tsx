@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { getDevice } from '../../app/session';
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent } from 'react';
 import type { Pivot } from '@kino/kdp';
+import type { CamOffset } from '@kino/media';
 import { recipeName, supportsMediaPivot, supportsRollUpload, useDeviceFields } from '../../state/deviceStore';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import type { LocalCapture } from '../../device/localImport';
@@ -12,7 +13,11 @@ import { Overflow } from '../looks/Overflow';
 import { LENS_POSITIONS } from '../physical/fieldBody';
 import { localFrames, useAlignedFrames } from '../shoot/useAlignedFrames';
 import type { LocalSource, RawFrame } from '../shoot/useAlignedFrames';
-import { feelForFps, useWiggleStep } from '../shoot/useWiggleStep';
+import { FEELS, feelForFps, fpsForFeel, useWiggleStep } from '../shoot/useWiggleStep';
+import { slotIndex } from '../../utils/camSlots';
+import { AlignByHand } from './AlignByHand';
+import { lensSequence, playingLenses, sequenceIn, toggleLens } from './wiggleEdit';
+import type { WiggleEdit } from './wiggleEdit';
 import { clock } from '../copy';
 import { canSendToRoll, dayLabel, deleteQuestion, kindWord, lensesLine, pinAfterClick, pinHint, pinNote, saveOptions } from './photoGroups';
 import type { PhotoLike, SaveFormat } from './photoGroups';
@@ -26,7 +31,9 @@ export type PhotoChange = 'favourite' | 'unfavourite' | 'deleted';
  * four frames in a row and one of them large. A click on the wigglegram pins
  * that point: the frames are re-measured on a window around it, and a camera
  * on firmware 0.4.73 or later keeps the pin in META.JSON. A click on the pin
- * removes it. Save, Send to Roll, Favourite, and the few things behind "…".
+ * removes it. Under the frame, the edit: which lenses play, the order, the
+ * loop, the speed; Save writes exactly that. Save, Send to Roll, Favourite,
+ * and the few things behind "…", where the lenses are aligned by hand.
  * Space pauses, arrows step, Escape closes.
  */
 export function PhotoView({
@@ -50,8 +57,13 @@ export function PhotoView({
   const localSource = useMemo<LocalSource | null>(() => (local && localRaw ? { raw: localRaw, info: local.info } : null), [local, localRaw]);
   // undefined: the card's own pin, if META.JSON has one. Set by a click on the frame.
   const [pin, setPin] = useState<Pivot | null | undefined>(undefined);
-  useEffect(() => setPin(undefined), [summary.id]);
-  const loaded = useAlignedFrames(local ? null : summary.id, localSource, pin);
+  // The hand alignment of this photograph, in frame order. Null: Studio measures.
+  const [byHand, setByHand] = useState<CamOffset[] | null>(null);
+  useEffect(() => {
+    setPin(undefined);
+    setByHand(null);
+  }, [summary.id]);
+  const loaded = useAlignedFrames(local ? null : summary.id, localSource, pin, byHand);
   const raw: RawFrame[] | null = loaded.raw;
   const info = loaded.info;
   const frames = loaded.frames;
@@ -59,8 +71,14 @@ export function PhotoView({
 
   const [paused, setPaused] = useState(reduced);
   const [manual, setManual] = useState<number | null>(null);
-  // The camera's own loop to start with: what plays here is what it plays.
-  const [bounce, setBounce] = useState(state.config?.wiggle.loop === 'bounce');
+  // The camera's own loop and speed to start with: what plays here is what it plays.
+  const [edit, setEdit] = useState<WiggleEdit>(() => ({
+    on: [true, true, true, true],
+    reverse: false,
+    bounce: state.config?.wiggle.loop === 'bounce',
+    fps: state.config?.wiggle.fps ?? 10,
+  }));
+  const [aligning, setAligning] = useState(false);
   const [trim, setTrim] = useState(true);
   const [selectedFrame, setSelectedFrame] = useState(0);
   const [favourite, setFavourite] = useState(summary.favorite);
@@ -71,9 +89,13 @@ export function PhotoView({
   const closeRef = useRef<HTMLButtonElement>(null);
   const returnTo = useRef<HTMLElement | null>(null);
 
-  const fps = state.config?.wiggle.fps ?? 10;
-  const step = useWiggleStep(fps, bounce ? 'bounce' : 'continuous', 'ltr', present.length, paused || manual !== null);
-  const shownIndex = manual ?? step;
+  const fps = edit.fps;
+  // Lenses that have a frame, and the order one loop plays them in.
+  const available = (frames ?? []).map((f, i) => (f !== null ? i : -1)).filter((i) => i >= 0);
+  const sequence = lensSequence(available, edit);
+  const step = useWiggleStep(fps, 'continuous', 'ltr', sequence.length, paused || manual !== null);
+  const shownAt = (manual ?? step) % Math.max(sequence.length, 1);
+  const shownLens = sequence[shownAt] ?? available[0] ?? 0;
 
   // Focus is taken once, when the view opens, and handed back once, when it
   // closes. Re-run with the key handler, it took the delete sheet's button
@@ -86,8 +108,8 @@ export function PhotoView({
 
   // What the key handler reads, as of the last render: the frame on screen
   // moves ten times a second and must not re-bind the listener.
-  const keys = useRef({ onClose, deleteOpen, kind: summary.kind, count: present.length, step });
-  keys.current = { onClose, deleteOpen, kind: summary.kind, count: present.length, step };
+  const keys = useRef({ onClose, deleteOpen: deleteOpen || aligning, kind: summary.kind, count: sequence.length, step });
+  keys.current = { onClose, deleteOpen: deleteOpen || aligning, kind: summary.kind, count: sequence.length, step };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const k = keys.current;
@@ -126,8 +148,11 @@ export function PhotoView({
         saveBlob(name, blob);
         setNote(savedLine(name));
       };
-      if (format === 'mp4') put(`${summary.id}.mp4`, new Blob([(await buildMp4Bytes(await sources(), fps)) as BlobPart], { type: 'video/mp4' }));
-      else if (format === 'gif') put(`${summary.id}.gif`, new Blob([buildGifBytes(await sources(), fps) as BlobPart], { type: 'image/gif' }));
+      // The loop on screen, as positions in the downloaded frames.
+      const loop = sequenceIn(sequence, raw.map((f) => { const at = slotIndex(f.slot); return at >= 0 ? at : null; }));
+      const order = loop.length >= 2 ? loop : undefined;
+      if (format === 'mp4') put(`${summary.id}.mp4`, new Blob([(await buildMp4Bytes(await sources(), fps, order)) as BlobPart], { type: 'video/mp4' }));
+      else if (format === 'gif') put(`${summary.id}.gif`, new Blob([buildGifBytes(await sources(), fps, order) as BlobPart], { type: 'image/gif' }));
       else if (format === 'one') {
         const blob = await sideBySide(await sources());
         if (blob) put(`${summary.id}.jpg`, blob);
@@ -242,11 +267,95 @@ export function PhotoView({
                 aria-label={loaded.pin ? 'Remove the pin' : 'Pin the centre'}
                 onKeyDown={pinByKey}
               >
-                <img src={present[shownIndex] ?? present[0]} alt={`Frame ${shownIndex + 1} of ${present.length}`} onClick={pinAt} />
+                <img src={frames[shownLens] ?? present[0]} alt={`${LENS_POSITIONS[shownLens]} lens, frame ${shownAt + 1} of ${sequence.length}`} onClick={pinAt} />
                 {loaded.pin ? <span className="c-photo-pin" aria-hidden="true" style={{ left: `${loaded.pin.x * 100}%`, top: `${loaded.pin.y * 100}%` }} /> : null}
               </div>
               {/* The pin was reachable only through an aria-label. */}
               {present.length >= 2 ? <p className="c-quiet c-photo-hint">{pinHint(loaded.pin !== null && loaded.pin !== undefined)}</p> : null}
+              {present.length >= 2 ? (
+                <div className="c-edit" aria-label="Edit this wigglegram">
+                  <div className="c-edit-row">
+                    <span className="c-edit-label">Lenses</span>
+                    <span className="c-edit-set" role="group" aria-label="Lenses that play">
+                      {LENS_POSITIONS.map((pos, i) => (
+                        <button
+                          key={pos}
+                          type="button"
+                          className="c-word"
+                          aria-pressed={available.includes(i) && edit.on[i] !== false}
+                          aria-label={`${pos} lens`}
+                          disabled={!available.includes(i)}
+                          onClick={() => {
+                            setManual(null);
+                            setEdit((e) => ({ ...e, on: toggleLens(available, e.on, i) }));
+                          }}
+                        >
+                          {i + 1}
+                        </button>
+                      ))}
+                    </span>
+                    <span className="c-edit-note">{playingLenses(available, edit.on).length} play. Two at least.</span>
+                  </div>
+                  <div className="c-edit-row">
+                    <span className="c-edit-label">Order</span>
+                    <span className="c-edit-set" role="group" aria-label="Order">
+                      <button type="button" className="c-word" aria-pressed={!edit.reverse} onClick={() => setEdit((e) => ({ ...e, reverse: false }))}>
+                        Left first
+                      </button>
+                      <button type="button" className="c-word" aria-pressed={edit.reverse} onClick={() => setEdit((e) => ({ ...e, reverse: true }))}>
+                        Right first
+                      </button>
+                    </span>
+                  </div>
+                  <div className="c-edit-row">
+                    <span className="c-edit-label">Loop</span>
+                    <span className="c-edit-set" role="group" aria-label="Loop">
+                      <button type="button" className="c-word" aria-pressed={!edit.bounce} onClick={() => setEdit((e) => ({ ...e, bounce: false }))}>
+                        One way
+                      </button>
+                      <button type="button" className="c-word" aria-pressed={edit.bounce} onClick={() => setEdit((e) => ({ ...e, bounce: true }))}>
+                        Back and forth
+                      </button>
+                    </span>
+                  </div>
+                  <div className="c-edit-row">
+                    <span className="c-edit-label">Speed</span>
+                    <span className="c-edit-set" role="group" aria-label="Speed">
+                      {FEELS.map((f) => (
+                        <button key={f.name} type="button" className="c-word" aria-pressed={feelForFps(edit.fps) === f.name} onClick={() => setEdit((e) => ({ ...e, fps: fpsForFeel(f.name) }))}>
+                          {f.name}
+                        </button>
+                      ))}
+                    </span>
+                    <span className="c-edit-note">{edit.fps} frames a second.</span>
+                  </div>
+                  {byHand ? (
+                    <div className="c-edit-row">
+                      <span className="c-edit-label">Lenses</span>
+                      <span className="c-edit-set">
+                        <button type="button" className="c-word" onClick={() => setByHand(null)}>
+                          Measure again
+                        </button>
+                      </span>
+                      <span className="c-edit-note">Aligned by hand.</span>
+                    </div>
+                  ) : null}
+                  {offsets ? (
+                    <div className="c-edit-row">
+                      <span className="c-edit-label">Frame</span>
+                      <span className="c-edit-set" role="group" aria-label="Frame">
+                        <button type="button" className="c-word" aria-pressed={trim} onClick={() => setTrim(true)}>
+                          Trimmed
+                        </button>
+                        <button type="button" className="c-word" aria-pressed={!trim} onClick={() => setTrim(false)}>
+                          Full
+                        </button>
+                      </span>
+                      <span className="c-edit-note">Applies to what Save writes.</span>
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
             </>
           ) : (
             <>
@@ -283,8 +392,7 @@ export function PhotoView({
             <Overflow
               items={[
                 { label: favourite ? 'Unfavourite' : 'Favourite', onSelect: () => void toggleFavourite() },
-                ...(summary.kind === 'wiggle' && offsets ? [{ label: trim ? 'Show the full frame' : 'Trim to match', onSelect: () => setTrim((t) => !t) }] : []),
-                ...(summary.kind === 'wiggle' ? [{ label: bounce ? 'Play one way' : 'Play back and forth', onSelect: () => setBounce((b) => !b) }] : []),
+                ...(raw && raw.length >= 2 ? [{ label: 'Align lenses by hand', onSelect: () => setAligning(true) }] : []),
                 { label: 'Delete', warning: true, onSelect: () => setDeleteOpen(true) },
               ]}
             />
@@ -292,6 +400,7 @@ export function PhotoView({
           {note ? <span className="c-mark">{note}</span> : null}
         </div>
       </div>
+      {aligning && raw ? <AlignByHand frames={raw} start={offsets} onUse={setByHand} onClose={() => setAligning(false)} /> : null}
       <ConfirmSheet open={deleteOpen} confirmLabel="Delete" warning onCancel={() => setDeleteOpen(false)} onConfirm={() => void remove()}>
         <p>{deleteQuestion(present.length || 4)}</p>
       </ConfirmSheet>

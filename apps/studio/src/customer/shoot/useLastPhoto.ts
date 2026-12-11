@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { CaptureKind, CaptureSummary } from '@kino/kdp';
 import { getDevice, onCaptureEvent } from '../../app/session';
 import { useDeviceStore } from '../../state/deviceStore';
+import { readNewest } from '../../device/cardIndex';
 import { galleryPageRequest } from '../../utils/limits';
 import { useAlignedFrames } from './useAlignedFrames';
 
@@ -24,14 +25,14 @@ export function useLastPhoto(kind: CaptureKind | null): LastPhoto {
 
   useEffect(() => {
     let cancelled = false;
-    const read = async () => {
+    const read = async (want: string | null = null) => {
       const dev = getDevice();
       if (!dev) return;
       try {
         const limit = galleryPageRequest(useDeviceStore.getState().limits);
-        const page = await dev.mediaList({ cursor: 0, limit });
+        const page = await readNewest(dev, { limit, want, alive: () => !cancelled });
         if (cancelled) return;
-        const items = page.items.filter((c) => (kind ? c.kind === kind : true)).sort((a, b) => b.ts - a.ts);
+        const items = page.filter((c) => (kind ? c.kind === kind : true)).sort((a, b) => b.ts - a.ts);
         setSummary(items[0] ?? null);
       } catch {
         if (!cancelled) setSummary(null);
@@ -40,7 +41,7 @@ export function useLastPhoto(kind: CaptureKind | null): LastPhoto {
       }
     };
     void read();
-    const off = onCaptureEvent(() => void read());
+    const off = onCaptureEvent((e) => void read(e.captureUuid ?? null));
     return () => {
       cancelled = true;
       off();

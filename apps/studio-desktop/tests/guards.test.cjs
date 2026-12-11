@@ -8,6 +8,7 @@ const {
   choosePort,
   isExternalLink,
   isRemembered,
+  mayOpenUnasked,
   mapAllowOrigin,
   originToSend,
   portKey,
@@ -80,6 +81,18 @@ test('only a port chosen before may be opened or listed', () => {
   assert.equal(isRemembered(usb, { vendor_id: 12346, product_id: 4097, serial_number: body.serialNumber }), true);
   assert.equal(isRemembered(usb, lens), false);
   assert.equal(isRemembered([], body), false);
+});
+
+test('a plugged-in KINO is recognised with no click; after a choice, only that port', () => {
+  const kino = { device_instance_id: 'USB\\VID_303A&PID_1001&MI_00\\7&17E3813B&1&0000', name: 'x' };
+  const hub = { device_instance_id: 'USB\\VID_C019&PID_0401&MI_01\\7&4625D74&0&0001', name: 'HM HUB' };
+  const lensPort = { device_instance_id: 'USB\\VID_303A&PID_1001&MI_00\\7&2AAAAAAA&1&0000', name: 'x' };
+  assert.equal(mayOpenUnasked([], kino), true);
+  assert.equal(mayOpenUnasked([], hub), false);
+  assert.equal(mayOpenUnasked([], { vendor_id: 12346, product_id: 4097 }), true);
+  const remembered = [portKey(kino)];
+  assert.equal(mayOpenUnasked(remembered, kino), true);
+  assert.equal(mayOpenUnasked(remembered, lensPort), false);
 });
 
 test('permissions: a short list, for the app page only', () => {

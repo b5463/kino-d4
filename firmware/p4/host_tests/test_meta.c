@@ -592,6 +592,25 @@ static void test_summary_degrades(void) {
   cJSON_Delete(empty);
 }
 
+static void test_frames_bytes(void) {
+  /* A failed lens has no `bytes`; the three that stored still count. */
+  cJSON *meta = cJSON_Parse(
+      "{\"frames\":[{\"cam\":\"cam1\",\"bytes\":201000},{\"cam\":\"cam2\",\"bytes\":198500},"
+      "{\"cam\":\"cam3\"},{\"cam\":\"cam4\",\"bytes\":\"big\"}]}");
+  CHECK(meta != NULL, "fixture should parse");
+  CHECK(meta_frames_bytes(meta) == 399500, "sum of numeric bytes -> %ld", meta_frames_bytes(meta));
+  cJSON_Delete(meta);
+
+  /* No sizes to read: -1, so MEDIA_LIST asks the card. */
+  CHECK(meta_frames_bytes(NULL) == -1, "NULL meta -> -1");
+  cJSON *bench = cJSON_Parse("{\"jpegBytes\":120000}");
+  CHECK(meta_frames_bytes(bench) == -1, "no frames array -> -1");
+  cJSON_Delete(bench);
+  cJSON *none = cJSON_Parse("{\"frames\":[{\"cam\":\"cam1\"}]}");
+  CHECK(meta_frames_bytes(none) == -1, "frames without bytes -> -1");
+  cJSON_Delete(none);
+}
+
 static void test_summary_recipes(void) {
   cJSON *meta = cJSON_Parse("{\"recipeIds\":[\"a\",\"b\",7,null,\"c\"]}");
   cJSON *out = cJSON_CreateObject();
@@ -1050,6 +1069,7 @@ int main(void) {
   test_summary_ignores_wrong_keys();
   test_summary_degrades();
   test_summary_recipes();
+  test_frames_bytes();
 
   test_patch_path();
   test_merge();

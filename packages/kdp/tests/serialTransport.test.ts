@@ -203,4 +203,38 @@ describe('SerialTransport', () => {
     errors.mockRestore();
     await t.close();
   });
+
+  // #292: Chromium drops DTR before RTS on close, and the P4 reads that
+  // instant as a reset. RTS goes low first, then the port closes.
+  it('lowers RTS before it closes the port', async () => {
+    const fake = new FakeSerialPort();
+    const order: string[] = [];
+    const port = Object.assign(fake, {
+      setSignals: async (s: { requestToSend?: boolean }) => {
+        order.push(`rts:${String(s.requestToSend)}`);
+      },
+    });
+    const close = fake.close.bind(fake);
+    fake.close = async () => {
+      order.push('close');
+      await close();
+    };
+    const t = new SerialTransport(asPort(port));
+    await t.open();
+    await t.close();
+    expect(order).toEqual(['rts:false', 'close']);
+  });
+
+  it('still closes a port whose control lines fail', async () => {
+    const fake = new FakeSerialPort();
+    const port = Object.assign(fake, {
+      setSignals: async () => {
+        throw new Error('no control lines');
+      },
+    });
+    const t = new SerialTransport(asPort(port));
+    await t.open();
+    await t.close();
+    expect(fake.closeCalls).toBe(1);
+  });
 });

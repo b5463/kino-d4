@@ -288,6 +288,73 @@ uint32_t viewfinder_quality_writes(int cam) {
   if (cam < 0 || cam > 3) return 0;
   return (uint32_t)atomic_load(&s_quality_writes[cam]);
 }
+
+static esp_err_t grab_frame(int cam, uint8_t *buf, size_t cap, size_t *len);
+
+esp_err_t viewfinder_grab(int cam, uint8_t *buf, size_t cap, size_t *len) {
+  if (cam < 0 || cam > 3 || buf == NULL || len == NULL || cap == 0) return ESP_ERR_INVALID_ARG;
+  *len = 0;
+  /* Park the pumps, wait out the one on the wire, then become a pump. The
+   * order is the pump tasks' own (count first, then look at the holds), so a
+   * capture's hold either sees this frame counted and waits for it, or was
+   * there first and this backs off before it touches the link.
+   *
+   * viewfinder_hold()'s wait without its log line: this runs five times a
+   * second and the ring is for evidence. */
+  atomic_fetch_add(&s_holds, 1);
+  const int64_t deadline = esp_timer_get_time() + (int64_t)VF_HOLD_MS * 1000;
+  while (atomic_load(&s_pumping) > 0 && esp_timer_get_time() < deadline) vTaskDelay(1);
+  esp_err_t err = ESP_ERR_INVALID_STATE;
+  if (atomic_load(&s_pumping) == 0) {
+    atomic_fetch_add(&s_pumping, 1);
+    if (atomic_load(&s_holds) == 1) err = grab_frame(cam, buf, cap, len);
+    atomic_fetch_sub(&s_pumping, 1);
+  }
+  viewfinder_release();
+  return err;
+}
+
+static esp_err_t grab_frame(int cam, uint8_t *buf, size_t cap, size_t *len) {
+  int quality = s_quality;
+  for (int attempt = 0; attempt < 3; attempt++) {
+    camlink_capture_result_t res;
+    /* Counted before the call, as pump_camera() does: the node writes the
+     * quality register before it exposes, so a request that times out has
+     * still moved it and the next photograph must send its own again. */
+    atomic_fetch_add(&s_quality_writes[cam], 1u);
+    if (camlink_capture_pll_ch(cam, VF_RESOLUTION, quality, 0, VF_CAPTURE_TIMEOUT_MS, &res) !=
+        ESP_OK) {
+      return ESP_ERR_TIMEOUT;
+    }
+    if (res.size == 0) {
+      camlink_release_ch(cam, res.frame_id);
+      return ESP_FAIL;
+    }
+    if (res.size > cap) {
+      camlink_release_ch(cam, res.frame_id);
+      /* Under four times the cap it is a preview frame with too much detail:
+       * ask coarser. Larger is the photograph-sized frame a node exposes once
+       * after a shot; the next one is a preview again. */
+      if (res.size < 4u * cap) quality = quality + 8 > 63 ? 63 : quality + 8;
+      continue;
+    }
+    size_t got_total = 0;
+    while (got_total < res.size) {
+      size_t got = 0;
+      if (camlink_read_ch(cam, res.frame_id, got_total, buf + got_total, res.size - got_total,
+                          VF_READ_TIMEOUT_MS, &got) != ESP_OK ||
+          got == 0) {
+        break;
+      }
+      got_total += got;
+    }
+    camlink_release_ch(cam, res.frame_id);
+    if (got_total != res.size) return ESP_FAIL;
+    *len = got_total;
+    return ESP_OK;
+  }
+  return ESP_ERR_INVALID_SIZE;
+}
 /*
  * What the UI wants, which is not the same as what the finder may do.
  *

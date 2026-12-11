@@ -147,6 +147,8 @@ int kdp_media_index_page(int cursor, int limit, gidx_entry_t *out, int *total, b
 
 /* kdp_cmd_media.c */
 void kdp_with_card(uint8_t cmd, uint32_t seq, const cJSON *req, kdp_media_handler_t fn);
+/** Close the file MEDIA_READ keeps open once it has gone unread. Called from the server loop. */
+void kdp_media_idle(void);
 void kdp_handle_media_read(uint32_t seq, const cJSON *req);
 void kdp_handle_media_thumb(uint32_t seq, const cJSON *req);
 void kdp_handle_media_list(uint32_t seq, const cJSON *req);
@@ -159,6 +161,7 @@ void kdp_handle_media_favorite(uint32_t seq, const cJSON *req);
 void kdp_handle_camera_info(uint32_t seq);
 int kdp_cam_index_from_request(cJSON *req);
 void kdp_handle_camera_status(uint32_t seq, cJSON *req);
+void kdp_handle_camera_preview(uint32_t seq, cJSON *req);
 void kdp_handle_link_stats(uint32_t seq, cJSON *req);
 void kdp_handle_link_stats_reset(uint32_t seq, cJSON *req);
 void kdp_handle_camera_capture(uint32_t seq, cJSON *req);

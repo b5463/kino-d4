@@ -7,8 +7,11 @@
 #include "cam_link.h"
 #include "capture.h"
 #include "config_store.h"
+#include "esp_heap_caps.h"
+#include "kdp/packet.h"
 #include "klog.h"
 #include "node_link/node_link.h"
+#include "power.h"
 #include "pure.h"
 #include "viewfinder.h"
 
@@ -141,6 +144,72 @@ void kdp_handle_camera_status(uint32_t seq, cJSON *req) {
     return;
   }
   kdp_send_json(KDP_CMD_CAMERA_STATUS, seq, build_camera_info(index));
+}
+
+/*
+ * CAMERA_PREVIEW: one 320x240 JPEG from one lens, as a binary reply.
+ *
+ * A host's live view is this command in a loop. The frame comes straight off
+ * the node at the finder's own size and quality; the body decodes nothing.
+ * It does not take the capture lock: a press on the shutter while a host is
+ * looking must make a photograph. viewfinder_grab() parks the finder for one
+ * frame and a capture waits that frame out. During a capture, a bench run or
+ * an update this answers BUSY and the host asks again.
+ *
+ * 12 KiB: a finder frame measures about 10 KB and one KDP frame carries
+ * 16 KiB with its header. viewfinder_grab() asks coarser when a frame is
+ * larger.
+ *
+ * It counts as activity. A person turned live view on, and a dark lens bank
+ * has no picture to send: the request wakes the bank and the host's next
+ * try, 1 to 2 s later, gets a frame.
+ */
+#define PREVIEW_MAX 12288u
+_Static_assert(PREVIEW_MAX <= KDP_MAX_PAYLOAD, "a preview frame is one KDP frame");
+
+void kdp_handle_camera_preview(uint32_t seq, cJSON *req) {
+  /* CAM2 when the host names no lens: it is the finder's and the meter's. */
+  int index = 1;
+  if (cJSON_GetObjectItem(req, "cam") != NULL) {
+    index = kdp_cam_index_from_request(req);
+    if (index < 0) {
+      kdp_send_nack(KDP_CMD_CAMERA_PREVIEW, seq, "INVALID_ARGUMENT", "cam must be cam1..cam4");
+      return;
+    }
+  }
+  power_state_t p;
+  power_get(&p);
+  power_activity();
+  if (!p.cam_bank_on) {
+    kdp_send_nack(KDP_CMD_CAMERA_PREVIEW, seq, "CAM_OFFLINE", "The lenses are waking");
+    return;
+  }
+  static uint8_t *buf;
+  if (buf == NULL) {
+    buf = heap_caps_aligned_alloc(64, PREVIEW_MAX, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (buf == NULL) {
+      kdp_send_nack(KDP_CMD_CAMERA_PREVIEW, seq, "OUT_OF_MEMORY", "No memory for a preview frame");
+      return;
+    }
+  }
+  size_t len = 0;
+  const esp_err_t err =
+      capture_busy() ? ESP_ERR_INVALID_STATE : viewfinder_grab(index, buf, PREVIEW_MAX, &len);
+  if (err == ESP_ERR_INVALID_STATE) {
+    kdp_send_nack(KDP_CMD_CAMERA_PREVIEW, seq, "BUSY", "A capture is active");
+    return;
+  }
+  if (err == ESP_ERR_TIMEOUT) {
+    kdp_send_nack(KDP_CMD_CAMERA_PREVIEW, seq, "CAM_OFFLINE", "The lens did not answer");
+    return;
+  }
+  if (err != ESP_OK) {
+    kdp_send_nack(KDP_CMD_CAMERA_PREVIEW, seq, "HARDWARE_ERROR",
+                  err == ESP_ERR_INVALID_SIZE ? "The preview frame is too large"
+                                              : "The preview frame did not arrive whole");
+    return;
+  }
+  kdp_send_raw(KDP_CMD_CAMERA_PREVIEW, KDP_FLAG_RESPONSE | KDP_FLAG_BINARY, seq, buf, len);
 }
 
 void kdp_handle_link_stats(uint32_t seq, cJSON *req) {

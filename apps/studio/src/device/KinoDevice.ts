@@ -461,8 +461,13 @@ export class KinoDevice {
 
   // ---- media ----
 
+  /**
+   * One page of the card index. 20 s: firmware before 0.4.83 spent about
+   * 430 ms a row on a full card, and a page that is slow is not a camera that
+   * has gone.
+   */
   mediaList(req: MediaListRequest = {}) {
-    return this.client.request<MediaListResponse>(Cmd.MEDIA_LIST, req, 6000);
+    return this.client.request<MediaListResponse>(Cmd.MEDIA_LIST, req, 20000);
   }
 
   mediaInfo(id: string) {

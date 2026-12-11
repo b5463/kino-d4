@@ -71,8 +71,16 @@ const pinKeyOf = (pin: Pivot | null) => (pin ? `${pin.x.toFixed(4)},${pin.y.toFi
  * `pin`: the point to hold still. `undefined` means the card's own
  * (`info.meta.pivot`) when it has one; `null` means none, face or centre.
  * A new pin re-measures the frames already here; it never re-reads the card.
+ *
+ * `byHand`: offsets in frame order that replace the measurement, from the
+ * hand alignment. Null measures.
  */
-export function useAlignedFrames(id: string | null, local: LocalSource | null = null, pin: Pivot | null | undefined = undefined): AlignedFrames {
+export function useAlignedFrames(
+  id: string | null,
+  local: LocalSource | null = null,
+  pin: Pivot | null | undefined = undefined,
+  byHand: CamOffset[] | null = null,
+): AlignedFrames {
   const calibration = useDeviceStore((s) => s.calibration);
   const [fetched, setFetched] = useState<Fetched | null>(null);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
@@ -123,7 +131,8 @@ export function useAlignedFrames(id: string | null, local: LocalSource | null = 
 
   const have = fetched && fetched.key === key ? fetched : null;
   const usePin: Pivot | null = pin === undefined ? (have?.info?.meta?.pivot ?? null) : pin;
-  const pinKey = pinKeyOf(usePin);
+  // One key for "how these frames were lined up": the pin, or the hand offsets.
+  const pinKey = byHand ? `hand:${byHand.map((o) => `${o.x},${o.y},${o.rot}`).join(';')}` : pinKeyOf(usePin);
 
   // The aligned URLs of the set on screen. They outlive the effect that made
   // them: a new pin keeps the old frames up until its own are ready.
@@ -135,7 +144,7 @@ export function useAlignedFrames(id: string | null, local: LocalSource | null = 
     const revoke = (urls: string[]) => urls.forEach((u) => URL.revokeObjectURL(u));
     void (async () => {
       try {
-        const aligned = await alignFrames(have.raw, have.info, calibration, usePin);
+        const aligned = await alignFrames(have.raw, have.info, calibration, usePin, byHand);
         // Listed before the cancelled check: a run cancelled mid-flight has
         // already made its blobs, and nothing else knows their URLs.
         const made = aligned.frames.filter((u): u is string => u !== null && !have.raw.some((r) => r.url === u));
@@ -199,13 +208,19 @@ export interface Alignment {
  * pin's and no face is looked for. Frames that would not decode come back
  * as they are.
  */
-export async function alignFrames(raw: RawFrame[], info: { meta?: CaptureInfo['meta'] } | null, calibration: CalibrationData | null, pin: Pivot | null = null): Promise<Alignment> {
+export async function alignFrames(
+  raw: RawFrame[],
+  info: { meta?: CaptureInfo['meta'] } | null,
+  calibration: CalibrationData | null,
+  pin: Pivot | null = null,
+  byHand: CamOffset[] | null = null,
+): Promise<Alignment> {
   const byLens: (string | null)[] = [null, null, null, null];
   const live = calibration ? { cams: calibration.cams } : null;
   const prior = offsetsForFrames(captureOffsets(info, live), raw);
   try {
-    const [images, cascade] = await Promise.all([Promise.all(raw.map((f) => loadImage(f.url))), pin ? null : loadFaceCascade()]);
-    const { offsets, measured } = measureOffsets(images, prior, cascade, pin);
+    const [images, cascade] = await Promise.all([Promise.all(raw.map((f) => loadImage(f.url))), pin || byHand ? null : loadFaceCascade()]);
+    const { offsets, measured } = byHand ? { offsets: byHand, measured: false } : measureOffsets(images, prior, cascade, pin);
     const canvases = hasAnyOffset(offsets) ? buildAlignedFrames(images, offsets) : null;
     if (canvases) {
       const blobs = await Promise.all(canvases.map((c) => toBlob(c)));

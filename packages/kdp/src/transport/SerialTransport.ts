@@ -28,6 +28,9 @@ const RECOVERABLE_READ_ERRORS: ReadonlySet<string> = new Set([
  * Web Serial byte transport. The port itself is chosen by the user through
  * navigator.serial.requestPort() — this class never picks a port on its own.
  */
+/** Time for the RTS change to reach the camera before the port closes. */
+const RTS_SETTLE_MS = 50;
+
 export class SerialTransport implements Transport {
   readonly kind = 'serial' as const;
 
@@ -74,6 +77,7 @@ export class SerialTransport implements Transport {
       this.closing = true;
       try {
         this.writer?.releaseLock();
+        // The stream died: the cable is out or the port is gone. Nothing to protect.
         await this.port.close();
       } catch {
         // Port may already be gone.
@@ -115,11 +119,32 @@ export class SerialTransport implements Transport {
     }
     this.writer = null;
     try {
-      await this.port.close();
+      await this.closePort();
     } catch {
       // Already closed.
     }
     this.closeCb?.();
+  }
+
+  /**
+   * Close without restarting the camera (#292). Chromium drops DTR before RTS
+   * when a port closes, and for that instant the P4's USB-Serial-JTAG block
+   * sees RTS without DTR, which is its "reset the chip" pattern: every
+   * session ended in a restart (reset reason usb) that power-cycled the four
+   * lenses. With RTS already low the close passes through no such state.
+   * Measured on KD4-D121BC: plain close, uptime 1 s; RTS low first, uptime
+   * runs on and the next request is answered at once.
+   */
+  private async closePort(): Promise<void> {
+    try {
+      if (this.port.setSignals) {
+        await this.port.setSignals({ requestToSend: false });
+        await new Promise((resolve) => setTimeout(resolve, RTS_SETTLE_MS));
+      }
+    } catch {
+      // The port is gone or has no control lines; close it as it is.
+    }
+    await this.port.close();
   }
 
   onData(cb: (data: Uint8Array) => void): void {

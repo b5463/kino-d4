@@ -12,6 +12,7 @@ const {
   choosePort,
   isExternalLink,
   isRemembered,
+  mayOpenUnasked,
   mapAllowOrigin,
   originToSend,
   portKey,
@@ -35,6 +36,9 @@ const rollServer = process.env.KINO_ROLL_SERVER || DEFAULT_ROLL_SERVER;
 const studioDir = () =>
   app.isPackaged ? path.join(__dirname, '..', 'studio') : path.join(__dirname, '..', '..', 'studio', 'dist');
 const portsFile = () => path.join(app.getPath('userData'), 'serial-ports.json');
+
+/** How long a closing window waits for Studio to let go of the camera. */
+const RELEASE_LIMIT_MS = 1500;
 
 let mainWindow = null;
 
@@ -81,7 +85,7 @@ function guardSession(ses) {
   ses.setPermissionRequestHandler((wc, permission, done, details) => done(allow(permission, details?.requestingUrl || wc.getURL())));
   // getPorts() sees only ports the person chose before, never a lens's.
   ses.setDevicePermissionHandler(
-    (details) => details.deviceType === 'serial' && allow('serial', details.origin) && isRemembered(readRemembered(), details.device),
+    (details) => details.deviceType === 'serial' && allow('serial', details.origin) && mayOpenUnasked(readRemembered(), details.device),
   );
 
   ses.on('select-serial-port', (event, ports, _wc, callback) => {
@@ -176,6 +180,22 @@ function createWindow() {
   });
 
   void mainWindow.loadURL(devServerUrl || `${APP_ORIGIN}/index.html`);
+  // Let Studio release the camera before the window goes: a port Chromium
+  // closes on its own restarts KINO (#292). Bounded, so a hung page still closes.
+  let released = false;
+  mainWindow.on('close', (event) => {
+    if (released || !mainWindow) return;
+    event.preventDefault();
+    released = true;
+    const win = mainWindow;
+    const release = win.webContents
+      .executeJavaScript('window.kinoStudioRelease ? window.kinoStudioRelease().then(() => true) : false', true)
+      .catch(() => false);
+    const limit = new Promise((resolve) => setTimeout(resolve, RELEASE_LIMIT_MS));
+    void Promise.race([release, limit]).then(() => {
+      if (!win.isDestroyed()) win.close();
+    });
+  });
   mainWindow.on('closed', () => {
     mainWindow = null;
   });
