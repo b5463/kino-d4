@@ -136,13 +136,65 @@ html:has(> body > #root > .customer) {
 
 /* ---- page: the header band, the page, the menu rows at the foot ---- */
 
+/* Full bleed, as the glass is: no centred column, no margin of empty page.
+   Rules and plates run edge to edge; text keeps its own measure. */
 .c-page {
   position: relative;
   display: flex;
   flex-direction: column;
   min-height: 100vh;
-  max-width: calc(var(--content) + var(--gutter) * 2);
   padding: 0 var(--gutter);
+}
+
+/* The head band: the page's word as large as the SHOOT plate's, set hard on
+   the rule under it, its menu index beside it; what the camera reports on
+   the right. LOOK's title band on the glass, at a desk's scale. */
+.c-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: end;
+  column-gap: 32px;
+  margin: 0 calc(var(--gutter) * -1);
+  padding: 20px var(--gutter) 0;
+  border-bottom: var(--c-rule);
+}
+
+.c-head-word {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  font-family: var(--caps);
+  font-size: clamp(56px, 7.2vw, 112px);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 0.78;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.c-head-n {
+  padding-top: 0.06em;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  line-height: 1;
+  color: var(--c-quiet);
+}
+
+.c-head .c-status {
+  justify-content: flex-end;
+  min-height: 0;
+  padding: 0 0 10px;
+  border-bottom: 0;
+  text-align: right;
+}
+
+.c-head .c-attention {
+  grid-column: 1 / -1;
+  max-width: none;
+  margin-top: 16px;
+  border-top: var(--c-rule);
+  border-bottom: 0;
 }
 
 /* The header band: HEAD_H tall, one 2 px rule under it. What the camera
@@ -198,6 +250,7 @@ html:has(> body > #root > .customer) {
   z-index: 4;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 0 calc(var(--gutter) * -1);
   background: var(--c-page);
   border-top: var(--c-rule);
   counter-reset: c-nav;
@@ -207,21 +260,21 @@ html:has(> body > #root > .customer) {
   display: flex;
   align-items: baseline;
   gap: 12px;
-  min-height: 64px;
-  padding: 0 16px;
+  min-height: 76px;
+  padding: 0 var(--gutter);
   border-right: var(--c-rule);
   color: var(--c-ink);
   font-family: var(--caps);
-  font-size: 26px;
+  font-size: 34px;
   font-weight: 700;
-  letter-spacing: 0.02em;
-  line-height: 64px;
+  letter-spacing: 0;
+  line-height: 76px;
   text-transform: uppercase;
   counter-increment: c-nav;
 }
 
-.c-nav button:first-child {
-  border-left: var(--c-rule);
+.c-nav button:last-child {
+  border-right: 0;
 }
 
 .c-nav button::before {
@@ -324,12 +377,12 @@ button.c-word,
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 44px;
-  padding: 0 14px;
+  min-height: var(--k-btn-sq);
+  padding: 0 18px;
   border: var(--k-rule-w) solid var(--c-ink);
   color: var(--c-ink);
   font-family: var(--caps);
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 600;
   letter-spacing: 0.06em;
   line-height: 1;
@@ -769,9 +822,19 @@ button.c-cell:focus-visible {
   }
 
   .c-nav button {
-    font-size: 20px;
+    font-size: 24px;
     gap: 8px;
-    padding: 0 12px;
+    padding: 0 16px;
+  }
+
+  .c-head {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 12px;
+  }
+
+  .c-head .c-status {
+    justify-content: flex-start;
+    text-align: left;
   }
 }
 
@@ -793,10 +856,14 @@ button.c-cell:focus-visible {
     align-items: flex-start;
     justify-content: center;
     gap: 2px;
-    min-height: 60px;
+    min-height: 64px;
     padding: 0 8px;
-    font-size: 16px;
+    font-size: 17px;
     line-height: 1.1;
+  }
+
+  .c-head-word {
+    font-size: 56px;
   }
 
   .c-nav button::before {

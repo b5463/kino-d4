@@ -6,6 +6,8 @@ KINO has no published release yet. Changes intended for the first release collec
 
 ### Changed
 
+- **Studio 0.13.0: the camera's anti-design, the whole layout (#286).** The page is full bleed: no 1232 px column, rules and plates run edge to edge, the KINO settings and Roll use the width. Every page opens on a head band with its word in Oxanium caps at up to 112 px, set on the rule, its menu index beside it and the camera's status line on the right, as LOOK's title band is on the glass. TAKE A PHOTO is an edge-to-edge acid plate with the word at up to 128 px. The nav cells are 76 px with 34 px words; controls are 52 px (BTN_SQ). Photos' filters are one joined segment row; section and day titles are larger. `docs/assets/product/studio-connected.png` recaptured from the simulator.
+
 - **Studio 0.12.0 and Roll web 0.7.0 take the camera's design (#283).**
   Blue page, cream ink, acid selection, square 2 px frames, no shadows,
   gradients or rounded corners, Oxanium caps and Inter, big counts and codes,

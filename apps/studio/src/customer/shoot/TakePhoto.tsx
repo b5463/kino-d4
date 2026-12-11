@@ -36,7 +36,7 @@ export function TakePhoto({ readOnly }: { readOnly: boolean }) {
   };
 
   return (
-    <p className="c-take" style={{ marginTop: 24 }}>
+    <p className="c-take">
       <button
         type="button"
         className="c-word"

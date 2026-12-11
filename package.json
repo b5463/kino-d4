@@ -42,6 +42,7 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.62.1",
+    "esbuild-wasm": "^0.27.7",
     "eslint": "^10.16.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "manifold-3d": "^3.5.1",

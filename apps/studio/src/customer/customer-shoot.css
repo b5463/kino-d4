@@ -469,23 +469,30 @@ button.c-quad-name:hover {
 }
 
 /* Take a photo: the SHOOT plate. Acid with black on it, the one place the
-   launch shade fills a control. */
+   launch shade fills a control. As on the glass it runs edge to edge and
+   the word is the largest thing on the page, hard against the plate's left. */
 .c-take {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 12px 20px;
+  margin-top: 32px;
 }
 
 .c-take > button.c-word {
-  min-height: 96px;
-  padding: 0 40px;
+  flex: 0 0 auto;
+  justify-content: flex-start;
+  width: calc(100% + var(--gutter) * 2);
+  min-height: 144px;
+  margin: 0 calc(var(--gutter) * -1);
+  padding: 0 var(--gutter);
   background: var(--k-accent);
-  border-color: var(--k-accent);
+  border: 0;
   color: var(--k-accent-ink);
-  font-size: 44px;
+  font-size: clamp(56px, 8.4vw, 128px);
   font-weight: 700;
-  letter-spacing: 0.02em;
+  letter-spacing: -0.01em;
+  line-height: 0.9;
 }
 
 .c-take > button.c-word:hover:not(:disabled) {
@@ -496,7 +503,8 @@ button.c-quad-name:hover {
 
 .c-take > button.c-word:disabled {
   background: none;
-  border-color: var(--c-hair);
+  border-top: var(--k-rule-w) solid var(--c-hair);
+  border-bottom: var(--k-rule-w) solid var(--c-hair);
   color: var(--c-dim);
 }
 
@@ -522,9 +530,8 @@ button.c-quad-name:hover {
   }
 
   .c-take > button.c-word {
-    min-height: 72px;
-    padding: 0 24px;
-    font-size: 30px;
+    min-height: 104px;
+    font-size: 44px;
   }
 
   /* The lens pitch is about 60 px here: each name gets a 56 px box on its

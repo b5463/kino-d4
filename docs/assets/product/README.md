@@ -36,7 +36,7 @@ The renderer is also a gate: it exits non-zero if any screen sets type outside t
 | `firmware-about-render.png` | ABOUT: the unit, the four cameras, the maker | 2026-12-10, 0.4.81 |
 | `roll-feed-demo.png` | Roll guest feed at 1280 × 800, 12 test-uploader captures | 2026-09-09, **recapture after the Roll web redesign** |
 | `roll-photo-demo.png` | Roll photo page at 1280 × 800, same captures | 2026-09-09, **recapture after the Roll web redesign** |
-| `studio-connected.png` | Studio's full workbench against a simulated camera | 2026-08, **stale; recapture after the Studio redesign** |
+| `studio-connected.png` | Studio's Shoot page against the simulated camera, 1440 x 900 | 2026-12-11, Studio 0.13.0 |
 
 Every firmware render is the right hand at launch shade 0, the shade every render uses, from the working tree of 2026-12-10 (firmware 0.4.81 plus the uncommitted 0.4.82 capture change, which draws nothing different). The host build has no sensor, no wall clock and two silent camera stubs, so the finder shows a gradient, the thumbnails are test images, and most headers read `2 LENSES DOWN`. Roll names, codes, network names and addresses in them are invented by `preview.c`.
 

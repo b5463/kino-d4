@@ -12,22 +12,21 @@
 }
 
 .c-nokino-body {
-  margin-top: 96px;
+  margin-top: 48px;
 }
 
 .c-nokino-text {
-  margin-top: 40px;
-  padding-top: 24px;
+  margin: 40px calc(var(--gutter) * -1) 0;
+  padding: 24px var(--gutter) 0;
   border-top: var(--c-rule);
-  max-width: 784px;
 }
 
 .c-nokino-sentence {
   font-family: var(--caps);
-  font-size: 56px;
+  font-size: clamp(56px, 8.4vw, 128px);
   font-weight: 700;
-  letter-spacing: 0.01em;
-  line-height: 1;
+  letter-spacing: -0.01em;
+  line-height: 0.88;
   text-transform: uppercase;
 }
 
@@ -72,8 +71,8 @@
 .c-nokino-foot button {
   display: inline-flex;
   align-items: center;
-  min-height: 44px;
-  padding: 0 14px;
+  min-height: var(--k-btn-sq);
+  padding: 0 18px;
   border: var(--k-rule-w) solid var(--c-ink);
   color: var(--c-ink);
   font-weight: 600;
@@ -102,6 +101,15 @@
   margin-left: auto;
 }
 
+/* The filters are one segment row, as LOOK's are on the glass. */
+.c-photos-tools .c-inline-looks {
+  gap: 0;
+}
+
+.c-photos-tools .c-inline-looks > button + button {
+  margin-left: calc(var(--k-rule-w) * -1);
+}
+
 .c-photos-new {
   margin-top: 24px;
   font-size: 16px;
@@ -112,11 +120,11 @@
 }
 
 .c-day {
-  margin: 40px 0 16px;
+  margin: 48px 0 16px;
   padding-bottom: 8px;
   border-bottom: var(--c-rule);
   font-family: var(--caps);
-  font-size: 26px;
+  font-size: 40px;
   font-weight: 700;
   letter-spacing: 0.02em;
   line-height: 1.1;
@@ -252,7 +260,6 @@
 }
 
 .c-photo-inner {
-  max-width: calc(var(--content) + var(--gutter) * 2);
   padding: 0 var(--gutter) 40px;
 }
 
@@ -390,7 +397,15 @@
 
 .c-roll {
   position: relative;
-  margin-top: 64px;
+  margin-top: 48px;
+}
+
+.c-roll > .c-40 {
+  font-size: clamp(48px, 6vw, 96px);
+  line-height: 0.9;
+}
+
+.c-roll > p {
   max-width: 680px;
 }
 
@@ -594,7 +609,6 @@ body:has(> #root > .customer.is-inverted) {
 
 .c-kino {
   margin-top: 8px;
-  max-width: 880px;
   counter-reset: c-section;
 }
 
@@ -603,11 +617,11 @@ body:has(> #root > .customer.is-inverted) {
   display: flex;
   align-items: baseline;
   gap: 16px;
-  margin: 48px 0 0;
-  padding-bottom: 10px;
+  margin: 56px 0 0;
+  padding-bottom: 6px;
   border-bottom: var(--c-rule);
   font-family: var(--caps);
-  font-size: 32px;
+  font-size: 56px;
   font-weight: 700;
   letter-spacing: 0.02em;
   line-height: 1.1;
@@ -646,7 +660,7 @@ body:has(> #root > .customer.is-inverted) {
 }
 
 .c-setting-label {
-  flex: 0 0 210px;
+  flex: 0 0 260px;
   font-family: var(--caps);
   font-size: 14px;
   font-weight: 600;
@@ -658,7 +672,12 @@ body:has(> #root > .customer.is-inverted) {
 .c-setting-body {
   flex: 1 1 auto;
   min-width: 0;
+  max-width: 720px;
   font-weight: 500;
+}
+
+.c-setting-action {
+  margin-left: auto;
 }
 
 .c-setting-body .c-quiet {
@@ -677,12 +696,12 @@ body:has(> #root > .customer.is-inverted) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 44px;
-  padding: 0 14px;
+  min-height: var(--k-btn-sq);
+  padding: 0 18px;
   border: var(--k-rule-w) solid var(--c-ink);
   color: var(--c-ink);
   font-family: var(--caps);
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -856,6 +875,10 @@ body:has(> #root > .customer.is-inverted) {
   }
 
   .c-kino h2 {
-    font-size: 26px;
+    font-size: 36px;
+  }
+
+  .c-day {
+    font-size: 28px;
   }
 }
