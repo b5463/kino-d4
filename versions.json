@@ -11,7 +11,7 @@
     },
     {
       "name": "kino-studio",
-      "version": "0.13.0",
+      "version": "0.13.1",
       "package": "apps/studio/package.json",
       "tagPrefix": "kino-studio-v"
     },

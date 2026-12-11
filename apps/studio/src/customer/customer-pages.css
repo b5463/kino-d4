@@ -1,7 +1,7 @@
 /* KINO Studio customer surface: No KINO, Photos, Roll, KINO settings, the
    maintenance flows. Depends on customer.css and its --c-* names. */
 
-/* ---- No KINO: the front with the cover closed, one sentence, one button ---- */
+/* ---- No KINO: one sentence as large as the page allows, one acid plate ---- */
 
 .c-nokino {
   position: relative;
@@ -11,22 +11,21 @@
   padding: 0 var(--gutter);
 }
 
-.c-nokino-body {
-  margin-top: 48px;
-}
-
 .c-nokino-text {
-  margin: 40px calc(var(--gutter) * -1) 0;
-  padding: 24px var(--gutter) 0;
-  border-top: var(--c-rule);
+  padding-top: 32px;
 }
 
 .c-nokino-sentence {
+  padding-bottom: 20px;
+  margin: 0 calc(var(--gutter) * -1);
+  padding-left: var(--gutter);
+  padding-right: var(--gutter);
+  border-bottom: var(--c-rule);
   font-family: var(--caps);
-  font-size: clamp(56px, 8.4vw, 128px);
+  font-size: clamp(64px, 13vw, 208px);
   font-weight: 700;
-  letter-spacing: -0.01em;
-  line-height: 0.88;
+  letter-spacing: -0.02em;
+  line-height: 0.84;
   text-transform: uppercase;
 }
 
@@ -37,11 +36,24 @@
   max-width: 600px;
 }
 
+.c-nokino-text.is-faint .c-nokino-sentence {
+  color: var(--c-quiet);
+}
+
+/* Connect: the SHOOT plate's acid, edge to edge, as TAKE A PHOTO is. */
 .c-nokino-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 24px;
+  margin: 40px calc(var(--gutter) * -1) 0;
+}
+
+.c-nokino-actions .c-button {
+  justify-content: flex-start;
+  width: 100%;
+  min-height: 144px;
+  padding: 0 var(--gutter);
+  border: 0;
+  font-size: clamp(48px, 7vw, 112px);
+  letter-spacing: -0.01em;
+  line-height: 0.9;
 }
 
 .c-nokino-foot {
@@ -856,18 +868,13 @@ body:has(> #root > .customer.is-inverted) {
     flex-basis: 100%;
   }
 
-  .c-nokino-body {
-    margin-top: 48px;
-  }
-
-  /* The front is drawn at the Shoot scale, 5.5 px/mm, about 720 px wide.
-     Nothing is cut by the glass: on a phone it is drawn at half size. */
-  .c-nokino-body .c-front {
-    zoom: 0.48;
-  }
-
   .c-nokino-sentence {
-    font-size: 36px;
+    font-size: 56px;
+  }
+
+  .c-nokino-actions .c-button {
+    min-height: 104px;
+    font-size: 40px;
   }
 
   .c-active-name {

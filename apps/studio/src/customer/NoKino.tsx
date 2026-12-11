@@ -3,27 +3,20 @@ import { useKnownCameras } from '../state/knownCameras';
 import { connectSerial } from '../app/session';
 import { APP_VERSION } from '../app/version';
 import { setDeveloperShell } from '../app/shell';
-import { KinoFront } from './physical/KinoFront';
 import { connectCopy, helpUrl } from './copy';
 
-/** 5.5 px/mm is the Shoot scale; No KINO draws the same body at the same size. */
-const SCALE = 5.5;
-
 /**
- * No KINO. The front of the camera with its cover closed, one sentence, one
- * button. No header, no nav. On recognition the cover drops to its shooting
- * position, the cells appear behind it, the sentence names the camera for
- * one beat, and the shell cuts to Shoot.
+ * No KINO. One sentence as large as the page allows, one acid plate. No
+ * drawing, no header, no nav. On recognition the sentence names the camera
+ * for one beat, and the shell cuts to Shoot.
  */
 export function NoKino({
   recognised,
-  reduced,
   onOpenFolder,
   folderNote = null,
 }: {
   /** The camera's name during the recognition beat, else null. */
   recognised: string | null;
-  reduced: boolean;
   /** Null in a browser with no folder picker: the button would do nothing there, so it is not shown. */
   onOpenFolder: (() => void) | null;
   /** What the last folder pick found, when it found nothing to show. */
@@ -45,18 +38,7 @@ export function NoKino({
 
   return (
     <div className="c-nokino">
-      <div className="c-nokino-body">
-        <KinoFront
-          pxPerMm={SCALE}
-          cover={recognised ? 'open' : 'closed'}
-          cells={null}
-          identity={recognised}
-          showUsb={!recognised}
-          faint={!recognised && copy.faint}
-          reduced={reduced}
-        />
-      </div>
-      <div className="c-nokino-text">
+      <div className={`c-nokino-text${!recognised && copy.faint ? ' is-faint' : ''}`}>
         <h1 className="c-nokino-sentence" role="status">
           {sentence}
         </h1>
