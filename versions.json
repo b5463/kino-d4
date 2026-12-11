@@ -11,13 +11,13 @@
     },
     {
       "name": "kino-studio",
-      "version": "0.13.1",
+      "version": "0.13.2",
       "package": "apps/studio/package.json",
       "tagPrefix": "kino-studio-v"
     },
     {
       "name": "kino-studio-desktop",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "package": "apps/studio-desktop/package.json",
       "tagPrefix": "kino-studio-desktop-v"
     },

@@ -50,6 +50,37 @@ body {
   min-height: 100%;
 }
 
+/* In the desktop app the window has no title bar of its own: the window
+   buttons are drawn over the page's top right corner. titlebar-area-height
+   is their strip's height there, and 0 in a browser. The strip drags the
+   window; the page starts under it. */
+.customer {
+  --bar-h: env(titlebar-area-height, 0px);
+  box-sizing: border-box;
+  padding-top: var(--bar-h);
+}
+
+.customer::before {
+  content: 'KINO STUDIO';
+  box-sizing: border-box;
+  overflow: hidden;
+  padding-left: var(--gutter);
+  color: var(--c-quiet);
+  font-family: var(--caps);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  line-height: var(--bar-h);
+  position: fixed;
+  z-index: 20;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--bar-h);
+  background: var(--c-page);
+  -webkit-app-region: drag;
+}
+
 body:has(> #root > .customer) {
   background: var(--k-ground);
   color-scheme: dark;
@@ -142,7 +173,7 @@ html:has(> body > #root > .customer) {
   position: relative;
   display: flex;
   flex-direction: column;
-  min-height: 100vh;
+  min-height: calc(100vh - var(--bar-h));
   padding: 0 var(--gutter);
 }
 

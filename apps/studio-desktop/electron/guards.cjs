@@ -81,49 +81,64 @@ function mapAllowOrigin(headers, sentOrigin) {
   return out;
 }
 
+/**
+ * A USB id as four hex digits. Electron hands `select-serial-port` the ids as
+ * decimal strings ("12346" for 303A); a device permission check hands numbers.
+ */
+function usbId(value) {
+  if (value === undefined || value === null || value === '') return '';
+  const n = typeof value === 'number' ? value : /^\d+$/.test(String(value)) ? Number(value) : parseInt(String(value), 16);
+  return Number.isFinite(n) ? n.toString(16).padStart(4, '0') : '';
+}
+
 /** The words a person sees for a port in the chooser. */
 function portLabel(port) {
   const name = port.portName || port.displayName || 'Serial port';
-  return port.vendorId && port.vendorId.toLowerCase() === ESPRESSIF_VID ? `${name} (Espressif, KINO or a lens)` : name;
+  return usbId(port.vendorId) === ESPRESSIF_VID ? `${name} (Espressif, KINO or a lens)` : name;
 }
 
 /**
  * Which port `navigator.serial.requestPort()` gets. One Espressif port is
- * KINO: it is taken without asking. Several are the body and its lenses on a
- * bench, and opening a lens restarts it, so the person chooses. Returns
+ * KINO: it is taken without asking. So is the one port chosen before, when
+ * it is plugged in. Several unknown ones are the body and its lenses on a
+ * bench, and opening a lens restarts it, so the person chooses, once. Returns
  * `{ portId }`, `{ ask: ports }` (Espressif first), or `{ none: true }`.
  */
-function choosePort(ports) {
+function choosePort(ports, remembered = []) {
   if (!ports || ports.length === 0) return { none: true };
-  const espressif = ports.filter((p) => (p.vendorId || '').toLowerCase() === ESPRESSIF_VID);
+  const espressif = ports.filter((p) => usbId(p.vendorId) === ESPRESSIF_VID);
   if (espressif.length === 1) return { portId: espressif[0].portId };
+  const known = ports.filter((p) => isRemembered(remembered, p));
+  if (known.length === 1) return { portId: known[0].portId };
   const rest = ports.filter((p) => !espressif.includes(p));
   return { ask: [...espressif, ...rest] };
 }
 
-/** What is kept of a chosen port so the next session may open it unasked. */
+/**
+ * What is kept of a chosen port so the next session may open it unasked.
+ * Electron names a port two ways: `select-serial-port` gives camelCase with
+ * `deviceInstanceId` (Windows); the device permission check, which also runs
+ * on every open(), gives `{ device_instance_id, name }` there and snake_case
+ * USB ids elsewhere. The instance id is one physical port, so the body and a
+ * lens never share a key.
+ */
 function portKey(port) {
+  const instance = port.deviceInstanceId || port.device_instance_id;
+  if (instance) return { instance: String(instance).toUpperCase() };
   return {
-    vendorId: (port.vendorId || '').toLowerCase(),
-    productId: (port.productId || '').toLowerCase(),
-    serialNumber: port.serialNumber || '',
-    portName: port.serialNumber ? '' : port.portName || '',
+    vendorId: usbId(port.vendorId ?? port.vendor_id),
+    productId: usbId(port.productId ?? port.product_id),
+    serialNumber: port.serialNumber || port.serial_number || '',
   };
 }
 
 /**
- * True when `device` is a port the person chose before. Only those are
- * granted to `getPorts()`, so Studio's reconnect never opens a lens's port.
+ * True when `device` is a port the person chose before. Only those may be
+ * opened or listed by `getPorts()`, so Studio's reconnect never opens a lens.
  */
 function isRemembered(remembered, device) {
-  const key = portKey(device);
-  return remembered.some(
-    (r) =>
-      r.vendorId === key.vendorId &&
-      r.productId === key.productId &&
-      r.serialNumber === key.serialNumber &&
-      r.portName === key.portName,
-  );
+  const key = JSON.stringify(portKey(device));
+  return remembered.some((r) => JSON.stringify(r) === key);
 }
 
 /** Browser permissions the app grants its own page; every other one is refused. */
@@ -154,6 +169,7 @@ module.exports = {
   originToSend,
   mapAllowOrigin,
   portLabel,
+  usbId,
   choosePort,
   portKey,
   isRemembered,

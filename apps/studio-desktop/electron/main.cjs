@@ -86,7 +86,7 @@ function guardSession(ses) {
 
   ses.on('select-serial-port', (event, ports, _wc, callback) => {
     event.preventDefault();
-    const pick = choosePort(ports);
+    const pick = choosePort(ports, readRemembered());
     const take = (port) => {
       remember(port);
       callback(port.portId);
@@ -150,6 +150,10 @@ function createWindow() {
     minHeight: 640,
     backgroundColor: '#1a22e0',
     title: 'KINO Studio',
+    // No Windows title bar: the window buttons sit on Studio's own page, and
+    // the page's top strip drags the window (customer.css, titlebar-area).
+    titleBarStyle: 'hidden',
+    titleBarOverlay: { color: 'rgba(0,0,0,0)', symbolColor: '#f1ece2', height: 40 },
     icon: path.join(__dirname, '..', 'assets', 'icon-512.png'),
     autoHideMenuBar: true,
     webPreferences: {

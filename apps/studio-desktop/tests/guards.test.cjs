@@ -12,6 +12,7 @@ const {
   originToSend,
   portKey,
   resolveAsset,
+  usbId,
 } = require('../electron/guards.cjs');
 
 const root = path.resolve('/kino/studio');
@@ -47,21 +48,37 @@ test('the Roll API sees its own origin, the page gets the app origin back', () =
   assert.deepEqual(mapAllowOrigin({ vary: ['Origin'] }, 'https://kino.example'), { vary: ['Origin'] });
 });
 
-const body = { portId: 'a', portName: 'COM4', vendorId: '303a', productId: '1001', serialNumber: 'F4:12:FA:00:00:01' };
-const lens = { portId: 'b', portName: 'COM5', vendorId: '303A', productId: '1001', serialNumber: 'F4:12:FA:00:00:02' };
-const other = { portId: 'c', portName: 'COM3', vendorId: 'c019', productId: '0401' };
+const body = { portId: 'a', portName: 'COM4', vendorId: '12346', productId: '4097', serialNumber: 'F4:12:FA:00:00:01' };
+const lens = { portId: 'b', portName: 'COM5', vendorId: '12346', productId: '4097', serialNumber: 'F4:12:FA:00:00:02' };
+const other = { portId: 'c', portName: 'COM3', vendorId: '49177', productId: '1025' };
 
 test('one Espressif port is KINO; several are asked, Espressif first', () => {
   assert.deepEqual(choosePort([other, body]), { portId: 'a' });
   assert.deepEqual(choosePort([]), { none: true });
   assert.deepEqual(choosePort([other, body, lens]), { ask: [body, lens, other] });
   assert.deepEqual(choosePort([other]), { ask: [other] });
+  // The port chosen before is taken unasked, lenses plugged in or not.
+  assert.deepEqual(choosePort([other, lens, body], [portKey(body)]), { portId: 'a' });
 });
 
-test('only a port chosen before is granted to getPorts()', () => {
-  const remembered = [portKey(body)];
-  assert.equal(isRemembered(remembered, { ...body, portName: 'COM9' }), true);
-  assert.equal(isRemembered(remembered, lens), false);
+test('USB ids: decimal strings from Electron and numbers become four hex digits', () => {
+  assert.equal(usbId('12346'), '303a');
+  assert.equal(usbId(12346), '303a');
+  assert.equal(usbId('4097'), '1001');
+  assert.equal(usbId(undefined), '');
+});
+
+test('only a port chosen before may be opened or listed', () => {
+  const inst = 'USB\\VID_303A&PID_1001&MI_00\\7&17E3813B&1&0000';
+  const chosen = { ...body, deviceInstanceId: inst };
+  const remembered = [portKey(chosen)];
+  // The shape the permission check gets on Windows.
+  assert.equal(isRemembered(remembered, { device_instance_id: inst, name: 'USB JTAG/serial debug unit' }), true);
+  assert.equal(isRemembered(remembered, { device_instance_id: inst.replace('17E3813B', '2AAAAAAA'), name: 'x' }), false);
+  // Without an instance id: USB ids and serial number, either spelling.
+  const usb = [portKey(body)];
+  assert.equal(isRemembered(usb, { vendor_id: 12346, product_id: 4097, serial_number: body.serialNumber }), true);
+  assert.equal(isRemembered(usb, lens), false);
   assert.equal(isRemembered([], body), false);
 });
 

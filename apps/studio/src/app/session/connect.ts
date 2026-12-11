@@ -98,7 +98,7 @@ export function portInUse(err: unknown): boolean {
   return name === 'NetworkError' || name === 'InvalidStateError';
 }
 
-async function connectWith(factory: () => Transport, kind: TransportKind): Promise<void> {
+async function connectWith(factory: () => Transport, kind: TransportKind, attempt = 0): Promise<void> {
   await teardown(false);
   session.lastKind = kind;
   session.lastFactory = factory;
@@ -154,6 +154,15 @@ async function connectWith(factory: () => Transport, kind: TransportKind): Promi
     // A stale call must not tear down the session that replaced it.
     if (gen !== session.generation) return;
     await teardown(false);
+    // Measured on the D1 unit, 2026-12-11: after a session that ended without
+    // a clean close (the window or tab was shut while connected), KINO answers
+    // nothing on the next open, and answers on the one after it. So a serial
+    // handshake that fails is tried once more on a freshly opened port before
+    // anyone is told KINO isn't answering.
+    if (kind === 'serial' && attempt === 0 && !session.reconnecting) {
+      await connectWith(factory, kind, 1);
+      return;
+    }
     if (!session.reconnecting) {
       setConnection({ phase: 'error', fault: handshakeFault(err), error: `Handshake failed: ${message(err)}` });
     }
