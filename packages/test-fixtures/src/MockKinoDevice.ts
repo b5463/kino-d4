@@ -87,6 +87,8 @@ export class MockKinoDevice implements MockDeviceLike {
   // the Twin builds with this off, so every capture in the 3D view was
   // commanded by someone.
   /** @internal */ readonly ambientCaptures: boolean;
+  /** The D1 body restarts with its USB port still open: no close reaches the host. */
+  private readonly rebootKeepsPortOpen: boolean;
 
   // Set in the constructor, after this.now is available (see below).
   /** @internal */ bootedAt: number;
@@ -243,10 +245,11 @@ export class MockKinoDevice implements MockDeviceLike {
    * draw, and every timestamp comes from `now` instead of the wall clock, so
    * the same seed + the same inbound bytes reproduce the same outbound bytes.
    */
-  constructor(opts?: { seed?: number; now?: () => number; ambientCaptures?: boolean }) {
+  constructor(opts?: { seed?: number; now?: () => number; ambientCaptures?: boolean; rebootKeepsPortOpen?: boolean }) {
     this.rng = opts?.seed !== undefined ? seeded(opts.seed) : Math.random;
     this.now = opts?.now ?? Date.now;
     this.ambientCaptures = opts?.ambientCaptures ?? true;
+    this.rebootKeepsPortOpen = opts?.rebootKeepsPortOpen ?? false;
     // These used to be field initializers, but they draw from this.now()/
     // this.randInt() and so must run after the two lines above.
     this.bootedAt = this.now();
@@ -948,6 +951,7 @@ export class MockKinoDevice implements MockDeviceLike {
     this.maintenance = false;
     this.fwStates.p4 = { state: 'idle' };
     for (const id of CAM_IDS) this.fwStates[id] = { state: 'idle' };
+    if (this.rebootKeepsPortOpen) return;
     const closeCb = this.forceCloseCb;
     this.sink = null;
     this.forceCloseCb = null;

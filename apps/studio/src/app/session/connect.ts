@@ -252,6 +252,35 @@ export function linkSilent(): void {
   void t.close().catch(() => {});
 }
 
+/**
+ * A restart that leaves the port open.
+ *
+ * The D1 body restarts by software with its USB port still enumerated: the
+ * port never closes, so the close handler that starts the reconnect loop never
+ * runs. Measured on KD4-D121BC, 2026-12-11: REBOOT answered, no close event,
+ * and the same open port answered HELLO 4.5 s later under a new boot id.
+ * Studio waited on the close; an update ended "KINO did not come back within
+ * 60s" on a camera that was up on the new image.
+ *
+ * So after a command that restarts KINO: give the port `graceMs` to close on
+ * its own (a board that does drop USB), then treat the still-open link as
+ * closed and reconnect on it.
+ */
+export function reconnectIfPortStaysOpen(graceMs = 2500): void {
+  const t = session.transport;
+  const gen = session.generation;
+  if (!t) return;
+  setTimeout(() => {
+    if (session.transport !== t || session.generation !== gen) return; // it closed, or the session ended
+    if (Date.now() >= session.expectRebootUntil) return;
+    const factory = session.lastFactory;
+    if (!factory) return;
+    handleTransportClose(gen, factory, 'KINO restarted');
+    session.generation++;
+    void t.close().catch(() => {});
+  }, graceMs);
+}
+
 function handleTransportClose(gen: number, factory: () => Transport, reason?: string) {
   if (gen !== session.generation) return; // stale transport from a previous session
   stopPolling();
@@ -384,6 +413,7 @@ export async function rebootAndReconnect(): Promise<void> {
     session.expectRebootUntil = 0;
     throw err;
   }
+  reconnectIfPortStaysOpen();
 }
 
 export async function factoryResetAndReconnect(): Promise<void> {
@@ -396,4 +426,5 @@ export async function factoryResetAndReconnect(): Promise<void> {
     session.expectRebootUntil = 0;
     throw err;
   }
+  reconnectIfPortStaysOpen();
 }

@@ -11,6 +11,7 @@ import {
   expectDeviceReboot,
   cancelExpectedReboot,
   waitForPhase,
+  reconnectIfPortStaysOpen,
   refreshDeviceInfo,
 } from '../app/session';
 import { setConnection, useConnectionStore } from '../state/connectionStore';
@@ -72,6 +73,8 @@ async function updateOneTarget(pkg: FwPackage, id: TargetId): Promise<void> {
 
   if (isP4) {
     patchTarget(id, { status: 'rebooting', progress: 1 });
+    // The body restarts with its USB port still open (connect.ts).
+    reconnectIfPortStaysOpen();
     await waitForPhase('connected', 60000);
     patchTarget(id, { status: 'checking' });
     const fresh = getDevice() ?? fail('Reconnected but device handle is missing');

@@ -283,8 +283,10 @@ esp_err_t kdp_server_start(const kdp_identity_t *identity) {
    * event. Priority 1: below every product task, because this is the one
    * path that is allowed to wait on a host that is not there. */
   kdp_srv_log_q = xQueueCreate(LOG_EVT_QUEUE_LEN, sizeof(kdp_log_evt_t));
+  TaskHandle_t drain = NULL;
   if (kdp_srv_log_q != NULL &&
-      xTaskCreate(kdp_log_drain_task, "log_drain", 4096, NULL, 1, NULL) == pdPASS) {
+      xTaskCreate(kdp_log_drain_task, "log_drain", 4096, NULL, 1, &drain) == pdPASS) {
+    taskmon_register_sized("log_drain", drain, 4096);
     klog_set_emitter(kdp_log_emitter);
   } else {
     ESP_LOGE(TAG, "log drain not started; LOG events will not be emitted");

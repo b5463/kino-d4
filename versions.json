@@ -11,13 +11,13 @@
     },
     {
       "name": "kino-studio",
-      "version": "0.14.0",
+      "version": "0.14.1",
       "package": "apps/studio/package.json",
       "tagPrefix": "kino-studio-v"
     },
     {
       "name": "kino-studio-desktop",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "package": "apps/studio-desktop/package.json",
       "tagPrefix": "kino-studio-desktop-v"
     },
@@ -71,7 +71,7 @@
     },
     {
       "name": "kino-test-fixtures",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "package": "packages/test-fixtures/package.json",
       "tagPrefix": "kino-test-fixtures-v"
     },
@@ -138,7 +138,7 @@
     "latestMigration": "0017_roll_device_removed"
   },
   "firmware": {
-    "version": "0.4.84",
+    "version": "0.4.85",
     "source": "firmware/VERSION",
     "protocolHeader": "firmware/components/kdp_core/include/kdp/protocol.h",
     "tagPrefix": "kino-fw-v"
