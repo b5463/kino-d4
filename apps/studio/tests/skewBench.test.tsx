@@ -492,7 +492,7 @@ describe('run lifecycle across an unmount', () => {
     };
     await startSkewRun(25);
     expect(calls).toEqual([
-      { cmd: Cmd.SYNC_BENCH, payload: { pulses: 25, gapMs: 100, poll: true }, timeoutMs: 25 * 100 + 10000 },
+      { cmd: Cmd.SYNC_BENCH, payload: { pulses: 25, gapMs: 100, poll: true }, timeoutMs: 25 * (100 + 150) + 15000 },
     ]);
     expect(clampPulses(1000)).toBe(200);
     expect(clampPulses(0)).toBe(1);

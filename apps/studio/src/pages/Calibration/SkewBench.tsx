@@ -76,9 +76,15 @@ export function clampPulses(requested: number): number {
   return Math.min(SYNC_BENCH_MAX_PULSES, Math.max(1, Math.round(requested)));
 }
 
-/** How long to wait: the firmware blocks for pulses × gap, plus its own overhead. */
+/**
+ * How long to wait. The firmware blocks for the whole run, and after every
+ * pulse it asks each of the four lenses for its count: 38 ms a pulse on an
+ * idle body (100 pulses at 100 ms measured 13.8 s on KD4-D121BC), more while
+ * the camera's own finder shares the lens links. It was pulses × gap + 10 s,
+ * which left a 200-pulse run 2.3 s to spare.
+ */
 export function syncBenchTimeoutMs(pulses: number, gapMs: number): number {
-  return pulses * gapMs + 10000;
+  return pulses * (gapMs + 150) + 15000;
 }
 
 // ---- the run, which outlives the panel ----
