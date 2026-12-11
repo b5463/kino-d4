@@ -527,33 +527,6 @@ static void on_button(button_id_t id, bool long_press) {
  * a shot, while its clock runs, it captures and the finder slides back in.
  *
  * Called only from ui_task, via the queue above, through handle_button(). */
-/* #282: the shutter held SHUTTER_OFF_MS sleeps the body. Armed on a down
- * edge that did not take a photograph; a press on the finder has spent itself
- * on one, and a hold after it is somebody holding the camera still. */
-#define SHUTTER_OFF_MS 2000
-static bool s_off_armed;
-static int64_t s_off_down_us;
-static volatile bool s_off_host; /* UI_KEY shutter long, from the bench */
-
-static void shutter_off_check(void) {
-  if (!s_off_armed) {
-    s_off_host = false;
-    return;
-  }
-  const bool held = button_held(BTN_SHUTTER);
-  if (!held && !s_off_host) {
-    /* Let go, unless the down edge is still inside the debounce of a real
-     * key: a host press has no key under it at all. */
-    if (esp_timer_get_time() - s_off_down_us > 100000) s_off_armed = false;
-    return;
-  }
-  if (s_off_host || esp_timer_get_time() - s_off_down_us >= (int64_t)SHUTTER_OFF_MS * 1000) {
-    s_off_armed = false;
-    s_off_host = false;
-    power_sleep_force();
-  }
-}
-
 static void key_acts(const btn_event_t *ev) {
   /* A long press does nothing. Every key acts on its down edge, so by the
    * time buttons.c reports the hold at 600 ms the press has been spent.
@@ -561,10 +534,6 @@ static void key_acts(const btn_event_t *ev) {
    * opened SHOOT and then armed it there, cleared a held report and then
    * armed it, or stepped the flash twice. */
   if (ev->long_press) return;
-  if (ev->id == BTN_SHUTTER) {
-    s_off_armed = s_screen != SCR_SHOOT && s_screen != SCR_PHOTO;
-    s_off_down_us = esp_timer_get_time();
-  }
   /* A physical key was used: from here on the focus ring is drawn. This is
    * the only place that flips it, matching the contract at s_focus_shown.
    * Only on a body with a key that moves focus: the shutter alone left the

@@ -6,6 +6,7 @@
 //   npx tsx scripts/kino-ui-walk.mjs --port COM8 --plate on --out plate.png
 //   npx tsx scripts/kino-ui-walk.mjs --port COM8 --walk --dir walk/   every main screen
 //   npx tsx scripts/kino-ui-walk.mjs --mock --walk --dir walk/        the reference device
+//   npx tsx scripts/kino-ui-walk.mjs --port COM8 --walk --dir walk/ --state walk/state.json
 //
 // Actions run in this order when several are given: --plate, --key, --tap,
 // then --out, so `--tap 190,58 --out look.png` saves the screen the tap
@@ -25,6 +26,14 @@
 // nothing destructive: no dialog, no capture, no setting changed. Before the
 // first picture it lifts a dim scrim (SHOOT and back) or wakes a dark screen,
 // so 01-menu.png is not darkened by a body that idled past body.autoDimS.
+//
+// --state writes what the body reported while --walk ran, for host_preview's
+// `preview --state` and kino-ui-compare.mjs: the replies that hold still
+// once, the ones that move again just before each picture, under
+// screens.<name>. With it the walk waits on SHOOT until the finder's first
+// 1.5 s are over and every answering lens has a frame, and on GALLERY until
+// two pictures in a row are the same, so each picture is of a state the
+// replies describe.
 //
 // Opening the port does not reset the body; --settle waits anyway, for a body
 // that was just flashed.
@@ -50,12 +59,13 @@ const USAGE = `usage: npx tsx scripts/kino-ui-walk.mjs (--port <COM8> | --mock) 
   --walk             visit every main screen and save each
   --dir <dir>        where --walk saves, default ui-walk
   --hand right|left  the layout --walk taps, default the body's body.hand
+  --state <file>     with --walk: save the state the screens were drawn from
 
 Exit status: 0 when everything asked for happened, 1 when a step failed, 2
 for a usage or link failure.`;
 
 const args = process.argv.slice(2);
-const VALUED = new Set(['--port', '--settle', '--plate', '--key', '--tap', '--hold', '--out', '--dir', '--hand']);
+const VALUED = new Set(['--port', '--settle', '--plate', '--key', '--tap', '--hold', '--out', '--dir', '--hand', '--state']);
 const FLAGS = new Set(['--mock', '--long', '--walk', '--help', '-h']);
 const opt = (name, fallback) => {
   const i = args.indexOf(name);
@@ -100,6 +110,8 @@ const walk = has('--walk');
 const dir = opt('--dir', 'ui-walk');
 const handArg = opt('--hand');
 if (handArg !== undefined && handArg !== 'right' && handArg !== 'left') usage('--hand takes right or left');
+const statePath = opt('--state');
+if (statePath !== undefined && !walk) usage('--state goes with --walk');
 if (!plate && !key && !tap && !outPath && !walk) usage('nothing to do');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -123,9 +135,11 @@ try {
   process.exit(2);
 }
 if (!mock && settleMs > 0) await sleep(settleMs);
+let helloReply = null;
 try {
   const hello = await client.hello({ protocolMin: PROTOCOL_VERSION, protocolMax: PROTOCOL_VERSION, clientVersion: 'kino-ui-walk' });
   if (hello.product !== 'KINO') throw new Error(`device answered as "${hello.product}"`);
+  helloReply = hello;
   const caps = await device.getCapabilities();
   if (caps.capabilities.screenControl !== true) throw new Error(`firmware ${caps.firmware} has no screenControl`);
   console.log(`${mock ? 'reference device' : portPath}: firmware ${caps.firmware}`);
@@ -230,7 +244,7 @@ async function save(path) {
   writeFileSync(path, png(info, px));
   const kbs = (info.bytes / 1024 / (ms / 1000)).toFixed(0);
   console.log(`  ${path}: ${info.screen}${info.plate ? ' (plate)' : ''}, ${(ms / 1000).toFixed(1)} s, ${kbs} KB/s`);
-  return info;
+  return { info, px };
 }
 
 /** The screen the body is on, once nothing is moving. */
@@ -323,8 +337,78 @@ try {
     }
     if ((await screenNow()) !== 'menu') throw new Error('could not get back to the menu');
 
+    // --state: HELLO's sessionId carries the boot count, which picks the
+    // launch shade; the rest is the replies the screens are drawn from.
+    const state = statePath !== undefined ? { HELLO: helloReply, screens: {} } : null;
+    const ask = async (into, name, fn) => {
+      try {
+        into[name] = await fn();
+      } catch (err) {
+        console.log(`  ${name}: ${err.message ?? err}`);
+      }
+    };
+    /** The replies that change under a walk. MEDIA_LIST is the gallery's first page. */
+    const moving = async (into) => {
+      await ask(into, 'GET_CAMERA_INFO', () => device.getCameraInfo());
+      await ask(into, 'GET_POWER_STATUS', () => device.getPowerStatus());
+      await ask(into, 'GET_RUNTIME_STATS', () => device.getRuntimeStats());
+      await ask(into, 'GET_STORAGE_STATUS', () => device.getStorageStatus());
+      await ask(into, 'NETWORK_STATUS', () => device.networkStatus());
+      await ask(into, 'ROLL_STATUS', () => device.rollStatus());
+      await ask(into, 'MEDIA_LIST', () => device.mediaList({ limit: 6 }));
+    };
+    if (state) {
+      await ask(state, 'GET_DEVICE_INFO', () => device.getDeviceInfo());
+      await ask(state, 'GET_CAPABILITIES', () => device.getCapabilities());
+      await ask(state, 'GET_CONFIG', () => device.getConfig());
+      await ask(state, 'GET_RECIPES', () => device.getRecipes());
+      await ask(state, 'GET_SOUNDS', () => device.getSounds());
+      await moving(state);
+    }
+
     let n = 0;
-    const shot = async (name) => save(join(dir, `${String(++n).padStart(2, '0')}-${name}.png`));
+    const shot = async (name) => {
+      const path = join(dir, `${String(++n).padStart(2, '0')}-${name}.png`);
+      if (!state) return save(path);
+      if (name === 'shoot') {
+        // An empty pane says nothing for the finder's first 1.5 s, and a lens
+        // has no tile before its first frame.
+        await sleep(1700);
+        for (let i = 0; i < 20; i++) {
+          const cams = (await device.getCameraInfo().catch(() => null))?.cameras ?? [];
+          if (cams.every((c) => !c.online || (c.viewfinder?.frames ?? 0) > 0)) break;
+          await sleep(250);
+        }
+      }
+      await moving((state.screens[name] = {}));
+      let last = await save(path);
+      if (name === 'roll') {
+        // The upload queue counts the card while ROLL is open, and a count
+        // that moved between the reply and the picture is one digit of
+        // difference. Taken again until the queue reads the same on both sides.
+        const queue = async () => JSON.stringify((await device.rollStatus().catch(() => null))?.queue ?? null);
+        for (let i = 0; i < 8; i++) {
+          if (JSON.stringify(state.screens[name].ROLL_STATUS?.queue ?? null) === (await queue())) break;
+          await moving((state.screens[name] = {}));
+          last = await save(path);
+        }
+      }
+      if (name === 'gallery') {
+        // Thumbnails arrive one at a time and no reply says which are in.
+        // Two pictures the same, 2 s apart, is a page that has stopped
+        // loading: on a card of 1053 captures the header read READING CARD
+        // for longer than two pictures back to back.
+        let still = false;
+        for (let i = 0; i < 12 && !still; i++) {
+          await sleep(2000);
+          const again = await save(path);
+          still = Buffer.compare(last.px, again.px) === 0;
+          last = again;
+        }
+        if (!still) console.log('  GALLERY never held still; its tiles may not be the state');
+      }
+      return last;
+    };
     const step = async (xy, expect) => {
       if (!(await tapTo(xy[0], xy[1], expect))) {
         failed = true;
@@ -387,6 +471,10 @@ try {
       if (!(await tapTo(...P.back, 'menu'))) failed = true;
     }
     // The walk ends on the menu, where it began.
+    if (state) {
+      writeFileSync(statePath, `${JSON.stringify(state, null, 1)}\n`);
+      console.log(`state: ${statePath}`);
+    }
   }
 } catch (err) {
   console.error(`failed: ${err.message ?? err}`);

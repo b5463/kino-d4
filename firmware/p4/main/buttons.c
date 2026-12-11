@@ -46,10 +46,6 @@ static bool s_shutter_marked;
 bool buttons_fitted(void) { return s_fitted; }
 void buttons_on_press(button_handler_t handler) { s_handler = handler; }
 
-bool button_held(button_id_t id) {
-  return id < BTN_COUNT && s_btn[id].pin != BOARD_BTN_NONE && s_btn[id].stable;
-}
-
 static void buttons_task(void *arg) {
   (void)arg;
   for (;;) {

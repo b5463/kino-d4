@@ -33,7 +33,8 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-#define KINO_FW_VERSION "host-preview"
+#include "state_store.inc.c"
+#define KINO_FW_VERSION g_fw_version
 
 #include "buttons.h"
 #include "cam_link.h"
@@ -239,6 +240,7 @@ static int g_cam_idle_s = 300;
 static int g_sleep_s = 120;
 
 int config_int(const char *path, int fallback) {
+  if (st_on) return (int)st_d(st_cfg(path), fallback);
   if (strcmp(path, "body.autoDimS") == 0) return 30;
   if (strcmp(path, "body.sleepS") == 0) return g_sleep_s;
   if (strcmp(path, "body.camIdleTimeoutS") == 0) return g_cam_idle_s;
@@ -257,6 +259,7 @@ static bool g_first_seen;
 /* shoot.attachedLight: the SHOOT button on the finder, and DISPLAY's row on. */
 static bool g_attached_light;
 bool config_bool(const char *path, bool fallback) {
+  if (st_on) return st_b(st_cfg(path), fallback);
   if (strcmp(path, "shoot.attachedLight") == 0) return g_attached_light;
   if (g_first_seen && strcmp(path, "body.firstRunSeen") == 0) return true;
   if (!g_sounds_ui && strcmp(path, "body.sounds.ui") == 0) return false;
@@ -288,6 +291,7 @@ static const char *g_resolution = "1600x1200";
 static const char *g_finder = "one";
 
 const char *config_str(const char *path, const char *fallback) {
+  if (st_on) return st_s(st_cfg(path), fallback);
   if (strcmp(path, "shoot.finder") == 0) return g_finder;
   if (g_first_seen && strcmp(path, "body.lastVersion") == 0) return KINO_FW_VERSION;
   if (strcmp(path, "body.name") == 0) return g_body_name;
@@ -320,7 +324,10 @@ const char *config_str(const char *path, const char *fallback) {
 /* The serial GET_DEVICE_INFO answers. On a camera it is derived from the
  * factory MAC in app_main(); there is no efuse here, so this is a fixed string
  * in the shape that derivation produces ("KD4-" and six upper-case hex). */
-const char *kdp_device_serial(void) { return "KD4-3A2B1C"; }
+const char *kdp_device_serial(void) {
+  if (st_on) return st_s(st_find("GET_DEVICE_INFO.serial"), "");
+  return "KD4-3A2B1C";
+}
 
 size_t config_str_copy(const char *path, char *out, size_t cap) {
   const char *v = config_str(path, "");
@@ -346,10 +353,27 @@ static const struct {
     {"disposable", "Disposable"}, {"raw-digi", "Raw Digi"},
 };
 
-int kdp_recipes_count(void) { return (int)(sizeof FAKE_LOOKS / sizeof FAKE_LOOKS[0]); }
+/* A state render's looks: GET_RECIPES, the factory list and then the card's,
+ * the order kdp_recipes.c indexes them in. */
+static const char *st_look_list(int *index) {
+  const int nf = st_len(st_find("GET_RECIPES.factory"));
+  if (*index < nf) return "factory";
+  *index -= nf;
+  return "custom";
+}
+int kdp_recipes_count(void) {
+  if (st_on) return st_len(st_find("GET_RECIPES.factory")) + st_len(st_find("GET_RECIPES.custom"));
+  return (int)(sizeof FAKE_LOOKS / sizeof FAKE_LOOKS[0]);
+}
 
 bool kdp_recipes_name(int index, char *id, size_t id_cap, char *name, size_t name_cap) {
   if (index < 0 || index >= kdp_recipes_count()) return false;
+  if (st_on) {
+    const char *list = st_look_list(&index);
+    if (id && id_cap) snprintf(id, id_cap, "%s", st_s(st_find("GET_RECIPES.%s.%d.id", list, index), ""));
+    if (name && name_cap) snprintf(name, name_cap, "%s", st_s(st_find("GET_RECIPES.%s.%d.name", list, index), ""));
+    return true;
+  }
   if (id && id_cap) snprintf(id, id_cap, "%s", FAKE_LOOKS[index].id);
   if (name && name_cap) snprintf(name, name_cap, "%s", FAKE_LOOKS[index].name);
   return true;
@@ -372,6 +396,41 @@ bool kdp_recipes_name(int index, char *id, size_t id_cap, char *name, size_t nam
 bool kdp_recipes_capture_block(const char *id, recipe_capture_t *out) {
   if (out == NULL || id == NULL) return false;
   memset(out, 0, sizeof *out);
+  if (st_on) {
+    for (int i = 0; i < kdp_recipes_count(); i++) {
+      int k = i;
+      const char *list = st_look_list(&k);
+      if (strcmp(st_s(st_find("GET_RECIPES.%s.%d.id", list, k), ""), id) != 0) continue;
+      if (st_find("GET_RECIPES.%s.%d.capture", list, k) == NULL) return false;
+      const st_val_t *v;
+      if ((v = st_find("GET_RECIPES.%s.%d.capture.resolution", list, k)) != NULL && v->type == 's') {
+        snprintf(out->resolution, sizeof out->resolution, "%s", v->str);
+        out->has_resolution = true;
+      }
+      if ((v = st_find("GET_RECIPES.%s.%d.capture.jpegQuality", list, k)) != NULL && v->type == 'n') {
+        out->jpeg_quality_percent = (int)v->num;
+        out->has_jpeg_quality = true;
+      }
+      if ((v = st_find("GET_RECIPES.%s.%d.capture.exposureBias", list, k)) != NULL && v->type == 'n') {
+        out->exposure_bias = v->num;
+        out->has_exposure_bias = true;
+      }
+      if ((v = st_find("GET_RECIPES.%s.%d.capture.gainLimit", list, k)) != NULL && v->type == 'n') {
+        out->gain_limit = (int)v->num;
+        out->has_gain_limit = true;
+      }
+      if ((v = st_find("GET_RECIPES.%s.%d.capture.denoise", list, k)) != NULL && v->type == 'n') {
+        out->denoise = (int)v->num;
+        out->has_denoise = true;
+      }
+      if ((v = st_find("GET_RECIPES.%s.%d.capture.sharpness", list, k)) != NULL && v->type == 'n') {
+        out->sharpness = (int)v->num;
+        out->has_sharpness = true;
+      }
+      return true;
+    }
+    return false;
+  }
 
   /* A look with no capture block at all, so that branch gets a picture too. */
   if (strcmp(id, "raw-digi") == 0) return false;
@@ -408,10 +467,18 @@ static const struct {
   const char *name;
 } FAKE_CLIPS[] = {{"snd-air-horn", "Air horn"}, {"snd-polaroid", "Polaroid"}};
 
-int kdp_sounds_count(void) { return (int)(sizeof FAKE_CLIPS / sizeof FAKE_CLIPS[0]); }
+int kdp_sounds_count(void) {
+  if (st_on) return st_len(st_find("GET_SOUNDS.custom"));
+  return (int)(sizeof FAKE_CLIPS / sizeof FAKE_CLIPS[0]);
+}
 
 bool kdp_sounds_info(int index, char *id, size_t id_cap, char *name, size_t name_cap) {
   if (index < 0 || index >= kdp_sounds_count()) return false;
+  if (st_on) {
+    if (id && id_cap) snprintf(id, id_cap, "%s", st_s(st_find("GET_SOUNDS.custom.%d.id", index), ""));
+    if (name && name_cap) snprintf(name, name_cap, "%s", st_s(st_find("GET_SOUNDS.custom.%d.name", index), ""));
+    return true;
+  }
   if (id && id_cap) snprintf(id, id_cap, "%s", FAKE_CLIPS[index].id);
   if (name && name_cap) snprintf(name, name_cap, "%s", FAKE_CLIPS[index].name);
   return true;
@@ -504,6 +571,9 @@ const uint16_t *viewfinder_tile_hi(int cam) { (void)cam; return NULL; }
 void viewfinder_run(bool on) { (void)on; }
 const uint16_t *viewfinder_tile(int cam) {
   if (cam < 0 || cam >= 4) return NULL;
+  /* viewfinder.c: a lens has a tile once it has decoded a frame. The pixels
+   * are st_render()'s flat fill; a picture is not state. */
+  if (st_on) return st_d(st_find("GET_CAMERA_INFO.cameras.%d.viewfinder.frames", cam), 0) > 0 ? g_vf[cam] : NULL;
   if (g_vf_dead & (1u << cam)) return NULL;
   if (!g_vf_filled) fake_viewfinder();
   return g_vf[cam];
@@ -520,6 +590,20 @@ const uint16_t *viewfinder_tile(int cam) {
  */
 void viewfinder_status(int cam, vf_status_t *out) {
   if (out == NULL) return;
+  if (st_on) {
+    memset(out, 0, sizeof *out);
+    if (cam < 0 || cam >= 4) return;
+    out->frames = (uint32_t)st_d(st_find("GET_CAMERA_INFO.cameras.%d.viewfinder.frames", cam), 0);
+    out->fps_x10 = (uint32_t)st_d(st_find("GET_CAMERA_INFO.cameras.%d.viewfinder.fpsX10", cam), 0);
+    /* The pane's state word is in no reply: `ui.finderState.<n>` when the
+     * file carries it, else live with a frame and no link without. */
+    const char *word = st_s(st_find("ui.finderState.%d", cam), out->frames > 0 ? "live" : "no-link");
+    out->state = strcmp(word, "live") == 0      ? VF_LIVE
+                 : strcmp(word, "stalled") == 0 ? VF_STALLED
+                 : strcmp(word, "error") == 0   ? VF_ERROR
+                                                : VF_NO_LINK;
+    return;
+  }
   const bool dead = cam < 0 || cam >= 4 || (g_vf_dead & (1u << cam));
   out->state = dead ? VF_NO_LINK : VF_LIVE;
   out->frames = dead ? 0 : 120;
@@ -532,10 +616,6 @@ void viewfinder_status(int cam, vf_status_t *out) {
 void buttons_on_press(button_handler_t handler) { (void)handler; }
 esp_err_t buttons_init(void) { return ESP_OK; }
 bool buttons_fitted(void) { return false; }
-bool button_held(button_id_t id) {
-  (void)id;
-  return false;
-}
 
 /* No cameras and no card, so nothing here takes a picture. The shutter still
  * has to resolve, because ui.c calls it. check_shutter_sound() drives both
@@ -682,7 +762,7 @@ void gallery_turn(int delta) {
   }
 }
 const gallery_item_t *gallery_slots(void) { return g_slot; }
-bool gallery_loading(void) { return false; }
+bool gallery_loading(void) { return st_on && st_b(st_find("ui.gallery.loading"), false); }
 void gallery_note_added(const char *id, uint64_t when) {
   (void)id;
   (void)when;
@@ -691,23 +771,28 @@ void gallery_note_removed(const char *id) { (void)id; }
 /* 0 rather than a number: the previewed screens are the steady states, and a
  * rebuild in progress is not one of them. The READING CARD branch is rendered
  * by gallery_loading() above, which is what the preview varies. */
-int gallery_scan_progress(void) { return 0; }
+int gallery_scan_progress(void) { return st_on ? (int)st_d(st_find("ui.gallery.scanProgress"), 0) : 0; }
 void gallery_delete_all(void) {}
 
 /* #188: the consumer pass's new doors, none of which a picture needs. */
 esp_err_t storage_format(void) { return ESP_OK; }
 void factory_reset_erase(void) {}
 void viewfinder_throttle(bool on) { (void)on; }
-bool kdp_p4_temp_c(float *out) { (void)out; return false; }
-bool safe_mode_active(void) { return false; }
-int safe_mode_crashes(void) { return 0; }
+bool kdp_p4_temp_c(float *out) {
+  const st_val_t *v = st_on ? st_find("GET_RUNTIME_STATS.tempC.p4") : NULL;
+  if (v == NULL || v->type != 'n') return false;
+  *out = (float)v->num;
+  return true;
+}
+bool safe_mode_active(void) { return st_on && st_b(st_find("ui.safeMode"), false); }
+int safe_mode_crashes(void) { return st_on ? (int)st_d(st_find("ui.safeModeCrashes"), 0) : 0; }
 #include "storage_watch.h"
 bool storage_watch_take(storage_event_t *out) { (void)out; return false; }
-bool safe_mode_brownout(void) { return false; }
+bool safe_mode_brownout(void) { return st_on && st_b(st_find("ui.brownout"), false); }
 #include "lid.h"
 void lid_get(lid_state_t *out) { memset(out, 0, sizeof *out); out->mean[0] = out->mean[1] = out->mean[2] = out->mean[3] = -1; }
-int clock_offset_min(void) { return 120; }
-bool clock_offset_known(void) { return true; }
+int clock_offset_min(void) { return st_on ? (int)st_d(st_find("ui.clockOffsetMin"), 0) : 120; }
+bool clock_offset_known(void) { return st_on ? st_b(st_find("ui.clockOffsetKnown"), true) : true; }
 void clock_set_offset(int m) { (void)m; }
 esp_err_t storage_capture_trash(const char *id) { (void)id; return ESP_OK; }
 esp_err_t storage_capture_untrash(const char *id) { (void)id; return ESP_OK; }
@@ -724,6 +809,18 @@ void storage_trash_purge(void) {}
  */
 static bool g_roll_server = true;
 bool roll_http_api_base(char *out, size_t cap) {
+  if (st_on) {
+    /* roll_http.c: Studio's network.apiBase when it is a usable https URL,
+     * else the build's own default. Whether this build has a default is in
+     * no reply; `ui.rollServer` says it, and without it there is none. */
+    const char *base = st_s(st_cfg("network.apiBase"), "");
+    const st_val_t *say = st_find("ui.rollServer");
+    const bool have = say != NULL ? st_b(say, false)
+                                  : (strncmp(base, "https://", 8) == 0 && pure_api_base_ok(base));
+    if (!have) return false;
+    snprintf(out, cap, "%s", base);
+    return true;
+  }
   if (!g_roll_server) return false;
   snprintf(out, cap, "https://kino.acronym.sk/api");
   return true;
@@ -902,7 +999,6 @@ static uint32_t g_idle_s = 12;
  * paths (a host tap, key or plate) call it from ui.c. */
 void power_activity(void) { g_power_stage = POWER_AWAKE; }
 void power_wake(void) {}
-void power_sleep_force(void) {}
 bool power_sleep_pending(void) { return false; }
 void power_sleep_shown(void) {}
 /* Counted, so the harness can check a restart that must not cycle. */
@@ -949,6 +1045,15 @@ static unsigned g_cam_online = 0x5u;
 static bool g_nodes_same_fw = false;
 void camlink_get_info_ch(int cam, camlink_info_t *out) {
   memset(out, 0, sizeof *out);
+  if (st_on) {
+    if (cam < 0 || cam > 3) return;
+    out->online = st_b(st_find("GET_CAMERA_INFO.cameras.%d.online", cam), false);
+    snprintf(out->sensor, sizeof out->sensor, "%s", st_s(st_find("GET_CAMERA_INFO.cameras.%d.sensor", cam), ""));
+    snprintf(out->firmware, sizeof out->firmware, "%s", st_s(st_find("GET_CAMERA_INFO.cameras.%d.firmware", cam), ""));
+    out->temp_c = (int)st_d(st_find("GET_RUNTIME_STATS.tempC.cams.%d", cam), 0);
+    out->latency_ms = (int)st_d(st_find("GET_CAMERA_INFO.cameras.%d.latencyMs", cam), 0);
+    return;
+  }
   if (cam < 0 || cam > 3 || !(g_cam_online & (1u << cam))) return;
   out->online = true;
   snprintf(out->sensor, sizeof out->sensor, "OV3660");
@@ -958,7 +1063,16 @@ void camlink_get_info_ch(int cam, camlink_info_t *out) {
 }
 /* The same set as one byte, the way cam_link keeps it for the start (#245).
  * The start scenes set g_cam_online frame by frame to have cameras answer. */
-uint8_t camlink_online_mask(void) { return (uint8_t)(g_cam_online & 0xFu); }
+uint8_t camlink_online_mask(void) {
+  if (st_on) {
+    uint8_t m = 0;
+    for (int i = 0; i < 4; i++) {
+      if (st_b(st_find("GET_CAMERA_INFO.cameras.%d.online", i), false)) m |= (uint8_t)(1u << i);
+    }
+    return m;
+  }
+  return (uint8_t)(g_cam_online & 0xFu);
+}
 
 /* Driven from main() so the STORAGE screen's two states both get a picture:
  * the new band under the list is a capacity bar when the card is mounted and
@@ -989,6 +1103,24 @@ void clock_iso8601(char *out, size_t cap) { snprintf(out, cap, "2026-09-16T18:42
 
 void storage_get_status(storage_status_t *out) {
   memset(out, 0, sizeof *out);
+  if (st_on) {
+    out->present = st_b(st_find("GET_STORAGE_STATUS.present"), false);
+    out->mounted = st_b(st_find("GET_STORAGE_STATUS.mounted"), false);
+    out->filesystem = st_s(st_find("GET_STORAGE_STATUS.filesystem"), NULL);
+    out->capacity_bytes = (uint64_t)st_d(st_find("GET_STORAGE_STATUS.capacityBytes"), 0);
+    out->free_bytes = (uint64_t)st_d(st_find("GET_STORAGE_STATUS.freeBytes"), 0);
+    out->last_error = st_s(st_find("GET_STORAGE_STATUS.lastError"), NULL);
+    out->mount_attempts = (uint32_t)st_d(st_find("GET_STORAGE_STATUS.mountAttempts"), 0);
+    out->write_test = st_s(st_find("GET_STORAGE_STATUS.writeTestStatus"), "none");
+    /* Neither is in the reply. `removed` follows the error storage.c sets
+     * with it unless the file says; the write test's time is 0 unless it
+     * does. */
+    out->write_test_ms = (uint32_t)st_d(st_find("ui.card.writeTestMs"), 0);
+    out->removed = st_b(st_find("ui.card.removed"),
+                        !out->present && out->last_error != NULL &&
+                            strcmp(out->last_error, "CARD_REMOVED") == 0);
+    return;
+  }
   if (!g_card_mounted) {
     out->present = g_card_present;
     out->mounted = false;
@@ -1029,10 +1161,67 @@ static size_t g_saved_networks = 0;
 
 void net_link_init(int64_t now_ms) { (void)now_ms; }
 
+/* NETWORK_STATUS back into the status it was written from: radioState and
+ * reason are net_link.c's own names. */
+static void st_net(net_status_t *out) {
+  static const struct {
+    const char *name;
+    net_state_t state;
+  } STATES[] = {
+      {"C6_NOT_ROUTED", NET_C6_NOT_ROUTED}, {"C6_ABSENT", NET_C6_ABSENT},
+      {"C6_BOOTING", NET_C6_BOOTING},       {"C6_LINK_READY", NET_C6_LINK_READY},
+      {"RADIO_READY", NET_RADIO_READY},     {"WIFI_IDLE", NET_WIFI_IDLE},
+      {"WIFI_SCANNING", NET_WIFI_SCANNING}, {"WIFI_CONNECTING", NET_WIFI_CONNECTING},
+      {"WIFI_ASSOCIATED", NET_WIFI_ASSOCIATED}, {"IP_WAIT", NET_IP_WAIT},
+      {"IP_READY", NET_IP_READY},           {"NETWORK_ERROR", NET_ERROR},
+  };
+  static const struct {
+    const char *name;
+    net_reason_t reason;
+  } REASONS[] = {
+      {"NONE", NET_REASON_NONE},
+      {"TRANSPORT_UNKNOWN", NET_REASON_TRANSPORT_UNKNOWN},
+      {"C6_NO_RESPONSE", NET_REASON_C6_NO_RESPONSE},
+      {"C6_BAD_FIRMWARE", NET_REASON_C6_BAD_FIRMWARE},
+      {"C6_LINK_LOST", NET_REASON_C6_LINK_LOST},
+      {"RADIO_FAILURE", NET_REASON_RADIO_FAILURE},
+      {"AUTH_FAILED", NET_REASON_AUTH_FAILED},
+      {"NETWORK_NOT_FOUND", NET_REASON_NETWORK_NOT_FOUND},
+      {"ASSOC_FAILED", NET_REASON_ASSOC_FAILED},
+      {"DHCP_TIMEOUT", NET_REASON_DHCP_TIMEOUT},
+      {"DNS_FAILURE", NET_REASON_DNS_FAILURE},
+      {"NO_CREDENTIALS", NET_REASON_NO_CREDENTIALS},
+      {"CLOCK_UNTRUSTED", NET_REASON_CLOCK_UNTRUSTED},
+  };
+  const char *state = st_s(st_find("NETWORK_STATUS.radioState"), "");
+  const char *reason = st_s(st_find("NETWORK_STATUS.reason"), "");
+  out->state = NET_C6_NOT_ROUTED;
+  for (size_t i = 0; i < sizeof STATES / sizeof STATES[0]; i++) {
+    if (strcmp(state, STATES[i].name) == 0) out->state = STATES[i].state;
+  }
+  out->reason = NET_REASON_NONE;
+  for (size_t i = 0; i < sizeof REASONS / sizeof REASONS[0]; i++) {
+    if (strcmp(reason, REASONS[i].name) == 0) out->reason = REASONS[i].reason;
+  }
+  out->radio_fitted = st_b(st_find("NETWORK_STATUS.radioFitted"), false);
+  out->radio_routed = st_b(st_find("NETWORK_STATUS.radioRouted"), false);
+  snprintf(out->ssid, sizeof out->ssid, "%s", st_s(st_find("NETWORK_STATUS.ssid"), ""));
+  snprintf(out->ip, sizeof out->ip, "%s", st_s(st_find("NETWORK_STATUS.ip"), ""));
+  /* kdp_net.c sends null for an RSSI of 0: no reading. */
+  out->rssi = (int)st_d(st_find("NETWORK_STATUS.rssi"), 0);
+  out->channel = (int)st_d(st_find("NETWORK_STATUS.channel"), 0);
+  snprintf(out->c6_version, sizeof out->c6_version, "%s", st_s(st_find("NETWORK_STATUS.c6Firmware"), ""));
+  snprintf(out->detail, sizeof out->detail, "%s", st_s(st_find("NETWORK_STATUS.detail"), ""));
+}
+
 void net_link_status(net_status_t *out, int64_t now_ms) {
   (void)now_ms;
   if (out == NULL) return;
   memset(out, 0, sizeof *out);
+  if (st_on) {
+    st_net(out);
+    return;
+  }
   out->state = g_net_state;
   out->reason = g_net_reason;
   out->radio_fitted = true;
@@ -5658,8 +5847,25 @@ static int run_hand(bool right, const char *out) {
   return soft > 0 ? PASS_SOFT : PASS_CLEAN;
 }
 
+#include "state_render.inc.c"
+
 int main(int argc, char **argv) {
   const char *out = ".";
+  /* preview --state state.json --out-dir DIR: the walked screens from a
+   * body's reported state (state_render.inc.c). Writes none of the fixed
+   * scenes. */
+  const char *state = NULL, *state_dir = ".";
+  for (int i = 1; i + 1 < argc; i++) {
+    if (strcmp(argv[i], "--state") == 0) state = argv[i + 1];
+    if (strcmp(argv[i], "--out-dir") == 0) state_dir = argv[i + 1];
+  }
+  if (state != NULL) return st_main(state, state_dir);
+  for (int i = 1; i < argc; i++) {
+    if (strcmp(argv[i], "--state") == 0 || strcmp(argv[i], "--out-dir") == 0) {
+      fprintf(stderr, "usage: preview --state FILE --out-dir DIR\n");
+      return 2;
+    }
+  }
   for (int i = 1; i < argc; i++) {
     if (strcmp(argv[i], "--ppms") == 0) {
       printf("%d\n", 2 * PPMS_PER_HAND);

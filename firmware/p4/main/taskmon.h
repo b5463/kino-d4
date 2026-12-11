@@ -85,7 +85,7 @@
  */
 #define TASK_STACK_AUDIO 8192 /* PSRAM stack */
 #define TASK_STACK_BUTTONS 4096
-#define TASK_STACK_CAP_WORKER 8192
+#define TASK_STACK_CAP_WORKER 8192 /* internal: in PSRAM, CAM1 refused 3 captures of 4 (#257) */
 #define TASK_STACK_CAPTURE 10240
 #define TASK_STACK_GALLERY 8192 /* PSRAM stack */
 #define TASK_STACK_KDP_NET 8192
@@ -98,7 +98,7 @@
 #define TASK_STACK_TOUCH 4096
 #define TASK_STACK_UI 10240
 #define TASK_STACK_UPQUEUE 8192
-#define TASK_STACK_VF_CAM 8192
+#define TASK_STACK_VF_CAM 8192 /* PSRAM stack */
 
 /**
  * Record a task so its stack can be reported later.
