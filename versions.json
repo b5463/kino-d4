@@ -16,6 +16,12 @@
       "tagPrefix": "kino-studio-v"
     },
     {
+      "name": "kino-studio-desktop",
+      "version": "0.1.0",
+      "package": "apps/studio-desktop/package.json",
+      "tagPrefix": "kino-studio-desktop-v"
+    },
+    {
       "name": "kino-api",
       "version": "0.4.0",
       "package": "apps/api/package.json",

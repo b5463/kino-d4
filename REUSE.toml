@@ -75,6 +75,7 @@ path = [
   "firmware/p4/main/ui_mark_odd_jobs.h",
   # The app icons are the D4 badge lifted out of the same wordmarks.
   "apps/studio/public/icon-*.png",
+  "apps/studio-desktop/assets/icon-*.png",
   "apps/roll-web/public/icon-*.png",
 ]
 precedence = "override"

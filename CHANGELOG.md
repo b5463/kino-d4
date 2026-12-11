@@ -4,6 +4,10 @@ KINO has no published release yet. Changes intended for the first release collec
 
 ## Unreleased
 
+### Added
+
+- **KINO Studio desktop 0.1.0 (#288).** `apps/studio-desktop` runs Studio's own build in its own window as `KINO Studio.exe`, Electron 38.8.6, the same runtime as KINO Print. The bundle is served from `app://studio`, a secure origin, so Web Serial and the folder picker work without Chrome or Edge. One Espressif port (303A) is KINO and is opened without asking. With several (the body and its lenses on a bench, all 303A:1001) the app asks, because opening a lens restarts it. Only ports chosen before are granted to `getPorts()`, so a reconnect never opens a lens. `/api/` is forwarded to the Roll server (`KINO_ROLL_SERVER`, default Studio's), and calls to the Roll API go out under the server's own origin, so its CORS rule stays as it is. `npm run dist:win -w @kino/studio-desktop` writes `apps/studio-desktop/release/KINO Studio/`. Guards are tested with `node --test`.
+
 ### Changed
 
 - **Studio 0.13.1: the drawn camera body is off the No KINO page (#286).** The owner rejected the line drawing of the body. No KINO is the sentence at up to 208 px on a full-width rule and CONNECT KINO as an edge-to-edge acid plate, as TAKE A PHOTO is. Match the lenses shows the four lens cells without the body around them, as Shoot does.
