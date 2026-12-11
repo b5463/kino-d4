@@ -68,7 +68,7 @@ npm run dev -w @kino/studio
 
 Open <http://localhost:5175/>. A plain address opens the simple shell an owner gets: photos, the shutter, the update and the Roll. `?dev=1` opens the full workbench for one visit; the **Developer mode** switch in the simple shell does the same and is remembered. `/service` opens the Service shell.
 
-A D4 connects over USB with desktop Chrome or Edge (Web Serial). [`apps/studio/README.md`](apps/studio/README.md) has the rest.
+A D4 connects over USB with desktop Chrome or Edge (Web Serial), or with the desktop app in [`apps/studio-desktop`](apps/studio-desktop/README.md). [`apps/studio/README.md`](apps/studio/README.md) has the rest.
 
 Run the checks:
 
@@ -302,6 +302,7 @@ The frame period is 112.4 ms at 1600 × 1200 on a 16 MHz XCLK. Frame start is no
 |---|---|
 | [`firmware`](firmware/README.md) | What runs on the camera: the ESP32-P4 application, the four camera nodes, the C6 radio image, and the host test suites |
 | [`apps/studio`](apps/studio/README.md) | Camera setup, shooting, looks, media, firmware, recovery, diagnostics |
+| [`apps/studio-desktop`](apps/studio-desktop/README.md) | Studio as a Windows app, `KINO Studio.exe`: no browser needed |
 | [`apps/api`](apps/api/README.md) | Rolls, authentication, uploads, object storage, live events |
 | [`apps/worker`](apps/worker/README.md) | Thumbnails, wiggle WebP and MP4, social formats, metadata, exports, trash purge |
 | [`apps/roll-web`](apps/roll-web/README.md) | Public Roll guest PWA and private host dashboard |

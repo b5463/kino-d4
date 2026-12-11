@@ -4,6 +4,10 @@ KINO has no published release yet. Changes intended for the first release collec
 
 ## Unreleased
 
+### Added
+
+- **KINO Studio desktop 0.1.0 (#288).** `apps/studio-desktop` runs Studio's own build in its own window as `KINO Studio.exe`, Electron 38.8.6, the same runtime as KINO Print. The bundle is served from `app://studio`, a secure origin, so Web Serial and the folder picker work without Chrome or Edge. One Espressif port (303A) is KINO and is opened without asking. With several (the body and its lenses on a bench, all 303A:1001) the app asks, because opening a lens restarts it. Only ports chosen before are granted to `getPorts()`, so a reconnect never opens a lens. `/api/` is forwarded to the Roll server (`KINO_ROLL_SERVER`, default Studio's), and calls to the Roll API go out under the server's own origin, so its CORS rule stays as it is. `npm run dist:win -w @kino/studio-desktop` writes `apps/studio-desktop/release/KINO Studio/`. Guards are tested with `node --test`.
+
 ### Changed
 
 - **Studio 0.13.0: the camera's anti-design, the whole layout (#286).** The page is full bleed: no 1232 px column, rules and plates run edge to edge, the KINO settings and Roll use the width. Every page opens on a head band with its word in Oxanium caps at up to 112 px, set on the rule, its menu index beside it and the camera's status line on the right, as LOOK's title band is on the glass. TAKE A PHOTO is an edge-to-edge acid plate with the word at up to 128 px. The nav cells are 76 px with 34 px words; controls are 52 px (BTN_SQ). Photos' filters are one joined segment row; section and day titles are larger. `docs/assets/product/studio-connected.png` recaptured from the simulator.

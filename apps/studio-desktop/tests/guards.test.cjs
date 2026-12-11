@@ -1,0 +1,79 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const {
+  APP_ORIGIN,
+  allowPermission,
+  apiUpstream,
+  choosePort,
+  isExternalLink,
+  isRemembered,
+  mapAllowOrigin,
+  originToSend,
+  portKey,
+  resolveAsset,
+} = require('../electron/guards.cjs');
+
+const root = path.resolve('/kino/studio');
+
+test('assets stay inside the build', () => {
+  assert.equal(resolveAsset(root, '/'), path.join(root, 'index.html'));
+  assert.equal(resolveAsset(root, '/assets/App.js'), path.join(root, 'assets', 'App.js'));
+  assert.equal(resolveAsset(root, '/../secret.txt'), null);
+  assert.equal(resolveAsset(root, '/%2e%2e/%2e%2e/windows/win.ini'), null);
+  assert.equal(resolveAsset(root, '/a%00.js'), null);
+  assert.equal(resolveAsset(root, '/%E0%A4%A'), null);
+});
+
+test('only /api/ is forwarded, and only to https or loopback', () => {
+  const url = new URL('app://studio/api/firmware/releases?channel=stable');
+  assert.equal(apiUpstream(url, 'https://kino.example'), 'https://kino.example/api/firmware/releases?channel=stable');
+  assert.equal(apiUpstream(url, 'http://localhost:3000'), 'http://localhost:3000/api/firmware/releases?channel=stable');
+  assert.equal(apiUpstream(url, 'http://kino.example'), null);
+  assert.equal(apiUpstream(new URL('app://studio/assets/x.js'), 'https://kino.example'), null);
+});
+
+test('the Roll API sees its own origin, the page gets the app origin back', () => {
+  const server = 'https://kino.example';
+  assert.equal(originToSend(APP_ORIGIN, 'https://kino.example/api/device/rolls', server), 'https://kino.example');
+  assert.equal(originToSend(APP_ORIGIN, 'http://localhost:3000/api/device/rolls', server), 'http://localhost:3000');
+  assert.equal(originToSend('https://elsewhere.example', 'https://kino.example/api', server), null);
+  assert.equal(originToSend(APP_ORIGIN, 'http://kino.example/api', 'http://kino.example'), null);
+  // Any other site keeps seeing the app's own origin.
+  assert.equal(originToSend(APP_ORIGIN, 'https://bank.example/account', server), null);
+  const mapped = mapAllowOrigin({ 'access-control-allow-origin': ['https://kino.example'], vary: ['Origin'] }, 'https://kino.example');
+  assert.deepEqual(mapped['access-control-allow-origin'], [APP_ORIGIN]);
+  // A server that refused keeps refusing.
+  assert.deepEqual(mapAllowOrigin({ vary: ['Origin'] }, 'https://kino.example'), { vary: ['Origin'] });
+});
+
+const body = { portId: 'a', portName: 'COM4', vendorId: '303a', productId: '1001', serialNumber: 'F4:12:FA:00:00:01' };
+const lens = { portId: 'b', portName: 'COM5', vendorId: '303A', productId: '1001', serialNumber: 'F4:12:FA:00:00:02' };
+const other = { portId: 'c', portName: 'COM3', vendorId: 'c019', productId: '0401' };
+
+test('one Espressif port is KINO; several are asked, Espressif first', () => {
+  assert.deepEqual(choosePort([other, body]), { portId: 'a' });
+  assert.deepEqual(choosePort([]), { none: true });
+  assert.deepEqual(choosePort([other, body, lens]), { ask: [body, lens, other] });
+  assert.deepEqual(choosePort([other]), { ask: [other] });
+});
+
+test('only a port chosen before is granted to getPorts()', () => {
+  const remembered = [portKey(body)];
+  assert.equal(isRemembered(remembered, { ...body, portName: 'COM9' }), true);
+  assert.equal(isRemembered(remembered, lens), false);
+  assert.equal(isRemembered([], body), false);
+});
+
+test('permissions: a short list, for the app page only', () => {
+  assert.equal(allowPermission('serial', 'app://studio'), true);
+  assert.equal(allowPermission('serial', 'https://evil.example'), false);
+  assert.equal(allowPermission('media', 'app://studio'), false);
+  assert.equal(allowPermission('serial', 'http://localhost:5175/', 'http://localhost:5175'), true);
+});
+
+test('external links: https only', () => {
+  assert.equal(isExternalLink('https://github.com/b5463/kino-d4/issues/new'), true);
+  assert.equal(isExternalLink('file:///C:/Windows/win.ini'), false);
+  assert.equal(isExternalLink('javascript:alert(1)'), false);
+});
