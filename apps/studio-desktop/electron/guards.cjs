@@ -52,12 +52,21 @@ function isLoopback(hostname) {
  * The Roll API answers CORS only for its own origin. A request from the app
  * is sent as if from the server's own origin; the server's answer is mapped
  * back to the app's origin. The server still decides methods and headers.
+ * Only the configured Roll server and a loopback bench API are treated so:
+ * any other site keeps seeing the app's own origin and its own CORS rule.
  * Returns the origin to send, or null to leave the request alone.
  */
-function originToSend(requestOrigin, url) {
+function originToSend(requestOrigin, url, rollServer) {
   if (requestOrigin !== APP_ORIGIN) return null;
-  const target = new URL(url);
-  if (target.protocol !== 'https:' && !(target.protocol === 'http:' && isLoopback(target.hostname))) return null;
+  let target;
+  try {
+    target = new URL(url);
+  } catch {
+    return null;
+  }
+  const loopback = target.protocol === 'http:' && isLoopback(target.hostname);
+  if (!loopback && target.origin !== new URL(rollServer).origin) return null;
+  if (target.protocol !== 'https:' && !loopback) return null;
   return target.origin;
 }
 

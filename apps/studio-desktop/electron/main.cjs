@@ -123,7 +123,7 @@ function guardSession(ses) {
   const rewritten = new Map();
   ses.webRequest.onBeforeSendHeaders((details, done) => {
     const headers = details.requestHeaders;
-    const send = originToSend(headers.Origin, details.url);
+    const send = originToSend(headers.Origin, details.url, rollServer);
     if (send) {
       headers.Origin = send;
       rewritten.set(details.id, send);

@@ -19,7 +19,7 @@ Electron's binary comes from its install script. After `npm install --ignore-scr
 - Picks the serial port. One Espressif port (303A) is KINO and is opened without asking. With several, the app asks. The body and its lenses all report `303A:1001`, and opening a lens restarts it.
 - Remembers the chosen port in `serial-ports.json` under the app's user data. Only remembered ports are granted to `getPorts()`, so a re-plug reconnects to KINO and never to a lens.
 - Forwards `/api/` (the firmware catalog) to the Roll server: `KINO_ROLL_SERVER`, default `https://kino.acronym.sk`.
-- Sends calls to the Roll API with the server's own origin and maps the answer back. The server's CORS rule decides everything else.
+- Sends calls to the Roll server (`KINO_ROLL_SERVER`) and to a loopback bench API with the server's own origin, and maps the answer back. The server's CORS rule decides everything else. Every other site sees `app://studio`. A Roll server set inside Studio that differs from `KINO_ROLL_SERVER` is refused by its CORS rule: start the app with `KINO_ROLL_SERVER` set to it.
 - Opens https links in the system browser. Nothing else navigates the window.
 
 ## Known gaps

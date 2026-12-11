@@ -34,9 +34,13 @@ test('only /api/ is forwarded, and only to https or loopback', () => {
 });
 
 test('the Roll API sees its own origin, the page gets the app origin back', () => {
-  assert.equal(originToSend(APP_ORIGIN, 'https://kino.example/api/device/rolls'), 'https://kino.example');
-  assert.equal(originToSend('https://elsewhere.example', 'https://kino.example/api'), null);
-  assert.equal(originToSend(APP_ORIGIN, 'http://kino.example/api'), null);
+  const server = 'https://kino.example';
+  assert.equal(originToSend(APP_ORIGIN, 'https://kino.example/api/device/rolls', server), 'https://kino.example');
+  assert.equal(originToSend(APP_ORIGIN, 'http://localhost:3000/api/device/rolls', server), 'http://localhost:3000');
+  assert.equal(originToSend('https://elsewhere.example', 'https://kino.example/api', server), null);
+  assert.equal(originToSend(APP_ORIGIN, 'http://kino.example/api', 'http://kino.example'), null);
+  // Any other site keeps seeing the app's own origin.
+  assert.equal(originToSend(APP_ORIGIN, 'https://bank.example/account', server), null);
   const mapped = mapAllowOrigin({ 'access-control-allow-origin': ['https://kino.example'], vary: ['Origin'] }, 'https://kino.example');
   assert.deepEqual(mapped['access-control-allow-origin'], [APP_ORIGIN]);
   // A server that refused keeps refusing.
