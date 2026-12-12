@@ -465,7 +465,7 @@ esp_err_t camsensor_set_quality_coarser(int steps) {
  */
 #define AE_LEVEL_MIN (-2)      /* node_link.h contract; driver allows -5..5 */
 #define AE_LEVEL_MAX 2
-#define DENOISE_MIN 0          /* ov3660.c set_denoise: level < 0 || level > 8 */
+#define DENOISE_MIN 0          /* node_link.h contract: 0 off, 1..8 automatic */
 #define DENOISE_MAX 8
 #define SHARPNESS_MIN (-3)     /* ov3660.c set_sharpness: level > 3 || level < -3 */
 #define SHARPNESS_MAX 3
@@ -543,6 +543,38 @@ static int gainceiling_raw_for_sensor(int pid, int factor, int *snapped) {
   return (int)(GAINCEILING_2X + best);
 }
 
+/*
+ * Denoise, wire level to registers (#301).
+ *
+ * The driver's set_denoise() does not do what its levels say on the OV3660.
+ * Level 0 clears 0x5308 bit 4 and leaves 0x5306 alone: the sensor's own
+ * denoise, which follows the gain, plus whatever 0x5306 last held. Level
+ * 1..8 sets the bit (manual) and writes 0x5306 = (level - 1) * 4, so level 1
+ * is manual denoise with a threshold of 0: none. Every look and the config
+ * default carried 1, and every photograph was taken with denoise off.
+ * Measured on KD4-D121BC, one scene, gain 168 (10.5x), CAM2, noise as the
+ * median block sd of luma minus its 5x5 median: driver level 1 11.6, driver
+ * level 0 1.1 to 1.6, and a 2048x1536 frame went from 488 KB to 209 KB.
+ *
+ * So the node writes both registers itself, every time:
+ *   0     off: manual, threshold 0.
+ *   1..8  the sensor's automatic denoise plus an offset of (level - 1) * 4.
+ * Level 1 is the automatic denoise alone. Both registers on every apply,
+ * because the automatic mode adds 0x5306 and the result otherwise depends on
+ * which level was written before.
+ *
+ * Other sensors keep the driver's call; nothing was measured on them.
+ */
+static int denoise_write(sensor_t *sensor, int level) {
+  if (s_pid != OV3660_PID) return sensor->set_denoise(sensor, level);
+  if (sensor->set_reg == NULL) return -1;
+  const int manual = level == 0 ? 0x10 : 0x00;
+  const int offset = level == 0 ? 0 : (level - 1) * 4;
+  if (sensor->set_reg(sensor, 0x5308, 0x10, manual) != 0) return -1;
+  if (sensor->set_reg(sensor, 0x5306, 0xff, offset) != 0) return -1;
+  return 0;
+}
+
 esp_err_t camsensor_apply(const camsensor_settings_t *in) {
   sensor_t *sensor = esp_camera_sensor_get();
   if (sensor == NULL) return ESP_ERR_INVALID_STATE;
@@ -572,7 +604,7 @@ esp_err_t camsensor_apply(const camsensor_settings_t *in) {
   }
   if (in->has_denoise && sensor->set_denoise != NULL) {
     const int v = clamp_int(in->denoise, DENOISE_MIN, DENOISE_MAX);
-    if (sensor->set_denoise(sensor, v) == 0) {
+    if (denoise_write(sensor, v) == 0) {
       s_applied.has_denoise = true;
       s_applied.denoise = v;
     } else {

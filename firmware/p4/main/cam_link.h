@@ -199,7 +199,7 @@ typedef struct {
   bool has_gain_ceiling;
   int gain_ceiling;  /* x-factor 2,4,8,16,32,64,128 */
   bool has_denoise;
-  int denoise;       /* 0..8 */
+  int denoise;       /* 0 off, 1 the sensor's automatic denoise, 2..8 stronger */
   bool has_sharpness;
   int sharpness;     /* -3..3 */
   bool has_quality;

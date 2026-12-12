@@ -66,7 +66,7 @@ export const FACTORY_RECIPES: DeviceRecipe[] = [
       jpegQuality: 84,
       exposureBias: 0.3,
       gainLimit: 20,
-      denoise: 0,
+      denoise: 1,
       sharpness: 1,
     },
     look: {
@@ -116,7 +116,7 @@ export const FACTORY_RECIPES: DeviceRecipe[] = [
       jpegQuality: 88,
       exposureBias: 0,
       gainLimit: 24,
-      denoise: 0,
+      denoise: 1,
       sharpness: 2,
     },
     look: {
@@ -166,7 +166,7 @@ export const FACTORY_RECIPES: DeviceRecipe[] = [
       jpegQuality: 88,
       exposureBias: 0.3,
       gainLimit: 20,
-      denoise: 0,
+      denoise: 1,
       sharpness: 2,
     },
     look: {
@@ -216,7 +216,7 @@ export const FACTORY_RECIPES: DeviceRecipe[] = [
       jpegQuality: 88,
       exposureBias: -0.3,
       gainLimit: 18,
-      denoise: 0,
+      denoise: 1,
       sharpness: 2,
     },
     look: {
@@ -241,7 +241,7 @@ export const FACTORY_RECIPES: DeviceRecipe[] = [
       jpegQuality: 80,
       exposureBias: 0.3,
       gainLimit: 24,
-      denoise: 0,
+      denoise: 1,
       sharpness: 1,
     },
     look: {
@@ -266,7 +266,7 @@ export const FACTORY_RECIPES: DeviceRecipe[] = [
       jpegQuality: 90,
       exposureBias: 0,
       gainLimit: 16,
-      denoise: 0,
+      denoise: 1,
       sharpness: 1,
     },
     look: {

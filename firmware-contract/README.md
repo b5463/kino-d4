@@ -1013,3 +1013,20 @@ puts a SHOOT button on the body's finder that fires the shutter the way the
 key does; the key keeps working either way. Typed as optional in
 `ShootConfig` and in `kino.device-config`'s `shoot` section, which still passes
 every other key through. Studio shows no control for it.
+
+### D28 — what `denoise` does on the sensor
+
+Firmware 0.4.89 (#301). No KDP field changes. `denoise` in `wiggle`, in a
+look's capture block and in `frames[].sensor` keeps its values; the node
+changes what it writes for them on the OV3660:
+
+- `0`: off. Manual denoise, threshold 0.
+- `1`: the sensor's automatic denoise, which follows the gain.
+- `2`..`8`: the automatic denoise plus an offset of `(level - 1) * 4`.
+
+Before 0.4.89 the node passed the level to the driver's `set_denoise()`, where
+`0` left the automatic denoise on and `1` was manual denoise at threshold 0:
+none. The config default and five factory looks carried `1`, so they were
+photographed with no denoise. The six factory looks that carried `0` carry `1`
+from 0.4.89, which is what they were getting. A saved look with `0` now gets
+no denoise, as Studio's OFF says.

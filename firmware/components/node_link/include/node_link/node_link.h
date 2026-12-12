@@ -255,7 +255,11 @@ typedef enum {
    *   gainCeiling  an X-FACTOR, not an enum ordinal: 2, 4, 8, 16, 32, 64 or
    *                128. Anything else is snapped to the nearest of those by
    *                the node, so a look's gainLimit of 12 may be sent as it is.
-   *   denoise      0..8, 0 being off.
+   *   denoise      0..8. 0 is off. 1 is the sensor's automatic denoise,
+   *                which follows the gain. 2..8 are the automatic denoise
+   *                plus an offset of (level - 1) * 4. Before 0.4.89 the node
+   *                passed the level to the driver, where 1 was manual
+   *                denoise at threshold 0: none (#301).
    *   sharpness    -3..3.
    *   quality      the SENSOR's JPEG scale, 5..63, where LOWER is better —
    *                not the 60..95 percentage the KDP contract and Studio use.
