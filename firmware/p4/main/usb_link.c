@@ -4,10 +4,30 @@
 
 #include "driver/usb_serial_jtag.h"
 #include "freertos/FreeRTOS.h"
+#include "kdp/packet.h"
+
+/*
+ * The receive ring holds one whole KDP frame and 4 KiB more (#303).
+ *
+ * The driver's interrupt copies each USB packet into this ring and does not
+ * check that it went in: with the ring full the packet is gone. KDP is
+ * request and reply, so one frame is in flight at a time, but a FW_CHUNK
+ * frame is 8200 B and the ring was 4096 B. Any 50 ms in which kdp_server's
+ * reader did not run lost part of a block, the frame never closed, and the
+ * host's update failed with "No response to FW_CHUNK" (KD4-D121BC,
+ * 2026-12-12: 3 body transfers of 13). A ring the largest frame fits in
+ * cannot overflow however late the reader is.
+ *
+ * At this size the allocation is over CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL
+ * (16384) and comes from PSRAM, so it gives back the 4 KiB of internal RAM
+ * the old ring held.
+ */
+#define USB_RX_RING (KDP_MAX_FRAME + 4096)
+_Static_assert(USB_RX_RING > 16384, "the receive ring must stay a PSRAM allocation");
 
 esp_err_t usb_link_init(void) {
   usb_serial_jtag_driver_config_t config = {
-      .rx_buffer_size = 4096,
+      .rx_buffer_size = USB_RX_RING,
       .tx_buffer_size = 4096,
   };
   return usb_serial_jtag_driver_install(&config);
