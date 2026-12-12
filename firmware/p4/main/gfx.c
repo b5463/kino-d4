@@ -89,6 +89,14 @@ static void wait_latched(void) {
  * while the CPU draws the next (gfx_render()). */
 #define TILE_BUFS 3
 #define TILE_INFLIGHT (TILE_BUFS - 1)
+/*
+ * How long a frame waits for a tile the engine was given. A tile takes well
+ * under 1 ms (85 tiles in 6 ms). Measured on KD4-D121BC during the start
+ * (#245): a completion that had not come in 50 ms had not come by the next
+ * frame either, so the wait bought nothing and cost three refreshes. Two
+ * ticks at 100 Hz: at least 10 ms, at most 20.
+ */
+#define TILE_WAIT_MS 20
 #define PANEL_PX ((size_t)DISPLAY_H_RES * DISPLAY_V_RES)
 #define PANEL_BYTES (PANEL_PX * sizeof(uint16_t))
 #define CANVAS_PX ((size_t)UI_W * UI_H)
@@ -640,6 +648,10 @@ void gfx_render(gfx_draw_fn draw, void *ctx) {
   const int64_t t0 = esp_timer_get_time();
   uint16_t *fb = s_fb[s_back]; /* free: see fb_next() */
   int pending = 0; /* tiles on the engine, oldest first */
+  struct {
+    const uint16_t *tile;
+    int w, h, tx, ty;
+  } sent[TILE_INFLIGHT]; /* those tiles, so a lost one can be written by CPU */
   int which = 0;
   /* A tile timed out this frame: the rest goes out by CPU from one buffer,
    * and the buffers still on the engine are not drawn into again. */
@@ -667,18 +679,27 @@ void gfx_render(gfx_draw_fn draw, void *ctx) {
       s_draw_us += (uint64_t)(d1 - d0);
 
       if (!lost && pending == TILE_INFLIGHT) {
-        if (xSemaphoreTake(s_srm_done, pdMS_TO_TICKS(50)) == pdTRUE) {
+        if (xSemaphoreTake(s_srm_done, pdMS_TO_TICKS(TILE_WAIT_MS)) == pdTRUE) {
           pending--;
+          for (int i = 0; i < pending; i++) sent[i] = sent[i + 1];
         } else {
           /* The oldest tile is still on the engine. Its buffer comes round
            * again two tiles from now, so stop submitting and stop rotating
-           * buffers: this one is not on the engine and is reused to the end. */
-          ESP_LOGE(TAG, "tile rotate did not complete in 50 ms; rest of the frame by CPU");
+           * buffers: this one is not on the engine and is reused to the end.
+           * The tiles sent and not heard of go out by CPU as well; if the
+           * engine does write one later it writes the same pixels. */
+          ESP_LOGE(TAG, "tile rotate did not complete in %d ms; rest of the frame by CPU", TILE_WAIT_MS);
+          for (int i = 0; i < pending; i++) transpose_tile(sent[i].tile, sent[i].w, sent[i].h, sent[i].tx, sent[i].ty, fb);
           lost = true;
           s_tile_lost = true;
         }
       }
       if (!lost && s_srm_done != NULL && rotate_tile_async(tile, w, h, tx, ty, fb) == ESP_OK) {
+        sent[pending].tile = tile;
+        sent[pending].w = w;
+        sent[pending].h = h;
+        sent[pending].tx = tx;
+        sent[pending].ty = ty;
         pending++;
       } else {
         transpose_tile(tile, w, h, tx, ty, fb);
@@ -690,9 +711,11 @@ void gfx_render(gfx_draw_fn draw, void *ctx) {
   }
   if (pending > 0 && !lost) {
     const int64_t w0 = esp_timer_get_time();
-    for (; pending > 0; pending--) {
-      if (xSemaphoreTake(s_srm_done, pdMS_TO_TICKS(50)) != pdTRUE) {
-        ESP_LOGE(TAG, "last tile rotate did not complete in 50 ms");
+    int heard = 0;
+    for (; heard < pending; heard++) {
+      if (xSemaphoreTake(s_srm_done, pdMS_TO_TICKS(TILE_WAIT_MS)) != pdTRUE) {
+        ESP_LOGE(TAG, "last tile rotate did not complete in %d ms", TILE_WAIT_MS);
+        for (int i = heard; i < pending; i++) transpose_tile(sent[i].tile, sent[i].w, sent[i].h, sent[i].tx, sent[i].ty, fb);
         s_tile_lost = true;
         break;
       }
