@@ -114,6 +114,13 @@ static volatile bool s_index_dirty; /* memory and the file on the card disagree 
 static volatile bool s_have_list;   /* the list came from an index or a walk */
 static volatile bool s_tile_fault;  /* an indexed capture had no META.JSON */
 static volatile bool s_faulted;     /* the fault above already bought a rebuild */
+/* Which capture raised s_tile_fault. Gallery task only: read_meta() and the
+ * task loop both run there. */
+static char s_fault_id[40];
+/* When the last delete note was applied, in ticks; 0 for none pending. A burst
+ * of deletes pays for one index write and one page decode, after it (#150). */
+static TickType_t s_removed_at;
+#define REMOVE_SETTLE_MS 250
 
 /* DELETE ALL PHOTOS. -1 in s_wipe_total means the count pass has not run. */
 static volatile bool s_wipe_req;
@@ -915,6 +922,10 @@ static bool drain_notes(void) {
     if (!capture_name_ok(n.id)) continue;
     lock();
     const bool moved = n.removed ? note_remove(n.id) : note_add(n.id, n.when);
+    if (n.removed) {
+      s_removed_at = xTaskGetTickCount();
+      if (s_removed_at == 0) s_removed_at = 1;
+    }
     if (moved && !n.removed) reset_page();
     unlock();
     changed = changed || moved;
@@ -1074,6 +1085,7 @@ static void read_meta(gallery_item_t *it) {
      * is why the latch is in the task loop rather than here. A failed open is
      * not a busy card: decode_page() holds the card for this read.
      */
+    strlcpy(s_fault_id, it->id, sizeof s_fault_id);
     s_tile_fault = true;
     return;
   }
@@ -1345,6 +1357,12 @@ static void decode_page(void) {
    * decodes it again. */
   for (int i = 0; i < GALLERY_PAGE; i++) {
     if (s_dirty) break; /* the page changed under us; start again */
+    /* A capture was added or deleted since `want` was copied. The copy may
+     * name a folder that is gone, so stop and let the note be applied first. */
+    if (s_notes != NULL && uxQueueMessagesWaiting(s_notes) > 0) {
+      s_dirty = true;
+      break;
+    }
     gallery_item_t it;
     memset(&it, 0, sizeof it);
     if (want[i][0] == '\0') {
@@ -1402,7 +1420,26 @@ static void gallery_task(void *arg) {
      * rather than in read_meta() so six failing tiles buy one walk. */
     if (s_tile_fault) {
       s_tile_fault = false;
-      if (!s_faulted) {
+      /*
+       * A delete the gallery was told about is not a fault (#150).
+       *
+       * decode_page() copies six names and reads them one at a time, giving
+       * the card back between tiles. A MEDIA_DELETE that takes the card in
+       * one of those gaps removes a folder the copy still names; its note is
+       * queued before it lets go, so drain_notes() above has already taken
+       * the capture off the list. That used to buy a full walk here: about
+       * 1100 META.JSON reads on KD4-D121BC, with the card held against the
+       * host for over 36 s, three times in the first 28 of 152 deletes
+       * (2026-12-13). Only a capture still on the list is evidence that the
+       * card changed without a note.
+       */
+      bool listed = false;
+      lock();
+      for (int i = 0; i < s_total && !listed; i++) listed = strcmp(s_names[i], s_fault_id) == 0;
+      unlock();
+      if (!listed) {
+        s_dirty = true;
+      } else if (!s_faulted) {
         s_faulted = true;
         s_rescan = true;
         s_dirty = true;
@@ -1410,6 +1447,25 @@ static void gallery_task(void *arg) {
         klog("SD", "an indexed capture is not on the card; rebuilding the order");
       }
     }
+
+    /*
+     * A delete has just landed: wait for the burst to end (#150).
+     *
+     * Each delete note used to buy an index write (the whole file, about
+     * 50 KB at 1000 captures) and a six-tile decode straight away, both
+     * holding the card the next MEDIA_DELETE was already asking for. The host
+     * sends the next delete within a few milliseconds of the reply, so a
+     * quarter second with no further note means the burst is over. A walk
+     * that is owed is not held back.
+     */
+    if (s_removed_at != 0 && !s_rescan) {
+      if (xTaskGetTickCount() - s_removed_at < pdMS_TO_TICKS(REMOVE_SETTLE_MS)) {
+        s_loading = true;
+        vTaskDelay(pdMS_TO_TICKS(20));
+        continue;
+      }
+    }
+    s_removed_at = 0;
 
     if (!s_dirty && !s_verify && !s_index_dirty) {
       s_loading = false;
