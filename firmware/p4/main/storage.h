@@ -37,6 +37,19 @@ esp_err_t storage_capture_trash(const char *id);
 esp_err_t storage_capture_untrash(const char *id);
 void storage_trash_purge(void);
 
+/**
+ * Delete a capture by id, out of the big directory first (#308).
+ *
+ * storage_capture_delete() unlinks nine names and removes the folder, each by
+ * full path, and every one of those resolves /KINO/CAPTURES/<id> again: about
+ * 90 ms a lookup with 1000 long-named folders there, 1353 ms a delete on
+ * KD4-D121BC (2026-12-13). One rename moves the folder to /KINO/TRASH, where
+ * the same ten calls resolve in a directory that is nearly empty. A power cut
+ * between the two leaves the folder in the trash, which every boot purges.
+ * If the move fails the capture is deleted where it lies.
+ */
+void storage_capture_remove(const char *id);
+
 typedef struct {
   bool present;
   bool mounted;
