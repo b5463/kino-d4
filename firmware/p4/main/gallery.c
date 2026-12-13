@@ -1587,6 +1587,13 @@ static void gallery_task(void *arg) {
       const int seen = count_pass();
       if (seen < 0) {
         refused = true;
+      } else if (s_notes != NULL && uxQueueMessagesWaiting(s_notes) > 0) {
+        /* A note landed while this turn waited on the card. The count has
+         * that capture's folder in it (or no longer has it) and the total
+         * does not yet: two shots 3 s apart read as "card holds 996, the
+         * index says 995" and paid a walk of the whole card (#310,
+         * KD4-D121BC 2026-12-13). The verify stays owed; the next turn
+         * applies the note first and counts again. */
       } else {
         s_verify = false;
         lock();
