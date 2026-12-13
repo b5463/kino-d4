@@ -401,7 +401,7 @@ void kdp_handle_media_delete(uint32_t seq, const cJSON *req) {
    * behind re-read a missing asset to the retry cap and parked FAILED, and
    * that number then sat in UPLOAD_QUEUE_STATUS until a reboot. */
   upload_queue_forget(jid->valuestring);
-  storage_capture_delete(dir);
+  storage_capture_remove(jid->valuestring);
   /* Told, after the delete and only after it. The gallery's order index would
    * otherwise still name this capture, and the first evidence would be a tile
    * that cannot find its META.JSON - which costs a full rebuild of the order.

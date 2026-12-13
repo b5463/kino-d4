@@ -454,6 +454,17 @@ esp_err_t storage_capture_untrash(const char *id) {
   return rename(from, to) == 0 ? ESP_OK : ESP_FAIL;
 }
 
+void storage_capture_remove(const char *id) {
+  if (s_card == NULL || id == NULL || id[0] == '\0') return;
+  char dir[96];
+  if (storage_capture_trash(id) == ESP_OK) {
+    snprintf(dir, sizeof dir, TRASH_DIR "/%s", id);
+  } else {
+    snprintf(dir, sizeof dir, MOUNT "/KINO/CAPTURES/%s", id);
+  }
+  storage_capture_delete(dir);
+}
+
 void storage_trash_purge(void) {
   if (s_card == NULL) return;
   /* One entry per pass of the directory, reopened each time: deleting the
