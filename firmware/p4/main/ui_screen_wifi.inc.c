@@ -85,6 +85,10 @@ static void wifi_list_refresh(void) {
     }
     if (at >= 0) {
       if (row.rssi > s_wf[at].rssi) s_wf[at].rssi = row.rssi;
+      /* The name is as locked as its most locked access point. An open
+       * access point that borrows a protected network's name must not turn
+       * the row into a one-press join with no password. */
+      if (s_wf[at].security == NET_SEC_OPEN && row.security != NET_SEC_OPEN) s_wf[at].security = row.security;
       continue;
     }
     /* Into its place by rank; the weakest falls off the end. */

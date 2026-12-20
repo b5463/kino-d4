@@ -1255,6 +1255,9 @@ static const net_scan_entry_t FAKE_SCAN[] = {
     {.ssid = "The longest network name there is", .rssi = -74, .security = NET_SEC_WPA3},
     {.ssid = "far away", .rssi = -91, .security = NET_SEC_WPA2},
     {.ssid = "", .rssi = -50, .security = NET_SEC_WPA2, .hidden = true},
+    /* An open access point under a protected network's name, heard first
+     * of the three in a real scan or last: the row still needs a password. */
+    {.ssid = "TP-Link_5F2A", .rssi = -85, .security = NET_SEC_OPEN},
 };
 size_t net_link_scan_results(net_scan_entry_t *out, size_t cap) {
   size_t n = g_scan_n < sizeof FAKE_SCAN / sizeof FAKE_SCAN[0] ? g_scan_n : sizeof FAKE_SCAN / sizeof FAKE_SCAN[0];
@@ -5187,7 +5190,7 @@ static void scenes(void) {
   g_net_state = NET_WIFI_IDLE;
   wifi_list_refresh();
   SHOT(SCR_WIFI, "settings_wifi_none");
-  g_scan_n = 8;
+  g_scan_n = 9;
   wifi_list_refresh();
   SHOT(SCR_WIFI, "settings_wifi");
   s_pressed = 1;
