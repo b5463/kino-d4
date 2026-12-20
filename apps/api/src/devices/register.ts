@@ -1,16 +1,10 @@
-import { and, eq, isNotNull, isNull, ne } from "drizzle-orm";
-import { newToken } from "../auth/tokens";
-import type { ApiConfig } from "../config";
-import {
-  auditEvents,
-  devicePairings,
-  devices,
-  rollDevices,
-  rolls,
-} from "../db/schema";
-import { newId } from "../ids";
-import type { KinoDatabase, KinoTransaction } from "../plugins/db";
-import { auditRows } from "../rolls/rolls";
+import { and, eq, isNotNull, isNull, ne } from 'drizzle-orm';
+import { newToken } from '../auth/tokens';
+import type { ApiConfig } from '../config';
+import { auditEvents, devicePairings, devices, rollDevices, rolls } from '../db/schema';
+import { newId } from '../ids';
+import type { KinoDatabase, KinoTransaction } from '../plugins/db';
+import { auditRows } from '../rolls/rolls';
 
 /**
  * Device registration, shared by the two routes that perform it:
@@ -30,9 +24,9 @@ export type RegistrationResult =
   /** `token` is the plaintext. It goes into one response and nowhere else. */
   | { deviceId: string; token: string }
   /** `first-write-wins` only: the serial holds a live token. */
-  | "already-registered"
+  | 'already-registered'
   /** The upsert returned no row. */
-  | "not-stored";
+  | 'not-stored';
 
 /**
  * Mints a `kdt_` token and stores its hash for the serial, under `mode`.
@@ -47,15 +41,15 @@ export type RegistrationResult =
  */
 export async function registerDevice(
   db: KinoDatabase | KinoTransaction,
-  mode: ApiConfig["DEVICE_REGISTRATION_MODE"],
+  mode: ApiConfig['DEVICE_REGISTRATION_MODE'],
   fields: DeviceRegistration,
   keepPairingId?: string,
 ): Promise<RegistrationResult> {
   const { serial, product, hardwareRevision, name } = fields;
-  const { token, hash } = newToken("kdt");
+  const { token, hash } = newToken('kdt');
 
   const fresh = {
-    id: newId("dev"),
+    id: newId('dev'),
     serial,
     product,
     hardwareRevision,
@@ -72,35 +66,46 @@ export async function registerDevice(
     ...(name === undefined ? {} : { name }),
   };
 
-  const endOlderPairings = (): Promise<unknown> =>
-    db
-      .delete(devicePairings)
-      .where(
-        and(
-          eq(devicePairings.serial, serial),
-          isNotNull(devicePairings.claimedAt),
-          ...(keepPairingId === undefined
-            ? []
-            : [ne(devicePairings.id, keepPairingId)]),
-        ),
-      );
+  // One transaction (a savepoint inside the claim's), pairings first. The
+  // delete takes the pairing row locks before the token is written, the order
+  // the claim route takes them in. A repeat claim running now either finishes
+  // before this and is overwritten, or waits and finds its row gone. It cannot
+  // land between the token write and the delete.
+  try {
+    return await db.transaction(async (tx) => {
+      await tx
+        .delete(devicePairings)
+        .where(
+          and(
+            eq(devicePairings.serial, serial),
+            isNotNull(devicePairings.claimedAt),
+            ...(keepPairingId === undefined ? [] : [ne(devicePairings.id, keepPairingId)]),
+          ),
+        );
 
-  if (mode === "first-write-wins") {
-    const deviceId = await registerFirstWriteWins(db, fresh, replacement);
-    if (deviceId === undefined) return "already-registered";
-    await endOlderPairings();
-    return { deviceId, token };
+      if (mode === 'first-write-wins') {
+        const deviceId = await registerFirstWriteWins(tx, fresh, replacement);
+        // Thrown, so the delete is undone: a refused registration changes nothing.
+        if (deviceId === undefined) throw new RegistrationRefused();
+        return { deviceId, token };
+      }
+
+      const [row] = await tx
+        .insert(devices)
+        .values(fresh)
+        .onConflictDoUpdate({ target: devices.serial, set: replacement })
+        .returning({ id: devices.id });
+      if (row === undefined) return 'not-stored' as const;
+      return { deviceId: row.id, token };
+    });
+  } catch (err) {
+    if (err instanceof RegistrationRefused) return 'already-registered';
+    throw err;
   }
-
-  const [row] = await db
-    .insert(devices)
-    .values(fresh)
-    .onConflictDoUpdate({ target: devices.serial, set: replacement })
-    .returning({ id: devices.id });
-  if (row === undefined) return "not-stored";
-  await endOlderPairings();
-  return { deviceId: row.id, token };
 }
+
+/** Rolls the registration transaction back; never leaves `registerDevice`. */
+class RegistrationRefused extends Error {}
 
 /**
  * Registration under `first-write-wins`. Answers the device id, or undefined
@@ -140,12 +145,7 @@ async function registerFirstWriteWins(
     const [replaced] = await tx
       .update(devices)
       .set(replacement)
-      .where(
-        and(
-          eq(devices.serial, fresh.serial),
-          isNotNull(devices.tokenRevokedAt),
-        ),
-      )
+      .where(and(eq(devices.serial, fresh.serial), isNotNull(devices.tokenRevokedAt)))
       .returning({ id: devices.id });
     if (replaced === undefined) return undefined;
 
@@ -153,12 +153,7 @@ async function registerFirstWriteWins(
     // the join code would then bring the camera back onto that roll.
     const left = await tx
       .delete(rollDevices)
-      .where(
-        and(
-          eq(rollDevices.deviceId, replaced.id),
-          isNull(rollDevices.removedAt),
-        ),
-      )
+      .where(and(eq(rollDevices.deviceId, replaced.id), isNull(rollDevices.removedAt)))
       .returning({ rollId: rollDevices.rollId });
     const detached = await tx
       .update(rolls)
@@ -168,22 +163,20 @@ async function registerFirstWriteWins(
 
     // One row for the device, and one per roll it lost, so a host reading
     // their roll's trail sees why the camera is gone.
-    const rollIds = [
-      ...new Set([...left, ...detached].map((row) => row.rollId)),
-    ];
+    const rollIds = [...new Set([...left, ...detached].map((row) => row.rollId))];
     await tx.insert(auditEvents).values([
       {
-        id: newId("aud"),
+        id: newId('aud'),
         rollId: null,
-        actor: "studio",
-        action: "device.reregistered-after-revoke",
+        actor: 'studio',
+        action: 'device.reregistered-after-revoke',
         target: replaced.id,
       },
       ...auditRows(
         rollIds.map((rollId) => ({
           rollId,
-          actor: "studio",
-          action: "roll.camera-access-reset" as const,
+          actor: 'studio',
+          action: 'roll.camera-access-reset' as const,
           target: replaced.id,
         })),
       ),
