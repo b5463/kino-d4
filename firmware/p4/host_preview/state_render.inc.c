@@ -43,7 +43,7 @@ static const struct {
     {"gallery", SCR_GALLERY},   {"roll", SCR_ROLL},       {"settings", SCR_SETTINGS},
     {"display", SCR_DISPLAY},   {"sound", SCR_SOUND},     {"connection", SCR_CONNECTION},
     {"storage", SCR_STORAGE},   {"about", SCR_ABOUT},     {"status", SCR_STATUS},
-    {"power", SCR_POWER},
+    {"power", SCR_POWER},         {"wifi", SCR_WIFI},       {"wifiKey", SCR_WIFI_KEY},
 };
 
 /* Every picture the screens blit, one flat value. */

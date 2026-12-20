@@ -145,6 +145,12 @@ The actions under the list on STATUS, each a framed button:
 
 | Text | When |
 |---|---|
+| The camera is on this network | WI-FI: the row of the network it is already on was pressed. |
+| The radio is not ready. Try again | WI-FI: a network was pressed and the radio did not take the join. |
+| A password is 8 to 63 characters | PASSWORD: JOIN pressed with fewer than 8 typed. |
+| A password is 63 characters at most | PASSWORD: a key pressed with 63 typed. |
+| 8 networks saved. Remove one in Studio | PASSWORD: JOIN pressed and the camera's 8 places are taken. |
+| The network could not be saved | PASSWORD: the store refused the write; the log has the reason. |
 | Card ready, 4571 left | A card was put in while running and mounted. |
 | Card full. Delete photos | The same, and the card has no room. |
 | Card taken out. Photos cannot be saved | The card was pulled while running. |
@@ -331,18 +337,49 @@ calls and fails when one of them is not in this table.
 | `The settings above are stored, and nothing plays until the amplifier starts.` | With it: the settings are not lost. |
 | `Upload your own in Studio over USB-C.` | Where the sounds beyond the built-in five come from. |
 
+### SETTINGS > CONNECTION > WI-FI
+
+The networks the radio hears, five at most: the one the camera is on, then saved ones, then by signal. A name the panel cannot set shows `?` for each such character. Hidden networks are not listed.
+
+| Text | When |
+|---|---|
+| `JOINED` | On the row of the network the camera is on. |
+| `JOINING` | On the row just pressed, until the network answers. |
+| `WRONG PASSWORD` | The network refused the password. Press the row to type it again. |
+| `DID NOT JOIN` | The join failed for another reason. Press the row to try again. |
+| `SAVED` | Its password is on the camera. A press joins. |
+| `OPEN` | No password. A press joins. |
+| `NEEDS PASSWORD` | A press opens PASSWORD. |
+| `LOOK AGAIN` / `LOOKING` | The bottom row: scan again; `LOOKING` and dead while the radio scans. |
+| `Looking for networks.` | No rows yet, radio scanning. |
+| `No networks found. Press LOOK AGAIN.` | The scan heard nothing. |
+| `The radio is not ready. Press LOOK AGAIN.` | The radio did not take the scan. |
+
+### SETTINGS > CONNECTION > WI-FI > PASSWORD
+
+The keyboard for one network's password. What is typed shows in the clear and is wiped on JOIN, on back and on sleep.
+
+| Text | When |
+|---|---|
+| `PASSWORD` | The header. |
+| `Password for %s` | In the empty field, with the network's name. |
+| `SHIFT` | Capitals for the next keys; dead on the symbols layer. |
+| `#+=` / `ABC` | To the symbols and back. |
+| `SPACE` / `DELETE` | A space; the last character off, dead when empty. |
+| `JOIN` | At the hand's end: save and join. Dead under 8 characters. |
+
 ### SETTINGS > CONNECTION
 
 | Text | When |
 |---|---|
 | `Radio` | `Ready` / `Starting` / `Not answering` / `Not working`, or `None` on a body without one. The chip's name and why it is not working go to the log and KDP. |
-| `Wi-Fi` | The network's name, `studio-net`, when on one, else `Getting address` / `Connecting` / `Scanning` / `Disconnected` / `Unavailable`. |
+| `Wi-Fi` | The network's name, `studio-net`, when on one, else `Getting address` / `Connecting` / `Scanning` / `Disconnected` / `Unavailable`, or `Wrong password` when the network refused the saved one. |
 | `Signal` | `STRONG` / `OK` / `WEAK` on a network (-60 dBm and better, down to -72, under that), else a dash. The dBm and the channel go to KDP. |
 | `Address` | The IP address, or a dash. |
 | `Saved networks` | How many. |
 | `Studio` | `Connected` / `Not connected`: whether Studio has talked in the last 5 s. |
-| `Set up Wi-Fi in Studio over USB-C.` | No network saved. |
-| `Photos go to the roll you joined.` | On a network. |
+| `CHOOSE A WI-FI NETWORK` | The button under the zone band, on a body with a working radio and not on a network. Opens WI-FI. |
+| `CHANGE WI-FI NETWORK` | The same button, on a network. |
 | `No radio on this body. Photos leave over USB-C.` | The no-radio build. |
 | `The radio is not working. Photos leave over USB-C.` | The radio build on a body whose radio the firmware cannot reach. |
 | `TIME ZONE   UTC+01:00` | The TIME ZONE band, in quiet ink until the zone is set. On the far side from the hand. |

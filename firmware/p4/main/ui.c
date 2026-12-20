@@ -44,6 +44,7 @@
 #include "lid.h"
 #include "taskmon.h"
 #include "meta.h"
+#include "net_hosted.h" /* net_hosted_request_retry: a join asked for on the glass */
 #include "net_link.h"
 #include "power.h"
 #include "pure.h"
@@ -119,6 +120,7 @@ _Static_assert(K_LAUNCH_N == K_LAUNCH_DOWN_N && K_LAUNCH_N == K_LAUNCH_INK_N && 
 #include "ui_screen_roll.inc.c"
 #include "ui_screen_settings.inc.c"
 #include "ui_screen_system.inc.c"
+#include "ui_screen_wifi.inc.c"
 #include "ui_dialog.inc.c"
 #include "ui_feedback.inc.c"
 #include "ui_feedback_banner.inc.c"
