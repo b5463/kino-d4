@@ -17,7 +17,8 @@
  */
 #define CN_IT_TZ_MINUS 0
 #define CN_IT_TZ_PLUS 1
-#define CN_IT_COUNT 2
+#define CN_IT_WIFI 2 /* the button that opens WI-FI (#312) */
+#define CN_IT_COUNT 3
 /*
  * The stack, computed from the top: six facts at 42 px, a 16 px gap, the
  * TIME ZONE band with its two 52 px buttons, 8 px, and the one-line note.
@@ -37,6 +38,11 @@
 #define CN_NOTE_Y (CN_TZ_Y + CN_TZ_H + GRID)
 #define CN_NOTE_H 24 /* K_TYPE_BODY's line; the renderer's safe-area audit checks the drawn box */
 _Static_assert(CN_NOTE_Y + CN_NOTE_H <= UI_H - PAGE_M, "the CONNECTION note runs off the page");
+/* With a radio the note's place is a button, the page's full width: the way
+ * into WI-FI (#312). Whether it was drawn, for the hit test. */
+#define CN_WIFI_H 52
+_Static_assert(CN_NOTE_Y + CN_WIFI_H <= UI_H - PAGE_M, "the WI-FI button runs off the page");
+static bool s_cn_wifi;
 /* The zone pair at the hand's end of its band, - left of + for both hands,
  * PAIR_GAP between. They sat one at each far edge, whichever hand. */
 static int cn_tz_inner_x(void) { return from_hand(PAGE_M, CN_TZ_BTN); }
@@ -106,7 +112,8 @@ static void draw_connection(void) {
       snprintf(wifi, sizeof wifi, "Scanning");
       break;
     case NET_WIFI_IDLE:
-      snprintf(wifi, sizeof wifi, "Disconnected");
+      /* The one failure a person fixes on this screen's own button. */
+      snprintf(wifi, sizeof wifi, "%s", net.reason == NET_REASON_AUTH_FAILED ? "Wrong password" : "Disconnected");
       break;
     default:
       /* No radio route: the honest word is unavailable, not disconnected.
@@ -155,21 +162,20 @@ static void draw_connection(void) {
              ROWS[i].enabled, i == n - 1);
   }
 
-  /* One line, and it has to say which of the two things is wrong. There is no
-   * on-screen keyboard on purpose: a passphrase entered on a 480x800 panel
-   * with no physical keys is worse than the USB path, and building a bad one
-   * to claim independence from Studio would be the wrong trade. */
-  /* One line under the zone band. */
+  /* Under the zone band: with no radio to use, one line that says which of
+   * the two things is wrong; with one, the button into WI-FI. The line read
+   * "Set up Wi-Fi in Studio over USB-C." until the owner asked for the camera
+   * to join by itself (#312). */
   const int y = CN_NOTE_Y;
   if (!net.radio_fitted) {
     text(K_TYPE_BODY, PAGE_M, y, "No radio on this body. Photos leave over USB-C.", K_INK_QUIET);
   } else if (!net.radio_routed) {
     text(K_TYPE_BODY, PAGE_M, y, "The radio is not working. Photos leave over USB-C.", K_INK_QUIET);
-  } else if (net.state != NET_IP_READY) {
-    text(K_TYPE_BODY, PAGE_M, y, "Set up Wi-Fi in Studio over USB-C.", K_INK_QUIET);
   } else {
-    text(K_TYPE_BODY, PAGE_M, y, "Photos go to the roll you joined.", K_INK_QUIET);
+    btn_text(LIST_X, y, LIST_W, CN_WIFI_H, s_pressed == CN_IT_WIFI ? CTL_DOWN : CTL_REST, K_GROUND,
+             net.state == NET_IP_READY ? "CHANGE WI-FI NETWORK" : "CHOOSE A WI-FI NETWORK", ICON_N);
   }
+  s_cn_wifi = net.radio_fitted && net.radio_routed;
 
   /* The zone the clock prints with. SNTP gives UTC and nothing else, and a
    * body that never met Studio dated every photograph an ocean away; two

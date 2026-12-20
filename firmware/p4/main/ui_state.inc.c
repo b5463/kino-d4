@@ -23,6 +23,10 @@ typedef enum {
   SCR_ABOUT,
   SCR_STATUS,
   SCR_POWER,
+  /* Under CONNECTION (#312): the networks in range, and the keyboard for
+   * one passphrase. At the end: GET_SCREEN's ids are this order. */
+  SCR_WIFI,
+  SCR_WIFI_KEY,
   SCR_COUNT,
 } screen_t;
 
@@ -39,6 +43,7 @@ static const char *const SCREEN_NAME[SCR_COUNT] = {
     [SCR_STORAGE] = "STORAGE",  [SCR_ABOUT] = "ABOUT",
     [SCR_STATUS] = "STATUS",
     [SCR_POWER] = "POWER",
+    [SCR_WIFI] = "WI-FI",      [SCR_WIFI_KEY] = "PASSWORD",
 };
 
 /* Where Back goes. One level, always, and never to a remembered screen. */
@@ -49,6 +54,7 @@ static const screen_t SCREEN_PARENT[SCR_COUNT] = {
     [SCR_DISPLAY] = SCR_SETTINGS, [SCR_SOUND] = SCR_SETTINGS,
     [SCR_CONNECTION] = SCR_SETTINGS, [SCR_STORAGE] = SCR_SETTINGS,
     [SCR_ABOUT] = SCR_SETTINGS, [SCR_STATUS] = SCR_SETTINGS, [SCR_POWER] = SCR_MENU,
+    [SCR_WIFI] = SCR_CONNECTION, [SCR_WIFI_KEY] = SCR_WIFI,
 };
 
 /* The six menu tiles, in grid order, and where each one goes. */

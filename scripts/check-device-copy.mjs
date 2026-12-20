@@ -54,7 +54,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const DRAWS = [
   'text', 'text_mid', 'text_right', 'text_ink', 'text_block', 'text_wrap', 'text_fit',
   'fact_row', 'draw_row', 'draw_row_at', 'draw_row_face', 'group_box',
-  'draw_working_banner', 'sh_panel', 'sh_word', 'draw_strip', 'btn_text',
+  'draw_working_banner', 'sh_panel', 'sh_word', 'draw_strip', 'btn_text', 'kb_wide',
 ];
 
 /** The calls whose string is a toast: held to TOAST_MAX as well. */
@@ -80,6 +80,13 @@ const TOAST_MAX = 39;
 const NOT_COPY = new Map([
   ['...', 'the ellipsis text_fit appends to a name too long for its column'],
   ['ui', 'the log tag'],
+  // PASSWORD's key rows (#312): one character a key, not a line.
+  ['qwertyuiop', 'a row of keyboard keys'],
+  ['asdfghjkl-', 'a row of keyboard keys'],
+  ['zxcvbnm._@', 'a row of keyboard keys'],
+  ['QWERTYUIOP', 'a row of keyboard keys'],
+  ['ASDFGHJKL-', 'a row of keyboard keys'],
+  ['ZXCVBNM._@', 'a row of keyboard keys'],
   // Config keys and their stored values: written to config.json, never drawn.
   ['auto', 'a shoot.flashMode value; FLASH_NAMES holds what is drawn'],
   ['on', 'a shoot.flashMode value and a log word'],

@@ -311,6 +311,7 @@ static uint32_t ui_pass(void) {
     lens_hint_poll();
     timer_poll();
     undo_poll();
+    wifi_poll();
     /* Maintenance's deadline: here and on kdp_server's loop (maint.h). */
     maint_poll();
     update_poll();

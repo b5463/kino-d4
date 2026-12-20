@@ -315,6 +315,9 @@ static void sleep_safe_state(void) {
     s_dlg_focus = 0;
   }
   const screen_t from = s_screen;
+  /* A passphrase half typed does not wait in RAM for the wake: this leaves
+   * the keyboard without go(), which is what wipes it everywhere else. */
+  if (from == SCR_WIFI_KEY) kb_wipe();
   screen_t top = from;
   while (SCREEN_PARENT[top] != SCR_MENU && SCREEN_PARENT[top] != top) top = SCREEN_PARENT[top];
   const bool home = top == SCR_SETTINGS || top == SCR_POWER || top == SCR_LOOK;

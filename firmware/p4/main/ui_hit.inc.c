@@ -57,7 +57,15 @@ static bool hit_hand_button(int x, int y, int bx, int by, int bw, int bh) {
  * one: it showed the shade and ticked, then refused.
  */
 static bool press_dead(int item) {
-  return s_dialog == DLG_NONE && s_screen == SCR_PHOTO && item == P_IT_ROLL && !roll_state_active();
+  if (s_dialog != DLG_NONE) return false;
+  /* The keyboard's dead keys: nothing to delete, too short to join, no
+   * case on the symbols layer. LOOK AGAIN while the radio is looking. */
+  if (s_screen == SCR_WIFI_KEY) {
+    return (item == KB_IT_DEL && s_kb.len == 0) || (item == KB_IT_JOIN && s_kb.len < PURE_WPA_PASSPHRASE_MIN) ||
+           (item == KB_IT_SHIFT && s_kb.symbols);
+  }
+  if (s_screen == SCR_WIFI && item == WF_IT_SCAN) return s_wf_seen_state == (int)NET_WIFI_SCANNING;
+  return s_screen == SCR_PHOTO && item == P_IT_ROLL && !roll_state_active();
 }
 
 static int hit_test(int x, int y) {
@@ -236,7 +244,17 @@ static int hit_test(int x, int y) {
     case SCR_CONNECTION:
       if (in(x, y, cn_tz_minus_x(), CN_TZ_Y, CN_TZ_BTN, CN_TZ_H)) return CN_IT_TZ_MINUS;
       if (in(x, y, cn_tz_plus_x(), CN_TZ_Y, CN_TZ_BTN, CN_TZ_H)) return CN_IT_TZ_PLUS;
+      /* Only when the draw put the button there (s_cn_wifi). */
+      if (s_cn_wifi && in(x, y, LIST_X, CN_NOTE_Y, LIST_W, CN_WIFI_H)) return CN_IT_WIFI;
       return -1;
+
+    case SCR_WIFI:
+      for (int i = 0; i < s_wf_n; i++)
+        if (in(x, y, LIST_X, WF_ROW_Y(i), LIST_W, WF_ROW_H)) return i;
+      if (in(x, y, LIST_X, WF_ROW_Y(WF_IT_SCAN), LIST_W, WF_ROW_H)) return WF_IT_SCAN;
+      return -1;
+
+    case SCR_WIFI_KEY: return kb_hit(x, y);
 
     case SCR_POWER:
       for (int i = 0; i < PW_IT_COUNT; i++)
