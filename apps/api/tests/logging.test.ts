@@ -68,6 +68,18 @@ describe('log redaction (05 §13)', () => {
     expect(output).toContain('kino-media');
   });
 
+  it('censors a device token and a pairing poll token by their own key names', () => {
+    const output = captureLogs((log) => {
+      log.info({ deviceToken: 'kdt_plain-device' }, 'top level');
+      log.info({ body: { pollToken: 'kpt_plain-poll' } }, 'one deep');
+      log.info({ res: { body: { deviceToken: 'kdt_plain-device' } } }, 'two deep');
+      log.info({ req: { body: { claim: { pollToken: 'kpt_plain-poll' } } } }, 'three deep');
+    });
+
+    expect(output).not.toContain('kdt_plain-device');
+    expect(output).not.toContain('kpt_plain-poll');
+  });
+
   it('censors credential-bearing headers', () => {
     const output = captureLogs((log) => {
       log.info({ headers: { authorization: 'Bearer nope', cookie: 'session=nope' } }, 'headers');

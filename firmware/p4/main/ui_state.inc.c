@@ -27,6 +27,8 @@ typedef enum {
    * one passphrase. At the end: GET_SCREEN's ids are this order. */
   SCR_WIFI,
   SCR_WIFI_KEY,
+  /* Under ROLL: the code this camera pairs with (#312). */
+  SCR_PAIR,
   SCR_COUNT,
 } screen_t;
 
@@ -44,6 +46,7 @@ static const char *const SCREEN_NAME[SCR_COUNT] = {
     [SCR_STATUS] = "STATUS",
     [SCR_POWER] = "POWER",
     [SCR_WIFI] = "WI-FI",      [SCR_WIFI_KEY] = "PASSWORD",
+    [SCR_PAIR] = "PAIR",
 };
 
 /* Where Back goes. One level, always, and never to a remembered screen. */
@@ -55,6 +58,7 @@ static const screen_t SCREEN_PARENT[SCR_COUNT] = {
     [SCR_CONNECTION] = SCR_SETTINGS, [SCR_STORAGE] = SCR_SETTINGS,
     [SCR_ABOUT] = SCR_SETTINGS, [SCR_STATUS] = SCR_SETTINGS, [SCR_POWER] = SCR_MENU,
     [SCR_WIFI] = SCR_CONNECTION, [SCR_WIFI_KEY] = SCR_WIFI,
+    [SCR_PAIR] = SCR_ROLL,
 };
 
 /* The six menu tiles, in grid order, and where each one goes. */

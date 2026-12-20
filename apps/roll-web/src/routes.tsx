@@ -36,6 +36,10 @@ const HostDashboardPage = lazy(async () => ({
 const NewRollPage = lazy(async () => ({
   default: (await import('./pages/NewRollPage')).NewRollPage,
 }));
+/** `/pair`: the page a camera's PAIR screen sends its owner to (#312). Nobody at the party opens it. */
+const PairPage = lazy(async () => ({
+  default: (await import('./pages/PairPage')).PairPage,
+}));
 
 export type Route =
   | { name: 'landing' }
@@ -44,6 +48,7 @@ export type Route =
   | { name: 'capture-detail'; slug: string; captureId: string }
   | { name: 'host-dashboard' }
   | { name: 'host-new' }
+  | { name: 'pair' }
   | { name: 'not-found'; pathname: string };
 
 /** Decodes one path segment the way `history`/`location.pathname` leaves it encoded. */
@@ -64,6 +69,10 @@ export function matchRoute(pathname: string): Route {
 
   if (parts[0] === 'host' && parts.length === 2 && parts[1] === 'new') {
     return { name: 'host-new' };
+  }
+
+  if (parts[0] === 'pair' && parts.length === 1) {
+    return { name: 'pair' };
   }
 
   if (parts[0] === 'r' && parts.length === 2 && parts[1] !== undefined) {
@@ -156,7 +165,7 @@ function useLocationPathname(): string {
 
 /** Guest routes and `/host` share the camera's page; the attribute still scopes host-only rules. */
 function surfaceOf(name: Route['name']): 'guest' | 'host' {
-  return name === 'host-dashboard' || name === 'host-new' ? 'host' : 'guest';
+  return name === 'host-dashboard' || name === 'host-new' || name === 'pair' ? 'host' : 'guest';
 }
 
 export function AppRoutes() {
@@ -238,6 +247,8 @@ function pageFor(route: Route) {
       return <HostDashboardPage />;
     case 'host-new':
       return <NewRollPage />;
+    case 'pair':
+      return <PairPage />;
     case 'not-found':
       return <NotFoundPage pathname={route.pathname} />;
   }

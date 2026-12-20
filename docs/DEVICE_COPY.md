@@ -145,6 +145,12 @@ The actions under the list on STATUS, each a framed button:
 
 | Text | When |
 |---|---|
+| Paired. Start a roll | PAIR: the code was approved and the credential is stored. The screen goes back to ROLL. |
+| Busy with Studio. Try again | START A ROLL: Studio is using the network worker. |
+| No Wi-Fi or clock yet. Try again | START A ROLL: the network went, or the clock is not set. |
+| The roll server did not answer | START A ROLL: no reply. |
+| The server refused this camera | START A ROLL: the server answered 401 or 403 to this camera's credential. |
+| The roll could not be started | START A ROLL: any other failure; the log has the status. |
 | The camera is on this network | WI-FI: the row of the network it is already on was pressed. |
 | The radio is not ready. Try again | WI-FI: a network was pressed and the radio did not take the join. |
 | A password is 8 to 63 characters | PASSWORD: JOIN pressed with fewer than 8 typed. |
@@ -292,7 +298,12 @@ calls and fails when one of them is not in this table.
 | `Nothing waiting.` | Nothing waiting and no route to send. |
 | `Uploads resume when Wi-Fi returns.` | Under it, offline. |
 | `NO ACTIVE ROLL` | No Roll joined. |
-| `Make a roll in Studio over USB-C.` | With it: how to get one. |
+| `Make a roll in Studio over USB-C.` | With it: how to get one, on a body with no radio or no Roll server address. |
+| `Join Wi-Fi to start a roll here.` / `SETTINGS, then CONNECTION.` | With it, in place of the Studio lines: the body has a server address and is not on a network, or its clock is not set yet. |
+| `Pair once. Then rolls start here.` | With it: the server is in reach and this camera has no credential. |
+| `PAIR THIS CAMERA` | The button under that line. Opens PAIR. |
+| `Guests scan its code to see the photos.` | With it: the camera is paired and the server is in reach. |
+| `START A ROLL` / `STARTING` | The button under that line; `STARTING` and dead while the server is asked. The roll's QR replaces the screen when it answers. |
 | `It appears here with a code guests scan.` | What will be on this screen once there is one. |
 | `12 PHOTOS ON THE CARD` / `1 PHOTO ON THE CARD` | No Roll joined: the card's count, in a well at the foot. |
 | `They import over USB-C, and upload if a roll is assigned later.` | Under it: the photographs are not stranded. |
@@ -336,6 +347,30 @@ calls and fails when one of them is not in this table.
 | `No audio output on this body` | The amplifier did not start; the controls above do nothing until it does. |
 | `The settings above are stored, and nothing plays until the amplifier starts.` | With it: the settings are not lost. |
 | `Upload your own in Studio over USB-C.` | Where the sounds beyond the built-in five come from. |
+
+### ROLL > PAIR
+
+The code this camera pairs with. Leaving the screen ends the pairing.
+
+| Text | When |
+|---|---|
+| `PAIR` | The header. |
+| `Asking the roll server for a code.` | The first call is on the air. |
+| `CODE` | Over the code, six boxed characters, `K7QM2X`. |
+| `Scan with a phone to approve.` | Under the QR of the pairing page's link. |
+| `Open the pairing page on a phone.` | In its place when the link did not encode as a QR. |
+| `The page asks for this code` / `and the server's setup code.` | Beside the QR: what the page wants. |
+| `Runs out in %d min.` | Whole minutes left, rounded up. |
+| `Paired.` | For the half second before the screen goes back to ROLL. |
+| `The code ran out.` | 10 minutes passed, or the server no longer knows the code. |
+| `The roll server did not answer.` | No reply to the first call, or to six polls in a row. |
+| `No Wi-Fi or no clock yet.` | The network went between ROLL and here. |
+| `The camera is busy with Studio.` | Studio is using the network worker. |
+| `The server already holds this camera.` | 409: this serial has a live credential on the server. Revoke it there, then pair again. |
+| `The server refused this camera.` | 401 or 403. |
+| `The camera could not save the pairing.` | The credential did not store. |
+| `The roll server gave an answer the camera does not know.` | Any other reply. |
+| `TRY AGAIN` | Under each of those eight: ask for a new code. |
 
 ### SETTINGS > CONNECTION > WI-FI
 

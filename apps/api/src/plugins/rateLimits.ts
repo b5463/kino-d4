@@ -49,6 +49,9 @@ export const pinAttemptRateLimit = {
   rateLimit: { ...RATE_LIMITS.pinAttempt, keyGenerator: pinAttemptKey },
 };
 export const registrationRateLimit = { rateLimit: RATE_LIMITS.registration };
+/** Both keyed by address (the plugin's default key): neither caller has a credential yet. */
+export const pairingStartRateLimit = { rateLimit: RATE_LIMITS.pairingStart };
+export const pairingClaimRateLimit = { rateLimit: RATE_LIMITS.pairingClaim };
 /** Charged to the camera's own token; see `RATE_LIMITS.deviceJoin`. */
 export const deviceJoinRateLimit = {
   rateLimit: { ...RATE_LIMITS.deviceJoin, keyGenerator: deviceKey },

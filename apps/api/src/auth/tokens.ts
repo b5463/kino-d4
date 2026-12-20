@@ -23,6 +23,13 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
  */
 export type TokenScope = 'kdt' | 'hrt';
 
+/**
+ * Every prefix `newToken` mints. `kpt` is the pairing poll token
+ * (`routes/device-pairing.ts`): it proves a caller started one pairing and
+ * opens no route, so it is not a scope and stays out of `TokenScope`.
+ */
+export type TokenPrefix = TokenScope | 'kpt';
+
 export interface IssuedToken {
   /** Plaintext. Return it to the caller once, then let it go out of scope. */
   token: string;
@@ -33,7 +40,7 @@ export interface IssuedToken {
 /** 32 bytes -> 43 base64url characters, so a token is `kdt_` + 43 = 47 chars. */
 const TOKEN_BYTES = 32;
 
-export function newToken(prefix: TokenScope): IssuedToken {
+export function newToken(prefix: TokenPrefix): IssuedToken {
   const token = `${prefix}_${randomBytes(TOKEN_BYTES).toString('base64url')}`;
   return { token, hash: hashToken(token) };
 }

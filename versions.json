@@ -23,7 +23,7 @@
     },
     {
       "name": "kino-api",
-      "version": "0.4.0",
+      "version": "0.5.0",
       "package": "apps/api/package.json",
       "tagPrefix": "kino-api-v"
     },
@@ -35,7 +35,7 @@
     },
     {
       "name": "kino-roll-web",
-      "version": "0.7.0",
+      "version": "0.8.0",
       "package": "apps/roll-web/package.json",
       "tagPrefix": "kino-roll-web-v"
     },
@@ -135,10 +135,10 @@
   ],
   "database": {
     "journal": "apps/api/drizzle/meta/_journal.json",
-    "latestMigration": "0017_roll_device_removed"
+    "latestMigration": "0018_device_pairings"
   },
   "firmware": {
-    "version": "0.4.94",
+    "version": "0.4.95",
     "source": "firmware/VERSION",
     "protocolHeader": "firmware/components/kdp_core/include/kdp/protocol.h",
     "tagPrefix": "kino-fw-v"

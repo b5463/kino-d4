@@ -76,8 +76,8 @@ void ui_liveness(uint32_t *passes, uint32_t *age_ms, bool *stalled);
  *  copy is SCREEN_IDS in packages/kdp/src/protocol/types.ts. */
 #define UI_SCREEN_IDS                                                                         \
   "menu", "shoot", "look", "gallery", "photo", "roll", "settings", "display", "sound",       \
-      "connection", "storage", "about", "status", "power", "wifi", "wifiKey"
-#define UI_SCREEN_COUNT 16
+      "connection", "storage", "about", "status", "power", "wifi", "wifiKey", "pair"
+#define UI_SCREEN_COUNT 17
 
 typedef enum {
   UI_SHOT_WAITING = 0, /* the UI task has not reached the ask yet */

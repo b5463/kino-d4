@@ -12,7 +12,7 @@ set(kino_srcs
   "pure.c" "faces.c" "taskmon.c" "meta.c" "thumb.c" "gallery.c" "gallery_index.c" "net_link.c"
     "wifi_creds.c"
   "roll_queue.c" "upload_queue.c" "upload_store.c" "roll_state.c" "kdp_net.c" "qr.c"
-  "roll_api.c" "roll_client.c" "bench_c6.c" "radio_recovery.c" "cam_sched.c"
+  "roll_api.c" "roll_client.c" "roll_pair.c" "bench_c6.c" "radio_recovery.c" "cam_sched.c"
   "kdp_recipes.c" "kdp_sounds.c" "kdp_ui.c" "recipe_rules.c" "wav_probe.c" "isr_watch.c"
   "fw_update.c" "maint.c" "safe_mode.c" "factory_reset.c" "storage_watch.c"
   # Decisions with no ESP-IDF in them, each held by a host suite.

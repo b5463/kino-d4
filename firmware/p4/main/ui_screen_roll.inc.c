@@ -101,9 +101,57 @@ _Static_assert(RL_TOP + RL_TITLE_H + RL_FACTS_H + RL_TAIL_H <= UI_H - PAGE_M,
                "the ROLL right column runs off the page");
 
 
+/*
+ * The button under NO ACTIVE ROLL (#312). ui_screen_pair.inc.c has what it
+ * opens and the poll that keeps these current.
+ */
+/* ROLL's one item, when it has one: the button under NO ACTIVE ROLL. */
+#define RL_IT_ACT 0
+#define RL_IT_COUNT 1
+#define RL_BTN_W 400
+#define RL_BTN_H 52
+#define RL_BTN_X ((UI_W - RL_BTN_W) / 2)
+
+/* What ROLL offers, as roll_ui_refresh() last read it: roll_offer() takes
+ * net_link's lock and roll_state's, so it is read on a poll, never in a draw. */
+static roll_offer_t s_roll_offer;
+static bool s_roll_making;
+static bool s_roll_active_seen;
+/* Where draw_roll() put the button this frame; -1 for none. For the hit test. */
+static int s_roll_btn_y = -1;
+static int64_t s_roll_poll_us;
+
+static void roll_ui_refresh(void) {
+  assert(!s_in_render && "a lock taken inside a draw");
+  s_roll_offer = roll_offer();
+  roll_make_view_t mk;
+  roll_make_view(&mk);
+  s_roll_making = mk.state == ROLL_MAKE_WORKING;
+  s_roll_active_seen = roll_state_active();
+}
+
+/* The button's label, or NULL when this state offers none. */
+static const char *roll_btn_label(void) {
+  if (s_roll_making) return "STARTING";
+  if (s_roll_offer == ROLL_OFFER_PAIR) return "PAIR THIS CAMERA";
+  if (s_roll_offer == ROLL_OFFER_START) return "START A ROLL";
+  return NULL;
+}
+
+/* The line over the button, or the first of the two lines without one. */
+static const char *roll_offer_line(void) {
+  switch (s_roll_offer) {
+    case ROLL_OFFER_WIFI: return "Join Wi-Fi to start a roll here.";
+    case ROLL_OFFER_PAIR: return "Pair once. Then rolls start here.";
+    case ROLL_OFFER_START: return "Guests scan its code to see the photos.";
+    default: return "Make a roll in Studio over USB-C.";
+  }
+}
+
 static void draw_roll(void) {
   fill(0, 0, UI_W, UI_H, K_FACE);
   draw_header(SCR_ROLL);
+  s_roll_btn_y = -1; /* set again below when this frame has the button */
 
   roll_state_t roll;
   const bool active = roll_state_get(&roll);
@@ -136,14 +184,27 @@ static void draw_roll(void) {
      */
     const int wh = 76;
     const int lead = K_TYPE_BODY_L->line_h + 4;
-    const int block_h = K_TYPE_TITLE->line_h + 22 + 2 * lead + 28 + wh;
+    /* The middle of the block is two lines, or one line over the button
+     * when the camera can do something about it itself (#312). */
+    const char *btn = roll_btn_label();
+    const int mid_h = btn != NULL ? lead + GRID + RL_BTN_H : 2 * lead;
+    const int block_h = K_TYPE_TITLE->line_h + 22 + mid_h + 28 + wh;
     int hy = body_top(block_h);
     text_mid(K_TYPE_TITLE, UI_W / 2, hy, "NO ACTIVE ROLL", K_INK);
     hy += K_TYPE_TITLE->line_h + 22;
 
-    text_mid(K_TYPE_BODY_L, UI_W / 2, hy, "Make a roll in Studio over USB-C.", K_INK);
-    text_mid(K_TYPE_BODY_L, UI_W / 2, hy + lead, "It appears here with a code guests scan.", K_INK);
-    const int wy = hy + 2 * lead + 28;
+    text_mid(K_TYPE_BODY_L, UI_W / 2, hy, roll_offer_line(), K_INK);
+    if (btn != NULL) {
+      s_roll_btn_y = hy + lead + GRID;
+      btn_text(RL_BTN_X, s_roll_btn_y, RL_BTN_W, RL_BTN_H,
+               s_roll_making ? CTL_DEAD : s_pressed == RL_IT_ACT ? CTL_DOWN : CTL_REST, K_GROUND, btn, ICON_N);
+    } else {
+      text_mid(K_TYPE_BODY_L, UI_W / 2, hy + lead,
+               s_roll_offer == ROLL_OFFER_WIFI ? "SETTINGS, then CONNECTION."
+                                               : "It appears here with a code guests scan.",
+               K_INK);
+    }
+    const int wy = hy + mid_h + 28;
 
     /* The card line, in a well at the foot, and made to mean something. The
      * count alone answers "how many" but not the question someone on this

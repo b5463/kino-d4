@@ -145,6 +145,7 @@ describe('migrations', () => {
       'assets',
       'audit_events',
       'captures',
+      'device_pairings',
       'devices',
       'export_jobs',
       'firmware_releases',

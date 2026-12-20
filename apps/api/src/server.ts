@@ -24,6 +24,7 @@ import { InternalError, fail } from './routes/errors';
 import { robotsPlugin } from './rolls/robots';
 import { securityHeadersPlugin } from './plugins/securityHeaders';
 import { studioDeviceRoutes } from './routes/studio-devices';
+import { devicePairingRoutes } from './routes/device-pairing';
 import { deviceRollRoutes } from './routes/device-rolls';
 import { deviceCaptureRoutes } from './routes/device-captures';
 import { hostRollRoutes } from './routes/host-rolls';
@@ -291,6 +292,7 @@ export function buildServer(config: ApiConfig = loadConfig()): FastifyInstance {
   app.register(securityHeadersPlugin);
   app.register(authPlugin);
   app.register(studioDeviceRoutes);
+  app.register(devicePairingRoutes);
   app.register(deviceRollRoutes);
   app.register(deviceCaptureRoutes);
   app.register(hostRollRoutes);

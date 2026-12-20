@@ -100,6 +100,22 @@ export const RATE_LIMITS = {
   pinAttempt: { max: 120, timeWindow: '1 minute', groupId: 'pin-attempt' },
   registration: { max: 10, timeWindow: '1 minute', groupId: 'device-registration' },
   /**
+   * `POST /api/device/pairing`, unauthenticated, keyed by address. Each call
+   * writes a `device_pairings` row and deletes the serial's earlier ones, so an
+   * unmetered caller could both fill the table and keep cancelling a real
+   * camera's pairing. A camera starts one pairing per setup; 6 leaves room for
+   * a code that expired on the screen and a few retries.
+   */
+  pairingStart: { max: 6, timeWindow: '1 minute', groupId: 'pairing-start' },
+  /**
+   * `POST /api/device/pairing/claim`, unauthenticated, keyed by address. The
+   * camera polls it every 3 s while the code is on its screen: 20 a minute.
+   * 40 carries two cameras pairing behind one uplink. A caller without the
+   * poll token gets 404 on every one of them; the token is 256 bits, so the
+   * budget bounds database reads, not guessing.
+   */
+  pairingClaim: { max: 40, timeWindow: '1 minute', groupId: 'pairing-claim' },
+  /**
    * Roll join, keyed by device token rather than by address (`groupId` renamed
    * from `device-join-ip` to match). Four cameras on one venue uplink share an
    * address but not a credential, and this route is behind `requireDevice`, so
