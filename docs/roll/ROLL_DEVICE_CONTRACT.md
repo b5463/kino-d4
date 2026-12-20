@@ -4,7 +4,7 @@ What physical D4 firmware implements to upload captures directly to KINO Roll. I
 
 The `infra/scripts/test-uploader.ts` and `infra/scripts/party-sim.ts` scripts implement this contract from Node, against the real API. They exist so the firmware team inherits a proven wire contract, not a design document.
 
-Normative sources, in order: `apps/api/src/routes/device-captures.ts`, `device-rolls.ts`, `studio-devices.ts`; `packages/schemas/src/media.ts` (`kino.capture`, `ASSET_ROLES`, `CAPTURE_STATUSES`).
+Normative sources, in order: `apps/api/src/routes/device-captures.ts`, `device-rolls.ts`, `studio-devices.ts`, `device-pairing.ts`; `packages/schemas/src/media.ts` (`kino.capture`, `ASSET_ROLES`, `CAPTURE_STATUSES`).
 
 ## Authentication
 
@@ -12,6 +12,48 @@ Normative sources, in order: `apps/api/src/routes/device-captures.ts`, `device-r
 |---|---|---|
 | Register once | `POST /api/studio/devices/register` `{serial, product, hardwareRevision, name?}` with `Authorization: Bearer <PROVISIONING_TOKEN>` | Returns `{deviceId, deviceToken}`. Token is `kdt_` + 43 base64url chars. Registration requires the server's provisioning secret (401 `PROVISIONING_TOKEN_REQUIRED` without it) — it is a bench/Studio step, not something a device in the field does. Studio registers the camera and writes the credential to NVS over KDP (`roll.credentials`); the camera's own register fallback only works against a dev server whose token it has been given. Outside development, registration is also first-write-wins per serial (409 `DEVICE_ALREADY_REGISTERED`). |
 | Every device call | `Authorization: Bearer kdt_...` | The server stores only the SHA-256 of the token. Persist the token in device NVS; it cannot be re-read from the server. |
+
+### Pairing with a code
+
+For a camera that has Wi-Fi and no credential. It never holds the provisioning secret. The camera asks for a code, shows it, and polls. A person holding the provisioning token approves the code on the Roll web page `/pair`, which `verifyUrl` points at. The camera's next poll returns the device token. Source: `apps/api/src/routes/device-pairing.ts`. `POST /api/studio/devices/register` is unchanged and still answers 401 `PROVISIONING_TOKEN_REQUIRED` without the bearer.
+
+| Step | Call | Answer |
+|---|---|---|
+| 1. Start (camera, no `Authorization`) | `POST /api/device/pairing` `{serial, product, hardwareRevision, name?}` | 200 `{pairingId, code, pollToken, verifyUrl, expiresInS: 600, intervalS: 3}` |
+| 2. Approve (the `/pair` page, `Authorization: Bearer <PROVISIONING_TOKEN>`) | `POST /api/studio/devices/pairing/approve` `{code}` | 200 `{serial, product, hardwareRevision, approved: true}` |
+| 3. Claim (camera, no `Authorization`) | `POST /api/device/pairing/claim` `{pairingId, pollToken}` | 202 `{status: "pending"}` until approved, then 200 `{deviceId, deviceToken}` |
+
+Start:
+
+- `code` is 6 characters from `ABCDEFGHJKLMNPQRSTUVWXYZ23456789` (no I, O, 0, 1). Show it on the display.
+- `pollToken` is `kpt_` + 43 base64url characters. Keep it in RAM. The server stores only its SHA-256. It opens no other route.
+- `verifyUrl` is `<PUBLIC_BASE_URL>/pair?code=<code>`, at most 160 characters. Draw it as a QR code. If the server's base URL would make it longer, start answers 500.
+- The pairing lives 600 s (`expiresInS`). Poll claim every 3 s (`intervalS`).
+- Start registers nothing and mints no device token. The answer is the same for a serial that is already registered.
+- A second start for the same serial deletes that serial's earlier unclaimed pairing. The old `pairingId` then answers 404.
+- All three bodies are strict: an unknown key is 400 `INVALID_BODY`. The field limits are those of register (1 to 64 characters each).
+
+Approve:
+
+- The code may be typed in lower case and with a dash or spaces: `k7m-2xq` is `K7M2XQ`.
+- Approving the same code twice answers 200 both times.
+
+Claim:
+
+- The first claim after approval registers the serial exactly as `POST /api/studio/devices/register` would, in the server's registration mode. `deviceToken` is `kdt_` + 43 base64url characters and exists only in that response. Write it to NVS.
+- A repeat claim inside the 600 s, with the same `pairingId` and `pollToken`, answers 200 again with the same `deviceId` and a new `deviceToken`. The earlier token stops working at once. The reason: if the first 200 is lost on the way to the camera, the serial would hold a token nobody has, and a first-write-wins server would refuse to pair it again. So on a timeout or a broken connection, send the same claim again. Use the token from the last 200 received.
+- A repeat claim does not bring back a device that was revoked after the first claim. It answers 410.
+
+| Response | Call | Meaning and camera action |
+|---|---|---|
+| 400 `INVALID_BODY` | all three | Malformed request. A firmware or Studio bug. |
+| 401 `PROVISIONING_TOKEN_REQUIRED` | approve | Bearer missing or wrong. The pairing stays pending. |
+| 404 `PAIRING_NOT_FOUND` | approve | Code unknown, expired, or already claimed. One answer for all three. |
+| 404 `PAIRING_NOT_FOUND` | claim | Unknown `pairingId` or wrong `pollToken`. Start again. |
+| 409 `DEVICE_ALREADY_REGISTERED` | approve | First-write-wins server and the serial holds a live token. Nothing is approved. Revoke the serial first, or use the recovery procedure in `infra/README.md`. |
+| 409 `DEVICE_ALREADY_REGISTERED` | claim | The serial was registered between approval and claim. The pairing is dead; later claims answer 410. |
+| 410 `PAIRING_EXPIRED` | claim | The 600 s are over, or the pairing is dead. Start again and show the new code. |
+| 429 `RATE_LIMITED` | all three | Per address, per minute: start 6, claim 40, approve 10. Wait and retry. |
 
 ## Roll association
 

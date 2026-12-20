@@ -75,6 +75,47 @@ export const devices = pgTable(
   ],
 );
 
+/**
+ * One row per code a camera is showing on its screen (issue #312).
+ *
+ * The camera starts a pairing with no credential, shows `code`, and polls with
+ * `poll_token`. Whoever holds the provisioning token approves the code; the
+ * next poll performs the registration and hands the camera its device token.
+ * No row here is a credential for the upload API, and no device token is ever
+ * stored in it.
+ *
+ * Rows are short-lived: a start deletes the same serial's unclaimed rows and
+ * every expired row, so the table holds about ten minutes of pairings.
+ */
+export const devicePairings = pgTable(
+  'device_pairings',
+  {
+    id: text('id').primaryKey(), // 'pair_' + nanoid
+    serial: text('serial').notNull(),
+    product: text('product').notNull(),
+    hardwareRevision: text('hardware_revision').notNull(),
+    name: text('name'),
+    code: text('code').notNull(), // 'K7M2XQ', what the person types into Studio
+    pollTokenHash: text('poll_token_hash').notNull(), // sha256 hex of the kpt_ token
+    approvedAt: timestamp('approved_at', { withTimezone: true }),
+    /** Set by the first claim, the one that performed the registration. */
+    claimedAt: timestamp('claimed_at', { withTimezone: true }),
+    /**
+     * The device the first claim registered. A repeat claim inside the window
+     * replaces exactly this device's token, so a camera that lost the first
+     * answer is not left registered with a token nobody holds. Null on a
+     * claimed row means the registration was refused; that pairing is dead.
+     */
+    deviceId: text('device_id'),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    // Approval looks a pairing up by its code alone, so two rows may not share one.
+    uniqueIndex('device_pairings_code_unique').on(t.code),
+  ],
+);
+
 export const rolls = pgTable('rolls', {
   id: text('id').primaryKey(), // 'roll_' + nanoid
   slug: text('slug').notNull().unique(), // '7F3K9Q' — public, unguessable

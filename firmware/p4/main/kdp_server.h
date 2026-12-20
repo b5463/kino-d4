@@ -28,6 +28,13 @@ esp_err_t kdp_server_start(const kdp_identity_t *identity);
 void kdp_server_import_roll_credential(void);
 
 /**
+ * Run `fn` on the network worker, the task that carries ROLL_CREATE for a
+ * host: for the camera's own calls that reach the network (roll_pair.c). No
+ * wait; false when the worker is not running or its queue is full.
+ */
+bool kdp_net_job_run(void (*fn)(void));
+
+/**
  * The serial GET_DEVICE_INFO answers, as `kdp_server_start()` was handed it.
  *
  * Exists for the About screen, which used to read `config_str("device", "-")` -
