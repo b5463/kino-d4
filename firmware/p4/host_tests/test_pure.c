@@ -1876,6 +1876,21 @@ static void test_api_origin_keeps(void) {
   CHECK(!pure_api_origin_keeps("", a), "an empty issuing origin kept the token");
 }
 
+static void test_heat_rest(void) {
+  CHECK(!pure_heat_rest_due(0x0) && !pure_heat_rest_due(0x4), "none or one hot lens does not stop the camera");
+  CHECK(pure_heat_rest_due(0x5) && pure_heat_rest_due(0xE) && pure_heat_rest_due(0xF), "two, three or four do");
+  CHECK(pure_heat_count(0xF) == 4 && pure_heat_count(0x1F) == 4, "only the four lens bits count");
+  const int cool[4] = {58, 60, 55, 59}, warm[4] = {58, 61, 55, 59};
+  CHECK(pure_heat_check(cool, 0xF, 65, 0) == PURE_HEAT_COOL, "all four at or under 60 is cool at once");
+  CHECK(pure_heat_check(warm, 0xF, 65, 0) == PURE_HEAT_STILL_HOT, "one at 61 is another rest");
+  CHECK(pure_heat_check(cool, 0x7, 65, 3) == PURE_HEAT_WAIT, "a lens not yet answering is waited for");
+  CHECK(pure_heat_check(cool, 0x7, 65, 10) == PURE_HEAT_COOL, "for 10 s, then the others decide");
+  CHECK(pure_heat_check(warm, 0x2, 65, 10) == PURE_HEAT_STILL_HOT, "and a hot one among them still rests");
+  CHECK(pure_heat_check(warm, 0x0, 65, 10) == PURE_HEAT_COOL, "no reading at all does not hold the camera");
+  CHECK(pure_heat_check(warm, 0xD, 65, 10) == PURE_HEAT_COOL, "an unread lens's stale number is not used");
+  CHECK(pure_heat_check(warm, 0xF, 0, 0) == PURE_HEAT_COOL, "line 0 is off");
+}
+
 static void test_lens_hot(void) {
   CHECK(pure_lens_hot(false, 65, 65), "at the line is hot");
   CHECK(!pure_lens_hot(false, 64, 65), "one under the line is not");
@@ -1890,6 +1905,7 @@ static void test_lens_hot(void) {
 
 int main(void) {
   test_lens_hot();
+  test_heat_rest();
   test_sync_classify();
   test_quality();
   test_frame_quality();

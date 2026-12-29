@@ -110,6 +110,7 @@
   X(K_ACCENT_INK, K_ACCENT_DOWN, 45, "the SHOOT card's words, pressed")                 \
   X(K_ACCENT, K_ACCENT_INK, 45, "a toast on the SHOOT plate's status line")             \
   X(K_GROUND, K_FAULT, 45, "the lens hint, a destructive press, DELETE pressed")        \
+  X(K_INK, K_HOT, 45, "the cool-down screen")                                           \
   /* edges and marks, 3:1 */                                                            \
   X(K_EDGE, K_GROUND, 30, "a control's edge on a screen")                               \
   X(K_EDGE, K_SURFACE, 30, "a control's edge in a window")                              \

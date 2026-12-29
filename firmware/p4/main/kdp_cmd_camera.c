@@ -314,7 +314,8 @@ void kdp_handle_camera_capture(uint32_t seq, cJSON *req) {
      * update went looking for a capture (KD4-D121BC, 2026-12-11). The words are
      * the glass's own (DEVICE_COPY.md). */
     kdp_send_nack(KDP_CMD_CAMERA_CAPTURE, seq, "BUSY",
-                  fw_update_busy() || maint_active() ? "Updating. Keep the camera on."
+                  power_heat_resting()                 ? "The lenses are cooling. Wait."
+                  : fw_update_busy() || maint_active() ? "Updating. Keep the camera on."
                                                      : "A capture is already running");
     return;
   }

@@ -135,11 +135,61 @@ static void draw_plate(void) {
   fill(0, UI_H - 1, UI_W, 1, K_INK);
 }
 
+/*
+ * The cool-down (#323). Two or more lenses over the line and the camera
+ * stops: the whole panel goes red (K_HOT), the lens bank's power is
+ * cut, and nothing is pressed until the lenses read cool. heat_pass()
+ * (ui_task.inc.c) runs it; the rules are pure.h's.
+ */
+enum { HEAT_OFF = 0, HEAT_REST, HEAT_CHECK };
+static struct {
+  uint8_t phase;
+  int64_t since_us; /* when this phase began */
+  int peak;         /* the hottest lens at the last reading, C */
+  int nhot;         /* how many were over the line then */
+  int drawn_s;      /* the countdown as last painted */
+} s_heat;
+
+static int heat_left_s(void) {
+  const int gone = (int)((esp_timer_get_time() - s_heat.since_us) / 1000000);
+  return gone >= PURE_HEAT_REST_S ? 0 : PURE_HEAT_REST_S - gone;
+}
+
+static void draw_heat(void) {
+  fill(0, 0, UI_W, UI_H, K_HOT);
+  char line[48];
+  /* What to do, first and largest: the screen is read at arm's length by
+   * someone holding a hot camera. */
+  text_mid(K_TYPE_TITLE, UI_W / 2, 44, "TOO HOT", K_INK);
+  text_mid(K_TYPE_TITLE, UI_W / 2, 44 + K_TYPE_TITLE->line_h + 4, "PUT THE CAMERA DOWN", K_INK);
+  snprintf(line, sizeof line, "%d C in %d of 4 lenses. They are off to cool.", s_heat.peak, s_heat.nhot);
+  text_mid(K_TYPE_BODY_L, UI_W / 2, 152, line, K_INK);
+
+  /* The wait, on the page's blue: a block, the seconds, and a bar that
+   * empties as the rest runs out. */
+  const int bw = 440, bh = 150, bx = (UI_W - bw) / 2, by = 204;
+  fill(bx, by, bw, bh, K_GROUND);
+  if (s_heat.phase == HEAT_CHECK) {
+    text_mid(K_TYPE_TITLE, UI_W / 2, by + (bh - K_TYPE_TITLE->line_h) / 2, "CHECKING", K_INK);
+  } else {
+    const int left = heat_left_s();
+    text_mid(K_TYPE_LABEL, UI_W / 2, by + 18, "BACK IN", K_INK_QUIET);
+    snprintf(line, sizeof line, "%d S", left);
+    text_mid(K_TYPE_TITLE, UI_W / 2, by + 46, line, K_INK);
+    const int tw = bw - 48, tx = bx + 24, ty = by + bh - 34;
+    fill(tx, ty, tw, 10, K_RULE);
+    fill(tx, ty, tw * left / PURE_HEAT_REST_S, 10, K_INK);
+  }
+  text_mid(K_TYPE_BODY, UI_W / 2, 386, "The shutter and the screen are off until then.", K_INK);
+  text_mid(K_TYPE_BODY, UI_W / 2, 386 + K_TYPE_BODY->line_h + 4, "The camera comes back by itself.", K_INK);
+}
+
 static void render_screen(void *ctx) {
   (void)ctx;
   const bool was = s_in_render;
   s_in_render = true;
   if (s_kdp.plate_on) draw_plate();
+  else if (s_heat.phase != HEAT_OFF) draw_heat();
   else draw_screen();
   s_in_render = was;
 }

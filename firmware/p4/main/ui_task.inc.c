@@ -160,6 +160,122 @@ static bool plate_pass(void) {
 }
 
 /*
+ * The cool-down's pass (#323). True while it owns the panel, as the plate
+ * does: nothing under it is pressed and no screen paints over it.
+ *
+ * It starts on the scan's own list: COND_LENS_HOT with two or more lenses in
+ * its mask. Not under an update, maintenance or a photograph in flight, which
+ * hold the rail up anyway; the next pass asks again. The bank's power goes
+ * off for PURE_HEAT_REST_S, because a lens that is powered is a lens that is
+ * heating, then comes back to be read, because a lens that is off says
+ * nothing. Still hot is another round. A sleep asked for ends it: the camera
+ * is being put away, and the wake reads the lenses again.
+ */
+static void heat_enter_rest(const char *why) {
+  s_heat.phase = HEAT_REST;
+  s_heat.since_us = esp_timer_get_time();
+  s_heat.drawn_s = -1;
+  viewfinder_run(false);
+  power_heat_rest(true);
+  klog("P4", "too hot: %d C in %d of 4 lenses, %s", s_heat.peak, s_heat.nhot, why);
+}
+
+static void heat_leave(const char *why) {
+  s_heat.phase = HEAT_OFF;
+  power_heat_rest(false);
+  power_activity();
+  klog("P4", "cool-down over: %s", why);
+  s_pressed = -1;
+  held = -1;
+  ui_render(render_screen, NULL);
+}
+
+static bool heat_pass(void) {
+  if (s_heat.phase == HEAT_OFF) {
+    const cond_t *hot = NULL;
+    for (int i = 0; i < conditions_count(); i++)
+      if (conditions_at(i)->id == COND_LENS_HOT) hot = conditions_at(i);
+    if (hot == NULL || !pure_heat_rest_due(hot->mask)) return false;
+    if (fw_update_busy() || maint_active() || capture_in_flight() || capture_busy()) return false;
+    s_heat.nhot = pure_heat_count(hot->mask);
+    s_heat.peak = 0;
+    for (int i = 0; i < 4; i++)
+      if ((hot->mask & (1u << i)) && s_cams[i].temp_c != CAMLINK_TEMP_UNKNOWN &&
+          (int)s_cams[i].temp_c > s_heat.peak)
+        s_heat.peak = (int)s_cams[i].temp_c;
+    heat_enter_rest("resting");
+    audio_warning();
+    s_pressed = -1;
+    held = -1;
+    ui_render(render_screen, NULL);
+    return true;
+  }
+
+  if (power_sleep_pending()) {
+    heat_leave("sleep");
+    return false;
+  }
+  /* Every key and every touch is eaten. A key gets the warning sound, so a
+   * shutter that does nothing is not a shutter that is broken. */
+  btn_event_t ev;
+  bool key = false;
+  while (s_btn_q != NULL && xQueueReceive(s_btn_q, &ev, 0) == pdTRUE) key = true;
+  if (key) audio_warning();
+  uint16_t tx, ty;
+  if (ui_touch(&tx, &ty)) swallow_touch = true;
+
+  const int64_t now = esp_timer_get_time();
+  if (s_heat.phase == HEAT_REST) {
+    const int left = heat_left_s();
+    if (left == 0) {
+      s_heat.phase = HEAT_CHECK;
+      s_heat.since_us = now;
+      power_heat_rest(false);
+      klog("P4", "cool-down: waking the lenses to read them");
+      ui_render(render_screen, NULL);
+    } else if (left != s_heat.drawn_s) {
+      s_heat.drawn_s = left;
+      ui_render(render_screen, NULL);
+    }
+  } else {
+    int temps[4] = {0, 0, 0, 0};
+    unsigned known = 0;
+    for (int i = 0; i < 4; i++) {
+      if (!s_cams[i].online || s_cams[i].temp_c == CAMLINK_TEMP_UNKNOWN) continue;
+      temps[i] = (int)s_cams[i].temp_c;
+      known |= 1u << i;
+    }
+    double set = 0;
+    const int line = pure_lens_hot_line(config_num("body.lensHotC", &set), set);
+    const int waited = (int)((now - s_heat.since_us) / 1000000);
+    /* Two seconds at least: s_cams still holds the readings from before the
+     * rest until the lenses have been asked again. */
+    const pure_heat_verdict_t v =
+        waited < 2 ? PURE_HEAT_WAIT : pure_heat_check(temps, known, line, waited);
+    if (v == PURE_HEAT_COOL) {
+      heat_leave("the lenses read cool");
+      return false;
+    }
+    if (v == PURE_HEAT_STILL_HOT) {
+      int n = 0, peak = 0;
+      for (int i = 0; i < 4; i++) {
+        if (!(known & (1u << i))) continue;
+        if (temps[i] > peak) peak = temps[i];
+        if (temps[i] > line - PURE_LENS_COOL_BY) n++;
+      }
+      s_heat.peak = peak;
+      s_heat.nhot = n;
+      heat_enter_rest("another round");
+      ui_render(render_screen, NULL);
+    }
+  }
+  /* Holds the panel awake, as the plate does: the rest is short and the
+   * screen is the only thing saying why the shutter is dead. */
+  power_activity();
+  return true;
+}
+
+/*
  * A GET_SCREEN render, on this task, into the canvas, between two passes.
  * The canvas is only a transition's scratch: no move is running (they are
  * refused), and every move draws its own first frame into it before it reads
@@ -232,6 +348,10 @@ static uint32_t ui_pass(void) {
       if (finger) swallow_touch = true;
       if (!start_input(finger, key)) return anim_tick();
     }
+
+    /* The cool-down owns the pass while the lenses rest (#323). After a move
+     * has landed, so it never starts under one. */
+    if (heat_pass()) return 20;
 
     /* Physical keys first: they were recorded on the buttons task and this
      * is the task that owns the canvas and the compositor. */

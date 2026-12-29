@@ -50,6 +50,25 @@ bool pure_lens_hot(bool was_hot, int temp_c, int line) {
   return was_hot;
 }
 
+int pure_heat_count(unsigned mask) {
+  int n = 0;
+  for (int i = 0; i < 4; i++)
+    if (mask & (1u << i)) n++;
+  return n;
+}
+
+bool pure_heat_rest_due(unsigned hot_mask) {
+  return pure_heat_count(hot_mask) >= PURE_HEAT_REST_LENSES;
+}
+
+pure_heat_verdict_t pure_heat_check(const int temps[4], unsigned known, int line, int waited_s) {
+  if (line <= 0) return PURE_HEAT_COOL;
+  if ((known & 0xFu) != 0xFu && waited_s < PURE_HEAT_CHECK_S) return PURE_HEAT_WAIT;
+  for (int i = 0; i < 4; i++)
+    if ((known & (1u << i)) && temps[i] > line - PURE_LENS_COOL_BY) return PURE_HEAT_STILL_HOT;
+  return PURE_HEAT_COOL;
+}
+
 int pure_lens_hot_line(bool has, double v) {
   if (!has || v != v) return PURE_LENS_HOT_C;
   if (v <= 0) return 0;

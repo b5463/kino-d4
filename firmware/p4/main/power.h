@@ -98,4 +98,12 @@ void power_sleep_shown(void);
  */
 void power_cam_bank_cycle(void);
 
+/**
+ * The cool-down (#323): while set, the lens bank's rail is off whatever the
+ * idle clock says, and comes back by the usual path when it is cleared. A
+ * capture, an update or maintenance in flight still holds the rail up.
+ */
+void power_heat_rest(bool on);
+bool power_heat_resting(void);
+
 #endif

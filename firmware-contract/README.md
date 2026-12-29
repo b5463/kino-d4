@@ -1085,5 +1085,12 @@ to 30..80, and 0 for no warning. The reading is each node's own die sensor
 (`tempC` in its STATUS, `tempC.cams` in `GET_RUNTIME_STATS`), which sits on
 the board under the camera head and is not the sensor's own temperature. A
 lens clears 5 C under the line. The key is not in the portable settings
-schema; Studio passes it through untouched. Nothing is slowed or switched
-off by it.
+schema; Studio passes it through untouched. One lens over the line slows
+nothing and switches nothing off.
+
+Two or more over it stop the camera: the panel shows the red `TOO HOT`
+screen, the lens bank's power is cut in 60 s rounds until every lens that
+answers reads 5 C or more under the line, input is ignored, and
+`CAMERA_CAPTURE` answers `BUSY` "The lenses are cooling. Wait." While the
+bank is off `cameraBankPowered` is false and `tempC.cams` is empty. 0 turns
+this off with the warning.

@@ -144,6 +144,21 @@ The actions under the list on STATUS, each a framed button:
 | `UPDATING` | Studio has set the camera aside for an update (maintenance) and no image is crossing yet, or one has landed and the next has not started. Ends when Studio lets go, or 600 s after it last said anything. |
 | `RESTARTING` | The whole screen, between RESTART or FACTORY RESET confirmed and the panel going dark. |
 
+## Cool-down
+
+The whole screen in red, over every screen, while two or more lenses are at or over `body.lensHotC`. The lens bank's power is off, no key or touch does anything, and a key gets the warning sound. It leaves by itself.
+
+| Text | When |
+|---|---|
+| `TOO HOT` | The heading, for as long as the screen is up. |
+| `PUT THE CAMERA DOWN` | Under it, the same size. |
+| `68 C in 3 of 4 lenses. They are off to cool.` | The hottest lens and how many were over the line at the last reading. |
+| `BACK IN` | On the blue block, over the seconds, while the lenses are off. |
+| `45 S` | The seconds left of this 60 s rest, with a bar that empties. |
+| `CHECKING` | On the blue block when the rest is over and the lenses are being woken and read, up to 10 s. Any lens within 5 C of the line starts another rest. |
+| `The shutter and the screen are off until then.` | Always. |
+| `The camera comes back by itself.` | Always. |
+
 ## Toasts
 
 | Text | When |

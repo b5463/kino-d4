@@ -1012,6 +1012,9 @@ void power_sleep_shown(void) {}
 /* Counted, so the harness can check a restart that must not cycle. */
 static int g_bank_cycles;
 void power_cam_bank_cycle(void) { g_bank_cycles++; }
+static bool g_heat_rest;
+void power_heat_rest(bool on) { g_heat_rest = on; }
+bool power_heat_resting(void) { return g_heat_rest; }
 bool power_wake_gesture(void) { return false; }
 void power_end_wake_gesture(void) {}
 /* KDP traffic in the last 5 s, which power.c reports as usb_attached. Off by

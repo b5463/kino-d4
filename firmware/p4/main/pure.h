@@ -127,6 +127,30 @@ bool pure_lens_hot(bool was_hot, int temp_c, int line);
  * off, anything else is held to PURE_LENS_HOT_MIN_C..PURE_LENS_HOT_MAX_C. */
 int pure_lens_hot_line(bool has, double v);
 
+/* The cool-down (#323, ui_task.inc.c heat_pass). One hot lens is a warning.
+ * PURE_HEAT_REST_LENSES or more and the camera stops: the lens bank's power
+ * is cut for PURE_HEAT_REST_S, then the lenses are woken and read. The bank
+ * has to be off to cool and on to be read, so the rest is in rounds. */
+#define PURE_HEAT_REST_LENSES 2
+#define PURE_HEAT_REST_S 60
+#define PURE_HEAT_CHECK_S 10
+
+/** How many of the four mask bits are set. */
+int pure_heat_count(unsigned mask);
+
+/** True when the hot-lens mask stops the camera. */
+bool pure_heat_rest_due(unsigned hot_mask);
+
+typedef enum { PURE_HEAT_WAIT = 0, PURE_HEAT_COOL, PURE_HEAT_STILL_HOT } pure_heat_verdict_t;
+
+/** The reading after a rest. `known` has bit i set when lens i answered with
+ * a temperature. COOL needs every known lens at or under the line less
+ * PURE_LENS_COOL_BY, the same figure the warning clears at, so the camera
+ * does not come back to a warning. WAIT while a lens has not answered and
+ * `waited_s` is under PURE_HEAT_CHECK_S; after that the lenses that answered
+ * decide, and none answering is COOL: a camera is not held on no reading. */
+pure_heat_verdict_t pure_heat_check(const int temps[4], unsigned known, int line, int waited_s);
+
 /**
  * A JSON number as an integer inside lo..hi.
  *

@@ -1390,7 +1390,9 @@ esp_err_t capture_fire(const char *source, capture_report_t *out) {
   /* An update owns the links and the flash until its session closes (#242):
    * a node mid-update cannot take a picture, and the P4's own update is
    * erasing and writing the flash this would log to. BUSY to the host. */
-  if (fw_update_busy()) return ESP_ERR_INVALID_STATE;
+  /* And for the cool-down (#323): the bank is off on purpose, and waking it
+   * for a frame is the thing the rest is there to stop. */
+  if (fw_update_busy() || power_heat_resting()) return ESP_ERR_INVALID_STATE;
   /*
    * The first shot after power-on waits for the cameras, up to
    * BOOT_READY_WAIT_MS. Until the boot sweep has set the link rate and
