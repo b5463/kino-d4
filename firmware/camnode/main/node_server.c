@@ -18,6 +18,7 @@
 #include "esp_partition.h"
 #include "esp_system.h"
 #include "esp_timer.h"
+#include "focus.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "kdp/decoder.h"
@@ -312,6 +313,19 @@ static void add_loop_object(cJSON *parent) {
   cJSON_AddBoolToObject(o, "locked", l.locked);
 }
 
+/** The lens drive, on STATUS and on every FOCUS reply. Left out on a sensor
+ * with no focus processor, so an OV3660 node's replies do not change. */
+static void add_focus_object(cJSON *parent) {
+  camfocus_status_t f;
+  camfocus_status(&f);
+  if (strcmp(f.state, "none") == 0) return;
+  cJSON *o = cJSON_AddObjectToObject(parent, "focus");
+  if (o == NULL) return;
+  cJSON_AddStringToObject(o, "state", f.state);
+  if (f.raw >= 0) cJSON_AddNumberToObject(o, "raw", f.raw);
+  if (f.position >= 0) cJSON_AddNumberToObject(o, "position", f.position);
+}
+
 static void handle_status(uint32_t seq) {
   cJSON *json = cJSON_CreateObject();
   cJSON_AddStringToObject(json, "state", s_state);
@@ -345,6 +359,7 @@ static void handle_status(uint32_t seq) {
    * HELLO's sessionId (node_link.h). */
   add_sensor_object(json, "sensor");
   add_loop_object(json);
+  add_focus_object(json);
   node_send_json(NL_CMD_STATUS, seq, json);
 }
 
@@ -431,6 +446,45 @@ static void handle_sensor(uint32_t seq, cJSON *req) {
   add_sensor_object(json, "applied");
   add_loop_object(json);
   node_send_json(NL_CMD_SENSOR, seq, json);
+}
+
+static void handle_focus(uint32_t seq, cJSON *req) {
+  camfocus_status_t f;
+  camfocus_status(&f);
+  if (strcmp(f.state, "none") == 0) {
+    node_send_nack(NL_CMD_FOCUS, seq, "UNSUPPORTED_COMMAND", "No focus drive on this sensor");
+    return;
+  }
+  const cJSON *action = cJSON_GetObjectItem(req, "action");
+  const char *a = cJSON_IsString(action) ? action->valuestring : "status";
+  esp_err_t err = ESP_OK;
+  if (strcmp(a, "trigger") == 0) {
+    err = camfocus_trigger();
+  } else if (strcmp(a, "release") == 0) {
+    err = camfocus_release();
+  } else if (strcmp(a, "set") == 0) {
+    uint32_t position = 0;
+    if (!wire_u32(cJSON_GetObjectItem(req, "position"), 1023, &position)) {
+      node_send_nack(NL_CMD_FOCUS, seq, "INVALID_ARGUMENT", "position must be 0..1023");
+      return;
+    }
+    err = camfocus_set_position((int)position);
+  } else if (strcmp(a, "status") != 0) {
+    node_send_nack(NL_CMD_FOCUS, seq, "INVALID_ARGUMENT", "Unknown focus action");
+    return;
+  }
+  if (err == ESP_ERR_INVALID_STATE) {
+    node_send_nack(NL_CMD_FOCUS, seq, "NOT_READY", "The focus program is not loaded");
+    return;
+  }
+  if (err != ESP_OK) {
+    node_send_nack(NL_CMD_FOCUS, seq, "HARDWARE_ERROR", "The focus processor did not answer");
+    return;
+  }
+  cJSON *json = cJSON_CreateObject();
+  cJSON_AddBoolToObject(json, "ok", true);
+  add_focus_object(json);
+  node_send_json(NL_CMD_FOCUS, seq, json);
 }
 
 static void handle_read(uint32_t seq, cJSON *req) {
@@ -574,6 +628,7 @@ static void on_frame(const kdp_frame_t *frame, void *ctx) {
     case NL_CMD_READ: handle_read(frame->seq, req); break;
     case NL_CMD_RELEASE: handle_release(frame->seq, req); break;
     case NL_CMD_SENSOR: handle_sensor(frame->seq, req); break;
+    case NL_CMD_FOCUS: handle_focus(frame->seq, req); break;
     case NL_CMD_SET_BAUD: node_handle_set_baud(frame->seq, req); break;
     case NL_CMD_REBOOT: {
       cJSON *json = cJSON_CreateObject();

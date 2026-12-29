@@ -39,6 +39,7 @@
 #include <stdint.h>
 
 #include "cam_link.h"
+#include "lens_focus.h"
 #include "esp_err.h"
 
 #define CAPTURE_CAMS CAMLINK_CAMS
@@ -228,6 +229,10 @@ typedef struct {
   int loop_from;
   uint32_t loop_locked;
   camlink_loop_t loop;
+
+  /* What the press did about focus (#319). Not in META.JSON; the
+   * CAMERA_CAPTURE reply carries it under `bench`. */
+  lensfocus_report_t focus;
 } capture_report_t;
 
 /** Progress, so a UI can say something true while three seconds pass. */

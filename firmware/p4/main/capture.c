@@ -828,6 +828,7 @@ static bool cams_powered(void) {
     }
     klog("P4", "%d lens(es) back %lu ms after the rail", __builtin_popcount(up),
          (unsigned long)ms_since(t0));
+    lensfocus_kick();
   }
 
   /* Only what is left of the settle.
@@ -1670,6 +1671,10 @@ esp_err_t capture_fire(const char *source, capture_report_t *out) {
    */
   apply_sensor_settings(ask, &r);
 
+  /* The lenses, before the loops: exposure is metered on the focused
+   * picture. Nothing happens on a bank with no focus drive (#319). */
+  lensfocus_before_capture(ask, &r.focus);
+
   /* The loops, after the knobs and before the flash: the lock writes land
    * on the next frame, and the node waits that frame out before it exposes
    * (ENCODE_SETTLE_US on its side), so the trigger pays at most one frame. */
@@ -1926,6 +1931,8 @@ esp_err_t capture_fire(const char *source, capture_report_t *out) {
 
 finish:
   flash_set(0);
+  /* The lenses look again for the next press, behind this one (#319). */
+  lensfocus_kick();
   /* A press that stored no frame jumps here past the unlock above. Without
    * this its lenses kept AEC/AGC/AWB frozen, and the next press copied the
    * stale meter values to all four. */
@@ -2092,6 +2099,7 @@ void capture_on_done(capture_done_cb_t cb) {
 
 esp_err_t capture_init(const char *device_id) {
   if (s_lock != NULL) return ESP_OK;
+  lensfocus_init();
 #if KINO_ISR_WATCH
   /* From app_main, on CPU0 - the core camlink_init() put the link ISRs on, so
    * the watch is held off by exactly what holds them off.

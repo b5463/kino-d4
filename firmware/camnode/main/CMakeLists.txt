@@ -1,6 +1,6 @@
 idf_component_register(
   SRCS "main.c" "camera.c" "node_server.c" "node_sync.c" "node_capture.c" "node_fw.c" "node_fw_rules.c"
-       "node_baud.c" "node_photo_rules.c"
+       "node_baud.c" "node_photo_rules.c" "focus.c"
   INCLUDE_DIRS "."
   REQUIRES kdp_core node_link esp32-camera json nvs_flash esp_driver_uart esp_driver_tsens esp_timer
            app_update esp_partition mbedtls # firmware update over the link (node_fw.c)
@@ -26,6 +26,12 @@ string(STRIP "${KINO_FW_VERSION}" KINO_FW_VERSION)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
              "${CMAKE_CURRENT_LIST_DIR}/../../VERSION")
 target_compile_definitions(${COMPONENT_LIB} PRIVATE KINO_FW_VERSION="${KINO_FW_VERSION}")
+# BENCH BUILDS ONLY (#319): a one-key console on the node's USB port that
+# starts and times focus searches with the node off the carrier. Set
+# KINO_FOCUS_BENCH in the environment at configure time.
+if(DEFINED ENV{KINO_FOCUS_BENCH})
+  target_compile_definitions(${COMPONENT_LIB} PRIVATE KINO_FOCUS_BENCH=1)
+endif()
 
 # Our own code compiles clean, and stays that way: a warning here is a build
 # failure rather than a line in a log nobody reads. Three of the defects the

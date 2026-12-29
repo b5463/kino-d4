@@ -7,6 +7,7 @@
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "node_photo_rules.h"
 
 static const char *TAG = "camera";
 
@@ -32,6 +33,7 @@ static char s_max_res[16];
 static framesize_t s_framesize;
 static int s_preview_pll; /* camsensor_set_preview_pll(); 0 is the driver's clock */
 static int s_quality;
+static void exposure_cap_to_frame(sensor_t *s);
 
 /* What NL_CMD_SENSOR has actually got into the sensor since this node booted.
  * Reported by the SENSOR reply and by NL_CMD_STATUS, and it is what the P4
@@ -227,10 +229,15 @@ esp_err_t camsensor_init(void) {
    * here, before any frame is handed out, and never touched again, so there
    * is no cache and nothing for NL_CMD_SENSOR to report. A refusal is logged
    * and the image comes out as mounted; it is not an init failure.
+   *
+   * The OV5640 autofocus head (#319) reads out the other way round: with the
+   * OV3660's pair it came out upside down and backwards on the carrier
+   * (the owner, 2026-12-29), a half turn. Both bits are the opposite there.
    */
   if (BOARD_CAM_VFLIP) {
-    const int v = sensor->set_vflip != NULL ? sensor->set_vflip(sensor, 1) : -1;
-    const int h = sensor->set_hmirror != NULL ? sensor->set_hmirror(sensor, 0) : -1;
+    const bool turned = s_pid == OV5640_PID;
+    const int v = sensor->set_vflip != NULL ? sensor->set_vflip(sensor, turned ? 0 : 1) : -1;
+    const int h = sensor->set_hmirror != NULL ? sensor->set_hmirror(sensor, turned ? 1 : 0) : -1;
     if (v == 0 && h == 0) {
       ESP_LOGI(TAG, "sensor flipped for the carrier mount");
     } else {
@@ -260,6 +267,16 @@ esp_err_t camsensor_init(void) {
     ESP_LOGI(TAG, "picture: contrast %d saturation %d lenc %d gamma %d", c, s, l, g);
   }
 
+  /*
+   * The OV5640's output pads at their lowest drive (#319). Seeed's note for
+   * this module on the XIAO: the sensor runs past 70 C at the reset drive
+   * and near 54 C with 0x302C[7:6] = 0. Four of them share a closed body.
+   */
+  if (s_pid == OV5640_PID && sensor->set_reg != NULL) {
+    const int d = sensor->set_reg(sensor, 0x302C, 0xC0, 0x00);
+    ESP_LOGI(TAG, "pad drive lowered: %d", d);
+  }
+
   /* Drop from the allocation size to the working default. Registers only; the
    * buffers stay cut for whatever init allocated, which is why this is safe in
    * this direction and would not be in the other. Guarded on the read-back
@@ -272,6 +289,9 @@ esp_err_t camsensor_init(void) {
       ESP_LOGW(TAG, "could not set the default framesize; staying at %d", (int)s_framesize);
     }
   }
+  /* The first photograph may ask for the size the node starts at, and the
+   * size setter does nothing for a size already set. */
+  exposure_cap_to_frame(sensor);
   return ESP_OK;
 }
 
@@ -527,7 +547,8 @@ static int gainceiling_raw_for_sensor(int pid, int factor, int *snapped) {
     const int d_i = factor > FACTORS[i] ? factor - FACTORS[i] : FACTORS[i] - factor;
     if (d_i < d_best) best = i; /* strictly less: a tie keeps the lower step */
   }
-  if (pid == OV3660_PID) {
+  /* ov5640.c writes the same two registers the same way (#319). */
+  if (pid == OV3660_PID || pid == OV5640_PID) {
     /* 1/16 steps, ten bits. 64x is the ceiling the registers can express
      * (1023/16); the wire allows 128x, so it snaps down rather than wrapping
      * into the two high bits of 0x3A18. */
@@ -563,15 +584,33 @@ static int gainceiling_raw_for_sensor(int pid, int factor, int *snapped) {
  * because the automatic mode adds 0x5306 and the result otherwise depends on
  * which level was written before.
  *
- * Other sensors keep the driver's call; nothing was measured on them.
+ * The OV5640 has the same two registers and ov5640.c the same set_denoise(),
+ * line for line, so it gets the same writes (#319). Other sensors keep the
+ * driver's call; nothing was measured on them.
  */
 static int denoise_write(sensor_t *sensor, int level) {
-  if (s_pid != OV3660_PID) return sensor->set_denoise(sensor, level);
+  if (s_pid != OV3660_PID && s_pid != OV5640_PID) return sensor->set_denoise(sensor, level);
   if (sensor->set_reg == NULL) return -1;
   const int manual = level == 0 ? 0x10 : 0x00;
   const int offset = level == 0 ? 0 : (level - 1) * 4;
   if (sensor->set_reg(sensor, 0x5308, 0x10, manual) != 0) return -1;
   if (sensor->set_reg(sensor, 0x5306, 0xff, offset) != 0) return -1;
+  return 0;
+}
+
+/* The OV5640's metering target, written here because the driver's levels
+ * are not the wire's: see nph_ae_target(). The stable band is +-8 % of the
+ * target and the fast zone twice and half of it, the driver's own shape. */
+static int ov5640_ae_level(sensor_t *sensor, int level) {
+  if (sensor->set_reg == NULL) return -1;
+  const int target = nph_ae_target(level);
+  const int high = target * 27 / 25, low = target * 23 / 25;
+  const int fast_high = high * 2 > 255 ? 255 : high * 2, fast_low = low / 2;
+  if (sensor->set_reg(sensor, 0x3a0f, 0xff, high) != 0 || sensor->set_reg(sensor, 0x3a10, 0xff, low) != 0 ||
+      sensor->set_reg(sensor, 0x3a1b, 0xff, high) != 0 || sensor->set_reg(sensor, 0x3a1e, 0xff, low) != 0 ||
+      sensor->set_reg(sensor, 0x3a11, 0xff, fast_high) != 0 || sensor->set_reg(sensor, 0x3a1f, 0xff, fast_low) != 0)
+    return -1;
+  sensor->status.ae_level = level;
   return 0;
 }
 
@@ -585,7 +624,7 @@ esp_err_t camsensor_apply(const camsensor_settings_t *in) {
    * not move, so neither does the record the P4 puts in META.JSON. */
   if (in->has_ae_level && sensor->set_ae_level != NULL) {
     const int v = clamp_int(in->ae_level, AE_LEVEL_MIN, AE_LEVEL_MAX);
-    if (sensor->set_ae_level(sensor, v) == 0) {
+    if ((s_pid == OV5640_PID ? ov5640_ae_level(sensor, v) : sensor->set_ae_level(sensor, v)) == 0) {
       s_applied.has_ae_level = true;
       s_applied.ae_level = v;
     } else {
@@ -655,12 +694,71 @@ void camsensor_applied(camsensor_settings_t *out) {
  * that used to be quoted here is uvc-preview's, and it is VGA in console mode
  * - a different size on a different link.
  */
+/* The last photograph size asked for; what a focus search is run on. */
+static const char *s_photo_resolution = "2048x1536";
+
+/*
+ * The OV5640's exposure ceiling follows the frame (#319).
+ *
+ * ov5640.c loads 0x3A02/0x3A14 (the most lines the exposure loop may use, at
+ * 60 and 50 Hz) once, as 984, and set_framesize never writes them again. 984
+ * is the length of a binned frame. A photograph's frame is 1968 lines
+ * (0x380E), so the loop stopped at half of it and made the rest up in gain:
+ * 885 lines at gain 15x in a lit room, KD4-D121BC 2026-12-29, where the
+ * column pattern of lenses 3 and 4 showed.
+ *
+ * The ceiling alone moved nothing: under the flicker filter the loop works
+ * in whole mains periods, and 0x3A0E/0x3A0D (the most periods, 50 and 60 Hz)
+ * were loaded as 3 and 4 with the same binned frame in mind. 3 x 295 lines
+ * is the 885 measured. Both are set to what fits the frame.
+ */
+static void exposure_cap_to_frame(sensor_t *s) {
+  if (s_pid != OV5640_PID || s->get_reg == NULL) return;
+  const int hi = rd(s, 0x380e), lo = rd(s, 0x380f);
+  if (hi < 0 || lo < 0) return;
+  const int cap = ((hi << 8) | lo) - 4;
+  if (cap < 16) return;
+  bool ok = wr(s, 0x3a02, cap >> 8) && wr(s, 0x3a03, cap & 0xff);
+  ok = ok && wr(s, 0x3a14, cap >> 8) && wr(s, 0x3a15, cap & 0xff);
+  const int b50 = (rd(s, 0x3a08) << 8) | rd(s, 0x3a09), b60 = (rd(s, 0x3a0a) << 8) | rd(s, 0x3a0b);
+  if (b50 > 0 && b60 > 0 && cap / b50 >= 1 && cap / b60 >= 1) {
+    ok = ok && wr(s, 0x3a0e, cap / b50) && wr(s, 0x3a0d, cap / b60);
+  }
+  ESP_LOGI(TAG, "exposure ceiling %d lines: %s", cap, ok ? "set" : "refused");
+  /* The loop's work done for it, so the frame a press takes already has the
+   * long exposure (nph_exposure_fit). Under a group hold: exposure and gain
+   * land on the same frame. */
+  const int e0 = rd(s, 0x3500), e1 = rd(s, 0x3501), e2 = rd(s, 0x3502);
+  const int g0 = rd(s, 0x350a), g1 = rd(s, 0x350b);
+  if ((e0 | e1 | e2 | g0 | g1) < 0) return;
+  uint32_t e = ((uint32_t)(e0 & 0x0f) << 16) | ((uint32_t)e1 << 8) | (uint32_t)e2;
+  uint32_t g = ((uint32_t)(g0 & 0x03) << 8) | (uint32_t)g1;
+  if (!nph_exposure_fit(s_framesize > FRAMESIZE_VGA, (uint32_t)cap, &e, &g)) return;
+  bool w = wr(s, 0x3212, 0x03);
+  w = w && wr(s, 0x3500, (e >> 16) & 0x0f) && wr(s, 0x3501, (e >> 8) & 0xff) && wr(s, 0x3502, e & 0xff);
+  w = w && wr(s, 0x350a, (g >> 8) & 0x03) && wr(s, 0x350b, g & 0xff);
+  w = wr(s, 0x3212, 0x13) && w;
+  w = wr(s, 0x3212, 0xa3) && w;
+  s_loop_changed_us = esp_timer_get_time();
+  ESP_LOGI(TAG, "exposure %lu/16 lines, gain %lu/16: %s", (unsigned long)e, (unsigned long)g, w ? "set" : "refused");
+}
+
+esp_err_t camsensor_ensure_photo_size(void) {
+  if (s_framesize >= FRAMESIZE_UXGA) return ESP_OK;
+  return camsensor_set_resolution(s_photo_resolution);
+}
+
 esp_err_t camsensor_set_resolution(const char *resolution) {
   sensor_t *sensor = esp_camera_sensor_get();
   if (sensor == NULL) return ESP_ERR_INVALID_STATE;
   framesize_t size;
-  if (strcmp(resolution, "1600x1200") == 0) size = FRAMESIZE_UXGA;
-  else if (strcmp(resolution, "2048x1536") == 0) size = FRAMESIZE_QXGA;
+  if (strcmp(resolution, "1600x1200") == 0) {
+    size = FRAMESIZE_UXGA;
+    s_photo_resolution = "1600x1200";
+  } else if (strcmp(resolution, "2048x1536") == 0) {
+    size = FRAMESIZE_QXGA;
+    s_photo_resolution = "2048x1536";
+  }
   else if (strcmp(resolution, "640x480") == 0) size = FRAMESIZE_VGA;
   else if (strcmp(resolution, "320x240") == 0) size = FRAMESIZE_QVGA;
   else if (strcmp(resolution, "160x120") == 0) size = FRAMESIZE_QQVGA;
@@ -696,6 +794,7 @@ esp_err_t camsensor_set_resolution(const char *resolution) {
   }
   /* The photograph's coarser step comes on and off with the size (#274). */
   (void)apply_quality();
+  exposure_cap_to_frame(sensor);
 
   /*
    * Throw away what is queued, because it is the previous size.
@@ -756,9 +855,24 @@ esp_err_t camsensor_set_preview_pll(int mul) {
   if (sensor == NULL || sensor->set_pll == NULL) return ESP_ERR_INVALID_STATE;
   if (mul != 0 && (mul < 16 || mul > 25)) return ESP_ERR_INVALID_ARG;
   if (mul == s_preview_pll) return ESP_OK;
-  /* bypass, multiplier, sys_div, root_2x, pre_div, seld5, pclk_manual, pclk_div */
-  const int err = mul == 0 ? sensor->set_pll(sensor, 0, 24, 1, 0, 3, 0, 1, 8)
-                           : sensor->set_pll(sensor, 0, mul, 1, 0, 2, 0, 1, (mul * 2 + 2) / 5);
+  int err;
+  if (s_pid == OV5640_PID) {
+    /*
+     * The OV5640's PLL is another circuit and the numbers above would stop
+     * it (#319). Its driver clocks every JPEG size from multiplier 160 over
+     * a pre-divide of 2 and a system divide of 4 at 16 MHz XCLK, and uses
+     * 200 at 20 MHz. The body's 16..25 scale maps on in eighths, so 20 is
+     * the driver's own clock and 25 the driver's faster one.
+     * bypass, multiplier, sys_div, root_2x, pre_div, pclk_root_div, pclk_manual, pclk_div */
+    err = sensor->set_pll(sensor, 0, mul == 0 ? 160 : mul * 8, 4, 0, 2, 2, 1, 4);
+  } else if (s_pid == OV3660_PID) {
+    /* bypass, multiplier, sys_div, root_2x, pre_div, seld5, pclk_manual, pclk_div */
+    err = mul == 0 ? sensor->set_pll(sensor, 0, 24, 1, 0, 3, 0, 1, 8)
+                   : sensor->set_pll(sensor, 0, mul, 1, 0, 2, 0, 1, (mul * 2 + 2) / 5);
+  } else {
+    /* A part nobody measured keeps its driver's clock. */
+    return mul == 0 ? ESP_OK : ESP_ERR_NOT_SUPPORTED;
+  }
   if (err != 0) return ESP_FAIL;
   s_preview_pll = mul;
   s_encode_changed_us = esp_timer_get_time();

@@ -76,7 +76,27 @@ static void test_whole(void) {
   CHECK(nph_min_whole_bytes(65535, 65535) > 0, "no 32-bit overflow");
 }
 
+static void test_exposure_fit(void) {
+  uint32_t e = 14160, g = 256;
+  CHECK(nph_exposure_fit(true, 1964, &e, &g) && e == 28320 && g == 128,
+        "a dim photograph: 885 lines at 16x becomes 1770 at 8x");
+  CHECK(!nph_exposure_fit(true, 1964, &e, &g), "and stops there: 3540 lines do not fit");
+  CHECK(nph_exposure_fit(false, 980, &e, &g) && e == 14160 && g == 256, "back on the finder frame it is undone");
+  e = 14160, g = 24;
+  CHECK(!nph_exposure_fit(true, 1964, &e, &g) && g == 24, "bright: gain under 2x is left alone");
+  e = 3000, g = 256;
+  CHECK(nph_exposure_fit(true, 1964, &e, &g) && e == 24000 && g == 32, "a short exposure takes as many steps as fit");
+  e = 28320, g = 1000;
+  CHECK(!nph_exposure_fit(false, 980, &e, &g) && e == 28320, "no gain left to give: the exposure stays");
+  e = 0, g = 256;
+  CHECK(!nph_exposure_fit(true, 1964, &e, &g), "no exposure read: nothing");
+}
+
 int main(void) {
+  test_exposure_fit();
+  CHECK(nph_ae_target(0) == 44, "aeLevel 0 meters to the sensor's default");
+  CHECK(nph_ae_target(-2) == 22 && nph_ae_target(2) == 88, "two levels are one stop each way");
+  CHECK(nph_ae_target(-9) == 22 && nph_ae_target(9) == 88, "out of range clamps");
   test_cut();
   test_photo();
   test_fresh();

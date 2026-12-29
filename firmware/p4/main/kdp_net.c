@@ -601,7 +601,15 @@ static kdp_net_reply_t adopt_assoc(const roll_api_assoc_t *assoc, roll_role_t ro
  * what distinguishes "wrong code" from "server down", and inventing one code
  * for both is how a guest at a party retypes a correct slug ten times. */
 static kdp_net_reply_t assoc_failed(const roll_api_assoc_t *assoc, const char *what) {
-  if (assoc->status == 0) return no_network(what);
+  if (assoc->status == 0) {
+    /* The request's own reason, when it has one: with the radio up,
+     * "radio routed, IP_READY (NONE)" names nothing that failed. */
+    if (assoc->detail[0] != '\0') {
+      klog("P4", "%s: no answer from the Roll server: %s", what, assoc->detail);
+      return err_reply("NETWORK_UNAVAILABLE", "%s got no answer from the Roll server: %s", what, assoc->detail);
+    }
+    return no_network(what);
+  }
   if (assoc->status == 401 || assoc->status == 403) {
     return err_reply("UNAUTHORIZED", "The camera's device credential was refused (%d)",
                      assoc->status);

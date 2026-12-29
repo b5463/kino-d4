@@ -409,6 +409,14 @@ esp_err_t camlink_capture_ch(int cam, const char *resolution, int jpeg_quality,
  */
 esp_err_t camlink_set_sensor_ch(int cam, const camlink_sensor_t *want,
                                 camlink_sensor_t *applied, uint32_t timeout_ms);
+/*
+ * One NL_CMD_FOCUS exchange (#319). `req_json` is the request as text, NULL
+ * for a status read; `resp` receives the reply text. `code` takes the node's
+ * NACK reason ("UNSUPPORTED_COMMAND" from an OV3660 node, "NOT_READY" while
+ * the focus program loads).
+ */
+esp_err_t camlink_focus_ch(int cam, const char *req_json, char *resp, size_t resp_cap,
+                           uint32_t timeout_ms, char *code, size_t code_cap);
 esp_err_t camlink_read_ch(int cam, uint32_t frame_id, uint32_t offset, uint8_t *buf,
                           size_t want, uint32_t timeout_ms, size_t *got);
 esp_err_t camlink_release_ch(int cam, uint32_t frame_id);

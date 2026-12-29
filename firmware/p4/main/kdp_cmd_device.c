@@ -159,6 +159,15 @@ void kdp_handle_capabilities(uint32_t seq) {
    * is a constant like the dispatch. A body whose panel did not come up still
    * answers, with INVALID_STATE, rather than claiming the group is gone. */
   cJSON_AddBoolToObject(caps, "screenControl", true);
+  /* The focus group (#319): true once a lens with a focus drive has answered
+   * on this boot. All three come and go together: a drive that can search
+   * can be held and can be parked. Absent, not false, on an OV3660 bank, as
+   * the contract has it. */
+  if (lensfocus_fitted()) {
+    cJSON_AddBoolToObject(caps, "autofocus", true);
+    cJSON_AddBoolToObject(caps, "focusLock", true);
+    cJSON_AddBoolToObject(caps, "manualFocus", true);
+  }
 
   /*
    * Networking and Roll. Four flags rather than two, for the same reason

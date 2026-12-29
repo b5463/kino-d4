@@ -154,6 +154,7 @@ static void on_frame(const kdp_frame_t *frame, void *ctx) {
     case KDP_CMD_CAMERA_STATUS: kdp_handle_camera_status(frame->seq, req); break;
     case KDP_CMD_CAMERA_TEST: kdp_handle_camera_test(frame->seq, req); break;
     case KDP_CMD_CAMERA_PREVIEW: kdp_handle_camera_preview(frame->seq, req); break;
+    case KDP_CMD_CAMERA_FOCUS: kdp_handle_camera_focus(frame->seq, req); break;
     case KDP_CMD_SET_LINK_BAUD: kdp_handle_set_link_baud(frame->seq, req); break;
     case KDP_CMD_STORAGE_SELF_TEST: kdp_handle_storage_self_test(frame->seq); break;
     case KDP_CMD_STORAGE_BENCH: kdp_handle_storage_bench(frame->seq, req); break;

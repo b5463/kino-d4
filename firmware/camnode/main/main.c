@@ -4,6 +4,7 @@
 #include <stdio.h>
 
 #include "camera.h"
+#include "focus.h"
 #include "esp_log.h"
 #include "esp_random.h"
 #include "node_link/node_link.h"
@@ -49,6 +50,9 @@ void app_main(void) {
   }
 
   ESP_ERROR_CHECK(node_server_start(session_id));
+  /* After the link is up: the load takes longer than the body waits for a
+   * node's first answer (focus.h). */
+  camfocus_start();
   ESP_LOGI(TAG, "camnode %s up, session %s, sensor %s", KINO_FW_VERSION, session_id,
            camsensor_detected() ? camsensor_name() : "none");
 }
