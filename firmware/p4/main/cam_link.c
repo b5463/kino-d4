@@ -1012,6 +1012,18 @@ esp_err_t camlink_read_loop_ch(int cam, camlink_loop_t *out, bool *locked, uint3
   return out->exposure != 0 && out->gain != 0 ? ESP_OK : ESP_ERR_INVALID_RESPONSE;
 }
 
+esp_err_t camlink_focus_ch(int cam, const char *req_json, char *resp, size_t resp_cap,
+                           uint32_t timeout_ms, char *code, size_t code_cap) {
+  if (!valid_cam(cam) || resp == NULL || resp_cap < 2) return ESP_ERR_INVALID_ARG;
+  const char *payload = req_json != NULL ? req_json : "{}";
+  size_t len = 0;
+  const esp_err_t err = request_coded(cam, NL_CMD_FOCUS, KDP_FLAG_NONE, (const uint8_t *)payload,
+                                      strlen(payload), (uint8_t *)resp, resp_cap - 1, &len,
+                                      timeout_ms, code, code_cap);
+  resp[err == ESP_OK ? len : 0] = '\0';
+  return err;
+}
+
 esp_err_t camlink_set_sensor_ch(int cam, const camlink_sensor_t *want,
                                 camlink_sensor_t *applied, uint32_t timeout_ms) {
   if (!valid_cam(cam) || want == NULL) return ESP_ERR_INVALID_ARG;

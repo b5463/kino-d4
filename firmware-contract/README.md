@@ -486,7 +486,7 @@ sources rather than trusting these numbers — they have been stale twice.
 
 | Family | Commands | Roadmap |
 |---|---|---|
-| Camera control beyond capture | `CAMERA_ARM` `0x31`, `CAMERA_CALIBRATE` `0x35`, `CAMERA_PHASE` `0x36`, `CAMERA_FOCUS` `0x37` | Yes |
+| Camera control beyond capture | `CAMERA_ARM` `0x31`, `CAMERA_CALIBRATE` `0x35`, `CAMERA_PHASE` `0x36`. `CAMERA_FOCUS` `0x37` is implemented since 0.4.96 — see [D29](#d29--what-camera_focus-does-on-the-ov5640-autofocus-module) | Yes |
 | Firmware update | `FW_ROLLBACK` `0x66` only. `FW_BEGIN`..`FW_STATUS` are implemented since 0.4.58 — see [D15](#d15--targetid-gained-c6-and-fw_query-is-implemented-without-the-rest-of-fw_) | Yes |
 | Bench | `LINK_BENCH` `0x44` | Yes |
 | Link | `SET_LINK_BAUD` `0x45` | Yes |
@@ -1030,3 +1030,49 @@ none. The config default and five factory looks carried `1`, so they were
 photographed with no denoise. The six factory looks that carried `0` carry `1`
 from 0.4.89, which is what they were getting. A saved look with `0` now gets
 no denoise, as Studio's OFF says.
+
+### D29 — what `CAMERA_FOCUS` does on the OV5640 autofocus module
+
+Firmware 0.4.96 (#319). `CAMERA_FOCUS` (0x37) is dispatched. It answers
+`UNSUPPORTED_COMMAND` until a lens with a focus drive has answered; the three
+focus capabilities appear in `GET_CAPABILITIES` at the same moment and stay
+for that boot, so a host that asks while the lens bank sleeps keeps them.
+
+- `wiggle.focusMode` defaults to `party-fixed`, and an unknown value means
+  `party-fixed`.
+- `party-auto` does not search before the trigger. One search takes 4.1 to
+  4.3 s in room light. The lenses search after each shot and after the bank
+  wakes, and all are parked on the median of the positions found. A press
+  during a search ends it and shoots at the last median.
+- Since 2026-12-29 the lenses agree on a subject after a search. Lenses
+  whose results lie within 70 (of 255) of each other are on one subject and
+  each is held on its own result, so `vcmPosition` differs between them
+  after one `trigger`. The subject is the largest such group; of two groups
+  the same size, the nearer one. A lens outside it, or one that found
+  nothing, is parked on the group's median.
+- `trigger` runs one search now and holds the result (`lock` with
+  `locked: false` lets it go). Each lens in `cams` carries `foundAt`, where
+  its own search stopped, beside `vcmPosition`, where it was parked. A lens
+  whose search found nothing reports `state: "failed"` and is parked with the
+  others.
+- `vcmPosition` is the lens drive divided by 4 (the drive is ten bits).
+  `estimatedDistanceM` is always `null`: nobody has measured drive against
+  distance on this module.
+- `store-fixed` writes `body.focus.camN`, a firmware-only config key, not
+  `calibration.cams[].focusPosition`. After `trigger`s it stores, per lens,
+  the median of what that lens's own searches found (the last 8 at most),
+  not the shared position the lens was parked on; `lock` with
+  `locked: false`, `mode` and a `set` on the lens start that record again.
+  With no `trigger` behind it, it stores where each lens stands.
+- A capture's focus is in the `CAMERA_CAPTURE` reply under `bench.focus`
+  (`ms`, `searched`, `found`, `position[]`). `META.JSON` carries none: its
+  schema is versioned and has no field for it.
+- The lens the finder is on cannot search while it serves the finder: the
+  sensor's focus processor does not run on a finder frame size. A search
+  moves that lens to the photograph's size for its length, and the body
+  holds the finder still for as long: about 4 s after each shot in
+  `party-auto`.
+- A position held for a host (`trigger`, `set`) is what the next capture
+  shoots at in every focus mode, until `lock` with `locked: false`.
+- `store-fixed` after `trigger`s leaves out a lens none of the searches
+  found a focus for, unless it was placed with `set`.

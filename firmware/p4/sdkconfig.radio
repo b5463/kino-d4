@@ -151,6 +151,14 @@ CONFIG_MBEDTLS_CERTIFICATE_BUNDLE=y
 # specific root rather than switching to FULL.
 CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_DEFAULT_CMN=y
 
+# TLS memory comes from PSRAM. The default takes it from internal RAM, where
+# the body keeps about 32 KB free: a handshake with a one-certificate chain
+# fitted, and one with a four-certificate ECDSA chain (Let's Encrypt behind a
+# tunnel, KD4-D121BC 2026-12-29) ended in MBEDTLS_ERR_SSL_ALLOC_FAILED
+# (-0x7F00) or a closed connection (-0x7280). mbedTLS buffers are read by the
+# CPU only, so they need no internal memory.
+CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y
+
 # The default event task stack is 2304 bytes. In this build it runs the Wi-Fi
 # scan-done handler, which publishes results and writes a hardware-validation
 # row to NVS, and the IP handlers, which do the same. Sized so a handler that

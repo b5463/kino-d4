@@ -526,7 +526,14 @@ void roll_http_perform(const roll_http_req_t *req, roll_http_out_t *out) {
   char text[RQ_ERROR_LEN];
   esp_err_t err = esp_http_client_open(client, (int)body_len);
   if (err != ESP_OK) {
-    snprintf(text, sizeof text, "%s %s: open %s", req->method, req->path, esp_err_to_name(err));
+    /* With the TLS layer's own reason. "open ESP_ERR_HTTP_CONNECT" is the
+     * same line for a name that does not resolve, a refused certificate and
+     * a handshake out of memory, and those need three different fixes. */
+    int tls_code = 0, tls_flags = 0;
+    (void)esp_http_client_get_and_clear_last_tls_error(client, &tls_code, &tls_flags);
+    snprintf(text, sizeof text, "%s %s: open %s, tls -0x%04x, verify 0x%x, errno %d", req->method, req->path,
+             esp_err_to_name(err), (unsigned)(tls_code < 0 ? -tls_code : tls_code), (unsigned)tls_flags,
+             esp_http_client_get_errno(client));
     fail_out(out, text);
     esp_http_client_cleanup(client);
     return;

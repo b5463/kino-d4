@@ -118,6 +118,9 @@ void camsensor_applied(camsensor_settings_t *out);
  * one of them.
  */
 esp_err_t camsensor_set_resolution(const char *resolution);
+/** Puts the sensor on the last photograph size if it is on a finder size.
+ * The OV5640's focus search does not run on a finder size (focus.c). */
+esp_err_t camsensor_ensure_photo_size(void);
 /**
  * The sensor clock for preview frames: `mul` is the PLL multiplier, 0 for
  * the driver's own. Call after camsensor_set_resolution(), which puts the

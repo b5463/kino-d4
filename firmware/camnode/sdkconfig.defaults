@@ -36,3 +36,7 @@ CONFIG_APP_REPRODUCIBLE_BUILD=y
 # PSRAM. camera.c refuses to build against anything smaller.
 CONFIG_CAMERA_JPEG_MODE_FRAME_SIZE_CUSTOM=y
 CONFIG_CAMERA_JPEG_MODE_FRAME_SIZE=1048576
+
+# The OV5640's focus program and the driver's loader for it (focus.c, #319).
+# 4 KB of flash; an OV3660 node never runs it.
+CONFIG_CAMERA_AF_SUPPORT=y

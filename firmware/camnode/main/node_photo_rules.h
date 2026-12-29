@@ -66,4 +66,60 @@ uint32_t nph_min_whole_bytes(uint32_t width, uint32_t height);
 /** True when a `len`-byte frame can be a whole `width` x `height` frame. */
 bool nph_whole_enough(uint32_t len, uint32_t width, uint32_t height);
 
+/*
+ * Exposure against gain when the frame changes length (#319).
+ *
+ * The finder keeps the OV5640 on a binned frame of 984 lines, and the
+ * sensor's own loop needs several frames to find the longer exposure a
+ * photograph's 1968 lines allow. A press does not wait for it: CAP_002958,
+ * a dim room, was taken at 885 lines and gain 16x, the finder's values.
+ * So the node does the loop's work at the size change: for a photograph,
+ * exposure doubles and gain halves while the exposure still fits the frame
+ * and the gain stays at 1x or more; back on a finder frame, the other way
+ * while the exposure is longer than the frame.
+ *
+ * `exposure16` is the sensor's unit, sixteenths of a line (0x3500..2);
+ * `gain` is 0x350A/B, 16 a unit. True when either moved.
+ */
+#define NPH_GAIN_UNIT 16u
+#define NPH_GAIN_MAX 1023u
+static inline bool nph_exposure_fit(bool photo, uint32_t cap_lines, uint32_t *exposure16, uint32_t *gain) {
+  uint32_t e = *exposure16, g = *gain;
+  if (cap_lines == 0 || e == 0) return false;
+  if (photo) {
+    while (e * 2 <= cap_lines * 16 && g >= 2 * NPH_GAIN_UNIT) {
+      e *= 2;
+      g /= 2;
+    }
+  } else {
+    while (e > cap_lines * 16 && g * 2 <= NPH_GAIN_MAX) {
+      e /= 2;
+      g *= 2;
+    }
+  }
+  const bool moved = e != *exposure16 || g != *gain;
+  *exposure16 = e;
+  *gain = g;
+  return moved;
+}
+
+/*
+ * The OV5640's metering target for a wire aeLevel of -2..2.
+ *
+ * The driver's own set_ae_level puts level 0 at 55, a quarter above the 44
+ * the sensor's defaults meter to, and steps it by a flat 10. Level 0 is the
+ * sensor's default again and a level is half a stop: the body rounds a
+ * look's exposureBias to a whole level, so +0.7 EV lands on +0.5.
+ *
+ * The 17 to 37 % of clipped picture measured on KD4-D121BC (2026-12-29) was a
+ * monitor in the frame, which clips at any target that exposes the desk in
+ * front of it; this is not a cure for that.
+ */
+static inline int nph_ae_target(int level) {
+  static const unsigned char target[5] = {22, 31, 44, 62, 88};
+  if (level < -2) level = -2;
+  if (level > 2) level = 2;
+  return target[level + 2];
+}
+
 #endif

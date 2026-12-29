@@ -165,6 +165,10 @@ void kdp_handle_camera_info(uint32_t seq);
 int kdp_cam_index_from_request(cJSON *req);
 void kdp_handle_camera_status(uint32_t seq, cJSON *req);
 void kdp_handle_camera_preview(uint32_t seq, cJSON *req);
+void kdp_handle_camera_focus(uint32_t seq, cJSON *req);
+/* One lens as the contract's CameraFocus; NULL for a lens with no focus
+ * drive, which is every OV3660. The caller owns the object. */
+cJSON *kdp_focus_object(int cam);
 void kdp_handle_link_stats(uint32_t seq, cJSON *req);
 void kdp_handle_link_stats_reset(uint32_t seq, cJSON *req);
 void kdp_handle_camera_capture(uint32_t seq, cJSON *req);

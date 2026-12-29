@@ -316,6 +316,36 @@ typedef enum {
    */
   NL_CMD_SET_BAUD = 0x16,
 
+  /*
+   * NL_CMD_FOCUS - the lens drive of an autofocus module (#319).
+   *
+   *   -> {action?, position?}
+   *   <- {ok:true, focus:{state, raw?, position?}}
+   *
+   * action  "trigger"  one search. The reply comes when the focus processor
+   *                    has taken the command, not when the lens has settled:
+   *                    the body watches `focus.state` go from "searching" to
+   *                    "focused", or to "failed" when it found nothing or
+   *                    ran past 1.5 s.
+   *         "release"  search off, lens to its rest position (far).
+   *         "set"      search off, lens parked on `position`, 0..1023, the
+   *                    voice coil's drive. This is how one lens's focus is
+   *                    given to the other three.
+   *         "status"   nothing changes. Also what an absent action means.
+   *
+   * focus.state  "loading" the focus program is still being written into the
+   *              sensor after power-on, "load-failed", "idle", "searching",
+   *              "focused", "failed", "held" (parked by "set"), "busy".
+   * focus.raw    the processor's status byte. focus.position the drive read
+   *              back, 0..1023.
+   *
+   * NACK UNSUPPORTED_COMMAND on a sensor with no focus processor (OV3660),
+   * NOT_READY while the program loads, HARDWARE_ERROR when the sensor's bus
+   * or the processor did not answer, INVALID_ARGUMENT for a bad action or
+   * position. NL_CMD_STATUS carries the same `focus` object.
+   */
+  NL_CMD_FOCUS = 0x17,
+
   NL_CMD_REBOOT = 0x20,  // -> {} <- {ok}, then the node restarts
 
   /*

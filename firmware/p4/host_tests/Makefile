@@ -185,10 +185,10 @@ test-recovery: test_radio_recovery
 test-sched: test_cam_sched
 	./test_cam_sched
 
-test-all: test test-queue test-net test-report test-qr test-meta test-store test-pins test-hwv test-bench test-recovery test-sched test-recipes test-wav test-index test-theme test-config test-faces test-fw test-capture test-link test-upload
+test-all: test test-queue test-net test-report test-qr test-meta test-store test-pins test-hwv test-bench test-recovery test-sched test-recipes test-wav test-index test-theme test-config test-faces test-fw test-capture test-link test-upload test-focus
 
 clean:
-	rm -f test_pure test_roll_queue test_net_link test_net_report test_qr test_meta test_upload_store test_board_pins test_hwv_rules test_bench_c6 test_radio_recovery test_cam_sched test_recipe_rules test_wav_probe test_gallery_index test_theme test_config_store test_faces test_fw_rules test_capture_rules test_link_rules test_upload_rules
+	rm -f test_pure test_roll_queue test_net_link test_net_report test_qr test_meta test_upload_store test_board_pins test_hwv_rules test_bench_c6 test_radio_recovery test_cam_sched test_recipe_rules test_wav_probe test_gallery_index test_theme test_config_store test_faces test_fw_rules test_capture_rules test_link_rules test_upload_rules test_lens_focus_rules
 
 # recipe_rules.c is the look validator: cJSON only, no ESP-IDF. Same container
 # rule as test-meta, for the same reason - it must agree with the cJSON the
@@ -300,3 +300,12 @@ test-link: test_link_rules
 
 test-upload: test_upload_rules
 	./test_upload_rules
+
+# lens_focus_rules.h is header-only: the focus mode names, the node-to-contract
+# state and position maps, and the median the lenses are parked on (#319).
+test_lens_focus_rules: test_lens_focus_rules.c $(MAIN)/lens_focus_rules.h
+	$(CC) $(CFLAGS) -I$(MAIN) test_lens_focus_rules.c -o $@
+
+.PHONY: test-focus
+test-focus: test_lens_focus_rules
+	./test_lens_focus_rules

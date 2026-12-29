@@ -119,6 +119,12 @@ static cJSON *build_camera_info(int index) {
       cJSON_AddNumberToObject(drops, vf_drop_str((vf_drop_t)r), vf.drops[r]);
     }
   }
+  /* Present only on a lens with a focus drive (#319): absent means this
+   * camera has no focus to report, as the contract's CameraStatus says. */
+  {
+    cJSON *focus = kdp_focus_object(index);
+    if (focus != NULL) cJSON_AddItemToObject(json, "focus", focus);
+  }
   cJSON_AddNullToObject(json, "lastCapture"); /* no synchronized captures yet */
   return json;
 }
@@ -353,6 +359,19 @@ void kdp_handle_camera_capture(uint32_t seq, cJSON *req) {
   }
   cJSON_AddItemToObject(bench, "chunkRetries", retries);
   cJSON_AddItemToObject(bench, "crcMatch", crc_ok);
+  /* What the press did about focus (#319): absent on a bank with no focus
+   * drive. Positions are the contract's 0..255, null for a lens not driven. */
+  if (r.focus.ran) {
+    cJSON *focus = cJSON_AddObjectToObject(bench, "focus");
+    cJSON_AddNumberToObject(focus, "ms", r.focus.ms);
+    cJSON_AddNumberToObject(focus, "searched", __builtin_popcount(r.focus.searched));
+    cJSON_AddNumberToObject(focus, "found", __builtin_popcount(r.focus.focused));
+    cJSON *at = cJSON_AddArrayToObject(focus, "position");
+    for (int i = 0; i < LENSFOCUS_CAMS; i++) {
+      cJSON_AddItemToArray(at, r.focus.position[i] >= 0 ? cJSON_CreateNumber(r.focus.position[i])
+                                                        : cJSON_CreateNull());
+    }
+  }
   cJSON_AddItemToObject(json, "bench", bench);
   kdp_send_json(KDP_CMD_CAMERA_CAPTURE, seq, json);
 }
