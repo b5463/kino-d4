@@ -199,6 +199,13 @@ static void chip_words(char *out, size_t cap, const cond_t *c) {
     case COND_CLOCK_UNSET: snprintf(out, cap, "DATE NOT SET"); return;
     case COND_SAFE_MODE: snprintf(out, cap, "NO WI-FI"); return;
     case COND_WARM: snprintf(out, cap, "WARM"); return;
+    case COND_LENS_HOT: {
+      int n = 0;
+      for (int i = 0; i < 4; i++) n += (c->mask >> i) & 1u;
+      if (n <= 1) snprintf(out, cap, "LENS HOT");
+      else snprintf(out, cap, "%d LENSES HOT", n);
+      return;
+    }
     case COND_BROWNOUT: snprintf(out, cap, "POWER LOST"); return;
     case COND_ROLL_NO_SERVER: snprintf(out, cap, "NO SERVER"); return;
     default: snprintf(out, cap, "%s", sev_word(c->sev)); return;

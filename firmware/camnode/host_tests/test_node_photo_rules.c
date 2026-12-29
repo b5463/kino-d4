@@ -90,10 +90,33 @@ static void test_exposure_fit(void) {
   CHECK(!nph_exposure_fit(false, 980, &e, &g) && e == 28320, "no gain left to give: the exposure stays");
   e = 0, g = 256;
   CHECK(!nph_exposure_fit(true, 1964, &e, &g), "no exposure read: nothing");
+  /* #332: a ceiling under the exposure in use. */
+  e = 28320, g = 128;
+  CHECK(nph_exposure_fit(true, 899, &e, &g) && e == 14160 && g == 256,
+        "an 80 ms limit: 1770 lines at 8x goes back to 885 at 16x");
+  CHECK(!nph_exposure_fit(true, 899, &e, &g), "and stays: 1770 does not fit 899");
+  e = 28320, g = 128;
+  CHECK(nph_exposure_fit(true, 224, &e, &g) && e == 7080 && g == 512,
+        "a 20 ms limit: two halvings, then the gain has run out");
+  e = 28320, g = 900;
+  CHECK(!nph_exposure_fit(true, 899, &e, &g) && e == 28320, "no gain left: the exposure stays over the limit");
+}
+
+static void test_shutter(void) {
+  CHECK(nph_shutter_lines(0, 1964) == 1964, "0 is the frame's own limit");
+  CHECK(nph_shutter_lines(-5, 1964) == 1964, "so is a negative");
+  CHECK(nph_shutter_lines(80, 1964) == 899, "80 ms is 899 lines");
+  CHECK(nph_shutter_lines(100, 1964) == 1124, "100 ms is 1124");
+  CHECK(nph_shutter_lines(200, 1964) == 1964, "200 ms is more than the frame: the frame");
+  CHECK(nph_shutter_lines(5, 1964) == 224, "under 20 ms is 20 ms, 224 lines");
+  CHECK(nph_shutter_lines(999, 1964) == 1964, "over 200 is held to 200");
+  CHECK(nph_shutter_ms(0) == 0 && nph_shutter_ms(7) == 20 && nph_shutter_ms(80) == 80 && nph_shutter_ms(999) == 200,
+        "the value the node reports back");
 }
 
 int main(void) {
   test_exposure_fit();
+  test_shutter();
   CHECK(nph_ae_target(0) == 44, "aeLevel 0 meters to the sensor's default");
   CHECK(nph_ae_target(-2) == 22 && nph_ae_target(2) == 88, "two levels are one stop each way");
   CHECK(nph_ae_target(-9) == 22 && nph_ae_target(9) == 88, "out of range clamps");

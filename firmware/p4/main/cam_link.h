@@ -204,6 +204,8 @@ typedef struct {
   int sharpness;     /* -3..3 */
   bool has_quality;
   int quality;       /* 5..63, lower is better */
+  bool has_shutter_max;
+  int shutter_max_ms; /* 20..200, 0 for the frame's own limit (#332) */
   /* The loops: has_loop && loop_lock freezes the node on `loop`; has_loop
    * && !loop_lock lets both loops go ("loop": null on the wire). Not part
    * of the change-only cache in capture.c: sent every capture that locks. */

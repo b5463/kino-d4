@@ -50,10 +50,16 @@
 #define K_FAULT RGB(0xff, 0xa8, 0x93) /* 0xFD52 */
 /* The fault colour as type on the ground and on a row. */
 #define K_FAULT_INK RGB(0xff, 0xc0, 0xb0) /* 0xFE16 */
+/* The cool-down screen's ground (#323): full red, the one screen that stops the
+ * camera. Only its two title lines sit on it, in K_INK; everything else is on a
+ * K_GROUND block.
+ */
+#define K_HOT RGB(0xff, 0x00, 0x00) /* 0xF800 */
 
 /* Every colour above, for host_tests/test_theme.c. */
 #define K_COLOURS(X) X(K_GROUND) X(K_SCRIM) X(K_SURFACE) X(K_ROW) X(K_RULE) \
-  X(K_OFF) X(K_EDGE) X(K_INK) X(K_INK_QUIET) X(K_FAULT) X(K_FAULT_INK)
+  X(K_OFF) X(K_EDGE) X(K_INK) X(K_INK_QUIET) X(K_FAULT) X(K_FAULT_INK) \
+  X(K_HOT)
 
 /* Roles: what a colour is used for. Each is one of the colours above. */
 /* The face of the menu and every detail screen: the ground. */

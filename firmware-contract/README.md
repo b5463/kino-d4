@@ -1076,3 +1076,35 @@ for that boot, so a host that asks while the lens bank sleeps keeps them.
   shoots at in every focus mode, until `lock` with `locked: false`.
 - `store-fixed` after `trigger`s leaves out a lens none of the searches
   found a focus for, unless it was placed with `set`.
+
+### D30 — `body.lensHotC`, firmware-only
+
+`body.lensHotC` is the lens temperature, in C, at which the body raises
+"A lens is hot" on STATUS and `LENS HOT` in the header: 65 by default, held
+to 30..80, and 0 for no warning. The reading is each node's own die sensor
+(`tempC` in its STATUS, `tempC.cams` in `GET_RUNTIME_STATS`), which sits on
+the board under the camera head and is not the sensor's own temperature. A
+lens clears 5 C under the line. The key is not in the portable settings
+schema; Studio passes it through untouched. One lens over the line slows
+nothing and switches nothing off.
+
+Two or more over it stop the camera: the panel shows the red `TOO HOT`
+screen, the lens bank's power is cut in 60 s rounds until every lens that
+answers reads 5 C or more under the line, input is ignored, and
+`CAMERA_CAPTURE` answers `BUSY` "The lenses are cooling. Wait." While the
+bank is off `cameraBankPowered` is false and each entry of `tempC.cams` is
+`null`. 0 turns this off with the warning.
+
+### D31 — `body.shutterMaxMs`, firmware-only
+
+`body.shutterMaxMs` is the longest exposure a photograph may use, in ms:
+20..200, and 0 (the default) for the frame's own limit, 1770 lines or about
+157 ms at 2048x1536. The body sends it to each node as `shutterMaxMs` on
+`NL_CMD_SENSOR`; an OV5640 node lowers the exposure loop's ceiling and band
+count for photo frames and trades the exposure in use against gain at once.
+The loop works in whole flicker bands of 295 lines, about 26 ms, so between
+presses the exposure in use is the multiple of that at or under the limit,
+and with the gain at its ceiling the picture is darker, not noisier.
+A finder frame is not limited. An OV3660 node ignores it. The key is not in
+the portable settings schema and the value is not written to `META.JSON`;
+Studio passes the key through untouched.

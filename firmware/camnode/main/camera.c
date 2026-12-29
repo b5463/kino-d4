@@ -33,6 +33,7 @@ static char s_max_res[16];
 static framesize_t s_framesize;
 static int s_preview_pll; /* camsensor_set_preview_pll(); 0 is the driver's clock */
 static int s_quality;
+static int s_shutter_max_ms; /* nph_shutter_lines(); 0 is the frame's limit */
 static void exposure_cap_to_frame(sensor_t *s);
 
 /* What NL_CMD_SENSOR has actually got into the sensor since this node booted.
@@ -352,9 +353,28 @@ esp_err_t camsensor_read_loop(camsensor_loop_t *out) {
   return ESP_OK;
 }
 
-esp_err_t camsensor_lock_loop(const camsensor_loop_t *in) {
+static int frame_exposure_cap(sensor_t *s);
+
+esp_err_t camsensor_lock_loop(const camsensor_loop_t *given) {
   sensor_t *s = esp_camera_sensor_get();
-  if (s == NULL || in == NULL) return ESP_ERR_INVALID_STATE;
+  if (s == NULL || given == NULL) return ESP_ERR_INVALID_STATE;
+  /*
+   * The loops are another lens's, and that lens may be on another frame.
+   *
+   * The body reads the metering lens and writes its loops here. With the
+   * finder live every lens is on the finder frame and the size change that
+   * follows does the trade (exposure_cap_to_frame). After the bank wakes
+   * the lenses sit on a photograph's frame already, the metering lens alone
+   * has been on the finder, and no size change follows: KD4-D121BC
+   * 2026-12-29, the first photograph after a wake was taken at 885 lines
+   * and gain 12x where 1770 at 6x fits, and at 885 lines under a 40 ms
+   * limit. So the trade is made on the way in, for the frame this lens is
+   * on now; a size change after it trades again.
+   */
+  camsensor_loop_t fitted = *given;
+  const int cap = s_pid == OV5640_PID ? frame_exposure_cap(s) : 0;
+  if (cap > 0) (void)nph_exposure_fit(s_framesize > FRAMESIZE_VGA, (uint32_t)cap, &fitted.exposure, &fitted.gain);
+  const camsensor_loop_t *in = &fitted;
   bool ok = true;
   /* 0x3503: bit 0 AEC manual, bit 1 AGC manual. Manual first, so the loop
    * cannot overwrite the values as they land. 0x3406 bit 0: AWB manual. */
@@ -669,6 +689,17 @@ esp_err_t camsensor_apply(const camsensor_settings_t *in) {
       ESP_LOGW(TAG, "sensor refused quality %d", in->quality);
     }
   }
+  /* The exposure ceiling is the OV5640's registers; another sensor records
+   * nothing, so META does not claim a limit that is not there. */
+  if (in->has_shutter_max && s_pid == OV5640_PID) {
+    const int v = nph_shutter_ms(in->shutter_max_ms);
+    if (v != s_shutter_max_ms || !s_applied.has_shutter_max) {
+      s_shutter_max_ms = v;
+      exposure_cap_to_frame(sensor);
+    }
+    s_applied.has_shutter_max = true;
+    s_applied.shutter_max_ms = v;
+  }
 
   return ESP_OK;
 }
@@ -712,12 +743,24 @@ static const char *s_photo_resolution = "2048x1536";
  * were loaded as 3 and 4 with the same binned frame in mind. 3 x 295 lines
  * is the 885 measured. Both are set to what fits the frame.
  */
-static void exposure_cap_to_frame(sensor_t *s) {
-  if (s_pid != OV5640_PID || s->get_reg == NULL) return;
+/* The most lines an exposure may use on the frame the sensor is on now;
+ * 0 when it cannot be read. */
+static int frame_exposure_cap(sensor_t *s) {
+  if (s->get_reg == NULL) return 0;
   const int hi = rd(s, 0x380e), lo = rd(s, 0x380f);
-  if (hi < 0 || lo < 0) return;
-  const int cap = ((hi << 8) | lo) - 4;
-  if (cap < 16) return;
+  if (hi < 0 || lo < 0) return 0;
+  int cap = ((hi << 8) | lo) - 4;
+  if (cap < 16) return 0;
+  /* The owner's limit, on a photograph's frame only: the finder's frame is
+   * shorter than any limit there is. */
+  if (s_framesize > FRAMESIZE_VGA) cap = (int)nph_shutter_lines(s_shutter_max_ms, (uint32_t)cap);
+  return cap;
+}
+
+static void exposure_cap_to_frame(sensor_t *s) {
+  if (s_pid != OV5640_PID) return;
+  const int cap = frame_exposure_cap(s);
+  if (cap == 0) return;
   bool ok = wr(s, 0x3a02, cap >> 8) && wr(s, 0x3a03, cap & 0xff);
   ok = ok && wr(s, 0x3a14, cap >> 8) && wr(s, 0x3a15, cap & 0xff);
   const int b50 = (rd(s, 0x3a08) << 8) | rd(s, 0x3a09), b60 = (rd(s, 0x3a0a) << 8) | rd(s, 0x3a0b);

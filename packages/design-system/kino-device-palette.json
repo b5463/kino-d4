@@ -44,6 +44,10 @@
     "K_FAULT_INK": {
       "hex": "ffc0b0",
       "note": "The fault colour as type on the ground and on a row."
+    },
+    "K_HOT": {
+      "hex": "ff0000",
+      "note": "The cool-down screen's ground (#323): full red, the one screen that stops the camera. Only its two title lines sit on it, in K_INK; everything else is on a K_GROUND block."
     }
   },
   "roles": {

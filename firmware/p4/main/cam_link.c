@@ -574,6 +574,10 @@ void camlink_bank_off(void) {
      * channel listens there when the driver returns, and the sweep lifts
      * the node to the wanted rate once it answers (camlink_recover_ch). */
     ch->baud = NL_DEFAULT_BAUD;
+    /* A lens with no power has no temperature. The last reading stayed in
+     * the struct across the off time, and the cool-down (#323) would have
+     * read the heat from before the rest as the heat after it. */
+    ch->info.temp_c = CAMLINK_TEMP_UNKNOWN;
     xSemaphoreGive(ch->lock);
   }
 }
@@ -1074,6 +1078,8 @@ esp_err_t camlink_set_sensor_ch(int cam, const camlink_sensor_t *want,
     built = append_field(req_json, sizeof req_json, &n, &sep, "sharpness", want->sharpness);
   if (built && want->has_quality)
     built = append_field(req_json, sizeof req_json, &n, &sep, "quality", want->quality);
+  if (built && want->has_shutter_max)
+    built = append_field(req_json, sizeof req_json, &n, &sep, "shutterMaxMs", want->shutter_max_ms);
   if (built && want->has_loop) {
     const int w = want->loop_lock
         ? snprintf(req_json + n, sizeof req_json - (size_t)n,
@@ -1117,6 +1123,7 @@ esp_err_t camlink_set_sensor_ch(int cam, const camlink_sensor_t *want,
       copy_applied(a, "denoise", &applied->has_denoise, &applied->denoise);
       copy_applied(a, "sharpness", &applied->has_sharpness, &applied->sharpness);
       copy_applied(a, "quality", &applied->has_quality, &applied->quality);
+      copy_applied(a, "shutterMaxMs", &applied->has_shutter_max, &applied->shutter_max_ms);
     }
   }
   cJSON_Delete(json);

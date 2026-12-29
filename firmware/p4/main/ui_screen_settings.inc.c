@@ -236,7 +236,7 @@ static void draw_status(void) {
      * close. An alert is not a destination, so no chevron. */
     fill(LIST_X, y + 10, 4, h - 20, sev_ink(c->sev));
     text_right(K_TYPE_CAPTION, LIST_X + LIST_W - INSET_TEXT, y + 12, sev_word(c->sev), sev_ink(c->sev));
-    if (c->id == COND_CAMERA_DOWN) {
+    if (c->id == COND_CAMERA_DOWN || c->id == COND_LENS_HOT) {
       /* Which ones: the four cells the SHOOT bar uses, left to right as the
        * lenses are on the body. */
       fm_cell_t st[4];

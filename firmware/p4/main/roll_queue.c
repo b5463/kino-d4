@@ -29,6 +29,16 @@ rq_disposition_t rq_classify_step(int status, const char *code, bool card_yielde
   return rq_classify_response(status, code);
 }
 
+rq_disposition_t rq_classify_job_step(int status, const char *code, bool card_yielded,
+                                      const char *job_roll_id, const char *joined_roll_id) {
+  const rq_disposition_t disp = rq_classify_step(status, code, card_yielded);
+  if (disp != RQ_DISP_HALT || status != 403) return disp;
+  if (job_roll_id == NULL || job_roll_id[0] == '\0') return disp;
+  const bool joined = joined_roll_id != NULL && joined_roll_id[0] != '\0';
+  if (joined && strcmp(job_roll_id, joined_roll_id) == 0) return disp;
+  return RQ_DISP_PARK;
+}
+
 rq_disposition_t rq_classify_status(int status) { return rq_classify_response(status, NULL); }
 
 bool rq_error_code(const char *body, char *out, size_t cap) {

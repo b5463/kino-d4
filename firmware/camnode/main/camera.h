@@ -56,6 +56,8 @@ typedef struct {
   int sharpness;     /* -3..3 */
   bool has_quality;
   int quality;       /* 5..63, lower is better */
+  bool has_shutter_max;
+  int shutter_max_ms; /* 20..200, 0 for the frame's own limit; OV5640 only */
 } camsensor_settings_t;
 
 /**

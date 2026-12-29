@@ -1623,6 +1623,28 @@ static void test_the_two_409s_differ(void) {
   CHECK(rq_classify_response(500, "UPLOAD_NOT_OPEN") == RQ_DISP_RETRY, "5xx still retries");
   CHECK(rq_classify_response(401, "UPLOAD_NOT_OPEN") == RQ_DISP_HALT, "401 still halts");
 
+  /* #326: a 403 for a roll the camera has left parks that job; the roll it
+   * is on, a job with no roll, and 401 halt as they did. */
+  CHECK(rq_classify_job_step(403, "DEVICE_NOT_IN_ROLL", false, "roll_A", "roll_B") == RQ_DISP_PARK,
+        "403 for a roll the camera left parks the job");
+  CHECK(rq_classify_job_step(403, NULL, false, "roll_A", "roll_B") == RQ_DISP_PARK,
+        "with or without a code");
+  CHECK(rq_classify_job_step(403, "DEVICE_NOT_IN_ROLL", false, "roll_A", NULL) == RQ_DISP_PARK &&
+            rq_classify_job_step(403, "DEVICE_NOT_IN_ROLL", false, "roll_A", "") == RQ_DISP_PARK,
+        "no roll joined is a roll left");
+  CHECK(rq_classify_job_step(403, "DEVICE_NOT_IN_ROLL", false, "roll_A", "roll_A") == RQ_DISP_HALT,
+        "403 for the joined roll still halts");
+  CHECK(rq_classify_job_step(403, "DEVICE_NOT_IN_ROLL", false, "", "roll_B") == RQ_DISP_HALT &&
+            rq_classify_job_step(403, "DEVICE_NOT_IN_ROLL", false, NULL, "roll_B") == RQ_DISP_HALT,
+        "a job with no roll recorded still halts");
+  CHECK(rq_classify_job_step(401, NULL, false, "roll_A", "roll_B") == RQ_DISP_HALT,
+        "401 is the token and halts whatever the roll");
+  CHECK(rq_classify_job_step(403, "DEVICE_NOT_IN_ROLL", true, "roll_A", "roll_B") == RQ_DISP_YIELD,
+        "a yielded step is still a yield");
+  CHECK(rq_classify_job_step(500, NULL, false, "roll_A", "roll_B") == RQ_DISP_RETRY &&
+            rq_classify_job_step(200, NULL, false, "roll_A", "roll_B") == RQ_DISP_OK,
+        "nothing else changes");
+
   /* 403 halts the queue unless the code names one capture. */
   CHECK(rq_classify_response(403, "DEVICE_NOT_IN_ROLL") == RQ_DISP_HALT, "403 not in roll halts");
   CHECK(rq_classify_response(403, NULL) == RQ_DISP_HALT, "403 with no code halts");

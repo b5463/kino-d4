@@ -1000,6 +1000,9 @@ static bool sensor_differs(const camlink_sensor_t *want, const camlink_sensor_t 
   if (want->has_sharpness && (!sent->has_sharpness || sent->sharpness != want->sharpness))
     return true;
   if (want->has_quality && (!sent->has_quality || sent->quality != want->quality)) return true;
+  if (want->has_shutter_max &&
+      (!sent->has_shutter_max || sent->shutter_max_ms != want->shutter_max_ms))
+    return true;
   return false;
 }
 
@@ -1018,6 +1021,9 @@ static void sensor_keep_changed(camlink_sensor_t *want, const camlink_sensor_t *
     want->has_sharpness = false;
   if (want->has_quality && sent->has_quality && sent->quality == want->quality)
     want->has_quality = false;
+  if (want->has_shutter_max && sent->has_shutter_max &&
+      sent->shutter_max_ms == want->shutter_max_ms)
+    want->has_shutter_max = false;
 }
 
 /**
@@ -1078,6 +1084,12 @@ static void sensor_settings_for(int cam, const char *mode, camlink_sensor_t *wan
     want->denoise = clamp_int(cfg_num("wiggle.denoise", &v) ? (int)v : 1, 0, 8);
     want->has_sharpness = true;
     want->sharpness = clamp_int(cfg_num("wiggle.sharpness", &v) ? (int)v : 1, -3, 3);
+    /* The longest exposure a photograph may use (#332). Always carried, 0
+     * included: 0 is how a limit that was set is taken off again. The node
+     * holds it to 20..200; the same bounds here, where the value enters. */
+    const int ms = cfg_num("body.shutterMaxMs", &v) ? (int)v : 0;
+    want->has_shutter_max = true;
+    want->shutter_max_ms = ms <= 0 ? 0 : clamp_int(ms, 20, 200);
   }
 
   /* 2. the look this camera is wearing. */
@@ -1390,7 +1402,9 @@ esp_err_t capture_fire(const char *source, capture_report_t *out) {
   /* An update owns the links and the flash until its session closes (#242):
    * a node mid-update cannot take a picture, and the P4's own update is
    * erasing and writing the flash this would log to. BUSY to the host. */
-  if (fw_update_busy()) return ESP_ERR_INVALID_STATE;
+  /* And for the cool-down (#323): the bank is off on purpose, and waking it
+   * for a frame is the thing the rest is there to stop. */
+  if (fw_update_busy() || power_heat_resting()) return ESP_ERR_INVALID_STATE;
   /*
    * The first shot after power-on waits for the cameras, up to
    * BOOT_READY_WAIT_MS. Until the boot sweep has set the link rate and
