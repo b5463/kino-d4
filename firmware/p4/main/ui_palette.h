@@ -52,10 +52,12 @@
 #define K_FAULT_INK RGB(0xff, 0xc0, 0xb0) /* 0xFE16 */
 /* Red, and one use: the whole panel while the lenses cool (#323). The camera
  * has stopped, and a screen that is still blue does not say so from across a
- * room. Ink on it is K_INK; the countdown sits on a K_GROUND block, the
- * page's own blue, which is the strongest thing that can be put on red.
+ * room. The panel's full red: a darker one (0xD000) read as brown on the
+ * glass. K_INK on it is 3.4:1, enough for the two title lines and nothing
+ * smaller, so every other word sits on a K_GROUND block, the page's own
+ * blue, which is the strongest thing that can be put on red.
  */
-#define K_HOT RGB(0xd0, 0x00, 0x00) /* 0xD000 */
+#define K_HOT RGB(0xff, 0x00, 0x00) /* 0xF800 */
 
 /* Every colour above, for host_tests/test_theme.c. */
 #define K_COLOURS(X) X(K_GROUND) X(K_SCRIM) X(K_SURFACE) X(K_ROW) X(K_RULE) \
