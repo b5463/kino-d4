@@ -328,6 +328,14 @@ static void activate(int item) {
       if (wifi_key_activate(item)) return;
       break;
 
+    case SCR_ROLL:
+      if (roll_activate(item)) return;
+      break;
+
+    case SCR_PAIR:
+      pair_activate(item);
+      break;
+
     case SCR_STATUS:
       if (item == STS_IT_REMEASURE) {
         /* Clear the result; the next photograph measures, exactly as the first

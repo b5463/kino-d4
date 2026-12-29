@@ -65,6 +65,7 @@ static bool press_dead(int item) {
            (item == KB_IT_SHIFT && s_kb.symbols);
   }
   if (s_screen == SCR_WIFI && item == WF_IT_SCAN) return s_wf_seen_state == (int)NET_WIFI_SCANNING;
+  if (s_screen == SCR_ROLL && item == RL_IT_ACT) return s_roll_making;
   return s_screen == SCR_PHOTO && item == P_IT_ROLL && !roll_state_active();
 }
 
@@ -255,6 +256,15 @@ static int hit_test(int x, int y) {
       return -1;
 
     case SCR_WIFI_KEY: return kb_hit(x, y);
+
+    case SCR_ROLL:
+      if (s_roll_btn_y >= 0 && in(x, y, RL_BTN_X, s_roll_btn_y, RL_BTN_W, RL_BTN_H)) return RL_IT_ACT;
+      return -1;
+
+    case SCR_PAIR:
+      if (s_pair_view.state == ROLL_PAIR_FAILED && in(x, y, RL_BTN_X, PR_BTN_Y, RL_BTN_W, RL_BTN_H))
+        return PR_IT_RETRY;
+      return -1;
 
     case SCR_POWER:
       for (int i = 0; i < PW_IT_COUNT; i++)

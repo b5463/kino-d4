@@ -43,6 +43,11 @@ const SECRET_KEYS = [
   // `S3_SECRET_KEY` does. It mints device credentials, so a log line carrying it
   // is a log line carrying the keys to the upload API.
   'PROVISIONING_TOKEN',
+  // The same whole-name rule: `token` does not cover these. They are the two
+  // credentials the pairing and registration answers carry. No route logs a
+  // body, so this is for the line somebody adds later.
+  'deviceToken',
+  'pollToken',
   'DATABASE_URL',
   'REDIS_URL',
   'METRICS_TOKEN',

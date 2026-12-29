@@ -49,6 +49,7 @@
 #include "net_link.h"
 #include "power.h"
 #include "qr.h"
+#include "roll_pair.h"
 #include "roll_state.h"
 #include "storage.h"
 #include "touch.h"
@@ -1309,6 +1310,19 @@ const char *roll_role_name(roll_role_t role) {
 }
 bool roll_state_has_credential(void) { return g_roll_active; }
 
+/* What ROLL offers with no roll, and the pairing PAIR shows (#312). */
+static roll_offer_t g_roll_offer = ROLL_OFFER_STUDIO;
+static roll_pair_view_t g_pair;
+static roll_make_view_t g_make;
+roll_offer_t roll_offer(void) { return g_roll_offer; }
+void roll_pair_view(roll_pair_view_t *out) { *out = g_pair; }
+void roll_pair_begin(void) {}
+void roll_pair_tick(void) {}
+void roll_pair_cancel(void) {}
+void roll_make_view(roll_make_view_t *out) { *out = g_make; }
+void roll_make_begin(void) {}
+void roll_make_ack(void) {}
+
 static upload_queue_report_t g_queue;
 
 esp_err_t upload_queue_start(void) { return ESP_OK; }
@@ -1758,6 +1772,7 @@ static const char *const AUDIT_SCREEN[SCR_COUNT] = {
     [SCR_CONNECTION] = "CONNECTION", [SCR_STORAGE] = "STORAGE", [SCR_STATUS] = "STATUS",
     [SCR_ABOUT] = "ABOUT",       [SCR_POWER] = "POWER",
     [SCR_WIFI] = "WI-FI",       [SCR_WIFI_KEY] = "PASSWORD",
+    [SCR_PAIR] = "PAIR",
 };
 
 static void sweep_targets(const char *name) {
@@ -1902,7 +1917,7 @@ static int g_ppm_n;
  * reviewer approves, the way the golden hashes are (make check). CI checks
  * the files on disk against `preview --ppms`, which is twice this.
  */
-#define PPMS_PER_HAND 296
+#define PPMS_PER_HAND 304
 /* Set when the capture landing under the review move is not in the shade
  * when it should be (scenes(), capture_review_stash). Fails the run. */
 static bool g_land_failed;
@@ -3959,6 +3974,7 @@ static void check_sleep_safe(void) {
       {SCR_DISPLAY, SCR_MENU, 4},     {SCR_SOUND, SCR_MENU, 4},    {SCR_CONNECTION, SCR_MENU, 4},
       {SCR_STORAGE, SCR_MENU, 4},     {SCR_ABOUT, SCR_MENU, 4},    {SCR_STATUS, SCR_MENU, 4},
       {SCR_POWER, SCR_MENU, 5},       {SCR_WIFI, SCR_MENU, 4},     {SCR_WIFI_KEY, SCR_MENU, 4},
+      {SCR_PAIR, SCR_PAIR, -1},
   };
   for (size_t i = 0; i < sizeof T / sizeof T[0]; i++) {
     char what[96];
@@ -4964,6 +4980,46 @@ static void scenes(void) {
    * panel — so `roll_active` is where the symbol, its quiet zone and its
    * pitch get reviewed at all. */
   SHOT(SCR_ROLL, "roll");
+
+  /* The same screen on a camera that can do something about it (#312):
+   * a server address and no Wi-Fi, in reach and not paired, paired, and
+   * with the call on the air. */
+  g_roll_offer = ROLL_OFFER_WIFI;
+  roll_ui_refresh();
+  SHOT(SCR_ROLL, "roll_none_wifi");
+  g_roll_offer = ROLL_OFFER_PAIR;
+  roll_ui_refresh();
+  SHOT(SCR_ROLL, "roll_none_pair");
+  g_roll_offer = ROLL_OFFER_START;
+  roll_ui_refresh();
+  SHOT(SCR_ROLL, "roll_none_start");
+  g_make.state = ROLL_MAKE_WORKING;
+  roll_ui_refresh();
+  SHOT(SCR_ROLL, "roll_none_starting");
+  g_make.state = ROLL_MAKE_IDLE;
+  g_roll_offer = ROLL_OFFER_STUDIO;
+  roll_ui_refresh();
+
+  /* PAIR: asking, the code up, and two of the ways it ends. */
+  g_pair.state = ROLL_PAIR_ASKING;
+  roll_pair_view(&s_pair_view);
+  SHOT(SCR_PAIR, "pair_asking");
+  g_pair.state = ROLL_PAIR_WAITING;
+  snprintf(g_pair.code, sizeof g_pair.code, "K7QM2X");
+  snprintf(g_pair.verify_url, sizeof g_pair.verify_url, "https://kino.example/pair?code=K7QM2X");
+  g_pair.left_s = 541;
+  roll_pair_view(&s_pair_view);
+  SHOT(SCR_PAIR, "pair_code");
+  memset(&g_pair, 0, sizeof g_pair);
+  g_pair.state = ROLL_PAIR_FAILED;
+  g_pair.why = ROLL_WHY_EXPIRED;
+  roll_pair_view(&s_pair_view);
+  SHOT(SCR_PAIR, "pair_expired");
+  g_pair.why = ROLL_WHY_TAKEN;
+  roll_pair_view(&s_pair_view);
+  SHOT(SCR_PAIR, "pair_taken");
+  memset(&g_pair, 0, sizeof g_pair);
+  roll_pair_view(&s_pair_view);
 
   g_roll_active = true;
   snprintf(g_roll.roll_id, sizeof g_roll.roll_id, "rol_8Fk2QmZ1pTx9vB3nLr4wYs");

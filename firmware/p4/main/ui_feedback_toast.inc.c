@@ -228,6 +228,7 @@ static void draw_screen(void) {
     case SCR_POWER: draw_power(); break;
     case SCR_WIFI: draw_wifi(); break;
     case SCR_WIFI_KEY: draw_wifi_key(); break;
+    case SCR_PAIR: draw_pair(); break;
     default: break;
   }
   draw_capture_banner();

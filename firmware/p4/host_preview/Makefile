@@ -58,7 +58,7 @@ DEPS := $(SRCS) state_store.inc.c state_render.inc.c $(MAIN)/ui.c $(wildcard $(M
         $(MAIN)/ui_theme.h $(MAIN)/ui_palette.h $(MAIN)/ui_motion.h \
         $(MAIN)/conditions.h $(MAIN)/calibrate.h \
         $(MAIN)/meta.h $(MAIN)/qr.h $(MAIN)/net_link.h \
-        $(MAIN)/wifi_creds.h $(MAIN)/roll_state.h $(MAIN)/upload_queue.h \
+        $(MAIN)/wifi_creds.h $(MAIN)/roll_state.h $(MAIN)/roll_pair.h $(MAIN)/upload_queue.h \
         $(MAIN)/roll_queue.h $(MAIN)/gallery.h $(MAIN)/audio.h \
         $(MAIN)/kdp_server.h $(MAIN)/kdp_recipes.h $(MAIN)/pure.h \
         $(MAIN)/fw_update.h $(MAIN)/maint.h \

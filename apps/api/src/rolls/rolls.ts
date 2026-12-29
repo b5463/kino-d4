@@ -30,6 +30,15 @@ export function guestUrlFor(config: ApiConfig, slug: string): string {
 }
 
 /**
+ * Where a person approves a camera's pairing code (issue #312). The camera
+ * draws it as a QR code. The code in it is not a credential: approving still
+ * takes the provisioning token.
+ */
+export function pairUrlFor(config: ApiConfig, code: string): string {
+  return `${base(config)}/pair?code=${code}`;
+}
+
+/**
  * The host's own deep link. The token rides in the **fragment**, not the query
  * string: a fragment is never sent to the server, so it stays out of access
  * logs, out of `Referer` headers, and out of any proxy in between. The host web

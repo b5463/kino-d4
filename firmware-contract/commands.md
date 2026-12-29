@@ -902,7 +902,7 @@ not a number. A body asleep is not `BUSY`: the render is the screen under the sl
 which is what the glass would show with the light on.
 
 `screen` is the lower-case `screen_t` name (`SCREEN_IDS` in `types.ts`, `UI_SCREEN_IDS` in `ui.h`):
-`menu shoot look gallery photo roll settings display sound connection storage about status power wifi wifiKey`. On
+`menu shoot look gallery photo roll settings display sound connection storage about status power wifi wifiKey pair`. On
 the plate it names the screen the plate covers, and `plate` is true.
 
 **`UI_TAP`** holds a contact at `x` 0–799, `y` 0–479 for `holdMs` (20–4000, default 80) and lifts it,

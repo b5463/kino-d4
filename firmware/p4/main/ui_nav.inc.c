@@ -392,6 +392,10 @@ static void go(screen_t s, int ms) {
   /* Every way off the keyboard takes the passphrase with it, before the
    * leaving screen is drawn for the slide. */
   if (s_screen == SCR_WIFI_KEY && s != SCR_WIFI_KEY) kb_wipe();
+  /* ROLL reads what it can offer before the move draws it. Every way off
+   * PAIR ends the pairing: the code is only good while it is on the glass. */
+  if (s == SCR_ROLL) roll_ui_refresh();
+  if (s_screen == SCR_PAIR && s != SCR_PAIR) roll_pair_cancel();
   /* The panes' settling clock: see SH_SETTLE_US. */
   if (s == SCR_SHOOT && s_screen != SCR_SHOOT) s_shoot_since_us = esp_timer_get_time();
   if (s_screen == SCR_PHOTO && s != SCR_PHOTO) photo_release();
@@ -509,6 +513,8 @@ static int item_count(screen_t s) {
     case SCR_POWER: return PW_IT_COUNT;
     case SCR_WIFI: return WF_IT_COUNT;
     case SCR_WIFI_KEY: return KB_IT_COUNT;
+    case SCR_ROLL: return s_roll_btn_y >= 0 ? RL_IT_COUNT : 0;
+    case SCR_PAIR: return s_pair_view.state == ROLL_PAIR_FAILED ? PR_IT_COUNT : 0;
     case SCR_STATUS: {
       int count = 0;
       for (int k = 0; k < sts_action_count(); k++)

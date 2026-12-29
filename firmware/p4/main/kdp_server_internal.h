@@ -71,6 +71,9 @@ typedef struct {
   uint8_t cmd;
   uint32_t seq;
   cJSON *req; /* owned by the job; NULL is legal */
+  /* Not a host's command: the camera's own network call (kdp_net_job_run).
+   * Run, and nothing is sent to the host. */
+  void (*fn)(void);
 } kdp_net_job_t;
 
 #define NET_JOB_QUEUE_LEN 2
