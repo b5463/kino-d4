@@ -188,6 +188,9 @@ static cJSON *default_config(void) {
   cJSON_AddNumberToObject(b, "autoDimS", 30);
   cJSON_AddNumberToObject(b, "sleepS", 120);
   cJSON_AddNumberToObject(b, "camIdleTimeoutS", 300);
+  /* The lens temperature that raises "A lens is hot" (conditions.h, #323):
+   * 30..80 C, 0 for no warning. Firmware-only, firmware-contract D30. */
+  cJSON_AddNumberToObject(b, "lensHotC", 65);
   /* Which hand holds the body: "right" or "left". The on-device UI puts its
    * chrome on that side (ui.c, from_hand). The shutter is on the +X wall, so
    * right is the body's own answer; left is for a shooter who holds it the

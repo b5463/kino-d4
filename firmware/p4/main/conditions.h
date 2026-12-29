@@ -31,6 +31,7 @@
 #include "clock.h"
 #include "config_store.h"
 #include "kdp_server.h"
+#include "pure.h"
 #include "roll_http.h"
 #include "roll_state.h"
 #include "safe_mode.h"
@@ -50,6 +51,7 @@ typedef enum {
   COND_BROWNOUT,         /* this boot follows a brownout reset */
   COND_ZONE_UNSET,       /* the clock is on UTC: nobody has said where the camera is */
   COND_ROLL_NO_SERVER,   /* a Roll is joined but there is no server to upload to */
+  COND_LENS_HOT,         /* a lens node's die is over the hot line */
   COND_COUNT,
 } cond_id_t;
 
@@ -63,7 +65,7 @@ typedef struct {
   cond_sev_t sev;
   const char *title;
   char detail[64];
-  uint8_t mask; /* COND_CAMERA_DOWN: bit i set for the (i+1)th lens from the left */
+  uint8_t mask; /* COND_CAMERA_DOWN, COND_LENS_HOT: bit i set for the (i+1)th lens from the left */
 } cond_t;
 
 /* Six is every condition at once, which is a camera with no card in a drawer. */
@@ -92,6 +94,12 @@ static inline bool conditions_has(cond_id_t id) {
 #define COND_WARM_C 75.0f
 #define COND_COOL_C 68.0f
 
+/* A lens node's die temperature that earns a warning (#323). The sensor is
+ * the XIAO's own, on the board under the camera head, and reads to 80 C; on
+ * KD4-D121BC with heatsinks the four read 40 to 43 C just after waking.
+ * `body.lensHotC` moves the line (30..80) and 0 turns the warning off. A
+ * lens clears PURE_LENS_COOL_BY under the line, so the row does not flicker.
+ * The numbers and the rule are in pure.h, host-tested. */
 /* The 64 KB write test (storage_self_test) takes 30-100 ms on a card that
  * is any good; a card past this is worth a word before it costs a photograph. */
 #define COND_CARD_SLOW_MS 600
@@ -195,6 +203,37 @@ static void conditions_scan(const camlink_info_t *cams, bool lens_grace) {
                  POS[last]);
       } else {
         snprintf(c->detail, sizeof c->detail, "%d of 4. Try RESTART THE CAMERAS below.", ndown);
+      }
+    }
+
+    /* Hot lenses (#323). A lens that is off or has not said its temperature
+     * is not hot: a bank asleep has cooled or is cooling. */
+    static uint8_t hot;
+    double set = 0;
+    const int line = pure_lens_hot_line(config_num("body.lensHotC", &set), set);
+    int nhot = 0, hottest = 0, peak = 0;
+    for (int i = 0; i < 4; i++) {
+      const uint8_t bit = (uint8_t)(1u << i);
+      const bool known = cams[i].online && cams[i].temp_c != CAMLINK_TEMP_UNKNOWN;
+      if (known && pure_lens_hot((hot & bit) != 0, (int)cams[i].temp_c, line)) hot |= bit;
+      else hot &= (uint8_t)~bit;
+      if ((hot & bit) == 0) continue;
+      nhot++;
+      if (nhot == 1 || cams[i].temp_c > peak) {
+        peak = (int)cams[i].temp_c;
+        hottest = i;
+      }
+    }
+    if (nhot > 0) {
+      cond_t *c = &found[n++];
+      c->id = COND_LENS_HOT;
+      c->sev = COND_WARN;
+      c->mask = hot;
+      c->title = nhot == 1 ? "A lens is hot" : "Lenses are hot";
+      if (nhot == 1) {
+        snprintf(c->detail, sizeof c->detail, "%d C in the %s from the left. Let it rest.", peak, POS[hottest]);
+      } else {
+        snprintf(c->detail, sizeof c->detail, "%d C in %d of 4. Let the camera rest.", peak, nhot);
       }
     }
 

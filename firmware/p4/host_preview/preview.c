@@ -785,6 +785,13 @@ bool kdp_p4_temp_c(float *out) {
   *out = (float)v->num;
   return true;
 }
+/* #323: the hot-lens line. A state file may carry `body.lensHotC`. */
+bool config_num(const char *path, double *out) {
+  const st_val_t *v = st_on ? st_cfg(path) : NULL;
+  if (v == NULL || v->type != 'n') return false;
+  *out = v->num;
+  return true;
+}
 bool safe_mode_active(void) { return st_on && st_b(st_find("ui.safeMode"), false); }
 int safe_mode_crashes(void) { return st_on ? (int)st_d(st_find("ui.safeModeCrashes"), 0) : 0; }
 #include "storage_watch.h"

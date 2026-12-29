@@ -1876,7 +1876,20 @@ static void test_api_origin_keeps(void) {
   CHECK(!pure_api_origin_keeps("", a), "an empty issuing origin kept the token");
 }
 
+static void test_lens_hot(void) {
+  CHECK(pure_lens_hot(false, 65, 65), "at the line is hot");
+  CHECK(!pure_lens_hot(false, 64, 65), "one under the line is not");
+  CHECK(pure_lens_hot(true, 61, 65), "a hot lens stays hot inside the band");
+  CHECK(!pure_lens_hot(true, 60, 65), "and clears five under the line");
+  CHECK(!pure_lens_hot(true, 79, 0), "line 0 is the warning off");
+  CHECK(pure_lens_hot_line(false, 0) == 65, "no setting is the default");
+  CHECK(pure_lens_hot_line(true, 0) == 0 && pure_lens_hot_line(true, -3) == 0, "0 or less is off");
+  CHECK(pure_lens_hot_line(true, 12) == 30 && pure_lens_hot_line(true, 300) == 80, "held to 30..80");
+  CHECK(pure_lens_hot_line(true, 0.0 / 0.0) == 65, "not a number is the default");
+}
+
 int main(void) {
+  test_lens_hot();
   test_sync_classify();
   test_quality();
   test_frame_quality();

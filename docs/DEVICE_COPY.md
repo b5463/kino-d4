@@ -23,6 +23,7 @@ The chip names the worst open condition when it is a PROBLEM or a CHECK, red on 
 | `DATE NOT SET` | The clock has never been set. |
 | `NO WI-FI` | Safe mode: three crashes in a row left the radio out. |
 | `WARM` | The camera is warm and the finder is slowed. |
+| `LENS HOT` / `N LENSES HOT` | A lens is at or over `body.lensHotC` (65 C unless set). |
 | `POWER LOST` | This boot follows a brownout. |
 | `NO SERVER` | A Roll is joined and no Roll server is set. |
 | `PROBLEM` / `CHECK` | A condition with no short name. None today. |
@@ -70,6 +71,8 @@ Severity words: PROBLEM stops photographs, CHECK does not yet, NOTE is informati
 | The camera lost power while running | Charge or replace the cells. | CHECK |
 | Running without Wi-Fi | It crashed 3 times in a row. Restart to try again. | PROBLEM |
 | The camera is warm | 78 C inside. The finder slows until it cools. | CHECK |
+| A lens is hot | 67 C in the third from the left. Let it rest. | CHECK, with the four cells |
+| Lenses are hot | 68 C in 2 of 4. Let the camera rest. | CHECK, with the four cells |
 | The clock is on UTC | Set the time zone in CONNECTION. | NOTE |
 | Uploads have no server | Set the Roll server in Studio. Photos stay on the card. | CHECK |
 

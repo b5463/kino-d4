@@ -113,6 +113,20 @@ void pure_frame_quality(bool sensor_owns, int applied_quality, int mode_quality,
  */
 int pure_ev_to_ae_level(double ev);
 
+/* The hot-lens warning (#323, conditions.h). */
+#define PURE_LENS_HOT_C 65
+#define PURE_LENS_HOT_MIN_C 30
+#define PURE_LENS_HOT_MAX_C 80
+#define PURE_LENS_COOL_BY 5
+
+/** One lens against the line: hot at or over it, cool PURE_LENS_COOL_BY
+ * under it, and in between whatever it was. `line` 0 is the warning off. */
+bool pure_lens_hot(bool was_hot, int temp_c, int line);
+
+/** `body.lensHotC` as the scan uses it: absent is the default, 0 or less is
+ * off, anything else is held to PURE_LENS_HOT_MIN_C..PURE_LENS_HOT_MAX_C. */
+int pure_lens_hot_line(bool has, double v);
+
 /**
  * A JSON number as an integer inside lo..hi.
  *

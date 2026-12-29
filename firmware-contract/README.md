@@ -1076,3 +1076,14 @@ for that boot, so a host that asks while the lens bank sleeps keeps them.
   shoots at in every focus mode, until `lock` with `locked: false`.
 - `store-fixed` after `trigger`s leaves out a lens none of the searches
   found a focus for, unless it was placed with `set`.
+
+### D30 — `body.lensHotC`, firmware-only
+
+`body.lensHotC` is the lens temperature, in C, at which the body raises
+"A lens is hot" on STATUS and `LENS HOT` in the header: 65 by default, held
+to 30..80, and 0 for no warning. The reading is each node's own die sensor
+(`tempC` in its STATUS, `tempC.cams` in `GET_RUNTIME_STATS`), which sits on
+the board under the camera head and is not the sensor's own temperature. A
+lens clears 5 C under the line. The key is not in the portable settings
+schema; Studio passes it through untouched. Nothing is slowed or switched
+off by it.

@@ -43,6 +43,21 @@ void pure_frame_quality(bool sensor_owns, int applied_quality, int mode_quality,
   if (record_quality != NULL) *record_quality = record;
 }
 
+bool pure_lens_hot(bool was_hot, int temp_c, int line) {
+  if (line <= 0) return false;
+  if (temp_c >= line) return true;
+  if (temp_c <= line - PURE_LENS_COOL_BY) return false;
+  return was_hot;
+}
+
+int pure_lens_hot_line(bool has, double v) {
+  if (!has || v != v) return PURE_LENS_HOT_C;
+  if (v <= 0) return 0;
+  if (v < PURE_LENS_HOT_MIN_C) return PURE_LENS_HOT_MIN_C;
+  if (v > PURE_LENS_HOT_MAX_C) return PURE_LENS_HOT_MAX_C;
+  return (int)v;
+}
+
 int pure_ev_to_ae_level(double ev) {
   /* NaN first, and without math.h: isnan() would drag libm into a test binary
    * the Makefile links without -lm, and every comparison below is false for a
