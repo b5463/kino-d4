@@ -1243,9 +1243,29 @@ bool net_link_can_upload(const net_status_t *status) {
   return status != NULL && status->state == NET_IP_READY;
 }
 bool net_link_scan_start(int64_t now_ms) { (void)now_ms; return false; }
+/* What the radio heard, for WI-FI (#312): `g_scan_n` of these, 0 for none.
+ * Two access points share a name, one name is 32 characters, one is saved. */
+static size_t g_scan_n = 0;
+static const net_scan_entry_t FAKE_SCAN[] = {
+    {.ssid = "TP-Link_5F2A", .rssi = -80, .security = NET_SEC_WPA2},
+    {.ssid = "Kitchen 2.4", .rssi = -48, .security = NET_SEC_WPA2},
+    {.ssid = "cafe guest", .rssi = -70, .security = NET_SEC_OPEN},
+    {.ssid = "KINO-BENCH", .rssi = -61, .security = NET_SEC_WPA2},
+    {.ssid = "Kitchen 2.4", .rssi = -66, .security = NET_SEC_WPA2},
+    {.ssid = "The longest network name there is", .rssi = -74, .security = NET_SEC_WPA3},
+    {.ssid = "far away", .rssi = -91, .security = NET_SEC_WPA2},
+    {.ssid = "", .rssi = -50, .security = NET_SEC_WPA2, .hidden = true},
+    /* An open access point under a protected network's name, heard first
+     * of the three in a real scan or last: the row still needs a password. */
+    {.ssid = "TP-Link_5F2A", .rssi = -85, .security = NET_SEC_OPEN},
+};
 size_t net_link_scan_results(net_scan_entry_t *out, size_t cap) {
-  (void)out; (void)cap; return 0;
+  size_t n = g_scan_n < sizeof FAKE_SCAN / sizeof FAKE_SCAN[0] ? g_scan_n : sizeof FAKE_SCAN / sizeof FAKE_SCAN[0];
+  if (n > cap) n = cap;
+  for (size_t i = 0; i < n; i++) out[i] = FAKE_SCAN[i];
+  return n;
 }
+void net_hosted_request_retry(void) {}
 bool net_link_connect(const char *ssid, int64_t now_ms) {
   (void)ssid; (void)now_ms; return false;
 }
@@ -1253,7 +1273,20 @@ bool net_link_disconnect(int64_t now_ms) { (void)now_ms; return false; }
 
 esp_err_t wifi_creds_init(void) { return ESP_OK; }
 size_t wifi_creds_count(void) { return g_saved_networks; }
-size_t wifi_creds_list(wifi_cred_view_t *out, size_t cap) { (void)out; (void)cap; return 0; }
+/* One saved network when any are: the bench's. */
+size_t wifi_creds_list(wifi_cred_view_t *out, size_t cap) {
+  if (g_saved_networks == 0 || cap == 0) return 0;
+  memset(&out[0], 0, sizeof out[0]);
+  snprintf(out[0].ssid, sizeof out[0].ssid, "KINO-BENCH");
+  out[0].has_password = true;
+  out[0].security = NET_SEC_WPA2;
+  out[0].auto_join = true;
+  return 1;
+}
+esp_err_t wifi_creds_set(const char *ssid, const char *passphrase, net_security_t security, bool auto_join) {
+  (void)ssid; (void)passphrase; (void)security; (void)auto_join;
+  return ESP_OK;
+}
 bool wifi_creds_has_password(const char *ssid) { (void)ssid; return false; }
 
 /* The Roll the ROLL screen shows. `g_roll_active` off is the no-roll state. */
@@ -1682,6 +1715,7 @@ static const struct {
     {SCR_SOUND, SN_IT_NEXT, "SOUND next"},
     {SCR_CONNECTION, CN_IT_TZ_MINUS, "TIME ZONE minus"},
     {SCR_CONNECTION, CN_IT_TZ_PLUS, "TIME ZONE plus"},
+    {SCR_WIFI_KEY, KB_IT_JOIN, "PASSWORD join"},
 };
 
 /* Previous/next pairs: PREV's centre left of NEXT's, whichever hand. */
@@ -1723,6 +1757,7 @@ static const char *const AUDIT_SCREEN[SCR_COUNT] = {
     [SCR_SETTINGS] = "SETTINGS", [SCR_DISPLAY] = "DISPLAY", [SCR_SOUND] = "SOUND",
     [SCR_CONNECTION] = "CONNECTION", [SCR_STORAGE] = "STORAGE", [SCR_STATUS] = "STATUS",
     [SCR_ABOUT] = "ABOUT",       [SCR_POWER] = "POWER",
+    [SCR_WIFI] = "WI-FI",       [SCR_WIFI_KEY] = "PASSWORD",
 };
 
 static void sweep_targets(const char *name) {
@@ -1867,7 +1902,7 @@ static int g_ppm_n;
  * reviewer approves, the way the golden hashes are (make check). CI checks
  * the files on disk against `preview --ppms`, which is twice this.
  */
-#define PPMS_PER_HAND 285
+#define PPMS_PER_HAND 296
 /* Set when the capture landing under the review move is not in the shade
  * when it should be (scenes(), capture_review_stash). Fails the run. */
 static bool g_land_failed;
@@ -3923,7 +3958,7 @@ static void check_sleep_safe(void) {
       {SCR_ROLL, SCR_ROLL, -1},       {SCR_LOOK, SCR_MENU, 1},     {SCR_SETTINGS, SCR_MENU, 4},
       {SCR_DISPLAY, SCR_MENU, 4},     {SCR_SOUND, SCR_MENU, 4},    {SCR_CONNECTION, SCR_MENU, 4},
       {SCR_STORAGE, SCR_MENU, 4},     {SCR_ABOUT, SCR_MENU, 4},    {SCR_STATUS, SCR_MENU, 4},
-      {SCR_POWER, SCR_MENU, 5},
+      {SCR_POWER, SCR_MENU, 5},       {SCR_WIFI, SCR_MENU, 4},     {SCR_WIFI_KEY, SCR_MENU, 4},
   };
   for (size_t i = 0; i < sizeof T / sizeof T[0]; i++) {
     char what[96];
@@ -5145,6 +5180,48 @@ static void scenes(void) {
 
   g_net_state = NET_IP_READY;
   SHOT(SCR_CONNECTION, "settings_connection_online");
+
+  /* WI-FI (#312): nothing heard yet and looking, nothing heard, and a room
+   * with seven names in it, five shown: the saved one first, then by signal,
+   * two access points of one name as one row, the hidden one left out. */
+  g_net_state = NET_WIFI_SCANNING;
+  wifi_list_refresh();
+  SHOT(SCR_WIFI, "settings_wifi_looking");
+  g_net_state = NET_WIFI_IDLE;
+  wifi_list_refresh();
+  SHOT(SCR_WIFI, "settings_wifi_none");
+  g_scan_n = 9;
+  wifi_list_refresh();
+  SHOT(SCR_WIFI, "settings_wifi");
+  s_pressed = 1;
+  SHOT(SCR_WIFI, "settings_wifi_pressed");
+  s_pressed = -1;
+  /* The access point refused what was typed for the second row. */
+  snprintf(s_wf_try, sizeof s_wf_try, "%s", s_wf[1].ssid);
+  g_net_reason = NET_REASON_AUTH_FAILED;
+  SHOT(SCR_WIFI, "settings_wifi_wrong_password");
+  SHOT(SCR_CONNECTION, "settings_connection_wrong_password");
+  g_net_reason = NET_REASON_NONE;
+  s_wf_try[0] = '\0';
+
+  /* PASSWORD: empty, typed in each layer, and longer than the field. */
+  kb_open(&s_wf[1]);
+  SHOT(SCR_WIFI_KEY, "settings_wifi_key_empty");
+  for (const char *c = "hunter2!"; *c; c++) { s_kb.text[s_kb.len++] = *c; s_kb.text[s_kb.len] = '\0'; }
+  s_pressed = 13;
+  SHOT(SCR_WIFI_KEY, "settings_wifi_key_typed");
+  s_pressed = -1;
+  s_kb.layer = KB_UPPER;
+  SHOT(SCR_WIFI_KEY, "settings_wifi_key_upper");
+  s_kb.symbols = true;
+  SHOT(SCR_WIFI_KEY, "settings_wifi_key_symbols");
+  s_kb.symbols = false;
+  s_kb.layer = KB_LOWER;
+  while (s_kb.len < PURE_WPA_PASSPHRASE_MAX) { s_kb.text[s_kb.len] = (char)('a' + s_kb.len % 26); s_kb.text[++s_kb.len] = '\0'; }
+  SHOT(SCR_WIFI_KEY, "settings_wifi_key_full");
+  kb_wipe();
+  g_scan_n = 0;
+  wifi_list_refresh();
 
   g_net_state = NET_C6_NOT_ROUTED;
   g_net_routed = false;

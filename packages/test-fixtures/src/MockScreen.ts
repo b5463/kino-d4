@@ -50,6 +50,7 @@ const PARENT: Record<ScreenId, ScreenId> = {
   menu: 'menu', shoot: 'menu', look: 'menu', gallery: 'menu', photo: 'gallery', roll: 'menu',
   settings: 'menu', display: 'settings', sound: 'settings', connection: 'settings',
   storage: 'settings', about: 'settings', status: 'settings', power: 'menu',
+  wifi: 'connection', wifiKey: 'wifi',
 };
 const MENU_ROWS: ScreenId[] = ['look', 'gallery', 'roll', 'settings', 'power'];
 /* STATUS is the sixth row only while the body reports a condition

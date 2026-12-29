@@ -226,6 +226,8 @@ static void draw_screen(void) {
     case SCR_STORAGE: draw_storage(); break;
     case SCR_ABOUT: draw_about(); break;
     case SCR_POWER: draw_power(); break;
+    case SCR_WIFI: draw_wifi(); break;
+    case SCR_WIFI_KEY: draw_wifi_key(); break;
     default: break;
   }
   draw_capture_banner();

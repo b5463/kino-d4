@@ -317,6 +317,15 @@ static void activate(int item) {
       if (item == CN_IT_TZ_MINUS || item == CN_IT_TZ_PLUS) {
         clock_set_offset(clock_offset_min() + (item == CN_IT_TZ_PLUS ? 30 : -30));
       }
+      if (item == CN_IT_WIFI) { go(SCR_WIFI, MOTION_OPEN_MS); return; }
+      break;
+
+    case SCR_WIFI:
+      if (wifi_activate(item)) return;
+      break;
+
+    case SCR_WIFI_KEY:
+      if (wifi_key_activate(item)) return;
       break;
 
     case SCR_STATUS:

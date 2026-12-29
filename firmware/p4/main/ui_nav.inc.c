@@ -383,6 +383,15 @@ static void move_takes_scrim(int k, int32_t ms) {
 static void go(screen_t s, int ms) {
   if (s == SCR_GALLERY) gallery_refresh();
   if (s == SCR_CONNECTION) wifi_saved_refresh(); /* before the move draws it */
+  /* WI-FI opened from CONNECTION looks; back from the keyboard it shows the
+   * list the person chose from. Both read it before the move draws it. */
+  if (s == SCR_WIFI) {
+    if (s_screen == SCR_CONNECTION) wifi_scan_begin();
+    wifi_list_refresh();
+  }
+  /* Every way off the keyboard takes the passphrase with it, before the
+   * leaving screen is drawn for the slide. */
+  if (s_screen == SCR_WIFI_KEY && s != SCR_WIFI_KEY) kb_wipe();
   /* The panes' settling clock: see SH_SETTLE_US. */
   if (s == SCR_SHOOT && s_screen != SCR_SHOOT) s_shoot_since_us = esp_timer_get_time();
   if (s_screen == SCR_PHOTO && s != SCR_PHOTO) photo_release();
@@ -498,6 +507,8 @@ static int item_count(screen_t s) {
     case SCR_SOUND: return SN_IT_COUNT;
     case SCR_STORAGE: return ST_IT_COUNT;
     case SCR_POWER: return PW_IT_COUNT;
+    case SCR_WIFI: return WF_IT_COUNT;
+    case SCR_WIFI_KEY: return KB_IT_COUNT;
     case SCR_STATUS: {
       int count = 0;
       for (int k = 0; k < sts_action_count(); k++)

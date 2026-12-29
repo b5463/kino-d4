@@ -28,6 +28,8 @@ export const SCREEN_IDS = [
   'about',
   'status',
   'power',
+  'wifi',
+  'wifiKey',
 ] as const;
 export type ScreenId = (typeof SCREEN_IDS)[number];
 
