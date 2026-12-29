@@ -27,6 +27,7 @@
   --k-ink-quiet: #cdd0ff; /* K_INK_QUIET */
   --k-fault: #ffa893; /* K_FAULT */
   --k-fault-ink: #ffc0b0; /* K_FAULT_INK */
+  --k-hot: #ff0000; /* K_HOT */
 
   /* roles */
   --k-face: #1a22e0; /* K_FACE */

@@ -31,6 +31,8 @@
   --k-ink-quiet: #cdd0ff;
   --k-fault: #ffa893;
   --k-fault-ink: #ffc0b0;
+  /* The camera's cool-down ground (#323). The web draws nothing in it. */
+  --k-hot: #ff0000;
 
   /* The launch shade, row 0 of each K_LAUNCH table. */
   --k-launch: #d4ff00;
