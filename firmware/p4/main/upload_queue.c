@@ -662,7 +662,14 @@ static bool run_one_step(void) {
         now_ms() + uq_retry_delay_ms(disp, job->attempts, CARD_WAIT_MS, esp_random());
   }
   if (disp == RQ_DISP_HALT) s_halted = true;
-  if (res.detail[0] != '\0') rq_redact(s_last_error, sizeof s_last_error, res.detail);
+  if (res.detail[0] != '\0') {
+    rq_redact(s_last_error, sizeof s_last_error, res.detail);
+  } else if (disp == RQ_DISP_OK) {
+    /* A step that landed: whatever failed before it is no longer the state
+     * of the queue. Left in place it read as a present fault on a queue that
+     * had drained. A halt is never RQ_DISP_OK, so its reason stays. */
+    s_last_error[0] = '\0';
+  }
   snapshot = *job;
   s_active = -1;
   unlock();
