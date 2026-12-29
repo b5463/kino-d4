@@ -600,7 +600,15 @@ static bool run_one_step(void) {
 
   roll_step_result_t res = {0};
   s_http(&snapshot, step, &res);
-  rq_disposition_t disp = rq_classify_step(res.status, res.code, res.card_yielded);
+  /* Against the roll the camera is on now: a 403 for a roll it has left
+   * parks that one job and the queue goes on (#326). */
+  roll_state_t on_roll;
+  const bool on = roll_state_get(&on_roll);
+  rq_disposition_t disp = rq_classify_job_step(res.status, res.code, res.card_yielded,
+                                               snapshot.roll_id, on ? on_roll.roll_id : NULL);
+  if (res.status == 403 && disp == RQ_DISP_PARK && on && strcmp(snapshot.roll_id, on_roll.roll_id) != 0) {
+    klog("P4", "upload: a capture from a roll this camera left was refused; parked, queue goes on");
+  }
 
   lock();
   note_server_locked(&res);
