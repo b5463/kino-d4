@@ -574,6 +574,10 @@ void camlink_bank_off(void) {
      * channel listens there when the driver returns, and the sweep lifts
      * the node to the wanted rate once it answers (camlink_recover_ch). */
     ch->baud = NL_DEFAULT_BAUD;
+    /* A lens with no power has no temperature. The last reading stayed in
+     * the struct across the off time, and the cool-down (#323) would have
+     * read the heat from before the rest as the heat after it. */
+    ch->info.temp_c = CAMLINK_TEMP_UNKNOWN;
     xSemaphoreGive(ch->lock);
   }
 }

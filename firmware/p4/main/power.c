@@ -145,6 +145,15 @@ void power_get(power_state_t *out) {
  * off this one line or each gets its own is still an M2 question. */
 static bool s_cam_pwr_ready;
 
+/* Set and cleared by the ui task, read by this one and by kdp. */
+static volatile bool s_heat_rest;
+void power_heat_rest(bool on) {
+  if (s_heat_rest == on) return;
+  s_heat_rest = on;
+  klog("P4", "heat rest %s", on ? "on: the cam bank goes off to cool" : "off");
+}
+bool power_heat_resting(void) { return s_heat_rest; }
+
 static void cam_bank(bool on) {
   if (s_cam_bank == on) return;
   s_cam_bank = on;
@@ -319,7 +328,7 @@ static void power_task(void *arg) {
      * instead of timing out; camlink_bank_on() waits the rail's settle and
      * puts them back, and the sweep's ladder finds the nodes at 921600.
      */
-    const bool want_bank = cam_s <= 0 || idle < (uint32_t)cam_s;
+    const bool want_bank = !s_heat_rest && (cam_s <= 0 || idle < (uint32_t)cam_s);
     /* The rail stays up under a capture, an update and maintenance: the cut
      * would take the nodes out from under a frame or an image in flight. Asked
      * only on the pass that would cut, and again 500 ms later. capture_busy()
@@ -331,8 +340,10 @@ static void power_task(void *arg) {
         cam_bank(true);
         camlink_bank_on();
       } else {
-        klog("P4", "cam bank off after %lus idle (body.camIdleTimeoutS %d)", (unsigned long)idle,
-             cam_s);
+        if (s_heat_rest) klog("P4", "cam bank off to cool");
+        else
+          klog("P4", "cam bank off after %lus idle (body.camIdleTimeoutS %d)", (unsigned long)idle,
+               cam_s);
         camlink_bank_off();
         cam_bank(false);
       }

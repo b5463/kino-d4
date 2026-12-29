@@ -50,10 +50,18 @@
 #define K_FAULT RGB(0xff, 0xa8, 0x93) /* 0xFD52 */
 /* The fault colour as type on the ground and on a row. */
 #define K_FAULT_INK RGB(0xff, 0xc0, 0xb0) /* 0xFE16 */
+/* Red, and one use: the whole panel while the lenses cool (#323). The camera
+ * has stopped, and a screen that is still blue does not say so from across a
+ * room. The panel's full red: a darker one (0xD000) read as brown on the
+ * glass. K_INK on it is 3.4:1, enough for the two title lines and nothing
+ * smaller, so every other word sits on a K_GROUND block, the page's own
+ * blue, which is the strongest thing that can be put on red.
+ */
+#define K_HOT RGB(0xff, 0x00, 0x00) /* 0xF800 */
 
 /* Every colour above, for host_tests/test_theme.c. */
 #define K_COLOURS(X) X(K_GROUND) X(K_SCRIM) X(K_SURFACE) X(K_ROW) X(K_RULE) \
-  X(K_OFF) X(K_EDGE) X(K_INK) X(K_INK_QUIET) X(K_FAULT) X(K_FAULT_INK)
+  X(K_OFF) X(K_EDGE) X(K_INK) X(K_INK_QUIET) X(K_FAULT) X(K_FAULT_INK) X(K_HOT)
 
 /* Roles: what a colour is used for. Each is one of the colours above. */
 /* The face of the menu and every detail screen: the ground. */

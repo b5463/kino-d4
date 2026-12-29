@@ -785,6 +785,13 @@ bool kdp_p4_temp_c(float *out) {
   *out = (float)v->num;
   return true;
 }
+/* #323: the hot-lens line. A state file may carry `body.lensHotC`. */
+bool config_num(const char *path, double *out) {
+  const st_val_t *v = st_on ? st_cfg(path) : NULL;
+  if (v == NULL || v->type != 'n') return false;
+  *out = v->num;
+  return true;
+}
 bool safe_mode_active(void) { return st_on && st_b(st_find("ui.safeMode"), false); }
 int safe_mode_crashes(void) { return st_on ? (int)st_d(st_find("ui.safeModeCrashes"), 0) : 0; }
 #include "storage_watch.h"
@@ -1005,6 +1012,9 @@ void power_sleep_shown(void) {}
 /* Counted, so the harness can check a restart that must not cycle. */
 static int g_bank_cycles;
 void power_cam_bank_cycle(void) { g_bank_cycles++; }
+static bool g_heat_rest;
+void power_heat_rest(bool on) { g_heat_rest = on; }
+bool power_heat_resting(void) { return g_heat_rest; }
 bool power_wake_gesture(void) { return false; }
 void power_end_wake_gesture(void) {}
 /* KDP traffic in the last 5 s, which power.c reports as usb_attached. Off by
