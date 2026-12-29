@@ -1102,6 +1102,9 @@ bank is off `cameraBankPowered` is false and each entry of `tempC.cams` is
 157 ms at 2048x1536. The body sends it to each node as `shutterMaxMs` on
 `NL_CMD_SENSOR`; an OV5640 node lowers the exposure loop's ceiling and band
 count for photo frames and trades the exposure in use against gain at once.
+The loop works in whole flicker bands of 295 lines, about 26 ms, so between
+presses the exposure in use is the multiple of that at or under the limit,
+and with the gain at its ceiling the picture is darker, not noisier.
 A finder frame is not limited. An OV3660 node ignores it. The key is not in
 the portable settings schema and the value is not written to `META.JSON`;
 Studio passes the key through untouched.
