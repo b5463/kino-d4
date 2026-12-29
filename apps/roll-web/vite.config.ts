@@ -42,9 +42,20 @@ export default defineConfig({
         theme_color: '#1a22e0',
         background_color: '#1a22e0',
         display: 'standalone',
-        // The landing page: an installed app opens on "enter a roll code",
-        // not on whatever route it happened to be installed from.
-        start_url: '/',
+        // A browser with no standalone mode still drops the address bar.
+        display_override: ['standalone', 'minimal-ui'],
+        // One identity whatever start_url becomes: without `id` the browser
+        // derives it from start_url, and changing that orphans every install.
+        id: '/',
+        scope: '/',
+        // One URL for every install, as a manifest must have. `source=pwa`
+        // marks a launch, and main.tsx sends a launch to the roll last opened
+        // (`launchPath`); with none remembered it is the landing page. Until
+        // 0.9 a launch was always "enter a roll code", which made a guest
+        // retype the code of the roll they had installed the app from (#322).
+        start_url: '/?source=pwa',
+        orientation: 'any',
+        categories: ['photo', 'social'],
         // The D4 badge from the KINO wordmark, white on the header blue. The
         // "kino" word was the other candidate and lost on measurement: at
         // 5.8:1 it is an unreadable smear in a 48px launcher tile, while the
@@ -52,8 +63,28 @@ export default defineConfig({
         // 78%, so the same file serves `maskable` launchers that cut the tile
         // to a circle or squircle.
         icons: [
-          { src: '/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any maskable' },
-          { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
+          // One entry a purpose: Chrome warns on a combined "any maskable".
+          { src: '/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+          { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+          { src: '/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'maskable' },
+          { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+        ],
+        // Chrome's richer install dialog wants one of each form factor.
+        screenshots: [
+          {
+            src: '/screenshots/roll-narrow.png',
+            sizes: '780x1688',
+            type: 'image/png',
+            form_factor: 'narrow',
+            label: 'A roll on a phone',
+          },
+          {
+            src: '/screenshots/roll-wide.png',
+            sizes: '1920x1080',
+            type: 'image/png',
+            form_factor: 'wide',
+            label: 'A roll on a monitor',
+          },
         ],
       },
       workbox: {
@@ -82,6 +113,7 @@ export default defineConfig({
          */
         globIgnores: [
           '**/icon-512.png',
+          '**/screenshots/**',
           '**/icon-apple-touch.png',
           '**/assets/kino-roll-light-*.png',
         ],

@@ -1,8 +1,10 @@
 import type { RollView } from '../api/client';
+import { InstallApp, useInstallOffered } from './InstallApp';
 import { shortDate } from './SiteHeader';
 
 /** The Info tab: what this roll is, in a table. */
 export function RollInfo({ roll, slug, photoCount }: { roll: RollView; slug: string; photoCount: number }) {
+  const installOffered = useInstallOffered();
   return (
     <div className="k-info">
       <dl>
@@ -33,6 +35,16 @@ export function RollInfo({ roll, slug, photoCount }: { roll: RollView; slug: str
             Open this roll on a screen
           </a>
         </dd>
+        {/* Only where it can be installed: a row that offers nothing is a
+            row a guest presses and learns to ignore. */}
+        {installOffered ? (
+          <>
+            <dt>App</dt>
+            <dd>
+              <InstallApp />
+            </dd>
+          </>
+        ) : null}
       </dl>
     </div>
   );
