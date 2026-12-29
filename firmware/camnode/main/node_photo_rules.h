@@ -87,6 +87,12 @@ static inline bool nph_exposure_fit(bool photo, uint32_t cap_lines, uint32_t *ex
   uint32_t e = *exposure16, g = *gain;
   if (cap_lines == 0 || e == 0) return false;
   if (photo) {
+    /* A ceiling lowered under the exposure in use (nph_shutter_lines): the
+     * same trade the other way, so the next frame already obeys it. */
+    while (e > cap_lines * 16 && g * 2 <= NPH_GAIN_MAX) {
+      e /= 2;
+      g *= 2;
+    }
     while (e * 2 <= cap_lines * 16 && g >= 2 * NPH_GAIN_UNIT) {
       e *= 2;
       g /= 2;
@@ -101,6 +107,33 @@ static inline bool nph_exposure_fit(bool photo, uint32_t cap_lines, uint32_t *ex
   *exposure16 = e;
   *gain = g;
   return moved;
+}
+
+/*
+ * The longest exposure a photograph may use, as a line count (#332).
+ *
+ * A whole photo frame is 1770 lines of exposure, about 157 ms: the least
+ * noise the sensor gives, and anything that moves is smeared. `max_ms` is
+ * the owner's limit, 20..200, 0 for none. The answer is never more than
+ * `frame_lines` and never less than two mains half-periods, which the
+ * flicker filter needs to have a step to work in.
+ *
+ * A photo frame's line is 88.9 us: HTS 2844 at a 32 MHz pixel clock,
+ * checked against the 1968-line frame's measured rate (#319).
+ */
+#define NPH_SHUTTER_MS_MIN 20
+#define NPH_SHUTTER_MS_MAX 200
+#define NPH_PHOTO_LINE_NS 88900u
+static inline int nph_shutter_ms(int max_ms) {
+  if (max_ms <= 0) return 0;
+  if (max_ms < NPH_SHUTTER_MS_MIN) return NPH_SHUTTER_MS_MIN;
+  return max_ms > NPH_SHUTTER_MS_MAX ? NPH_SHUTTER_MS_MAX : max_ms;
+}
+static inline uint32_t nph_shutter_lines(int max_ms, uint32_t frame_lines) {
+  const int ms = nph_shutter_ms(max_ms);
+  if (ms == 0) return frame_lines;
+  const uint32_t lines = (uint32_t)ms * 1000000u / NPH_PHOTO_LINE_NS;
+  return lines < frame_lines ? lines : frame_lines;
 }
 
 /*

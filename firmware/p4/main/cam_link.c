@@ -1078,6 +1078,8 @@ esp_err_t camlink_set_sensor_ch(int cam, const camlink_sensor_t *want,
     built = append_field(req_json, sizeof req_json, &n, &sep, "sharpness", want->sharpness);
   if (built && want->has_quality)
     built = append_field(req_json, sizeof req_json, &n, &sep, "quality", want->quality);
+  if (built && want->has_shutter_max)
+    built = append_field(req_json, sizeof req_json, &n, &sep, "shutterMaxMs", want->shutter_max_ms);
   if (built && want->has_loop) {
     const int w = want->loop_lock
         ? snprintf(req_json + n, sizeof req_json - (size_t)n,
@@ -1121,6 +1123,7 @@ esp_err_t camlink_set_sensor_ch(int cam, const camlink_sensor_t *want,
       copy_applied(a, "denoise", &applied->has_denoise, &applied->denoise);
       copy_applied(a, "sharpness", &applied->has_sharpness, &applied->sharpness);
       copy_applied(a, "quality", &applied->has_quality, &applied->quality);
+      copy_applied(a, "shutterMaxMs", &applied->has_shutter_max, &applied->shutter_max_ms);
     }
   }
   cJSON_Delete(json);

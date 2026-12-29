@@ -191,6 +191,10 @@ static cJSON *default_config(void) {
   /* The lens temperature that raises "A lens is hot" (conditions.h, #323):
    * 30..80 C, 0 for no warning. Firmware-only, firmware-contract D30. */
   cJSON_AddNumberToObject(b, "lensHotC", 65);
+  /* The longest exposure a photograph may use, ms (#332): 20..200, 0 for
+   * the frame's own limit, about 157 ms. Firmware-only, firmware-contract
+   * D31. OV5640 lenses only. */
+  cJSON_AddNumberToObject(b, "shutterMaxMs", 0);
   /* Which hand holds the body: "right" or "left". The on-device UI puts its
    * chrome on that side (ui.c, from_hand). The shutter is on the +X wall, so
    * right is the body's own answer; left is for a shooter who holds it the
