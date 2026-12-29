@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import kinoRoll from '../assets/kino-roll-light.png';
+import { InstallApp } from '../components/InstallApp';
 import { readLastRoll, type LastRoll } from '../state/lastRoll';
 
 /** A roll code is six characters; the slug alphabet has no 0, O, 1, I or L. */
@@ -71,6 +72,9 @@ export function LandingPage({ onOpen, lastRoll = readLastRoll() }: LandingPagePr
       <p className="k-gate-foot">
         Hosting? <a className="k-landing-host" href="/host/new">Start a roll</a> ·{' '}
         <a className="k-landing-host" href="/host">Host sign-in</a>
+      </p>
+      <p className="k-landing-install">
+        <InstallApp />
       </p>
       {lastRoll === null ? null : (
         <p className="k-gate-foot">

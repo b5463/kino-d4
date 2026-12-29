@@ -2,6 +2,8 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { registerSW } from 'virtual:pwa-register';
 import { App } from './App';
+import { watchInstall } from './state/install';
+import { launchPath, readLastRoll } from './state/lastRoll';
 // The camera's two faces (firmware/UI_DIRECTION.md, Type): Oxanium for caps,
 // Inter for sentences. Latin subsets and two weights each, ~66 kB in four
 // files: a guest opens this on a phone at a party. The design-system sheets
@@ -14,6 +16,12 @@ import '@fontsource/inter/latin-400.css';
 import '@fontsource/inter/latin-600.css';
 import './theme.css';
 import './roll.css';
+
+// Before the first render: the install event can fire as soon as the page
+// qualifies, and an installed app's launch is redirected before a route is read.
+watchInstall();
+const launch = launchPath(window.location.pathname, window.location.search, readLastRoll());
+if (launch !== null) window.history.replaceState(null, '', launch);
 
 const rootElement = document.getElementById('root');
 if (rootElement === null) throw new Error('#root element is missing from index.html');

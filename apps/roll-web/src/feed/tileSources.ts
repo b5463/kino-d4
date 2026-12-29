@@ -3,7 +3,9 @@ import { assetOf } from '../captures';
 
 /**
  * How wide a tile is, as the browser needs it for `sizes`: the column count
- * `useColumnCount` derives from the same three breakpoints, with a ceiling.
+ * `useColumnCount` derives from the same breakpoints, with a ceiling. From
+ * 2000 px up the columns multiply (5, 6, 8) so a tile stays near 400 to 500 px
+ * on a 2560 or 3840 px monitor.
  *
  * The ceiling is the correction. This was pure `vw` with no cap, and the
  * comment above it claimed the stream was capped at 900 px from 720 px up —
@@ -16,7 +18,7 @@ import { assetOf } from '../captures';
  * the browser fetch the largest candidate it can find on every screen.
  */
 export const TILE_SIZES =
-  '(min-width: 1600px) min(25vw, 640px), (min-width: 1100px) min(33vw, 640px), (min-width: 720px) 50vw, 100vw';
+  '(min-width: 3200px) 13vw, (min-width: 2400px) 17vw, (min-width: 2000px) 20vw, (min-width: 1600px) min(25vw, 640px), (min-width: 1100px) min(33vw, 640px), (min-width: 720px) 50vw, 100vw';
 
 /**
  * Below this device pixel ratio a `thumb` is enough for a tile; at or above

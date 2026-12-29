@@ -198,6 +198,10 @@ body[data-surface='host'] .host-check label {
 
 .roll-shell { width: min(100%, 1240px); margin: 0 auto; padding: env(safe-area-inset-top) var(--k-page-m) 48px; }
 .roll-shell--narrow { width: min(100%, 560px); padding-top: calc(40px + env(safe-area-inset-top)); }
+/* A desk monitor: the one-panel pages come down from the top edge. */
+@media (min-width: 1000px) and (min-height: 900px) {
+  .roll-shell--narrow { padding-top: 14vh; }
+}
 .roll-brand {
   display: flex;
   align-items: center;

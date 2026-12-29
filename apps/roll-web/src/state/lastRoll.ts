@@ -18,6 +18,21 @@ export function rememberRoll(slug: string, title: string): void {
   }
 }
 
+/**
+ * Where an installed app should open, or null to stay put.
+ *
+ * The manifest's `start_url` is `/?source=pwa`: one URL for every install, as
+ * a manifest has to have. An installed app that opened on "Open a roll" every
+ * time made the guest type the code of the roll they installed it from, so a
+ * launch goes to the roll last opened. Only a launch: `/` typed or linked to
+ * is still the landing page, which is how a guest changes rolls.
+ */
+export function launchPath(pathname: string, search: string, last: LastRoll | null): string | null {
+  if (pathname !== '/' || last === null) return null;
+  if (new URLSearchParams(search).get('source') !== 'pwa') return null;
+  return `/r/${encodeURIComponent(last.slug)}`;
+}
+
 export function readLastRoll(): LastRoll | null {
   try {
     const raw = window.localStorage.getItem(KEY);

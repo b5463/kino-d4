@@ -77,6 +77,8 @@ path = [
   "apps/studio/public/icon-*.png",
   "apps/studio-desktop/assets/icon-*.png",
   "apps/roll-web/public/icon-*.png",
+  # The install dialog's screenshots show the wordmark and the page design.
+  "apps/roll-web/public/screenshots/*.png",
 ]
 precedence = "override"
 SPDX-FileCopyrightText = "2026 KINO contributors <https://github.com/b5463/kino-d4/graphs/contributors>"

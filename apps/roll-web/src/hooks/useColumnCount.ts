@@ -13,6 +13,9 @@ import { useEffect, useState } from 'react';
  * pixel ceiling rather than bare `vw`.
  */
 export const COLUMN_BREAKPOINTS: readonly [query: string, columns: number][] = [
+  ['(min-width: 3200px)', 8],
+  ['(min-width: 2400px)', 6],
+  ['(min-width: 2000px)', 5],
   ['(min-width: 1600px)', 4],
   ['(min-width: 1100px)', 3],
   ['(min-width: 720px)', 2],

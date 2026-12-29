@@ -519,6 +519,24 @@ h1, h2, p, dl { margin-top: 0; }
 /* The roll code: read out loud and typed by hand, so it is big and spaced. */
 .k-code { font-family: var(--k-caps); letter-spacing: 0.14em; font-variant-numeric: tabular-nums; }
 .k-info dd b.k-code { font-size: 1.75rem; }
+/* Install: a framed key in the INFO list and on the landing page; on iOS,
+   where a page cannot install itself, one line of how. */
+.k-install {
+  min-height: 44px;
+  padding: 0 16px;
+  border: var(--k-frame) solid var(--k-ink);
+  background: transparent;
+  color: var(--k-ink);
+  font: 700 0.875rem/1 var(--k-caps);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.k-install:hover,
+.k-install:focus-visible { background: var(--k-ink); color: var(--k-ground); }
+.k-install-how { color: var(--k-ink); }
+.k-landing-install { margin: 16px 0 0; }
+.k-landing-install:empty { display: none; }
 .k-link { color: var(--k-ink); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
 
 /* ---- photo page ----
@@ -863,6 +881,32 @@ body .k-app:has(.photo-page) { display: flex; flex-direction: column; min-height
   .k-exif, .k-acts, .k-info, .k-note, .frame-strip { width: 100%; max-width: 900px; margin-inline: auto; }
   .k-info { padding-inline: 0; }
   .k-index-body { inset: 0 0 0 auto; max-height: none; width: min(420px, 100%); border-top: 0; border-left: var(--k-frame) solid var(--k-ink); }
+}
+
+/* A desk monitor. The gate pages were a phone column pinned to the top-left
+   third of a 2560 px screen: they sit in the middle of it now, a size up. */
+@media (min-width: 1000px) and (min-height: 640px) {
+  .k-gate {
+    width: min(100%, 520px);
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding-top: 32px;
+  }
+  .k-gate .k-mark { height: 22px; align-self: flex-start; }
+  .k-landing h1 { font-size: 4rem; }
+}
+
+/* From 1600 px the stream is four columns or more and read from further
+   back: the header and the tabs grow with it, and the page margin opens. */
+@media (min-width: 1600px) {
+  .k-mark { height: 16px; }
+  .k-top-row { padding: 20px 32px; }
+  .k-roll-name { font-size: 3.25rem; }
+  .k-count { font-size: 4.5rem; }
+  .k-count em { font-size: 0.875rem; }
+  .k-nav button { flex-basis: 280px; }
 }
 
 /* A wide screen: PHOTO's own layout. The photograph in its well, and a
