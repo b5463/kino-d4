@@ -121,6 +121,9 @@ jobs:
       - run: make -C firmware/p4/host_tests test-capture
       - run: make -C firmware/p4/host_tests test-link
       - run: make -C firmware/p4/host_tests test-upload
+      # The lens focus rules (lens_focus_rules.h, #319): the mode names, the
+      # median, and which lenses agree on one subject.
+      - run: make -C firmware/p4/host_tests test-focus
       # The camera node's update rules (firmware/camnode/main/node_fw_rules.c).
       - run: make -C firmware/camnode/host_tests test
       # Every host_tests Makefile in the tree (p4, camnode, components/*), and
