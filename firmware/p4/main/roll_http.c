@@ -24,6 +24,7 @@
 #include "esp_http_client.h"
 #include "esp_log.h"
 #include "esp_timer.h"
+#include "freertos/FreeRTOS.h"
 #include "hardware_validation.h"
 #include "hwv_rules.h"
 #include "klog.h"
@@ -400,6 +401,147 @@ static esp_http_client_handle_t open_client(const char *method, const char *path
   return client;
 }
 
+/*
+ * One connection, kept between requests.
+ *
+ * Every request used to build a client, connect, shake hands and tear it all
+ * down. Measured on KD4-D121BC through a tunnel (2026-12-29, the proxy's own
+ * log): 1.7 to 2.3 s from one request's answer to the next one's arrival
+ * that the server did not spend, fourteen times a capture, so about 26 s of
+ * a 45 s upload was handshakes.
+ *
+ * The client is kept and its connection left open when the reply was read to
+ * its end. The next request to the same base goes down the same connection.
+ * Three rules keep this from costing anything it did not cost before:
+ *
+ *  - a connection idle past KEEP_IDLE_US is closed first, not tried: a proxy
+ *    drops an idle connection without saying so, and the price of finding
+ *    out is HTTP_TIMEOUT_MS;
+ *  - a request that fails on a reused connection before any reply arrived is
+ *    sent once more on a fresh one, and only that second failure is reported
+ *    (keep_retry()), so a connection the far end closed is never a failed
+ *    attempt for the queue;
+ *  - one task at a time. A second task finding it taken (the heartbeat under
+ *    an upload) gets a client of its own, as before.
+ */
+#define KEEP_IDLE_US (8 * 1000000LL)
+static esp_http_client_handle_t s_keep;
+static char s_keep_base[PURE_API_BASE_MAX + 1];
+static bool s_keep_warm;       /* connected, and the last reply read to its end */
+static int64_t s_keep_used_us; /* when that reply ended */
+static bool s_keep_busy;
+static portMUX_TYPE s_keep_mux = portMUX_INITIALIZER_UNLOCKED;
+
+static bool keep_claim(void) {
+  bool got = false;
+  portENTER_CRITICAL(&s_keep_mux);
+  if (!s_keep_busy) {
+    s_keep_busy = true;
+    got = true;
+  }
+  portEXIT_CRITICAL(&s_keep_mux);
+  return got;
+}
+
+static void keep_release(void) {
+  portENTER_CRITICAL(&s_keep_mux);
+  s_keep_busy = false;
+  portEXIT_CRITICAL(&s_keep_mux);
+}
+
+/**
+ * The client for this request: the kept one when it is free, a new one
+ * otherwise. `*reused` is true when the request will go down a connection
+ * that is already open. NULL on any failure, with `out` filled.
+ */
+static esp_http_client_handle_t take_client(const char *method, const char *path, bool authenticate,
+                                           roll_http_out_t *out, bool *reused) {
+  *reused = false;
+  if (!keep_claim()) return open_client(method, path, authenticate, out);
+
+  char base[PURE_API_BASE_MAX + 1];
+  if (s_keep != NULL && (!roll_http_api_base(base, sizeof base) || strcmp(base, s_keep_base) != 0)) {
+    esp_http_client_cleanup(s_keep);
+    s_keep = NULL;
+    s_keep_warm = false;
+  }
+  if (s_keep == NULL) {
+    s_keep = open_client(method, path, authenticate, out);
+    if (s_keep == NULL) {
+      keep_release();
+      return NULL;
+    }
+    if (!roll_http_api_base(s_keep_base, sizeof s_keep_base)) s_keep_base[0] = '\0';
+    s_keep_warm = false;
+    return s_keep;
+  }
+
+  if (s_keep_warm && esp_timer_get_time() - s_keep_used_us > KEEP_IDLE_US) {
+    esp_http_client_close(s_keep);
+    s_keep_warm = false;
+  }
+  char url[256];
+  const int n = snprintf(url, sizeof url, "%s%s", s_keep_base, path);
+  esp_http_client_method_t m = HTTP_METHOD_GET;
+  if (strcmp(method, "POST") == 0) m = HTTP_METHOD_POST;
+  if (strcmp(method, "PUT") == 0) m = HTTP_METHOD_PUT;
+  esp_err_t err = (n < 0 || (size_t)n >= sizeof url) ? ESP_ERR_INVALID_SIZE : esp_http_client_set_url(s_keep, url);
+  if (err == ESP_OK) err = esp_http_client_set_method(s_keep, m);
+  /* Nothing of the last request travels with this one. */
+  (void)esp_http_client_delete_header(s_keep, "Content-Type");
+  (void)esp_http_client_delete_header(s_keep, "Authorization");
+  bool no_credential = false;
+  if (err == ESP_OK && authenticate) {
+    err = roll_http_credential_allowed(s_keep_base)
+              ? roll_state_apply_credential_to(attach_bearer, s_keep)
+              : ESP_ERR_NOT_FOUND;
+    no_credential = err != ESP_OK;
+  }
+  if (err != ESP_OK) {
+    /* The kept client is not trusted after a failed set-up: drop it. */
+    esp_http_client_cleanup(s_keep);
+    s_keep = NULL;
+    s_keep_warm = false;
+    keep_release();
+    if (no_credential) {
+      out->status = 401;
+      out->body_len = 0;
+      rq_redact(out->detail, sizeof out->detail, "no device credential stored");
+    } else {
+      fail_out(out, "could not set up the request");
+    }
+    return NULL;
+  }
+  if (!pure_api_origin(s_keep_base, out->origin, sizeof out->origin)) out->origin[0] = '\0';
+  *reused = s_keep_warm;
+  return s_keep;
+}
+
+/**
+ * Hand the client back. `answered` is true when a whole reply arrived on it.
+ * The connection stays open only then, and only when the reply was read to
+ * its end: anything left unread would be taken for the start of the next
+ * reply. A 204 has no body by definition; the client's own test calls it
+ * unfinished because it carries no length.
+ */
+static void give_client(esp_http_client_handle_t client, bool answered) {
+  if (client != s_keep) {
+    esp_http_client_close(client);
+    esp_http_client_cleanup(client);
+    return;
+  }
+  const bool whole = answered && (esp_http_client_get_status_code(client) == 204 ||
+                                  esp_http_client_is_complete_data_received(client));
+  if (whole) {
+    s_keep_warm = true;
+    s_keep_used_us = esp_timer_get_time();
+  } else {
+    esp_http_client_close(client);
+    s_keep_warm = false;
+  }
+  keep_release();
+}
+
 /**
  * True when `host` (with an optional `:port`) is four dotted decimal numbers
  * rather than a name. Used to keep a bare-IP bench base from claiming the
@@ -496,6 +638,8 @@ static void finish(esp_http_client_handle_t client, const roll_http_req_t *req,
   }
 }
 
+static bool perform_once(const roll_http_req_t *req, roll_http_out_t *out);
+
 void roll_http_perform(const roll_http_req_t *req, roll_http_out_t *out) {
   memset(out, 0, sizeof *out);
 
@@ -505,9 +649,20 @@ void roll_http_perform(const roll_http_req_t *req, roll_http_out_t *out) {
     return;
   }
 
+  /* Twice at most: the second pass is the fresh connection a request gets
+   * when the kept one turned out to be closed (see take_client()). */
+  for (int pass = 0; pass < 2; pass++) {
+    if (pass > 0) memset(out, 0, sizeof *out);
+    if (!perform_once(req, out)) break;
+  }
+}
+
+/** One pass. True when it failed on a reused connection and wants another. */
+static bool perform_once(const roll_http_req_t *req, roll_http_out_t *out) {
+  bool reused = false;
   esp_http_client_handle_t client =
-      open_client(req->method, req->path, req->authenticate, out);
-  if (client == NULL) return;
+      take_client(req->method, req->path, req->authenticate, out, &reused);
+  if (client == NULL) return false;
 
   const size_t body_len = req->json_body != NULL ? strlen(req->json_body) : 0;
   if (body_len > 0) esp_http_client_set_header(client, "Content-Type", "application/json");
@@ -535,8 +690,8 @@ void roll_http_perform(const roll_http_req_t *req, roll_http_out_t *out) {
              esp_err_to_name(err), (unsigned)(tls_code < 0 ? -tls_code : tls_code), (unsigned)tls_flags,
              esp_http_client_get_errno(client));
     fail_out(out, text);
-    esp_http_client_cleanup(client);
-    return;
+    give_client(client, false);
+    return reused;
   }
   if (body_len > 0) {
     const int wrote = esp_http_client_write(client, req->json_body, (int)body_len);
@@ -544,22 +699,20 @@ void roll_http_perform(const roll_http_req_t *req, roll_http_out_t *out) {
       snprintf(text, sizeof text, "%s %s: short write %d/%u", req->method, req->path, wrote,
                (unsigned)body_len);
       fail_out(out, text);
-      esp_http_client_close(client);
-      esp_http_client_cleanup(client);
-      return;
+      give_client(client, false);
+      return reused;
     }
   }
   if (esp_http_client_fetch_headers(client) < 0) {
     snprintf(text, sizeof text, "%s %s: no response headers", req->method, req->path);
     fail_out(out, text);
-    esp_http_client_close(client);
-    esp_http_client_cleanup(client);
-    return;
+    give_client(client, false);
+    return reused;
   }
   net_hosted_count_bytes(0, (uint64_t)body_len);
   finish(client, req, out);
-  esp_http_client_close(client);
-  esp_http_client_cleanup(client);
+  give_client(client, true);
+  return false;
 }
 
 /* ------------------------------------------------------------------ */
@@ -645,6 +798,9 @@ bool roll_http_sha256_file_ex(const char *file_path, size_t offset, size_t len, 
   return ok;
 }
 
+static bool put_file_once(const char *path, const char *file_path, size_t offset, size_t len,
+                          roll_http_out_t *out);
+
 void roll_http_put_file(const char *path, const char *file_path, size_t offset, size_t len,
                         roll_http_out_t *out) {
   memset(out, 0, sizeof *out);
@@ -654,11 +810,21 @@ void roll_http_put_file(const char *path, const char *file_path, size_t offset, 
     fail_out(out, why);
     return;
   }
+  /* Twice at most, as roll_http_perform(): a part that died on a reused
+   * connection is read from the card again and sent on a fresh one. */
+  for (int pass = 0; pass < 2; pass++) {
+    if (pass > 0) memset(out, 0, sizeof *out);
+    if (!put_file_once(path, file_path, offset, len, out)) break;
+  }
+}
 
+/** One pass. True when it failed on a reused connection and wants another. */
+static bool put_file_once(const char *path, const char *file_path, size_t offset, size_t len,
+                          roll_http_out_t *out) {
   uint8_t *buf = chunk_alloc();
   if (buf == NULL) {
     fail_out(out, "no memory for an upload buffer");
-    return;
+    return false;
   }
 
   /*
@@ -676,18 +842,19 @@ void roll_http_put_file(const char *path, const char *file_path, size_t offset, 
                                .authenticate = true,
                                .response = response,
                                .response_cap = sizeof response};
-  esp_http_client_handle_t client = open_client("PUT", path, true, out);
+  bool reused = false;
+  esp_http_client_handle_t client = take_client("PUT", path, true, out, &reused);
   if (client == NULL) {
     free(buf);
-    return;
+    return false;
   }
   esp_http_client_set_header(client, "Content-Type", "application/octet-stream");
 
   if (esp_http_client_open(client, (int)len) != ESP_OK) {
     fail_out(out, "could not open the part upload");
-    esp_http_client_cleanup(client);
+    give_client(client, false);
     free(buf);
-    return;
+    return reused;
   }
 
   /*
@@ -709,6 +876,7 @@ void roll_http_put_file(const char *path, const char *file_path, size_t offset, 
   size_t left = len;
   size_t sent = 0;
   const char *stopped = NULL;
+  bool dropped = false; /* the connection, not the card: worth a fresh one */
   while (left > 0) {
     const size_t want = left < CHUNK_BYTES ? left : CHUNK_BYTES;
     size_t got = 0;
@@ -744,6 +912,7 @@ void roll_http_put_file(const char *path, const char *file_path, size_t offset, 
     const int wrote = esp_http_client_write(client, (const char *)buf, (int)got);
     if (wrote < 0 || (size_t)wrote != got) {
       stopped = "the connection dropped mid-part";
+      dropped = true;
       break;
     }
     sent += got;
@@ -753,22 +922,24 @@ void roll_http_put_file(const char *path, const char *file_path, size_t offset, 
 
   if (stopped != NULL) {
     fail_out(out, stopped);
-    esp_http_client_close(client);
-    esp_http_client_cleanup(client);
+    give_client(client, false);
     free(buf);
-    return;
+    return reused && dropped;
   }
 
+  bool again = false;
   if (esp_http_client_fetch_headers(client) < 0) {
     fail_out(out, "no response to the part upload");
+    give_client(client, false);
+    again = reused;
   } else {
     finish(client, &req, out);
+    give_client(client, true);
   }
-  esp_http_client_close(client);
-  esp_http_client_cleanup(client);
   free(buf);
   memset(response, 0, sizeof response);
-  ESP_LOGI(TAG, "part %s: %u bytes -> %d", path, (unsigned)sent, out->status);
+  ESP_LOGI(TAG, "part %s: %u bytes -> %d%s", path, (unsigned)sent, out->status, reused ? " (kept connection)" : "");
+  return again;
 }
 
 #endif /* KINO_RADIO */
