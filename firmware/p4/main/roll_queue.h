@@ -241,6 +241,24 @@ rq_disposition_t rq_classify_response(int status, const char *code);
 rq_disposition_t rq_classify_step(int status, const char *code, bool card_yielded);
 
 /**
+ * rq_classify_step() for a job, with the roll it belongs to and the roll the
+ * camera is on now (#326).
+ *
+ * One answer changes. A 403 that would halt, on a job whose roll is not the
+ * joined one, parks that job instead: the server is refusing a roll the
+ * camera has left, which says nothing about the roll it is on, and a halt
+ * there stopped every upload for the new roll behind one capture from the
+ * old one. The job stays on the card as FAILED and UPLOAD_QUEUE_RETRY takes
+ * it again if the camera goes back.
+ *
+ * Still a halt: a 403 for the joined roll (the host removed this camera), a
+ * 403 on a job with no roll recorded, and every 401, which is the token and
+ * fails every roll alike. `joined_roll_id` NULL or empty is no roll joined.
+ */
+rq_disposition_t rq_classify_job_step(int status, const char *code, bool card_yielded,
+                                      const char *job_roll_id, const char *joined_roll_id);
+
+/**
  * The API's `{"code": "..."}` out of a JSON error body, into `out`.
  *
  * A scanner rather than a parser, deliberately: this runs on a body that may
