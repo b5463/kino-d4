@@ -1092,5 +1092,19 @@ Two or more over it stop the camera: the panel shows the red `TOO HOT`
 screen, the lens bank's power is cut in 60 s rounds until every lens that
 answers reads 5 C or more under the line, input is ignored, and
 `CAMERA_CAPTURE` answers `BUSY` "The lenses are cooling. Wait." While the
-bank is off `cameraBankPowered` is false and `tempC.cams` is empty. 0 turns
-this off with the warning.
+bank is off `cameraBankPowered` is false and each entry of `tempC.cams` is
+`null`. 0 turns this off with the warning.
+
+### D31 — `body.shutterMaxMs`, firmware-only
+
+`body.shutterMaxMs` is the longest exposure a photograph may use, in ms:
+20..200, and 0 (the default) for the frame's own limit, 1770 lines or about
+157 ms at 2048x1536. The body sends it to each node as `shutterMaxMs` on
+`NL_CMD_SENSOR`; an OV5640 node lowers the exposure loop's ceiling and band
+count for photo frames and trades the exposure in use against gain at once.
+The loop works in whole flicker bands of 295 lines, about 26 ms, so between
+presses the exposure in use is the multiple of that at or under the limit,
+and with the gain at its ceiling the picture is darker, not noisier.
+A finder frame is not limited. An OV3660 node ignores it. The key is not in
+the portable settings schema and the value is not written to `META.JSON`;
+Studio passes the key through untouched.

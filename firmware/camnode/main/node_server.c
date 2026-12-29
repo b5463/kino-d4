@@ -286,7 +286,7 @@ static void add_sensor_object(cJSON *parent, const char *key) {
   camsensor_settings_t s;
   camsensor_applied(&s);
   if (!s.has_ae_level && !s.has_gain_ceiling && !s.has_denoise && !s.has_sharpness &&
-      !s.has_quality) {
+      !s.has_quality && !s.has_shutter_max) {
     return;
   }
   cJSON *o = cJSON_AddObjectToObject(parent, key);
@@ -296,6 +296,7 @@ static void add_sensor_object(cJSON *parent, const char *key) {
   if (s.has_denoise) cJSON_AddNumberToObject(o, "denoise", s.denoise);
   if (s.has_sharpness) cJSON_AddNumberToObject(o, "sharpness", s.sharpness);
   if (s.has_quality) cJSON_AddNumberToObject(o, "quality", s.quality);
+  if (s.has_shutter_max) cJSON_AddNumberToObject(o, "shutterMaxMs", s.shutter_max_ms);
 }
 
 /** The loops' registers, for the body to copy across the four (#263). Left
@@ -403,6 +404,7 @@ static void handle_sensor(uint32_t seq, cJSON *req) {
   opt_int(req, "denoise", &want.has_denoise, &want.denoise);
   opt_int(req, "sharpness", &want.has_sharpness, &want.sharpness);
   opt_int(req, "quality", &want.has_quality, &want.quality);
+  opt_int(req, "shutterMaxMs", &want.has_shutter_max, &want.shutter_max_ms);
 
   if (camsensor_apply(&want) != ESP_OK) {
     node_send_nack(NL_CMD_SENSOR, seq, "HARDWARE_ERROR", "Sensor did not answer");

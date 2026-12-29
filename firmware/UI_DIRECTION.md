@@ -155,6 +155,7 @@ Since #280 the ground is blue, 1A22E0, and the ink is MAO's F1ECE2. The camera n
 | `K_INK_QUIET` | CDD0FF | 0xCE9F | 5.97 | Captions, readings, a second line. Never on `K_OFF`. |
 | `K_FAULT` | FFA893 | 0xFD52 | 4.79 | The fault colour as a mark or a fill: a lost camera, a destructive press, the card pill and the lens hint. |
 | `K_FAULT_INK` | FFC0B0 | 0xFE16 | 5.71 | The fault colour as type on the page. |
+| `K_HOT` | FF0000 | 0xF800 | 2.20 | The cool-down screen's ground (#323), and nothing else. Only its two title lines sit on it, in `K_INK`; every other word is on a `K_GROUND` block. |
 
 Roles point at a colour; a role changes meaning by pointing somewhere else.
 
