@@ -51,6 +51,12 @@ const updateServiceWorker = registerSW({
     // Plain DOM rather than a React island: this has to work even when the bug
     // being fixed is in the app tree the new build replaces.
     if (document.querySelector('.k-update') !== null) return;
+    // The display route is a television: nobody is there to press Reload, and
+    // the bar sat across the QR code all night. It takes the new build itself.
+    if (/\/display\/?$/.test(window.location.pathname)) {
+      void updateServiceWorker(true);
+      return;
+    }
 
     const bar = document.createElement('div');
     bar.className = 'k-update';

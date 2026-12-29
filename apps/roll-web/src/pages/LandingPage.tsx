@@ -68,21 +68,23 @@ export function LandingPage({ onOpen, lastRoll = readLastRoll() }: LandingPagePr
         <button type="submit" className="k-save">Open roll</button>
       </form>
       {error === '' ? null : <p className="k-gate-error" role="alert">{error}</p>}
-      <p className="k-gate-foot">Or scan the code on the camera.</p>
-      <p className="k-gate-foot">
-        Hosting? <a className="k-landing-host" href="/host/new">Start a roll</a> ·{' '}
-        <a className="k-landing-host" href="/host">Host sign-in</a>
-      </p>
-      <p className="k-landing-install">
-        <InstallApp />
-      </p>
+      {/* The roll this phone was last in: the likeliest reason to be here,
+          so it is a key under the plate and not a link under everything. */}
       {lastRoll === null ? null : (
-        <p className="k-gate-foot">
-          <a className="k-landing-back" href={`/r/${encodeURIComponent(lastRoll.slug)}`}>
-            Back to {lastRoll.title.trim() === '' ? lastRoll.slug : lastRoll.title}
-          </a>
-        </p>
+        <a className="k-landing-back" href={`/r/${encodeURIComponent(lastRoll.slug)}`}>
+          <span>Back to {lastRoll.title.trim() === '' ? lastRoll.slug : lastRoll.title}</span>
+        </a>
       )}
+      <p className="k-gate-foot">Or scan the code on the camera.</p>
+      {/* The floor of the page: what is not a guest's business sits at the
+          bottom edge, so the screen is used top to bottom. */}
+      <footer className="k-gate-floor">
+        <p>
+          Hosting? <a className="k-landing-host" href="/host/new">Start a roll</a> ·{' '}
+          <a className="k-landing-host" href="/host">Host sign-in</a>
+        </p>
+        <InstallApp />
+      </footer>
     </main>
   );
 }

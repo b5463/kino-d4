@@ -535,8 +535,7 @@ h1, h2, p, dl { margin-top: 0; }
 .k-install:hover,
 .k-install:focus-visible { background: var(--k-ink); color: var(--k-ground); }
 .k-install-how { color: var(--k-ink); }
-.k-landing-install { margin: 16px 0 0; }
-.k-landing-install:empty { display: none; }
+.k-gate-floor .k-install { width: 100%; min-height: 52px; }
 .k-link { color: var(--k-ink); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
 
 /* ---- photo page ----
@@ -799,12 +798,31 @@ body .k-app:has(.photo-page) { display: flex; flex-direction: column; min-height
    One column at the page margin. The mark, a title in big capitals, one
    sentence, the field framed in ink, and the plate under it. */
 
+/* A gate page is the whole screen: the mark at the top edge, the one thing
+   to do in the middle, and (on the landing page) a floor at the bottom. It
+   was a block pinned to the top with half a phone of empty blue under it. */
 .k-gate {
+  display: flex;
+  flex-direction: column;
   width: min(100%, 420px);
+  min-height: 100dvh;
   margin: 0 auto;
-  padding: calc(48px + env(safe-area-inset-top)) calc(var(--k-page-m) + env(safe-area-inset-right)) 32px calc(var(--k-page-m) + env(safe-area-inset-left));
+  padding: calc(32px + env(safe-area-inset-top)) calc(var(--k-page-m) + env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) calc(var(--k-page-m) + env(safe-area-inset-left));
 }
-.k-gate .k-mark { height: 16px; margin-bottom: 28px; }
+.k-gate .k-mark { height: 16px; align-self: flex-start; margin-bottom: auto; }
+.k-gate .k-mark + * { margin-top: 28px; }
+/* The matching spring under the content; the landing page's floor is its own. */
+.k-gate::after { content: ''; margin-top: auto; }
+.k-landing::after { content: none; }
+.k-gate-floor {
+  display: grid;
+  gap: 14px;
+  margin-top: auto;
+  padding-top: 16px;
+  border-top: 1px solid var(--k-rule);
+}
+.k-gate-floor p { margin: 0; }
+.k-landing .k-gate-foot { margin-bottom: 28px; }
 .k-gate-note {
   margin: 0 0 10px;
   color: var(--k-ink-quiet);
@@ -851,8 +869,25 @@ body .k-app:has(.photo-page) { display: flex; flex-direction: column; min-height
 /* The landing page: the code goes in as the card prints it, in capitals. */
 .k-landing input { text-transform: uppercase; }
 .k-landing h1 { font-size: 3rem; }
-.k-landing-back,
 .k-landing-host { color: var(--k-ink); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+/* Back to the last roll: a framed key the plate's width, one line. */
+.k-landing-back {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 60px;
+  margin-top: 12px;
+  padding: 0 14px;
+  border: var(--k-frame) solid var(--k-ink);
+  color: var(--k-ink);
+  font: 700 1rem/1 var(--k-caps);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  text-decoration: none;
+}
+.k-landing-back span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.k-landing-back:hover,
+.k-landing-back:focus-visible { background: var(--k-ink); color: var(--k-ground); }
 /* The one move a dead end offers: the plate. */
 .k-gate-act {
   display: flex;
@@ -886,15 +921,10 @@ body .k-app:has(.photo-page) { display: flex; flex-direction: column; min-height
 /* A desk monitor. The gate pages were a phone column pinned to the top-left
    third of a 2560 px screen: they sit in the middle of it now, a size up. */
 @media (min-width: 1000px) and (min-height: 640px) {
-  .k-gate {
-    width: min(100%, 520px);
-    min-height: 100dvh;
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    padding-top: 32px;
-  }
-  .k-gate .k-mark { height: 22px; align-self: flex-start; }
+  .k-gate { width: min(100%, 520px); }
+  /* The mark stays with its heading here: the spring moves above it. */
+  .k-gate::before { content: ''; margin-bottom: auto; }
+  .k-gate .k-mark { height: 22px; margin-bottom: 0; }
   .k-landing h1 { font-size: 4rem; }
 }
 

@@ -421,6 +421,18 @@ body[data-surface='host'] .host-copy-field {
   font-weight: 600;
   vertical-align: 2px;
 }
+/* GUEST LINK is twice the height of the others: it takes two rows, and the
+   panels after it fill in beside it instead of leaving a hole under 02 and 03. */
+@media (min-width: 641px) {
+  .host-setup-grid > .kino-panel:first-child { grid-row: span 2; }
+}
+/* The guest link's four keys: two rows of two, one width. They were four
+   widths on three lines. */
+.host-qr-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0 10px; }
+.host-qr-actions > * { width: 100%; margin: 0; justify-content: center; text-align: center; }
+/* Copy and Send, on the page that shows the host link once: one width. */
+.host-link-once .host-copy { display: flex; }
+.host-link-once .host-copy > .kino-button { flex: 1; justify-content: center; }
 @media (max-width: 640px) {
   .host-setup-grid { grid-template-columns: minmax(0, 1fr); }
   .host-setup-hint { display: none; }

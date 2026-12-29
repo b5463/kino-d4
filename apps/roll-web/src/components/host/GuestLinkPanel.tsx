@@ -37,7 +37,7 @@ export function GuestLinkPanel({
       <QrCard guestUrl={roll.guestUrl} slug={roll.slug} />
       {/* New tabs, both of them: the guest link used to navigate the host
           out of their own dashboard and then ask them for the PIN. */}
-      <ToolbarFrame aria-label="Guest surfaces">
+      <ToolbarFrame aria-label="Guest surfaces" className="host-qr-actions">
         <a className="kino-button kino-button--sm" href={roll.guestUrl} target="_blank" rel="noreferrer noopener">
           Open guest view
         </a>
