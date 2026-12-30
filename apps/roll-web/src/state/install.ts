@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { isRollCode } from './rollCode';
 
 /**
  * Installing the app, on the guest's own press (03§5: never prompted).
@@ -60,6 +61,29 @@ function current(): InstallState {
     userAgent: navigator.userAgent,
     touchPoints: navigator.maxTouchPoints,
   });
+}
+
+/**
+ * The manifest an install of `slug` is made from: `/m/<CODE>.webmanifest`, the
+ * built manifest with `start_url` set to that roll (infra/Caddyfile.web).
+ */
+export function rollManifestPath(slug: string): string | null {
+  return isRollCode(slug) ? `/m/${slug}.webmanifest` : null;
+}
+
+/**
+ * Points the page's manifest at `slug`, in Safari on iOS only.
+ *
+ * Add to Home Screen reads the manifest link as it stands at that moment and
+ * keeps its `start_url`. Everywhere else the installed app shares the
+ * browser's storage, the remembered roll is enough, and the one manifest stays.
+ */
+export function pointManifestAt(slug: string): void {
+  if (typeof document === 'undefined' || current() !== 'ios') return;
+  const href = rollManifestPath(slug);
+  const link = document.head.querySelector<HTMLLinkElement>('link[rel="manifest"]');
+  if (href === null || link === null) return;
+  link.href = href;
 }
 
 /** Call once at startup, before the first render. */
