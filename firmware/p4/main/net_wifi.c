@@ -64,6 +64,7 @@ static char s_target[NET_SSID_LEN]; /* the network the current intent names */
 static bool s_target_proven;        /* its saved passphrase has joined before */
 static uint8_t s_misses;            /* joins in a row that ended "not there" */
 static bool s_try_next;             /* for the retry task: move to the next one */
+static bool s_auth_missed;          /* one of those misses was a failed handshake */
 
 /** Has the saved passphrase for `ssid` ever produced a lease. Reads NVS: not
  * for the event task. */
@@ -77,8 +78,15 @@ static bool saved_proven(const char *ssid) {
 }
 
 /** The saved network after `current`. False when there is no other. Called
- * from the retry task only: the list is static and it reads NVS. */
-static bool next_saved(const char *current, char *out, size_t cap) {
+ * from the retry task only: the list is static and it reads NVS.
+ *
+ * `open_too` is false when a failed handshake is among the reasons for
+ * moving. Somebody who answers as the camera's encrypted network with the
+ * wrong key produces exactly those failures, and the same person can answer
+ * as a saved open network: the move would walk the camera onto their access
+ * point. A network that is simply not in the scan may be followed by an open
+ * one; a failed handshake may not. */
+static bool next_saved(const char *current, bool open_too, char *out, size_t cap) {
   static wifi_cred_view_t views[WIFI_CREDS_MAX];
   int64_t last[WIFI_CREDS_MAX];
   bool autoj[WIFI_CREDS_MAX];
@@ -86,7 +94,7 @@ static bool next_saved(const char *current, char *out, size_t cap) {
   int at = -1;
   for (size_t i = 0; i < n; i++) {
     last[i] = views[i].last_connected_ms;
-    autoj[i] = views[i].auto_join;
+    autoj[i] = views[i].auto_join && (open_too || views[i].security != NET_SEC_OPEN);
     if (strcmp(views[i].ssid, current) == 0) at = (int)i;
   }
   const int next = pure_wifi_next_saved(last, autoj, n, at);
@@ -144,7 +152,9 @@ static void retry_task(void *arg) {
       s_try_next = false;
       s_misses = 0;
       char next[NET_SSID_LEN];
-      if (next_saved(s_target, next, sizeof next)) {
+      const bool open_too = !s_auth_missed;
+      s_auth_missed = false;
+      if (next_saved(s_target, open_too, next, sizeof next)) {
         /* Through net_link, as any join: it records the name being tried. The
          * wait is kept across it. A join asked for by a person starts the
          * ladder at 1 s; this one is the same outage going on, and two absent
@@ -475,6 +485,7 @@ bool net_wifi_connect(const char *ssid) {
   s_target_proven = proven;
   s_misses = 0;
   s_try_next = false;
+  s_auth_missed = false;
   /* A join the user asked for is a fresh intent and starts at the floor. */
   reset_reconnect();
   return true;
@@ -579,6 +590,7 @@ static void wifi_event(void *arg, esp_event_base_t base, int32_t id, void *data)
       }
       if (s_want_association && (reason == NET_REASON_NETWORK_NOT_FOUND || retry_auth)) {
         if (s_misses < UINT8_MAX) s_misses++;
+        if (retry_auth) s_auth_missed = true;
         if (s_misses >= MISSES_BEFORE_NEXT) s_try_next = true;
       }
       if (s_want_association) {
@@ -621,6 +633,7 @@ static void ip_event(void *arg, esp_event_base_t base, int32_t id, void *data) {
     s_target_proven = true;
     s_misses = 0;
     s_try_next = false;
+    s_auth_missed = false;
 
     /* An address means the ladder has served its purpose. The next drop starts
      * at one second again, so a single glitch is not answered with the wait
