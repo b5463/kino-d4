@@ -28,8 +28,8 @@ These come from the built output, not the source. If a check disagrees with one 
 | Manifest `start_url` / `scope` | `/` / `/` |
 | Manifest `display` | `standalone` |
 | Manifest `theme_color` / `background_color` | `#0b0b0c` / `#0b0b0c` |
-| Manifest icons | `/icon-192.png` 192×192, `/icon-512.png` 512×512, both `any maskable`, both opaque to the corner (`#174e98`) |
-| `apple-touch-icon` | `/icon-apple-touch.png`, 180×180, 24-bit, no alpha |
+| Manifest icons | `/icon-192-acid.png` 192×192, `/icon-512-acid.png` 512×512, both `any maskable`, both opaque to the corner (`#174e98`) |
+| `apple-touch-icon` | `/icon-apple-touch-acid.png`, 180×180, 24-bit, no alpha |
 | Guest shell ground | `#0b0b0c`, painted before the bundle runs as well as after |
 | `/host` shell ground | `#e9edf2`, `theme-color` swapped to `#e9edf2` at runtime |
 | Viewport | `width=device-width, initial-scale=1.0, viewport-fit=cover` |
@@ -87,7 +87,7 @@ FAIL: if the final URL names `localhost`, a `192.168.*`/`10.*` address, or a bar
 **7. Install to the home screen. [DEPLOY] [DEVICE]**
 iOS: Share → *Add to Home Screen*. Android: browser menu → *Install app* or *Add to Home screen*.
 PASS: the offered name is `KINO Roll`. The offered icon is the white D4 badge on blue, filling its tile with no white border and no screenshot of the page.
-FAIL: if the icon is a screenshot, `apple-touch-icon` did not load — check that `/icon-apple-touch.png` returns 200. If the name is a URL, the manifest did not load — check `/manifest.webmanifest` returns 200 with `application/manifest+json`.
+FAIL: if the icon is a screenshot, `apple-touch-icon` did not load — check that `/icon-apple-touch-acid.png` returns 200. If the name is a URL, the manifest did not load — check `/manifest.webmanifest` returns 200 with `application/manifest+json`.
 
 **8. Icon on the home screen. [DEVICE]**
 Look at the finished home-screen icon.
