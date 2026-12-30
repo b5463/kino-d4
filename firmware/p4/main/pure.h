@@ -380,6 +380,24 @@ pure_clock_adopt_t pure_clock_adopt_action(int current_rank, int64_t current_ms,
                                            int incoming_rank, int64_t incoming_ms);
 
 /**
+ * Which saved network to try after `current` turned out not to be there.
+ *
+ * The saved networks marked for auto-join stand in one order: the most
+ * recently joined first, the lower slot first on a tie. That is the order
+ * wifi_creds_auto_join_target() takes its first pick from. The answer is the
+ * one after `current` in that order, and the first one again after the last,
+ * so a camera carried from the house to a party works down the list and
+ * comes back round.
+ *
+ * `current` is an index into the arrays, or -1 when the network being tried
+ * is not a saved one; then the answer is the first. Returns -1 only when no
+ * entry is marked for auto-join. With one such entry the answer is that
+ * entry: there is nothing else to try.
+ */
+int pure_wifi_next_saved(const int64_t *last_connected_ms, const bool *auto_join, size_t n,
+                         int current);
+
+/**
  * Format an instant as ISO 8601 with an explicit offset, e.g.
  * "2026-08-27T14:02:11+02:00".
  *

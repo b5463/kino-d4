@@ -236,6 +236,27 @@ pure_clock_action_t pure_clock_restore_action(bool have_saved, int64_t saved_ms,
   return PURE_CLOCK_UNSET;
 }
 
+/* a stands before b: joined more recently, or the lower slot on a tie. */
+static bool wifi_saved_before(const int64_t *last, int a, int b) {
+  return last[a] > last[b] || (last[a] == last[b] && a < b);
+}
+
+int pure_wifi_next_saved(const int64_t *last_connected_ms, const bool *auto_join, size_t n,
+                         int current) {
+  if (last_connected_ms == NULL || auto_join == NULL) return -1;
+  if (current >= (int)n) current = -1;
+  int first = -1;
+  int after = -1;
+  for (int i = 0; i < (int)n; i++) {
+    if (!auto_join[i]) continue;
+    if (first < 0 || wifi_saved_before(last_connected_ms, i, first)) first = i;
+    if (current < 0 || i == current) continue;
+    if (!wifi_saved_before(last_connected_ms, current, i)) continue;
+    if (after < 0 || wifi_saved_before(last_connected_ms, i, after)) after = i;
+  }
+  return after >= 0 ? after : first;
+}
+
 pure_clock_adopt_t pure_clock_adopt_action(int current_rank, int64_t current_ms,
                                            int incoming_rank, int64_t incoming_ms) {
   if (!pure_epoch_plausible(incoming_ms)) return PURE_CLOCK_REJECT_IMPLAUSIBLE;

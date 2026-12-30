@@ -22,6 +22,7 @@
 #include "klog.h"
 #include "net_link.h"
 #include "net_time.h"
+#include "pure.h"
 #include "taskmon.h"
 #include "wifi_creds.h"
 #include "freertos/FreeRTOS.h"
@@ -48,6 +49,53 @@ static bool s_want_association;
 static int64_t now_ms(void) { return esp_timer_get_time() / 1000; }
 
 /* ------------------------------------------------------------------ */
+/* Which saved network                                                */
+/* ------------------------------------------------------------------ */
+
+/*
+ * The camera joined the saved network it used last and asked for that one for
+ * ever. Carried to a party it scanned for the house's network all night with
+ * the venue's saved beside it. So a join that ends "not there" twice in a row
+ * moves to the next saved network, in wifi_creds' own order, and round again.
+ */
+#define MISSES_BEFORE_NEXT 2u
+
+static char s_target[NET_SSID_LEN]; /* the network the current intent names */
+static bool s_target_proven;        /* its saved passphrase has joined before */
+static uint8_t s_misses;            /* joins in a row that ended "not there" */
+static bool s_try_next;             /* for the retry task: move to the next one */
+
+/** Has the saved passphrase for `ssid` ever produced a lease. Reads NVS: not
+ * for the event task. */
+static bool saved_proven(const char *ssid) {
+  static wifi_cred_view_t views[WIFI_CREDS_MAX];
+  const size_t n = wifi_creds_list(views, WIFI_CREDS_MAX);
+  for (size_t i = 0; i < n; i++) {
+    if (strcmp(views[i].ssid, ssid) == 0) return views[i].last_connected_ms > 0;
+  }
+  return false;
+}
+
+/** The saved network after `current`. False when there is no other. Called
+ * from the retry task only: the list is static and it reads NVS. */
+static bool next_saved(const char *current, char *out, size_t cap) {
+  static wifi_cred_view_t views[WIFI_CREDS_MAX];
+  int64_t last[WIFI_CREDS_MAX];
+  bool autoj[WIFI_CREDS_MAX];
+  const size_t n = wifi_creds_list(views, WIFI_CREDS_MAX);
+  int at = -1;
+  for (size_t i = 0; i < n; i++) {
+    last[i] = views[i].last_connected_ms;
+    autoj[i] = views[i].auto_join;
+    if (strcmp(views[i].ssid, current) == 0) at = (int)i;
+  }
+  const int next = pure_wifi_next_saved(last, autoj, n, at);
+  if (next < 0 || next == at) return false;
+  snprintf(out, cap, "%s", views[next].ssid);
+  return true;
+}
+
+/* ------------------------------------------------------------------ */
 /* Reconnect backoff                                                  */
 /* ------------------------------------------------------------------ */
 
@@ -72,6 +120,8 @@ static esp_timer_handle_t s_reconnect_timer;
 static uint32_t s_reconnect_ms = RECONNECT_MIN_MS;
 static TaskHandle_t s_retry_task;
 
+static void schedule_reconnect(void);
+
 /* The join itself runs here, on a task of its own.
  *
  * Not on the event task: the handler has to return before the driver can
@@ -90,7 +140,28 @@ static void retry_task(void *arg) {
     /* Re-checked here, not only in the timer callback: a disconnect asked for
      * between the wake and this line must win. */
     if (!s_want_association) continue;
-    (void)esp_wifi_connect();
+    if (s_try_next) {
+      s_try_next = false;
+      s_misses = 0;
+      char next[NET_SSID_LEN];
+      if (next_saved(s_target, next, sizeof next)) {
+        /* Through net_link, as any join: it records the name being tried. The
+         * wait is kept across it. A join asked for by a person starts the
+         * ladder at 1 s; this one is the same outage going on, and two absent
+         * networks would otherwise be scanned for every second for ever. */
+        const uint32_t wait = s_reconnect_ms;
+        static bool told;
+        if (!told) klog("P4", "wifi: the saved network is not here; trying the next saved one");
+        told = true;
+        const bool asked = net_link_connect(next, now_ms());
+        s_reconnect_ms = wait;
+        if (asked) continue;
+      }
+    }
+    /* No event follows a join the radio never started - the RPC to the C6
+     * timed out, or the stack refused it - so nothing would arm the next
+     * attempt. This does. */
+    if (esp_wifi_connect() != ESP_OK) schedule_reconnect();
   }
 }
 
@@ -381,17 +452,29 @@ static esp_err_t apply_credential(const char *ssid, const char *passphrase,
 bool net_wifi_connect(const char *ssid) {
   if (!s_started || ssid == NULL || ssid[0] == '\0') return false;
 
+  /* Wanted before the radio is asked, not after: the join's own failure can
+   * be on the event task before this function is back from the RPC, and a
+   * disconnect that finds the flag down arms no retry. Put back if the radio
+   * never took the join. */
+  const bool wanted = s_want_association;
+  const bool proven = saved_proven(ssid);
+  s_want_association = true;
   const esp_err_t err = wifi_creds_apply_to(ssid, apply_credential, NULL);
   if (err == ESP_ERR_NOT_FOUND) {
+    s_want_association = wanted;
     net_link_report_state(NET_WIFI_IDLE, NET_REASON_NO_CREDENTIALS,
                           "no passphrase saved for that network", now_ms());
     return false;
   }
   if (err != ESP_OK) {
+    s_want_association = wanted;
     ESP_LOGW(TAG, "connect refused: %s", esp_err_to_name(err));
     return false;
   }
-  s_want_association = true;
+  snprintf(s_target, sizeof s_target, "%s", ssid);
+  s_target_proven = proven;
+  s_misses = 0;
+  s_try_next = false;
   /* A join the user asked for is a fresh intent and starts at the floor. */
   reset_reconnect();
   return true;
@@ -479,7 +562,13 @@ static void wifi_event(void *arg, esp_event_base_t base, int32_t id, void *data)
       snprintf(detail, sizeof detail, "disconnected, 802.11 reason %u", (unsigned)e->reason);
       net_link_report_state(NET_WIFI_IDLE, reason, detail, now_ms());
 
-      if (reason == NET_REASON_AUTH_FAILED) {
+      /* A passphrase that has joined this network before is not wrong because
+       * one handshake timed out: a phone hotspot with twenty guests on it and
+       * a camera at the edge of range both end in these same codes. That join
+       * is retried on the ladder, 30 s apart at most, which no access point
+       * counts as hammering. */
+      const bool retry_auth = reason == NET_REASON_AUTH_FAILED && s_target_proven;
+      if (reason == NET_REASON_AUTH_FAILED && !retry_auth) {
         /* Do not retry a wrong passphrase. The access point counts the
          * attempts and a camera that hammers it gets blacklisted, which then
          * looks like a hardware fault. */
@@ -487,6 +576,10 @@ static void wifi_event(void *arg, esp_event_base_t base, int32_t id, void *data)
         reset_reconnect();
         klog("P4", "wifi auth failed; not retrying until asked");
         break;
+      }
+      if (s_want_association && (reason == NET_REASON_NETWORK_NOT_FOUND || retry_auth)) {
+        if (s_misses < UINT8_MAX) s_misses++;
+        if (s_misses >= MISSES_BEFORE_NEXT) s_try_next = true;
       }
       if (s_want_association) {
         /* The AP was switched off, or the guest walked out of range. Armed on
@@ -525,6 +618,9 @@ static void ip_event(void *arg, esp_event_base_t base, int32_t id, void *data) {
     }
 
     net_link_report_ip(ip, now_ms());
+    s_target_proven = true;
+    s_misses = 0;
+    s_try_next = false;
 
     /* An address means the ladder has served its purpose. The next drop starts
      * at one second again, so a single glitch is not answered with the wait
