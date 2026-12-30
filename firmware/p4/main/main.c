@@ -35,6 +35,7 @@
 #include "nvs.h"
 #include "nvs_flash.h"
 #include "power.h"
+#include "roll_api.h"
 #include "roll_http.h"
 #include "roll_state.h"
 #include "safe_mode.h"
@@ -594,6 +595,8 @@ void app_main(void) {
     /* The pink shifts a step toward lavender on each start: ui.c holds no
      * NVS, so the count it picks the shade by comes from here. */
     ui_set_launch_index(boots);
+    /* The roll's web pages wear the same row (#335): the heartbeat carries it. */
+    roll_api_set_launch_row((int)ui_launch_row());
     esp_err_t ui_err = ui_start();
     if (ui_err != ESP_OK) ESP_LOGE(TAG, "ui unavailable: %s", esp_err_to_name(ui_err));
     /* ui_start() returning means the task exists, not that a frame was

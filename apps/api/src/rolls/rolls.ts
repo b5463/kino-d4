@@ -565,6 +565,30 @@ export interface GuestRollView {
   reactionsEnabled: boolean;
   createdAt: Date;
   closedAt: Date | null;
+  /** The launch shade of the camera heard from last, or null (`rollLaunchShade`). */
+  launch: number | null;
+}
+
+/**
+ * The launch shade the roll's pages wear (#335): the row reported by the camera
+ * on this roll whose heartbeat is the most recent, cameras the host removed
+ * left out. Null when no camera on the roll has reported one.
+ */
+export async function rollLaunchShade(db: KinoDatabase, rollId: string): Promise<number | null> {
+  const [row] = await db
+    .select({ launchShade: rollDevices.launchShade })
+    .from(rollDevices)
+    .where(
+      and(
+        eq(rollDevices.rollId, rollId),
+        isNull(rollDevices.removedAt),
+        isNotNull(rollDevices.lastSeenAt),
+        isNotNull(rollDevices.launchShade),
+      ),
+    )
+    .orderBy(sql`${rollDevices.lastSeenAt} desc`)
+    .limit(1);
+  return row?.launchShade ?? null;
 }
 
 /**
@@ -579,7 +603,7 @@ export interface GuestRollView {
  * needless round trip. It tells a guest nothing it could not learn by pressing
  * the button; the enforcement is on the asset route either way.
  */
-export function guestRollView(roll: PublicRollRow, photoCount: number): GuestRollView {
+export function guestRollView(roll: PublicRollRow, photoCount: number, launch: number | null): GuestRollView {
   return {
     title: roll.title,
     status: roll.status,
@@ -588,6 +612,7 @@ export function guestRollView(roll: PublicRollRow, photoCount: number): GuestRol
     reactionsEnabled: roll.reactionsEnabled,
     createdAt: roll.createdAt,
     closedAt: roll.closedAt,
+    launch,
   };
 }
 

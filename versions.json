@@ -135,7 +135,7 @@
   ],
   "database": {
     "journal": "apps/api/drizzle/meta/_journal.json",
-    "latestMigration": "0018_device_pairings"
+    "latestMigration": "0019_roll_device_launch_shade"
   },
   "firmware": {
     "version": "0.4.96",

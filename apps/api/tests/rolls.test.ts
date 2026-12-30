@@ -1001,6 +1001,8 @@ describe('GET /api/rolls/:slug (guest, 03 §9)', () => {
       'createdAt',
       // Task 20: the PWA needs it to decide whether to draw the download control.
       'downloadsEnabled',
+      // #335: the launch shade the roll's pages wear. A row number, no camera identity.
+      'launch',
       'photoCount',
       // Task 29: same principle for an optional anonymous reaction control.
       'reactionsEnabled',
@@ -1384,6 +1386,29 @@ describe('POST /api/device/rolls/:rollId/heartbeat', () => {
     expect(camera?.uploadPaused).not.toBe(false);
     // Nothing else in the body changed meaning: the counters still land.
     expect(camera).toMatchObject({ pending: 3 });
+  });
+
+  it("gives the roll's guest pages the camera's launch shade (#335)", async () => {
+    const created = await createAsDevice({ title: `Shade ${RUN}` });
+    const shade = async (): Promise<unknown> =>
+      (await app.inject({ method: 'GET', url: `/api/rolls/${created.slug}` })).json<{ launch: unknown }>().launch;
+
+    // No camera has said: null, and the pages stay on row 0.
+    expect(await shade()).toBeNull();
+    await heartbeat(created.rollId, deviceA.deviceToken, { pending: 0 });
+    expect(await shade()).toBeNull();
+
+    expect((await heartbeat(created.rollId, deviceA.deviceToken, { launch: 1 })).statusCode).toBe(200);
+    expect(await shade()).toBe(1);
+    // A restart moves the camera to the next row.
+    await heartbeat(created.rollId, deviceA.deviceToken, { launch: 2 });
+    expect(await shade()).toBe(2);
+
+    // Not a row: the whole body is refused and the stored row stays.
+    expect((await heartbeat(created.rollId, deviceA.deviceToken, { launch: 16 })).statusCode).toBe(400);
+    expect((await heartbeat(created.rollId, deviceA.deviceToken, { launch: -1 })).statusCode).toBe(400);
+    expect((await heartbeat(created.rollId, deviceA.deviceToken, { launch: 1.5 })).statusCode).toBe(400);
+    expect(await shade()).toBe(2);
   });
 
   it('refuses a device that is not on the roll, and a roll that does not exist', async () => {

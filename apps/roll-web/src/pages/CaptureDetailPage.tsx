@@ -1,5 +1,6 @@
 /** Route `/r/:slug/c/:captureId`: loads the roll and the photo, handles the PIN gate, 404s and live events. The page it draws is `CaptureDetailView`. */
 import { useCallback, useEffect, useState } from 'react';
+import { useLaunchShade } from '../state/launch';
 import {
   apiFailureMessage,
   isMissingCaptureError,
@@ -30,6 +31,8 @@ export interface CaptureDetailPageProps {
 export function CaptureDetailPage({ slug, captureId }: CaptureDetailPageProps) {
   const [capture, setCapture] = useState<CaptureDetailView | null>(null);
   const [roll, setRoll] = useState<RollView | null>(null);
+  // The page wears the shade of the camera on this roll (#335).
+  useLaunchShade(roll === null ? undefined : (roll.launch ?? null));
   const [error, setError] = useState<Error | null>(null);
   const [attempt, setAttempt] = useState(0);
   /** The host removed this photograph, or cleared the roll, while it was open. */

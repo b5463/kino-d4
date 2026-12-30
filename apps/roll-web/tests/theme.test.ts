@@ -11,6 +11,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { LAUNCH_ROWS, launchRow } from '../src/state/launch';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const read = (path: string): string => readFileSync(resolve(here, path), 'utf8');
@@ -96,6 +97,57 @@ function contrast(a: string, b: string): number {
   const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [number, number];
   return (hi + 0.05) / (lo + 0.05);
 }
+
+/** Every row of each launch table, in order: `K_LAUNCH_INK` -> ['#08080a', ...]. */
+const launchRows = new Map<string, string[]>(
+  Array.from(palette.matchAll(/(K_LAUNCH[A-Z_]*)\[K_LAUNCH[A-Z_]*_N\] = \{([^}]*)\}/g), (match) => [
+    match[1] ?? '',
+    Array.from((match[2] ?? '').matchAll(new RegExp(RGB.source, 'gi')), (rgb) => hex(rgb[1] ?? '', rgb[2] ?? '', rgb[3] ?? '')),
+  ]),
+);
+
+/** launch.css: `:root[data-launch="N"] { --k-launch-x: #...; }`, one block a row. */
+const launchCss = new Map<number, Map<string, string>>(
+  Array.from(read('../src/launch.css').matchAll(/:root\[data-launch="(\d+)"\]\s*\{([^}]*)\}/g), (block) => [
+    Number(block[1]),
+    new Map(Array.from((block[2] ?? '').matchAll(/(--k-[a-z-]+):\s*(#[0-9a-f]{6});/gi), (d) => [d[1] ?? '', (d[2] ?? '').toLowerCase()])),
+  ]),
+);
+
+describe('launch.css against the camera (#335)', () => {
+  const rows = launchRows.get('K_LAUNCH')?.length ?? 0;
+
+  it('has one block for every row after 0, and the app counts the same rows', () => {
+    expect(rows).toBe(LAUNCH_ROWS);
+    expect([...launchCss.keys()].sort()).toEqual(Array.from({ length: rows - 1 }, (_, i) => i + 1));
+  });
+
+  it('has every table at the camera value in every row', () => {
+    for (const [row, declaredRow] of launchCss) {
+      for (const [constant, values] of launchRows) {
+        expect({ row, constant, value: declaredRow.get(cssName(constant)) }).toEqual({ row, constant, value: values[row] });
+      }
+    }
+  });
+
+  it('keeps the plate readable and the marks visible in every row', () => {
+    const ground = resolveCss('--k-ground');
+    for (const [row, r] of launchCss) {
+      const get = (name: string): string => r.get(name) ?? '';
+      // --k-accent-ink on --k-accent and on --k-accent-down: the roll plate.
+      expect({ row, ok: contrast(get('--k-launch-ink'), get('--k-launch')) >= 4.5 }).toEqual({ row, ok: true });
+      expect({ row, ok: contrast(get('--k-launch-ink'), get('--k-launch-down')) >= 4.5 }).toEqual({ row, ok: true });
+      // --k-sel-ink (the ground) on --k-sel, and the mark on the ground.
+      expect({ row, ok: contrast(ground, get('--k-launch-sel')) >= 4.5 }).toEqual({ row, ok: true });
+      expect({ row, ok: contrast(get('--k-launch-mark'), ground) >= 3 }).toEqual({ row, ok: true });
+    }
+  });
+
+  it('draws row 0 for no row, a row it has no colours for, and anything that is not a row', () => {
+    expect([null, undefined, 0, 4, 15, -1, 1.5, Number.NaN].map(launchRow)).toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
+    expect([1, 2, 3].map(launchRow)).toEqual([1, 2, 3]);
+  });
+});
 
 describe('theme.css against the camera', () => {
   it('found the camera palette in the headers', () => {

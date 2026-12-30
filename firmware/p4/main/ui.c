@@ -79,6 +79,7 @@ static const char *TAG = "ui";
  */
 static uint16_t s_accent, s_accent_down, s_accent_ink, s_sel, s_accent_mark;
 static bool s_launch_set;
+static uint32_t s_launch_row;
 
 void ui_set_launch_index(uint32_t boot_count) {
   const uint32_t i = boot_count % K_LAUNCH_N;
@@ -87,7 +88,12 @@ void ui_set_launch_index(uint32_t boot_count) {
   s_accent_ink = K_LAUNCH_INK[i];
   s_sel = K_LAUNCH_SEL[i];
   s_accent_mark = K_LAUNCH_MARK[i];
+  s_launch_row = i;
   s_launch_set = true;
+}
+
+uint32_t ui_launch_row(void) {
+  return s_launch_row;
 }
 _Static_assert(K_LAUNCH_N == K_LAUNCH_DOWN_N && K_LAUNCH_N == K_LAUNCH_INK_N && K_LAUNCH_N == K_LAUNCH_SEL_N &&
                    K_LAUNCH_N == K_LAUNCH_MARK_N,
