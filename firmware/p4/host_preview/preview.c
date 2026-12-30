@@ -237,6 +237,9 @@ uint32_t touch_count(void) { return 0; }
 static int g_after_shot_s = 2;
 static int g_cam_idle_s = 300;
 
+/* body.shutterMaxMs: DISPLAY's MOTION LIMIT row (#338). 0 is OFF. */
+static int g_shutter_max_ms;
+
 /* body.sleepS, set by check_idle_dim() for the sleep-off case. */
 static int g_sleep_s = 120;
 
@@ -245,6 +248,7 @@ int config_int(const char *path, int fallback) {
   if (strcmp(path, "body.autoDimS") == 0) return 30;
   if (strcmp(path, "body.sleepS") == 0) return g_sleep_s;
   if (strcmp(path, "body.camIdleTimeoutS") == 0) return g_cam_idle_s;
+  if (strcmp(path, "body.shutterMaxMs") == 0) return g_shutter_max_ms;
   if (strcmp(path, "shoot.displayAfterShotS") == 0) return g_after_shot_s;
   if (strcmp(path, "shoot.volume") == 0) return 6;
   return fallback;
@@ -1927,7 +1931,7 @@ static int g_ppm_n;
  * reviewer approves, the way the golden hashes are (make check). CI checks
  * the files on disk against `preview --ppms`, which is twice this.
  */
-#define PPMS_PER_HAND 304
+#define PPMS_PER_HAND 306
 /* Set when the capture landing under the review move is not in the shade
  * when it should be (scenes(), capture_review_stash). Fails the run. */
 static bool g_land_failed;
@@ -5157,6 +5161,12 @@ static void scenes(void) {
   SHOT(SCR_DISPLAY, "settings_display_hold_never");
   g_after_shot_s = 2;
   g_cam_idle_s = 300;
+  /* MOTION LIMIT on 1/25 S, then on a value the band does not carry. */
+  g_shutter_max_ms = 40;
+  SHOT(SCR_DISPLAY, "settings_display_motion");
+  g_shutter_max_ms = 100;
+  SHOT(SCR_DISPLAY, "settings_display_motion_other");
+  g_shutter_max_ms = 0;
   /* ATTACHED LIGHT on, and its OFF segment under a finger. */
   g_attached_light = true;
   SHOT(SCR_DISPLAY, "settings_display_light");

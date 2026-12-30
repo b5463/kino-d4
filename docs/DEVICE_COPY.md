@@ -345,7 +345,8 @@ calls and fails when one of them is not in this table.
 | Text | Choices, or when |
 |---|---|
 | `DIM AFTER` | `15 S` / `30 S` / `60 S` |
-| `SLEEP AFTER` | `1 MIN` / `2 MIN` / `5 MIN` |
+| `SLEEP AFTER` | `1 MIN` / `2 MIN` / `5 MIN`. Beside DIM AFTER, at the hand's end. |
+| `MOTION LIMIT` | `OFF` / `1/12 S` / `1/25 S` / `1/50 S`: the longest exposure a photograph may take (`body.shutterMaxMs` 0, 80, 40, 20). A shorter one stops a moving person and gives a darker picture in a dim room. A value set from a host that is none of the four lights nothing. |
 | `AFTER SHOT` | `OFF` / `1 S` / `2 S` / `3 S` / `HOLD` |
 | `LENSES OFF AFTER` | `1 MIN` / `5 MIN` / `NEVER`: how long the camera sits unused before the four lenses are switched off. |
 | `ATTACHED LIGHT` | `OFF` / `ON`. ON puts a SHOOT button on the finder, for a light on the body that covers the shutter key. Beside LENSES OFF AFTER, at the hand's end. |
