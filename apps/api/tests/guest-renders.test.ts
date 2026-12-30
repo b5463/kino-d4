@@ -201,6 +201,22 @@ describe('POST /api/rolls/:slug/captures/:captureId/renders', () => {
     expect(await eventRowsFor(captureId, 'render-wiggle-mp4')).toEqual([]);
   });
 
+  it('202s a GIF render for a wiggle, and refuses one for a capture that is not (#340)', async () => {
+    const roll = await createRoll();
+    const wiggle = await insertCapture(roll.rollId);
+    const res = await requestRender(roll.slug, wiggle, 'gif');
+    expect(res.statusCode).toBe(202);
+    expect(res.body['job']).toBe('render-gif');
+    expect(res.body['role']).toBe('gif');
+    expect((await eventRowsFor(wiggle, 'render-gif')).length).toBeGreaterThanOrEqual(1);
+
+    const single = await insertCapture(roll.rollId, 'single');
+    const refused = await requestRender(roll.slug, single, 'gif');
+    expect(refused.statusCode).toBe(409);
+    expect(refused.body['code']).toBe('NOT_A_WIGGLE');
+    expect(await eventRowsFor(single, 'render-gif')).toEqual([]);
+  });
+
   it('refuses every render when the host turned downloads off', async () => {
     const roll = await createRoll({ downloadsEnabled: false });
     const captureId = await insertCapture(roll.rollId);

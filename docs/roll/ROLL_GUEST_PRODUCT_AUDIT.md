@@ -26,7 +26,7 @@ State of the guest-facing product against the Roll product brief (guest-first, W
 | Load/liveness test | `npm run party:sim` (issue #75) |
 | Twin as a real capture source + camera QR | `docs/roll/ROLL_TWIN_INTEGRATION.md` (issue #75; removed with KINO Twin, in git history) |
 | No social network (no follows, profiles, DMs) | by omission, deliberate |
-| MY PICKS — local favorites view | Picks tab in `RollFeedPage.tsx`; `apps/roll-web/src/state/picks.ts` mirrors the guest's hearts locally, host moderation drops stale picks (issue #79) |
+| MY PICKS — local favorites view | Picks tab in `RollFeedPage.tsx`; `apps/roll-web/src/state/picks.ts` mirrors the guest's hearts locally, host moderation drops stale picks (issue #79). Since #339 the tab lists the roll's most hearted photographs from `GET /api/rolls/:slug/picks`; the local mirror only fills the heart on a tile |
 | "N new" pill instead of force-prepend | `useRollFeed.buffer`/`flushPending`; a scrolled guest gets the pill, tapping it flushes to the top (issue #79) |
 | DISPLAY MODE (TV/projector) + QR overlay | `/r/:slug/display` (`RollDisplayPage.tsx`), `?qr=1` corner QR (`ScanQr.tsx`), screen wake lock (issue #79) |
 | Social-format outputs (9:16, 4:5, 1:1) | `render-social-formats` (`apps/worker/src/jobs/socialFormats.ts`), roles `social-9x16/4x5/1x1`, rendered on first request (issue #79) |

@@ -122,7 +122,7 @@ export function HostDashboardPage({ gate = browserHostGate, api: givenApi }: Hos
 
   return (
     <main className="roll-shell roll-shell--narrow">
-      <div className="roll-brand"><img src={kinoRoll} alt="KINO Roll" /> · HOST</div>
+      <div className="roll-brand"><a className="roll-home" href="/" aria-label="KINO Roll: open a roll"><img src={kinoRoll} alt="KINO Roll" /></a> · HOST<a className="roll-exit" href="/">Open a roll</a></div>
       <Panel title="Host dashboard">
         {phase === 'checking' ? (
           <p role="status">Signing in…</p>

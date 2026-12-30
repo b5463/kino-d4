@@ -123,7 +123,7 @@ FAIL: note where it stopped and whether the frame counter in the header matches 
 
 **14. Tabs.**
 Tap **Picks**, then **Info**, then **Roll**.
-PASS: **Picks** shows either your hearted photographs or the line "Nothing picked / Tap the heart on a photograph to keep it here. Picks stay on this phone." **Info** shows the roll's own details. **Roll** returns to the grid at the top.
+PASS: **Picks** shows the roll's most hearted photographs, most hearts first, each with its count, or the line "No hearts yet / Tap the heart on a photo. The roll's most hearted photos show here." On a phone the three tabs are a bar on the bottom edge. **Info** shows the roll's own details. **Roll** returns to the grid at the top.
 FAIL: name the tab and what it showed.
 
 **15. Open a capture.**

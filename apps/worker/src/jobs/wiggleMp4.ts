@@ -183,10 +183,11 @@ function stable(value: unknown): string {
   return JSON.stringify(value) ?? 'null';
 }
 
-async function alreadyRendered(
+export async function alreadyRendered(
   ctx: JobCtx,
   captureId: string,
   producer: Record<string, unknown>,
+  role: 'wiggle-mp4' | 'gif' = 'wiggle-mp4',
 ): Promise<boolean> {
   const [existing] = await ctx.db
     .select({ producer: assets.producer })
@@ -194,7 +195,7 @@ async function alreadyRendered(
     .where(
       and(
         eq(assets.captureId, captureId),
-        eq(assets.role, 'wiggle-mp4'),
+        eq(assets.role, role),
         eq(assets.status, 'ready'),
       ),
     )

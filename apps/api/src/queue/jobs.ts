@@ -16,6 +16,7 @@ export const JOB_NAMES = [
   'generate-gallery-still',
   'render-wiggle-webp',
   'render-wiggle-mp4',
+  'render-gif',
   'render-contact-sheet',
   'render-social-formats',
   'extract-metadata',

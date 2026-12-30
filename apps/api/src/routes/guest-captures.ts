@@ -8,6 +8,7 @@ import {
   parseLimit,
   readCaptureDetail,
   readCaptureFeedPage,
+  readTopCaptures,
 } from '../captures/feed';
 import { submitJob } from '../queue/producer';
 import { enqueueProcessingJobs, recomputeCaptureStatus, type JobName } from '../uploads/uploads';
@@ -54,6 +55,7 @@ function paramOf(request: FastifyRequest, name: string): string {
  */
 const RENDERABLE_ROLES: Readonly<Record<string, JobName>> = {
   'wiggle-mp4': 'render-wiggle-mp4',
+  gif: 'render-gif',
   'social-9x16': 'render-social-formats',
   'social-4x5': 'render-social-formats',
   'social-1x1': 'render-social-formats',
@@ -85,6 +87,16 @@ export const guestCaptureRoutes: FastifyPluginAsync = async (app) => {
       cursor.value,
       convergeWarning(app),
     );
+  });
+
+  /**
+   * PICKS: the roll's most hearted photographs (#339). Empty when the host has
+   * hearts off: a count nobody can add to is not shown either.
+   */
+  app.get('/api/rolls/:slug/picks', { config: guestReadRateLimit, preHandler: app.guestRollAccess }, async (request) => {
+    const roll = rollOf(request);
+    if (!roll.reactionsEnabled) return { items: [] };
+    return readTopCaptures(app.db, roll.id, convergeWarning(app));
   });
 
   app.get(
@@ -169,7 +181,7 @@ export const guestCaptureRoutes: FastifyPluginAsync = async (app) => {
       const role = requestedRole(request);
       const job = RENDERABLE_ROLES[role];
       if (job === undefined) {
-        return fail(reply, 400, 'ROLE_NOT_RENDERABLE', 'role must be one of wiggle-mp4, social-9x16, social-4x5, social-1x1');
+        return fail(reply, 400, 'ROLE_NOT_RENDERABLE', 'role must be one of wiggle-mp4, gif, social-9x16, social-4x5, social-1x1');
       }
 
       const detail = await readCaptureDetail(
@@ -181,7 +193,7 @@ export const guestCaptureRoutes: FastifyPluginAsync = async (app) => {
       if (detail === null) return fail(reply, 404, 'CAPTURE_NOT_FOUND', 'no such capture');
       // A wiggle MP4 of a single or quad capture cannot exist; refusing here
       // beats queueing a job that can only fail.
-      if (job === 'render-wiggle-mp4' && detail.mode !== 'wiggle') {
+      if ((job === 'render-wiggle-mp4' || job === 'render-gif') && detail.mode !== 'wiggle') {
         return fail(reply, 409, 'NOT_A_WIGGLE', 'this capture has no wiggle to render');
       }
 

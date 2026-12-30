@@ -16,6 +16,7 @@ import { assets } from '../src/db/schema';
 import { IMAGE_HANDLERS } from '../src/jobs';
 import { renderWiggleWebp } from '../src/jobs/wiggleWebp';
 import { renderWiggleMp4, resolveFfmpegPath } from '../src/jobs/wiggleMp4';
+import { renderWiggleGif, WIGGLE_GIF_WIDTH } from '../src/jobs/wiggleGif';
 import { MissingCaptureError } from '../src/jobs/capture';
 import { evenPixels, WIGGLE_MP4_LOOPS, WIGGLE_WIDTH } from '../src/jobs/wiggle';
 import { rollStreamKey } from '../src/events/publish';
@@ -520,10 +521,56 @@ describe('even dimensions', () => {
   );
 });
 
+describe('render-gif (#340)', () => {
+  it(
+    'writes a looping GIF of the sequence, 640 wide, and skips a second identical render',
+    async () => {
+      const captureId = await newCapture();
+      const payload = { captureId, jobKey: `${captureId}:render-gif` };
+
+      await renderWiggleGif(payload, runtime.ctx);
+
+      const [row] = await assetsWithRole(captureId, 'gif');
+      expect(row?.status).toBe('ready');
+      expect(row?.mime).toBe('image/gif');
+      expect(row?.width).toBe(WIGGLE_GIF_WIDTH);
+      expect(row?.height).toBe(480);
+      expect(row?.objectKey).toBe(`rolls/${rollId}/captures/${captureId}/derived/wiggle.gif`);
+      writtenKeys.push(row?.objectKey ?? '');
+
+      const body = await objectBytes(row?.objectKey ?? '');
+      expect(body.length).toBe(row?.bytes);
+      expect(body.subarray(0, 6).toString('latin1')).toBe('GIF89a');
+      // The logical screen: little-endian width and height after the signature.
+      expect(body.readUInt16LE(6)).toBe(WIGGLE_GIF_WIDTH);
+      expect(body.readUInt16LE(8)).toBe(480);
+      // Loops forever: the NETSCAPE2.0 application extension with a count of 0.
+      const loop = body.indexOf(Buffer.from('NETSCAPE2.0', 'latin1'));
+      expect(loop).toBeGreaterThan(0);
+      expect(body.readUInt16LE(loop + 13)).toBe(0);
+      // One image descriptor a frame of the sequence would be a parse; the
+      // graphic control extensions are enough to count them.
+      let frames = 0;
+      for (let i = 0; i < body.length - 3; i += 1) {
+        if (body[i] === 0x21 && body[i + 1] === 0xf9 && body[i + 2] === 0x04) frames += 1;
+      }
+      expect(frames).toBeGreaterThanOrEqual(SEQUENCE.length);
+      expect(await publishedRoles(captureId)).toContain('gif');
+
+      await renderWiggleGif(payload, runtime.ctx);
+      const rows = await assetsWithRole(captureId, 'gif');
+      expect(rows).toHaveLength(1);
+      expect(rows[0]?.sha256).toBe(row?.sha256);
+    },
+    180_000,
+  );
+});
+
 describe('handler registration', () => {
   it('binds both render job names', () => {
     expect(IMAGE_HANDLERS['render-wiggle-webp']).toBe(renderWiggleWebp);
     expect(IMAGE_HANDLERS['render-wiggle-mp4']).toBe(renderWiggleMp4);
+    expect(IMAGE_HANDLERS['render-gif']).toBe(renderWiggleGif);
   });
 });
 

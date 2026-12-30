@@ -71,6 +71,7 @@ export const CaptureTile = memo(function CaptureTile({
   index,
   isNew,
   picked,
+  hearts,
   onPick,
   showClock = false,
   eager = false,
@@ -87,6 +88,8 @@ export const CaptureTile = memo(function CaptureTile({
   index: string | null;
   isNew: boolean;
   picked: boolean;
+  /** Hearts from the whole roll, printed beside the heart on PICKS. Absent on the roll itself. */
+  hearts?: number;
   /** Null when the roll has hearts turned off; the control is not rendered. */
   onPick: ((captureId: string) => void) | null;
   /**
@@ -204,6 +207,7 @@ export const CaptureTile = memo(function CaptureTile({
             onClick={() => onPick(capture.captureId)}
           >
             {picked ? '\u2665' : '\u2661'}
+            {hearts === undefined ? null : <span className="k-pick-n">{hearts}</span>}
           </button>
         )}
       </div>

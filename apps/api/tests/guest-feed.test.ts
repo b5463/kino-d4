@@ -730,6 +730,54 @@ describe('GET /api/rolls/:slug/captures/:captureId', () => {
 const guestCookies = (response: { cookies: { name: string }[] }): { name: string }[] =>
   response.cookies.filter((cookie) => cookie.name === 'kino_guest');
 
+describe('GET /api/rolls/:slug/picks', () => {
+  /** One heart from a guest nobody has seen before: no cookie, so a new session. */
+  async function heart(slug: string, captureId: string): Promise<void> {
+    const response = await app.inject({ method: 'POST', url: `/api/rolls/${slug}/captures/${captureId}/react` });
+    expect(response.statusCode).toBe(200);
+  }
+
+  it('lists the hearted photographs of the whole roll, most hearts first', async () => {
+    const roll = await createRoll({ title: `Picks ${RUN}`, reactionsEnabled: true });
+    const [one, three, none, hidden, older] = [1, 2, 3, 4, 5].map(() => newId('cap'));
+    await insertCaptures(roll.rollId, [
+      { id: one!, capturedAt: new Date('2026-12-30T20:00:00Z') },
+      { id: three! },
+      { id: none! },
+      { id: hidden!, visible: false },
+      { id: older!, capturedAt: new Date('2026-12-30T19:00:00Z') },
+    ]);
+    await heart(roll.slug, one!);
+    await heart(roll.slug, older!);
+    for (let n = 0; n < 3; n += 1) await heart(roll.slug, three!);
+    // A hidden photograph keeps its heart in the table and stays off the list.
+    await app.db.insert(schema.reactions).values(
+      (await app.db.select().from(schema.reactions).where(eq(schema.reactions.captureId, one!))).map((row) => ({
+        ...row,
+        id: newId('reaction'),
+        captureId: hidden!,
+      })),
+    );
+
+    const response = await app.inject({ method: 'GET', url: `/api/rolls/${roll.slug}/picks` });
+    expect(response.statusCode).toBe(200);
+    const items = (response.json() as { items: Array<{ captureId: string; reactionCount: number }> }).items;
+    // Three hearts first; the tie at one heart goes to the newer photograph.
+    expect(items.map((item) => [item.captureId, item.reactionCount])).toEqual([
+      [three, 3],
+      [one, 1],
+      [older, 1],
+    ]);
+  });
+
+  it('is empty on a roll with hearts off', async () => {
+    const roll = await createRoll({ title: `Picks off ${RUN}`, reactionsEnabled: false });
+    await insertCaptures(roll.rollId, [{ id: newId('cap') }]);
+    const response = await app.inject({ method: 'GET', url: `/api/rolls/${roll.slug}/picks` });
+    expect(response.json()).toEqual({ items: [] });
+  });
+});
+
 describe('POST /api/rolls/:slug/captures/:captureId/react', () => {
   it('creates an anonymous session, exposes its state, and toggles the heart off again', async () => {
     const roll = await createRoll({ title: `Reactions ${RUN}`, reactionsEnabled: true });

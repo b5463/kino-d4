@@ -145,7 +145,7 @@ export function HostDashboard({
     return (
       <main className="roll-shell roll-shell--narrow">
         <div className="roll-brand">
-          <img src={kinoRoll} alt="KINO Roll" /> · HOST
+          <a className="roll-home" href="/" aria-label="KINO Roll: open a roll"><img src={kinoRoll} alt="KINO Roll" /></a> · HOST<a className="roll-exit" href="/">Open a roll</a>
         </div>
         <Panel title="Host link rejected">
           <p role="alert">
@@ -165,7 +165,7 @@ export function HostDashboard({
     return (
       <main className="roll-shell roll-shell--narrow">
         <div className="roll-brand">
-          <img src={kinoRoll} alt="KINO Roll" /> · HOST
+          <a className="roll-home" href="/" aria-label="KINO Roll: open a roll"><img src={kinoRoll} alt="KINO Roll" /></a> · HOST<a className="roll-exit" href="/">Open a roll</a>
         </div>
         <Panel title="Host dashboard">
           <p role="status">
@@ -199,7 +199,7 @@ export function HostDashboard({
       <header className="roll-head">
         <div>
           <div className="roll-brand">
-            <img src={kinoRoll} alt="KINO Roll" /> · HOST
+            <a className="roll-home" href="/" aria-label="KINO Roll: open a roll"><img src={kinoRoll} alt="KINO Roll" /></a> · HOST<a className="roll-exit" href="/">Open a roll</a>
           </div>
           <h1>{roll.title}</h1>
           {/* Was "WEB CREATED", which sat where a status goes and read as one. */}

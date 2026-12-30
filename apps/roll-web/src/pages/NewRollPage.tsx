@@ -72,7 +72,7 @@ export function NewRollPage({ gate = browserHostGate }: NewRollPageProps = {}) {
   if (created !== null) {
     return (
       <main className="roll-shell roll-shell--narrow">
-        <div className="roll-brand"><img src={kinoRoll} alt="KINO Roll" /> · HOST</div>
+        <div className="roll-brand"><a className="roll-home" href="/" aria-label="KINO Roll: open a roll"><img src={kinoRoll} alt="KINO Roll" /></a> · HOST<a className="roll-exit" href="/">Open a roll</a></div>
         <Panel title="Roll started">
           <p role="status">
             The roll is live. Roll code <b className="host-code">{created.slug}</b>.
@@ -116,7 +116,7 @@ export function NewRollPage({ gate = browserHostGate }: NewRollPageProps = {}) {
 
   return (
     <main className="roll-shell roll-shell--narrow">
-      <div className="roll-brand"><img src={kinoRoll} alt="KINO Roll" /> · HOST</div>
+      <div className="roll-brand"><a className="roll-home" href="/" aria-label="KINO Roll: open a roll"><img src={kinoRoll} alt="KINO Roll" /></a> · HOST<a className="roll-exit" href="/">Open a roll</a></div>
       <Panel title="Start a roll">
         <p>A roll is one event&#39;s photos. You get a host link for yourself and a code for the camera.</p>
         <form onSubmit={submit}>
