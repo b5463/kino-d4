@@ -64,7 +64,12 @@ static char s_target[NET_SSID_LEN]; /* the network the current intent names */
 static bool s_target_proven;        /* its saved passphrase has joined before */
 static uint8_t s_misses;            /* joins in a row that ended "not there" */
 static bool s_try_next;             /* for the retry task: move to the next one */
-static bool s_auth_missed;          /* one of those misses was a failed handshake */
+/* A handshake failed somewhere in this outage. Kept until a lease or a join a
+ * person asked for, not for one move: cleared sooner, a failed handshake on
+ * the first network and an absent second one would still end on an open
+ * third. */
+static bool s_auth_missed;
+static bool s_moving;               /* the join being asked is the retry task's own move */
 
 /** Has the saved passphrase for `ssid` ever produced a lease. Reads NVS: not
  * for the event task. */
@@ -152,9 +157,7 @@ static void retry_task(void *arg) {
       s_try_next = false;
       s_misses = 0;
       char next[NET_SSID_LEN];
-      const bool open_too = !s_auth_missed;
-      s_auth_missed = false;
-      if (next_saved(s_target, open_too, next, sizeof next)) {
+      if (next_saved(s_target, !s_auth_missed, next, sizeof next)) {
         /* Through net_link, as any join: it records the name being tried. The
          * wait is kept across it. A join asked for by a person starts the
          * ladder at 1 s; this one is the same outage going on, and two absent
@@ -163,7 +166,9 @@ static void retry_task(void *arg) {
         static bool told;
         if (!told) klog("P4", "wifi: the saved network is not here; trying the next saved one");
         told = true;
+        s_moving = true;
         const bool asked = net_link_connect(next, now_ms());
+        s_moving = false;
         s_reconnect_ms = wait;
         if (asked) continue;
       }
@@ -485,7 +490,7 @@ bool net_wifi_connect(const char *ssid) {
   s_target_proven = proven;
   s_misses = 0;
   s_try_next = false;
-  s_auth_missed = false;
+  if (!s_moving) s_auth_missed = false;
   /* A join the user asked for is a fresh intent and starts at the floor. */
   reset_reconnect();
   return true;
