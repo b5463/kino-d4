@@ -37,8 +37,10 @@ x-runtime-environment: &runtime-environment
 
 # Read by the worker only (jobs/wiggleMp4.ts, config.ts).
 x-worker-environment: &worker-environment
-  # Unset uses the bundled ffmpeg-static that the worker image ships.
-  FFMPEG_PATH: ${FFMPEG_PATH:-}
+  # Unset uses Debian's ffmpeg in the worker image. An empty value here would
+  # override the image's own FFMPEG_PATH and send the worker looking for
+  # ffmpeg-static, which the image does not ship: every MP4 and GIF render failed.
+  FFMPEG_PATH: ${FFMPEG_PATH:-/usr/bin/ffmpeg}
   # Whole days, 1..36500. Unset, blank or 0 keeps closed rolls forever
   # (apps/worker/src/config.ts, jobs/retainRolls.ts).
   ROLL_RETENTION_DAYS: ${ROLL_RETENTION_DAYS:-}
