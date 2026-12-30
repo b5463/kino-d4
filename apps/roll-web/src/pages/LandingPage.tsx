@@ -1,30 +1,31 @@
-import { useState, type FormEvent } from 'react';
+import { lazy, Suspense, useState, type FormEvent } from 'react';
 import kinoRoll from '../assets/kino-roll-light.png';
 import { InstallApp } from '../components/InstallApp';
 import { readLastRoll, type LastRoll } from '../state/lastRoll';
+import { isRollCode, normaliseRollCode, ROLL_CODE_LENGTH } from '../state/rollCode';
 
-/** A roll code is six characters; the slug alphabet has no 0, O, 1, I or L. */
-export const ROLL_CODE_LENGTH = 6;
-const ROLL_CODE = /^[23456789A-HJKMNP-Z]{6}$/;
+export { isRollCode, normaliseRollCode, ROLL_CODE_LENGTH };
 
-/** Uppercase, no spaces: what a guest types off a card becomes what the URL wants. */
-export function normaliseRollCode(raw: string): string {
-  return raw.replace(/\s+/g, '').toUpperCase().slice(0, ROLL_CODE_LENGTH);
-}
+/** The scanner and its decoder load on the press that opens them. */
+const ScanCode = lazy(async () => ({ default: (await import('../components/ScanCode')).ScanCode }));
 
-export function isRollCode(code: string): boolean {
-  return ROLL_CODE.test(code);
+/** True where a page can open the camera at all; the scanner's own check, without its chunk. */
+function cameraHere(): boolean {
+  return typeof navigator !== 'undefined' && typeof navigator.mediaDevices?.getUserMedia === 'function';
 }
 
 export interface LandingPageProps {
   /** Where the code goes; defaults to a full navigation to `/r/<CODE>`. */
   onOpen?(slug: string): void;
   lastRoll?: LastRoll | null;
+  /** Whether to offer the scanner; defaults to whether this browser has a camera API. */
+  scanner?: boolean;
 }
 
 /** `/` — the app's start page. One field, one button, one line. */
-export function LandingPage({ onOpen, lastRoll = readLastRoll() }: LandingPageProps) {
+export function LandingPage({ onOpen, lastRoll = readLastRoll(), scanner = cameraHere() }: LandingPageProps) {
   const [code, setCode] = useState('');
+  const [scanning, setScanning] = useState(false);
   const [error, setError] = useState('');
   const open = onOpen ?? ((slug: string) => window.location.assign(`/r/${encodeURIComponent(slug)}`));
 
@@ -68,6 +69,13 @@ export function LandingPage({ onOpen, lastRoll = readLastRoll() }: LandingPagePr
         <button type="submit" className="k-save">Open roll</button>
       </form>
       {error === '' ? null : <p className="k-gate-error" role="alert">{error}</p>}
+      {/* The camera's screen shows the code as a QR. An installed app has no
+          browser camera to scan it with, so the app reads it itself. */}
+      {scanner ? (
+        <button type="button" className="k-landing-back k-landing-scan" onClick={() => setScanning(true)}>
+          <span>Scan the code</span>
+        </button>
+      ) : null}
       {/* The roll this phone was last in: the likeliest reason to be here,
           so it is a key under the plate and not a link under everything. */}
       {lastRoll === null ? null : (
@@ -75,7 +83,7 @@ export function LandingPage({ onOpen, lastRoll = readLastRoll() }: LandingPagePr
           <span>Back to {lastRoll.title.trim() === '' ? lastRoll.slug : lastRoll.title}</span>
         </a>
       )}
-      <p className="k-gate-foot">Or scan the code on the camera.</p>
+      {scanner ? null : <p className="k-gate-foot">Or scan the code on the camera.</p>}
       {/* The floor of the page: what is not a guest's business sits at the
           bottom edge, so the screen is used top to bottom. */}
       <footer className="k-gate-floor">
@@ -85,6 +93,17 @@ export function LandingPage({ onOpen, lastRoll = readLastRoll() }: LandingPagePr
         </p>
         <InstallApp />
       </footer>
+      {scanning ? (
+        <Suspense fallback={null}>
+          <ScanCode
+            onClose={() => setScanning(false)}
+            onCode={(slug) => {
+              setScanning(false);
+              open(slug);
+            }}
+          />
+        </Suspense>
+      ) : null}
     </main>
   );
 }

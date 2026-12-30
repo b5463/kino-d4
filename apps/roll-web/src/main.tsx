@@ -2,7 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { registerSW } from 'virtual:pwa-register';
 import { App } from './App';
-import { watchInstall } from './state/install';
+import { pointManifestAt, watchInstall } from './state/install';
 import { launchPath, readLastRoll } from './state/lastRoll';
 // The camera's two faces (firmware/UI_DIRECTION.md, Type): Oxanium for caps,
 // Inter for sentences. Latin subsets and two weights each, ~66 kB in four
@@ -20,8 +20,11 @@ import './roll.css';
 // Before the first render: the install event can fire as soon as the page
 // qualifies, and an installed app's launch is redirected before a route is read.
 watchInstall();
-const launch = launchPath(window.location.pathname, window.location.search, readLastRoll());
+const lastRoll = readLastRoll();
+const launch = launchPath(window.location.pathname, window.location.search, lastRoll);
 if (launch !== null) window.history.replaceState(null, '', launch);
+// The landing page too: an install made from `/` still carries the roll.
+if (lastRoll !== null) pointManifestAt(lastRoll.slug);
 
 const rootElement = document.getElementById('root');
 if (rootElement === null) throw new Error('#root element is missing from index.html');

@@ -1,6 +1,44 @@
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
+import type { Plugin } from 'vite';
+
+/**
+ * The manifest an iPhone install of one roll is made from (#334).
+ *
+ * iOS gives a home-screen app its own storage, so the roll remembered in
+ * Safari is gone when the app first opens. Add to Home Screen keeps the
+ * manifest's `start_url`, so on iOS a roll page points its manifest link at
+ * `/m/<CODE>.webmanifest` (`pointManifestAt`). The web server answers that from
+ * this file (infra/Caddyfile.web): the built manifest, with the roll's code
+ * written into `start_url` by a Caddy template. The six characters are cut from
+ * a path the server has already matched against the slug alphabet.
+ *
+ * Made from the manifest `vite-plugin-pwa` has just emitted, so the two cannot
+ * drift. `id` stays `/`: it is the same app whichever roll it starts on.
+ */
+export const ROLL_MANIFEST_FILE = 'roll-manifest.json';
+export const ROLL_MANIFEST_START = '/r/{{substr 3 9 .OriginalReq.URL.Path}}?source=pwa';
+
+function rollManifest(): Plugin {
+  return {
+    name: 'kino-roll-manifest',
+    apply: 'build',
+    enforce: 'post',
+    generateBundle(_options, bundle) {
+      const built = bundle['manifest.webmanifest'];
+      if (built === undefined || built.type !== 'asset') {
+        this.error('manifest.webmanifest is not in the bundle; the per-roll manifest is made from it');
+      }
+      const manifest = JSON.parse(String(built.source)) as Record<string, unknown>;
+      this.emitFile({
+        type: 'asset',
+        fileName: ROLL_MANIFEST_FILE,
+        source: JSON.stringify({ ...manifest, start_url: ROLL_MANIFEST_START }),
+      });
+    },
+  };
+}
 
 /**
  * PWA shape, per the Task 26 brief:
@@ -56,7 +94,8 @@ export default defineConfig({
         start_url: '/?source=pwa',
         orientation: 'any',
         categories: ['photo', 'social'],
-        // The D4 badge from the KINO wordmark, white on the header blue. The
+        // The D4 badge from the KINO wordmark, the page blue on the acid launch
+        // colour (`--k-launch`, #334; white on a dull blue until then). The
         // "kino" word was the other candidate and lost on measurement: at
         // 5.8:1 it is an unreadable smear in a 48px launcher tile, while the
         // badge stays legible down to about 32px. Art sits inside the middle
@@ -163,6 +202,7 @@ export default defineConfig({
         ],
       },
     }),
+    rollManifest(),
   ],
   server: {
     // Fixed port so docs, PUBLIC_BASE_URL and QR base URLs stay true across

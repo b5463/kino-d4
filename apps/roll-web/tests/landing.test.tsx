@@ -4,6 +4,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { isRollCode, LandingPage, normaliseRollCode } from '../src/pages/LandingPage';
+import { rollCodeFromScan } from '../src/state/rollCode';
 import { readLastRoll, rememberRoll } from '../src/state/lastRoll';
 
 const reactTestGlobal = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
@@ -20,6 +21,23 @@ describe('normaliseRollCode', () => {
     expect(isRollCode('ABC0OD')).toBe(false);
     expect(isRollCode('AB1ILD')).toBe(false);
     expect(isRollCode('ABC2')).toBe(false);
+  });
+});
+
+describe('rollCodeFromScan', () => {
+  it('takes the code out of the link the camera shows, whatever site printed it', () => {
+    expect(rollCodeFromScan('https://roll.example/r/ABC23D')).toBe('ABC23D');
+    expect(rollCodeFromScan(' https://other.example/r/ABC23D/ ')).toBe('ABC23D');
+    expect(rollCodeFromScan('abc23d')).toBe('ABC23D');
+  });
+
+  it('reads nothing out of anything else', () => {
+    expect(rollCodeFromScan('https://roll.example/r/ABC0OD')).toBeNull();
+    expect(rollCodeFromScan('https://roll.example/r/ABC23D/c/1')).toBeNull();
+    expect(rollCodeFromScan('https://roll.example/host#token=x')).toBeNull();
+    expect(rollCodeFromScan('javascript:alert(1)//r/ABC23D')).toBeNull();
+    expect(rollCodeFromScan('https://roll.example/r/%E0%A4%A')).toBeNull();
+    expect(rollCodeFromScan('WIFI:S:party;T:WPA;P:secret;;')).toBeNull();
   });
 });
 
@@ -69,6 +87,16 @@ describe('LandingPage', () => {
       container.querySelector('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     });
     expect(onOpen).toHaveBeenCalledWith('ABC23D');
+  });
+
+  it('offers the scanner where there is a camera, in place of the line that says to scan', async () => {
+    await act(async () => {
+      root.render(<LandingPage onOpen={vi.fn()} lastRoll={null} scanner />);
+    });
+    const scan = [...container.querySelectorAll('button')].find((b) => b.textContent === 'Scan the code');
+    expect(scan).toBeDefined();
+    expect(container.textContent).not.toContain('Or scan the code on the camera.');
+    expect(container.querySelector('.k-scan')).toBeNull();
   });
 
   it('refuses a code outside the alphabet and says why', async () => {

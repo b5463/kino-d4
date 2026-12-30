@@ -6,7 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { InstallApp } from '../src/components/InstallApp';
 import { COLUMN_BREAKPOINTS } from '../src/hooks/useColumnCount';
 import { TILE_SIZES } from '../src/feed/tileSources';
-import { installState, watchInstall } from '../src/state/install';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { installState, pointManifestAt, rollManifestPath, watchInstall } from '../src/state/install';
 import { launchPath } from '../src/state/lastRoll';
 
 const reactTestGlobal = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
@@ -56,6 +58,68 @@ describe('launchPath', () => {
     expect(launchPath('/', '', last)).toBeNull();
     expect(launchPath('/', '?source=pwa', null)).toBeNull();
     expect(launchPath('/host', '?source=pwa', last)).toBeNull();
+  });
+
+  it('leaves an iPhone install on the roll it was made from, until another is opened', () => {
+    // Fresh home-screen storage: nothing remembered, the URL is the roll.
+    expect(launchPath('/r/ABC23D', '?source=pwa', null)).toBeNull();
+    expect(launchPath('/r/ABC23D', '?source=pwa', last)).toBeNull();
+    // A roll scanned in the app since then wins over the installed one.
+    expect(launchPath('/r/XYZ789', '?source=pwa', last)).toBe('/r/ABC23D');
+    // A capture or the display page is never a launch URL; they are left alone.
+    expect(launchPath('/r/XYZ789/display', '?source=pwa', last)).toBeNull();
+    expect(launchPath('/r/XYZ789', '', last)).toBeNull();
+  });
+});
+
+describe('the per-roll manifest', () => {
+  const realAgent = navigator.userAgent;
+  const agent = (value: string, touchPoints: number): void => {
+    Object.defineProperty(navigator, 'userAgent', { value, configurable: true });
+    Object.defineProperty(navigator, 'maxTouchPoints', { value: touchPoints, configurable: true });
+  };
+  let link: HTMLLinkElement;
+
+  beforeEach(() => {
+    link = document.createElement('link');
+    link.rel = 'manifest';
+    link.setAttribute('href', '/manifest.webmanifest');
+    document.head.append(link);
+  });
+
+  afterEach(() => {
+    link.remove();
+    agent(realAgent, 0);
+  });
+
+  it('is a path only for a real roll code', () => {
+    expect(rollManifestPath('ABC23D')).toBe('/m/ABC23D.webmanifest');
+    expect(rollManifestPath('abc23d')).toBeNull();
+    expect(rollManifestPath('../../x')).toBeNull();
+  });
+
+  it('replaces the manifest link in Safari on iOS and nowhere else', () => {
+    agent(FIREFOX, 0);
+    pointManifestAt('ABC23D');
+    expect(link.getAttribute('href')).toBe('/manifest.webmanifest');
+
+    agent(CHROME_IOS, 5);
+    pointManifestAt('ABC23D');
+    expect(link.getAttribute('href')).toBe('/manifest.webmanifest');
+
+    agent(IPHONE, 5);
+    pointManifestAt('not a code');
+    expect(link.getAttribute('href')).toBe('/manifest.webmanifest');
+    pointManifestAt('ABC23D');
+    expect(link.getAttribute('href')).toBe('/m/ABC23D.webmanifest');
+  });
+
+  it('is served only for the slug alphabet the app accepts', () => {
+    // The server cuts the code out of the path into a JSON string, so its
+    // matcher is the only thing between a request and that string.
+    const caddy = readFileSync(resolve(process.cwd(), '../../infra/Caddyfile.web'), 'utf8');
+    expect(caddy).toContain('path_regexp ^/m/[23456789A-HJKMNP-Z]{6}\\.webmanifest$');
+    expect(caddy).toContain('rewrite * /roll-manifest.json');
   });
 });
 

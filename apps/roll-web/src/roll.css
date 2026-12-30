@@ -514,6 +514,48 @@ h1, h2, p, dl { margin-top: 0; }
   letter-spacing: 0.1em;
   text-transform: uppercase;
 }
+/* The scanner: the camera edge to edge, a frame to aim with, a plate for the
+   one line and the way out. */
+.k-scan {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  background: var(--k-scrim);
+}
+.k-scan-view { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.k-scan-frame {
+  position: absolute;
+  top: 42%;
+  left: 50%;
+  width: min(68vw, 68vh, 360px);
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border: var(--k-frame) solid var(--k-accent);
+}
+.k-scan-plate {
+  position: relative;
+  display: grid;
+  gap: 12px;
+  padding: 16px calc(var(--k-page-m) + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) calc(var(--k-page-m) + env(safe-area-inset-left));
+  background: var(--k-ground);
+}
+.k-scan-plate p { margin: 0; color: var(--k-ink); font-size: 1rem; line-height: 1.4; }
+.k-scan-close {
+  width: 100%;
+  min-height: 60px;
+  border: var(--k-frame) solid var(--k-ink);
+  background: transparent;
+  color: var(--k-ink);
+  font: 700 1rem/1 var(--k-caps);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.k-scan-close:hover,
+.k-scan-close:focus-visible { background: var(--k-ink); color: var(--k-ground); }
 .k-info dd { margin: 0; color: var(--k-ink); font-size: 1rem; text-align: right; overflow-wrap: anywhere; }
 .k-info dd b { font: 700 1.25rem/1.1 var(--k-caps); text-transform: uppercase; font-variant-numeric: tabular-nums; }
 /* The roll code: read out loud and typed by hand, so it is big and spaced. */
@@ -885,6 +927,8 @@ body .k-app:has(.photo-page) { display: flex; flex-direction: column; min-height
   text-transform: uppercase;
   text-decoration: none;
 }
+/* The same key as a button: scan the code. */
+button.k-landing-back { width: 100%; background: transparent; cursor: pointer; }
 .k-landing-back span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .k-landing-back:hover,
 .k-landing-back:focus-visible { background: var(--k-ink); color: var(--k-ground); }

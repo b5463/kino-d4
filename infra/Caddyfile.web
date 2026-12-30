@@ -10,6 +10,21 @@
 		file_server
 	}
 
+	# The manifest an iPhone install of one roll is made from (#334): the built
+	# manifest with that roll in start_url. roll-manifest.json is a template made
+	# by the roll-web build; the code it cuts from the path is the six characters
+	# this matcher has just checked against the slug alphabet.
+	@rollManifest path_regexp ^/m/[23456789A-HJKMNP-Z]{6}\.webmanifest$
+	handle @rollManifest {
+		root * /srv
+		rewrite * /roll-manifest.json
+		templates {
+			mime application/json
+		}
+		header Cache-Control "no-cache"
+		file_server
+	}
+
 	handle {
 		root * /srv
 		try_files {path} /index.html
