@@ -127,6 +127,13 @@
       "when": 1797775867242,
       "tag": "0018_device_pairings",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798629426470,
+      "tag": "0019_roll_device_launch_shade",
+      "breakpoints": true
     }
   ]
 }

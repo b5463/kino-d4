@@ -15,6 +15,7 @@ import '@fontsource/oxanium/latin-700.css';
 import '@fontsource/inter/latin-400.css';
 import '@fontsource/inter/latin-600.css';
 import './theme.css';
+import './launch.css';
 import './roll.css';
 
 // Before the first render: the install event can fire as soon as the page

@@ -104,6 +104,13 @@ const heartbeatBody = z
      * opinion about. See the column comment in `db/schema.ts`.
      */
     uploadPaused: z.boolean().optional(),
+    /**
+     * The launch shade the camera wears: row `boot_count % 4` of its K_LAUNCH
+     * tables (#335). 0 to 15 and not 0 to 3: a firmware with a fifth shade must
+     * not have its whole heartbeat refused. A page with no colours for a row
+     * draws row 0.
+     */
+    launch: z.number().int().min(0).max(15).optional(),
   })
   .strict();
 
@@ -304,7 +311,7 @@ export const deviceRollRoutes: FastifyPluginAsync = async (app) => {
       const parsed = heartbeatBody.safeParse(request.body ?? {});
       if (!parsed.success) return invalidBody(reply, parsed.error);
 
-      const { pending, uploading, failed, serverState, firmware, uploadPaused } = parsed.data;
+      const { pending, uploading, failed, serverState, firmware, uploadPaused, launch } = parsed.data;
       const rollId = rollOf(request).id;
       const deviceId = deviceOf(request).id;
 
@@ -321,6 +328,7 @@ export const deviceRollRoutes: FastifyPluginAsync = async (app) => {
         // readable as "this camera never said", which is what firmware older
         // than the field is. Only an explicit `false` stores false.
         uploadPaused: uploadPaused ?? null,
+        launchShade: launch ?? null,
       };
 
       await app.db

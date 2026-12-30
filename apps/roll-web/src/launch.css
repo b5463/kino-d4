@@ -1,0 +1,34 @@
+/* The camera's launch shade, rows 1 to 3 of the K_LAUNCH tables (#335).
+
+   theme.css holds row 0, acid, and that is what a page wears until a roll says
+   otherwise. A camera takes row boot_count % 4 at each start and reports it in
+   its heartbeat; the roll's pages set data-launch on <html> to the same row
+   (src/state/launch.ts). On <html>, because the roles in theme.css
+   (--k-accent: var(--k-launch)) are resolved on :root and inherited from there.
+
+   tests/theme.test.ts checks each row against ui_palette.h and every text pair
+   painted on a launch shade against its contrast floor. */
+
+:root[data-launch="1"] {
+  --k-launch: #ff2d2d;
+  --k-launch-down: #ff6666;
+  --k-launch-ink: #08080a;
+  --k-launch-sel: #d4ff00;
+  --k-launch-mark: #d4ff00;
+}
+
+:root[data-launch="2"] {
+  --k-launch: #f1ece2;
+  --k-launch-down: #c9c4ba;
+  --k-launch-ink: #1a22e0;
+  --k-launch-sel: #d4ff00;
+  --k-launch-mark: #d4ff00;
+}
+
+:root[data-launch="3"] {
+  --k-launch: #08080a;
+  --k-launch-down: #2a2a30;
+  --k-launch-ink: #f1ece2;
+  --k-launch-sel: #d4ff00;
+  --k-launch-mark: #d4ff00;
+}

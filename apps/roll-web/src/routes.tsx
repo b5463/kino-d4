@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { RollFeedPage } from './pages/RollFeedPage';
 import { LandingPage } from './pages/LandingPage';
 import { NotFoundPage } from './pages/NotFoundPage';
+import { wearLaunch } from './state/launch';
 
 /**
  * Six routes: the landing page at `/`, the guest feed, one capture, the
@@ -213,6 +214,13 @@ export function AppRoutes() {
     const tag = document.head.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
     if (tag !== null) tag.content = '#1a22e0';
   }, [surface]);
+
+  // A launch shade belongs to a roll (#335). Off a roll the page is acid again;
+  // on one, the page that reads the roll sets it.
+  const onRoll = route.name === 'roll-feed' || route.name === 'roll-display' || route.name === 'capture-detail';
+  useEffect(() => {
+    if (!onRoll) wearLaunch(null);
+  }, [onRoll]);
 
   return <Suspense fallback={<RouteLoading />}>{pageFor(route)}</Suspense>;
 }

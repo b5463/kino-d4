@@ -132,6 +132,14 @@ typedef struct {
 bool roll_api_heartbeat(const char *roll_id, const roll_heartbeat_t *hb, int *out_status);
 
 /**
+ * The launch shade this start wears: the row of K_LAUNCH ui.c picked (#335).
+ * Every heartbeat after this carries it as `launch`, and the roll's web pages
+ * draw themselves in that row. Call once at start. Not called: the key is
+ * left out and the pages stay on row 0.
+ */
+void roll_api_set_launch_row(int row);
+
+/**
  * True when a call could be attempted, with `why` filled in when not.
  *
  * `kdp_net.c` asks this before refusing `ROLL_CREATE`, so the refusal names

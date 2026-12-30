@@ -36,6 +36,12 @@ export interface RollView {
   reactionsEnabled: boolean;
   createdAt: string;
   closedAt: string | null;
+  /**
+   * The launch shade of the camera on this roll heard from last: a row of the
+   * K_LAUNCH tables (#335). `null` when no camera has said; absent from an API
+   * older than the field.
+   */
+  launch?: number | null;
 }
 
 /** What the feed says about one asset: enough to pick a tile source, no more. */

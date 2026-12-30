@@ -18,6 +18,15 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* The launch shade this start wears, for the heartbeat (#335). -1: not set,
+ * and the key is left out. Written once at start by main.c, before the upload
+ * task exists; read by that task. */
+static int s_launch_row = -1;
+
+void roll_api_set_launch_row(int row) {
+  s_launch_row = row;
+}
+
 #ifndef KINO_RADIO
 
 /* ------------------------------------------------------------------ */
@@ -449,6 +458,10 @@ bool roll_api_heartbeat(const char *roll_id, const roll_heartbeat_t *hb, int *ou
   /* Which build is reporting. The dashboard reads a fleet, and "the stuck ones
    * are all on 0.4.42" is the sentence this field exists to make possible. */
   cJSON_AddStringToObject(body, "firmware", KINO_FW_VERSION);
+  /* The row of K_LAUNCH on the glass, so the roll's pages can wear it (#335).
+   * The API takes 0 to 15; anything else would be a 400 for the whole body,
+   * so it is left out. */
+  if (s_launch_row >= 0 && s_launch_row <= 15) cJSON_AddNumberToObject(body, "launch", s_launch_row);
   char *text = cJSON_PrintUnformatted(body);
   cJSON_Delete(body);
   if (text == NULL) return false;

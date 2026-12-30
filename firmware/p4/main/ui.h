@@ -37,6 +37,9 @@ esp_err_t ui_start(void);
  */
 void ui_set_launch_index(uint32_t boot_count);
 
+/** The row of K_LAUNCH this start wears, 0 until ui_set_launch_index(). */
+uint32_t ui_launch_row(void);
+
 /**
  * The UI task's pulse, for a reader that is NOT the UI task.
  *

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useLaunchShade } from '../state/launch';
 import { useWindowVirtualizer } from '@tanstack/react-virtual';
 import {
   apiFailureMessage,
@@ -96,6 +97,8 @@ export function RollFeedPage({ slug }: RollFeedPageProps) {
   const feed = useRollFeed(slug);
   const online = useOnline();
   const [roll, setRoll] = useState<RollView | null>(null);
+  // The page wears the shade of the camera on this roll (#335).
+  useLaunchShade(roll === null ? undefined : (roll.launch ?? null));
   const [rollError, setRollError] = useState<Error | null>(null);
   const [tab, setTab] = useState<'photos' | 'picks' | 'info'>('photos');
   const listRef = useRef<HTMLDivElement>(null);

@@ -223,6 +223,13 @@ export const rollDevices = pgTable(
      * older camera claim a healthy queue it has no opinion about.
      */
     uploadPaused: boolean('upload_paused'),
+    /**
+     * The launch shade this camera wears since its last start: a row of the
+     * firmware's K_LAUNCH tables (acid, red, cream, black), sent as `launch` in
+     * the heartbeat (#335). The roll's guest pages draw themselves in the row of
+     * the camera heard from last. NULL: the camera did not say.
+     */
+    launchShade: integer('launch_shade'),
   },
   (t) => [
     primaryKey({ columns: [t.rollId, t.deviceId] }),

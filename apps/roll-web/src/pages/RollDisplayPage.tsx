@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useLaunchShade } from '../state/launch';
 import {
   apiFailureMessage,
   isNoRollError,
@@ -39,6 +40,8 @@ const CYCLE_POOL = DISPLAY_POOL;
 export function RollDisplayPage({ slug }: RollDisplayPageProps) {
   const feed = useRollFeed(slug);
   const [roll, setRoll] = useState<RollView | null>(null);
+  // The page wears the shade of the camera on this roll (#335).
+  useLaunchShade(roll === null ? undefined : (roll.launch ?? null));
   const [rollError, setRollError] = useState<Error | null>(null);
   const [currentId, setCurrentId] = useState<string | null>(null);
 

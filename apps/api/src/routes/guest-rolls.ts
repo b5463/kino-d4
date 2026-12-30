@@ -1,7 +1,7 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { guestReadRateLimit } from '../plugins/rateLimits';
 import { rollOf } from '../auth/plugins';
-import { guestRollView } from '../rolls/rolls';
+import { guestRollView, rollLaunchShade } from '../rolls/rolls';
 import { visibleCaptureCount } from '../uploads/uploads';
 
 /**
@@ -50,7 +50,11 @@ export const guestRollRoutes: FastifyPluginAsync = async (app) => {
     },
     async (request) => {
       const roll = rollOf(request);
-      return guestRollView(roll, await visibleCaptureCount(app.db, roll.id));
+      const [photoCount, launch] = await Promise.all([
+        visibleCaptureCount(app.db, roll.id),
+        rollLaunchShade(app.db, roll.id),
+      ]);
+      return guestRollView(roll, photoCount, launch);
     },
   );
 };
