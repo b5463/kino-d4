@@ -1903,6 +1903,36 @@ static void test_lens_hot(void) {
   CHECK(pure_lens_hot_line(true, 0.0 / 0.0) == 65, "not a number is the default");
 }
 
+/* The order is most recently joined first; the walk goes down it and round. */
+static void test_wifi_next_saved(void) {
+  /* slot:                 0     1     2     3 */
+  const int64_t last[] = {500, 900, 0, 900};
+  const bool autoj[] = {true, true, true, true};
+  /* Order: 1 (900, lower slot), 3 (900), 0 (500), 2 (never). */
+  CHECK(pure_wifi_next_saved(last, autoj, 4, -1) == 1, "wifi next saved, case 1");
+  CHECK(pure_wifi_next_saved(last, autoj, 4, 1) == 3, "wifi next saved, case 2");
+  CHECK(pure_wifi_next_saved(last, autoj, 4, 3) == 0, "wifi next saved, case 3");
+  CHECK(pure_wifi_next_saved(last, autoj, 4, 0) == 2, "wifi next saved, case 4");
+  CHECK(pure_wifi_next_saved(last, autoj, 4, 2) == 1, "wifi next saved, case 5"); /* round again */
+
+  /* A network not marked for auto-join is never the answer, and the walk
+   * from it still lands in order. */
+  const bool some[] = {true, false, true, false};
+  CHECK(pure_wifi_next_saved(last, some, 4, -1) == 0, "wifi next saved, case 6");
+  CHECK(pure_wifi_next_saved(last, some, 4, 0) == 2, "wifi next saved, case 7");
+  CHECK(pure_wifi_next_saved(last, some, 4, 2) == 0, "wifi next saved, case 8");
+  CHECK(pure_wifi_next_saved(last, some, 4, 1) == 0, "wifi next saved, case 9"); /* from a manual join */
+
+  /* One saved network: itself. None: -1. */
+  const bool one[] = {false, false, true, false};
+  CHECK(pure_wifi_next_saved(last, one, 4, 2) == 2, "wifi next saved, case 10");
+  const bool none[] = {false, false, false, false};
+  CHECK(pure_wifi_next_saved(last, none, 4, 0) == -1, "wifi next saved, case 11");
+  CHECK(pure_wifi_next_saved(last, autoj, 0, -1) == -1, "wifi next saved, case 12");
+  CHECK(pure_wifi_next_saved(NULL, autoj, 4, 0) == -1, "wifi next saved, case 13");
+  CHECK(pure_wifi_next_saved(last, autoj, 4, 9) == 1, "wifi next saved, case 14"); /* out of range reads as unknown */
+}
+
 int main(void) {
   test_lens_hot();
   test_heat_rest();
@@ -1948,6 +1978,7 @@ int main(void) {
   test_sweep_decide();
   test_api_origin();
   test_api_origin_keeps();
+  test_wifi_next_saved();
 
   if (failures != 0) {
     printf("p4 host tests: %d of %d checks FAILED\n", failures, checks);

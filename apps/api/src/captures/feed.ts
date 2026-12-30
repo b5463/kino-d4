@@ -7,7 +7,7 @@ import {
   type ConvergeFailureLog,
 } from '../uploads/uploads';
 import { guestMaySeeRole } from './delivery';
-import { assets, captures, type CapturePlayback } from '../db/schema';
+import { assets, captures, reactions, type CapturePlayback } from '../db/schema';
 
 /**
  * The guest feed's reader: what a capture looks like to a guest, and how the
@@ -480,6 +480,52 @@ export async function readCaptureFeedPage(
  * the derived `purgeAfter`. This is the endpoint that makes `POST /unhide`
  * reachable at all — a hidden capture's id appears nowhere else on the API.
  */
+/** How many photographs PICKS holds. */
+export const TOP_PICKS_LIMIT = 60;
+
+/**
+ * The roll's most hearted photographs, most hearts first (#339).
+ *
+ * What a guest's PICKS tab shows. Only captures with at least one heart, and
+ * only those a guest may see. Ties go to the newer photograph. Each item is a
+ * feed item plus `reactionCount`.
+ */
+export async function readTopCaptures(
+  db: KinoDatabase,
+  rollId: string,
+  onConvergeFailure?: ConvergeFailureLog,
+): Promise<{ items: Array<CaptureView & { reactionCount: number }> }> {
+  const hearts = sql<number>`count(${reactions.id})::int`;
+  const rows = await db
+    .select({
+      ...captureColumns,
+      visible: captures.visible,
+      deletedAt: captures.deletedAt,
+      cursorAt: sql<string>`${captures.capturedAt}::text`,
+      reactionCount: hearts,
+    })
+    .from(captures)
+    .innerJoin(reactions, and(eq(reactions.captureId, captures.id), eq(reactions.kind, 'heart')))
+    .where(visibleTo('guest', rollId))
+    .groupBy(captures.id)
+    .orderBy(sql`count(${reactions.id}) desc`, desc(captures.capturedAt), desc(captures.id))
+    .limit(TOP_PICKS_LIMIT);
+
+  const converged = await convergeCaptureStatuses(db, rows, onConvergeFailure);
+  const assetsByCapture = await readReadyAssets(
+    db,
+    rows.map((row) => row.id),
+    'guest',
+  );
+  return {
+    items: rows.map((row) => ({
+      ...sharedFields(row, converged),
+      assets: (assetsByCapture.get(row.id) ?? []).map(summarise),
+      reactionCount: row.reactionCount,
+    })),
+  };
+}
+
 export async function readHostCaptureFeedPage(
   db: KinoDatabase,
   rollId: string,

@@ -266,6 +266,8 @@ export interface RollApi {
    */
   listCaptures(slug: string, cursor?: string | null, options?: FeedPageOptions): Promise<CaptureFeedPage>;
   getCapture(slug: string, id: string, options?: ReadOptions): Promise<CaptureDetail>;
+  /** `GET /api/rolls/:slug/picks`: the roll's most hearted photographs, most hearts first. */
+  listPicks(slug: string, options?: ReadOptions): Promise<{ captures: CaptureView[]; hearts: Map<string, number> }>;
   /**
    * `options.download` appends `?download=1` (`wantsDownload` in
    * `apps/api/src/captures/delivery.ts`), which asks the API for `Content-Disposition:
@@ -433,6 +435,24 @@ export function createRollApi(baseUrl = ''): RollApi {
       const page = parseFeedPage(data);
       if (page === null) throw new MalformedPayloadError('feed page');
       return page;
+    },
+
+    async listPicks(slug, options) {
+      const data = await requestJson<unknown>(
+        joinUrl(baseUrl, `/api/rolls/${encodeURIComponent(slug)}/picks`),
+        { signal: options?.signal },
+        slug,
+      );
+      const raw = typeof data === 'object' && data !== null ? (data as { items?: unknown }).items : undefined;
+      // The same checks as a feed page: one malformed capture is dropped.
+      const page = parseFeedPage({ items: raw, nextCursor: null, hasMore: false });
+      if (page === null) throw new MalformedPayloadError('picks');
+      const hearts = new Map<string, number>();
+      for (const item of Array.isArray(raw) ? raw : []) {
+        const { captureId, reactionCount } = (item ?? {}) as { captureId?: unknown; reactionCount?: unknown };
+        if (typeof captureId === 'string' && typeof reactionCount === 'number') hearts.set(captureId, reactionCount);
+      }
+      return { captures: page.items, hearts };
     },
 
     async getCapture(slug, id, options) {

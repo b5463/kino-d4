@@ -102,7 +102,7 @@ export function PairPage({ approve = approvePairing }: PairPageProps = {}) {
   if (paired !== null) {
     return (
       <main className="roll-shell roll-shell--narrow">
-        <div className="roll-brand"><img src={kinoRoll} alt="KINO Roll" /> · PAIR</div>
+        <div className="roll-brand"><a className="roll-home" href="/" aria-label="KINO Roll: open a roll"><img src={kinoRoll} alt="KINO Roll" /></a> · PAIR<a className="roll-exit" href="/">Open a roll</a></div>
         <Panel title="Camera paired">
           <p role="status">
             {paired.product} <b className="host-code">{paired.serial}</b> is approved.
@@ -115,7 +115,7 @@ export function PairPage({ approve = approvePairing }: PairPageProps = {}) {
 
   return (
     <main className="roll-shell roll-shell--narrow">
-      <div className="roll-brand"><img src={kinoRoll} alt="KINO Roll" /> · PAIR</div>
+      <div className="roll-brand"><a className="roll-home" href="/" aria-label="KINO Roll: open a roll"><img src={kinoRoll} alt="KINO Roll" /></a> · PAIR<a className="roll-exit" href="/">Open a roll</a></div>
       <Panel title="Pair a camera">
         <p>
           The camera shows a 6-character code on its PAIR screen. Approving it lets that camera

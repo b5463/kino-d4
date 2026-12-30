@@ -26,6 +26,8 @@ export interface RollDisplayPageProps {
 
 /** How long one capture holds the screen before the display moves on. */
 export const DISPLAY_CYCLE_MS = 8_000;
+/** How long the way back stays on screen after the last touch, key or pointer move. */
+export const DISPLAY_EXIT_MS = 5_000;
 
 /** The display rotates through this many of the newest captures. */
 const CYCLE_POOL = DISPLAY_POOL;
@@ -44,6 +46,22 @@ export function RollDisplayPage({ slug }: RollDisplayPageProps) {
   useLaunchShade(roll === null ? undefined : (roll.launch ?? null));
   const [rollError, setRollError] = useState<Error | null>(null);
   const [currentId, setCurrentId] = useState<string | null>(null);
+  const [awake, setAwake] = useState(true);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const wake = (): void => {
+      setAwake(true);
+      if (timer !== undefined) clearTimeout(timer);
+      timer = setTimeout(() => setAwake(false), DISPLAY_EXIT_MS);
+    };
+    wake();
+    const events = ['pointermove', 'pointerdown', 'keydown'] as const;
+    for (const name of events) window.addEventListener(name, wake);
+    return () => {
+      if (timer !== undefined) clearTimeout(timer);
+      for (const name of events) window.removeEventListener(name, wake);
+    };
+  }, []);
 
   const refreshRoll = useCallback(async (): Promise<void> => {
     try {
@@ -236,6 +254,13 @@ export function RollDisplayPage({ slug }: RollDisplayPageProps) {
         <div className="display-hero" aria-label="Latest photos">{media}</div>
       )}
       <span className="display-title">{roll?.title ?? slug}</span>
+      {/* The way back (#339). This page had no control at all: opened from
+          INFO in an installed app it could only be left by closing the app.
+          It shows for a few seconds at the start and after any touch, key or
+          pointer move, so a television left running does not wear it. */}
+      <a className="display-exit" href={`/r/${encodeURIComponent(slug)}`} aria-label="Back to the roll" data-awake={awake || undefined}>
+        &lt;-
+      </a>
       {showQr ? <ScanQr slug={slug} /> : null}
     </div>
   );

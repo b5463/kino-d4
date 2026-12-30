@@ -30,6 +30,25 @@ async function shareFile(url: string, name: string, mime: string): Promise<boole
 }
 
 /**
+ * The plain download, without leaving the page (#339).
+ *
+ * It was `window.location.href = url`. In an installed app that is a
+ * navigation with no address bar and no back button: where the browser shows
+ * the file instead of saving it, the guest is left on a picture with no way
+ * back to the roll. A `download` link pressed in place asks for the same file
+ * and stays where it is.
+ */
+function downloadHere(url: string, name: string): void {
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  link.rel = 'noopener';
+  document.body.append(link);
+  link.click();
+  link.remove();
+}
+
+/**
  * The Save sheet is a modal, so it has to behave like one.
  *
  * It carried `role="dialog" aria-modal="true"` and none of what those two
@@ -85,8 +104,9 @@ export function SaveSheet({
           download
           onClick={(event) => {
             event.preventDefault();
-            void shareFile(href, fileName(capture, role, asset.mime), asset.mime).then((shared) => {
-              if (!shared) window.location.href = href;
+            const name = fileName(capture, role, asset.mime);
+            void shareFile(href, name, asset.mime).then((shared) => {
+              if (!shared) downloadHere(href, name);
               onClose();
             });
           }}
@@ -129,7 +149,11 @@ export function SaveSheet({
   // may still need building the first time somebody asks for them.
   const derived: [AssetRole, string, string, ReactElement][] = [
     ...(capture.mode === 'wiggle'
-      ? ([['wiggle-mp4', 'Wiggle video (MP4)', 'to Photos', bars]] as [AssetRole, string, string, ReactElement][])
+      ? ([
+          ['wiggle-mp4', 'Wiggle video (MP4)', 'to Photos', bars],
+          // The one a chat app plays where it lands (#340).
+          ['gif', 'Wiggle GIF', 'for chats', bars],
+        ] as [AssetRole, string, string, ReactElement][])
       : []),
     ['social-9x16', 'Story', '9:16', box(11, 18)],
     ['social-4x5', 'Post', '4:5', box(14, 18)],
@@ -152,12 +176,9 @@ export function SaveSheet({
               download
               onClick={(event) => {
                 event.preventDefault();
-                void shareFile(
-                  originalHref,
-                  fileName(capture, 'kino-still', savablePhoto.mime),
-                  savablePhoto.mime,
-                ).then((shared) => {
-                  if (!shared) window.location.href = originalHref;
+                const name = fileName(capture, 'kino-still', savablePhoto.mime);
+                void shareFile(originalHref, name, savablePhoto.mime).then((shared) => {
+                  if (!shared) downloadHere(originalHref, name);
                   onClose();
                 });
               }}

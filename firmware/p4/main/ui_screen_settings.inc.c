@@ -286,23 +286,26 @@ static void draw_settings(void) {
  * get an index wrong, so the rows are a table and the draw and the hit test
  * both walk it. A row moved here moves in both.
  *
- * The item indices are the row bases plus the segment: 0..2 DIM, 3..5 SLEEP,
- * 6..10 AFTER SHOT, 11..13 CAM IDLE, 14..15 ATTACHED LIGHT. DSP_IT_COUNT is
- * what item_count() returns and what the focus clamp in ui_task bounds
- * against.
+ * The item indices are the row bases plus the segment, in reading order:
+ * 0..2 DIM, 3..5 SLEEP, 6..9 MOTION LIMIT, 10..14 AFTER SHOT, 15..17 CAM IDLE,
+ * 18..19 ATTACHED LIGHT. DSP_IT_COUNT is what item_count() returns and what
+ * the focus clamp in ui_task bounds against.
  *
- * Five settings on four lines: CAM IDLE and ATTACHED LIGHT share the fourth,
- * half a line each, ATTACHED LIGHT at the hand's end. A fifth full line does
- * not fit over the brightness note at the 52 px band floor.
+ * Six settings on four lines. DIM and SLEEP share the first, half a line
+ * each, since #338 gave the second to MOTION LIMIT; CAM IDLE and ATTACHED
+ * LIGHT share the fourth, ATTACHED LIGHT at the hand's end. AFTER SHOT and
+ * the fourth line stand where they stood. A fifth full line does not fit
+ * over the brightness note at the 52 px band floor.
  */
-#define DSP_ROWS 5
+#define DSP_ROWS 6
 #define DSP_LINES 4
 #define DSP_IT_DIM 0
 #define DSP_IT_SLEEP 3
-#define DSP_IT_SHOT 6
-#define DSP_IT_IDLE 11
-#define DSP_IT_LIGHT 14
-#define DSP_IT_COUNT 16
+#define DSP_IT_MOTION 6
+#define DSP_IT_SHOT 10
+#define DSP_IT_IDLE 15
+#define DSP_IT_LIGHT 18
+#define DSP_IT_COUNT 20
 
 /* Label, band, and the pitch between rows. The brightness note sits under the
  * fourth band, so all five have to fit BODY_Y..UI_H with room to read. */
@@ -354,6 +357,15 @@ static const char *const LIGHT_NAMES[2] = {"OFF", "ON"};
 static const int IDLE_S[3] = {60, 300, 0};
 static const char *const IDLE_NAMES[3] = {"1 MIN", "5 MIN", "NEVER"};
 
+/* body.shutterMaxMs (#332): the longest exposure a photograph may take, in
+ * ms, 0 for no limit. The lens trades the rest into gain, so a shorter one
+ * stops a moving guest and gives a darker picture in a dim room. The values
+ * are halvings of the 157 ms a dark room meters to, because halving is what
+ * the lens does: 80, 40 and 20 ms are where its exposure lands. Drawn as the
+ * shutter fractions a camera prints. */
+static const int MOTION_MS[4] = {0, 80, 40, 20};
+static const char *const MOTION_NAMES[4] = {"OFF", "1/12 S", "1/25 S", "1/50 S"};
+
 static const struct {
   const char *label;
   const char *const *names;
@@ -363,8 +375,9 @@ static const struct {
   int line; /* which of the DSP_LINES lines the band is on */
   int half; /* 0 the full line, 1 the far half, 2 the hand's half */
 } DSP_ROW[DSP_ROWS] = {
-    {"DIM AFTER", SECS_15, DIM_S, 3, DSP_IT_DIM, 0, 0},
-    {"SLEEP AFTER", SECS_60, SLEEP_S, 3, DSP_IT_SLEEP, 1, 0},
+    {"DIM AFTER", SECS_15, DIM_S, 3, DSP_IT_DIM, 0, 1},
+    {"SLEEP AFTER", SECS_60, SLEEP_S, 3, DSP_IT_SLEEP, 0, 2},
+    {"MOTION LIMIT", MOTION_NAMES, MOTION_MS, 4, DSP_IT_MOTION, 1, 0},
     {"AFTER SHOT", SHOT_NAMES, SHOT_S, 5, DSP_IT_SHOT, 2, 0},
     {"LENSES OFF AFTER", IDLE_NAMES, IDLE_S, 3, DSP_IT_IDLE, 3, 1},
     {"ATTACHED LIGHT", LIGHT_NAMES, LIGHT_V, 2, DSP_IT_LIGHT, 3, 2},
@@ -395,8 +408,10 @@ static int dsp_selected(int row) {
   switch (row) {
     case 0: return nearest_idx(config_int("body.autoDimS", 30), DIM_S);
     case 1: return nearest_idx(config_int("body.sleepS", 120), SLEEP_S);
-    case 2: return exact_idx(config_int("shoot.displayAfterShotS", 2), SHOT_S, 5);
-    case 3: return exact_idx(config_int("body.camIdleTimeoutS", 300), IDLE_S, 3);
+    /* Exact: a limit a host set that the band does not carry lights nothing. */
+    case 2: return exact_idx(config_int("body.shutterMaxMs", 0), MOTION_MS, 4);
+    case 3: return exact_idx(config_int("shoot.displayAfterShotS", 2), SHOT_S, 5);
+    case 4: return exact_idx(config_int("body.camIdleTimeoutS", 300), IDLE_S, 3);
     default: return config_bool("shoot.attachedLight", false) ? 1 : 0;
   }
 }

@@ -35,6 +35,14 @@ export function RollInfo({ roll, slug, photoCount }: { roll: RollView; slug: str
             Open this roll on a screen
           </a>
         </dd>
+        {/* The only way to a second roll from an installed app, which opens
+            on this one every time and has no address bar (#339). */}
+        <dt>Other roll</dt>
+        <dd>
+          <a className="k-link" href="/">
+            Open another roll
+          </a>
+        </dd>
         {/* Only where it can be installed: a row that offers nothing is a
             row a guest presses and learns to ignore. */}
         {installOffered ? (

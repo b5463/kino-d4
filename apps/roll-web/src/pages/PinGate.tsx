@@ -70,6 +70,10 @@ export function PinGate({ slug, onUnlocked, api = rollApi }: PinGateProps) {
         </button>
       </form>
       {error === '' ? null : <p className="roll-alert" role="alert">{error}</p>}
+      {/* A guest with the wrong code, or no PIN, had nowhere to go from here. */}
+      <p className="k-gate-foot">
+        Wrong roll? <a className="k-landing-host" href="/">Open another roll</a>
+      </p>
     </main>
   );
 }

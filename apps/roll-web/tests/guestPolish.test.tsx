@@ -33,6 +33,7 @@ function apiStub(): RollApi {
     assetUrl: (id) => `/api/assets/${id}/content`,
     react: vi.fn(),
     requestRender: vi.fn(),
+    listPicks: vi.fn().mockResolvedValue({ captures: [], hearts: new Map() }),
     events: vi.fn(),
   };
 }

@@ -103,10 +103,10 @@ export default defineConfig({
         // to a circle or squircle.
         icons: [
           // One entry a purpose: Chrome warns on a combined "any maskable".
-          { src: '/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
-          { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
-          { src: '/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'maskable' },
-          { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+          { src: '/icon-192-acid.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+          { src: '/icon-512-acid.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+          { src: '/icon-192-acid.png', sizes: '192x192', type: 'image/png', purpose: 'maskable' },
+          { src: '/icon-512-acid.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
         // Chrome's richer install dialog wants one of each form factor.
         screenshots: [
@@ -137,10 +137,10 @@ export default defineConfig({
          * Three files in that glob are never rendered on a roll visit, and a
          * roll visit is the only visit that matters at a party.
          *
-         *  - `icon-512.png` and `icon-apple-touch.png` are launcher art. A
+         *  - `icon-512-acid.png` and `icon-apple-touch-acid.png` are launcher art. A
          *    browser fetches them when the guest INSTALLS the app or adds it to
          *    a home screen, which is a deliberate act with a network behind it;
-         *    `icon-192.png` stays precached because it is the one the manifest
+         *    `icon-192-acid.png` stays precached because it is the one the manifest
          *    is most often read for.
          *  - `kino-roll-light-*.png` is the light wordmark, used by the PIN
          *    gate and the landing page only. A PIN roll fetches it on demand,
@@ -151,9 +151,9 @@ export default defineConfig({
          * those ARE the roll.
          */
         globIgnores: [
-          '**/icon-512.png',
+          '**/icon-512-acid.png',
           '**/screenshots/**',
-          '**/icon-apple-touch.png',
+          '**/icon-apple-touch-acid.png',
           '**/assets/kino-roll-light-*.png',
         ],
         navigateFallbackDenylist: [/^\/api\//],

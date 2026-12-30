@@ -4,6 +4,7 @@ import { generateGalleryStill } from './galleryStill';
 import { extractMetadata } from './metadata';
 import { renderWiggleWebp } from './wiggleWebp';
 import { renderWiggleMp4 } from './wiggleMp4';
+import { renderWiggleGif } from './wiggleGif';
 import { renderSocialFormats } from './socialFormats';
 import { exportRoll } from './exportRoll';
 
@@ -38,6 +39,7 @@ export const IMAGE_HANDLERS: Readonly<Partial<Record<JobName, JobHandler>>> = {
   'extract-metadata': extractMetadata,
   'render-wiggle-webp': renderWiggleWebp,
   'render-wiggle-mp4': renderWiggleMp4,
+  'render-gif': renderWiggleGif,
   'render-social-formats': renderSocialFormats,
 };
 
@@ -70,5 +72,6 @@ export { generateGalleryStill } from './galleryStill';
 export { extractMetadata } from './metadata';
 export { renderWiggleWebp } from './wiggleWebp';
 export { renderWiggleMp4 } from './wiggleMp4';
+export { renderWiggleGif } from './wiggleGif';
 export { renderSocialFormats } from './socialFormats';
 export { exportRoll } from './exportRoll';

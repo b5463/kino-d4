@@ -33,7 +33,9 @@ import { useOnline } from '../hooks/useOnline';
 import { useRollFeed } from '../hooks/useRollFeed';
 import { absoluteUrl, setRouteMeta } from '../meta';
 import { rememberRoll } from '../state/lastRoll';
-import { toggleReaction, usePickedCaptures, usePicks } from '../state/picks';
+import { toggleReaction, usePicks } from '../state/picks';
+import { useTopPicks } from '../hooks/useTopPicks';
+import { rankedItems } from '../feed/stream';
 import { NoRollPage } from './NotFoundPage';
 import { PinGate } from './PinGate';
 import { RollClosed, RollStateBanner, rollAcceptsUploads } from './RollClosed';
@@ -104,7 +106,9 @@ export function RollFeedPage({ slug }: RollFeedPageProps) {
   const listRef = useRef<HTMLDivElement>(null);
   const columns = useColumnCount();
   const picks = usePicks(slug);
-  const picked = usePickedCaptures(slug, picks, feed.captures);
+  // PICKS is the roll's most hearted photographs, read while the tab is open
+  // and again when this guest's own hearts change (#339).
+  const top = useTopPicks(slug, tab === 'picks', picks);
   /**
    * A capture's number is its place in the roll, counted from the oldest, so
    * `003` means the same thing to two guests looking at the same photograph.
@@ -138,8 +142,11 @@ export function RollFeedPage({ slug }: RollFeedPageProps) {
 
   const barHidden = useHideOnScroll();
 
-  const shown = tab === 'picks' ? picked : feed.captures;
-  const items = useMemo(() => streamItems(shown, columns), [columns, shown]);
+  const shown = tab === 'picks' ? top.captures : feed.captures;
+  const items = useMemo(
+    () => (tab === 'picks' ? rankedItems(shown, columns) : streamItems(shown, columns)),
+    [columns, shown, tab],
+  );
   const days = useMemo(() => timeIndex(items), [items]);
   const hourly = markGranularity(columns) === 'hour';
 
@@ -332,29 +339,41 @@ export function RollFeedPage({ slug }: RollFeedPageProps) {
     await Promise.all([refreshRoll(), feed.refetchHead().catch(() => {})]);
   };
 
+  /**
+   * The sections. On a phone (one column) they are a bar on the bottom edge,
+   * under the thumb, and outside the top bar: that bar retracts with a
+   * transform, and a fixed child of a transformed box moves with it (#339).
+   * Wider, they stay under the roll's name.
+   */
+  const bottomNav = columns === 1;
+  const sections = (
+    <nav className={bottomNav ? 'k-nav k-nav--bottom' : 'k-nav'} aria-label="Roll sections">
+      <button type="button" aria-current={tab === 'photos'} onClick={() => setTab('photos')}>
+        Roll
+      </button>
+      <button
+        type="button"
+        aria-current={tab === 'picks'}
+        aria-label="Picks: the most hearted photos"
+        onClick={() => setTab('picks')}
+      >
+        Picks
+        {top.captures.length > 0 ? <span className="k-cnt">{String(top.captures.length).padStart(2, '0')}</span> : null}
+      </button>
+      <button type="button" aria-current={tab === 'info'} onClick={() => setTab('info')}>
+        Info
+      </button>
+    </nav>
+  );
+
   return (
     <>
       <div className="k-app">
         <OfflineBanner lost={linkLost} />
         <GuestBar name={rollLabel(roll?.title, slug)} count={photoCount} hidden={barHidden}>
-          <nav className="k-nav" aria-label="Roll sections">
-            <button type="button" aria-current={tab === 'photos'} onClick={() => setTab('photos')}>
-              Roll
-            </button>
-            <button
-              type="button"
-              aria-current={tab === 'picks'}
-              aria-label={`My picks, ${String(picks.size)}`}
-              onClick={() => setTab('picks')}
-            >
-              Picks
-              {picks.size > 0 ? <span className="k-cnt">{String(picks.size).padStart(2, '0')}</span> : null}
-            </button>
-            <button type="button" aria-current={tab === 'info'} onClick={() => setTab('info')}>
-              Info
-            </button>
-          </nav>
+          {bottomNav ? null : sections}
         </GuestBar>
+        {bottomNav ? sections : null}
 
         {/* All five roll statuses, not two. `draft` and `trash` used to render
             nothing at all, so a roll that was not open yet or had been deleted
@@ -401,11 +420,11 @@ export function RollFeedPage({ slug }: RollFeedPageProps) {
                 {acceptsUploads ? 'They appear here as the camera sends them. You can leave this page open.' : null}
               </div>
             ) : null}
-            {tab === 'picks' && shown.length === 0 ? (
+            {tab === 'picks' && shown.length === 0 && top.loaded ? (
               <div className="k-note" role="status" aria-live="polite">
                 <span className="k-blank" aria-hidden="true"><b /><b /><b /><b /></span>
-                <b>Nothing picked</b>
-                Tap the heart on a photo to keep it here. Picks stay on this phone.
+                <b>No hearts yet</b>
+                Tap the heart on a photo. The roll&#39;s most hearted photos show here.
               </div>
             ) : null}
 
@@ -487,6 +506,7 @@ export function RollFeedPage({ slug }: RollFeedPageProps) {
                               index={indexOf(capture.captureId)}
                               isNew={freshIds.has(capture.captureId)}
                               picked={picks.has(capture.captureId)}
+                              {...(tab === 'picks' ? { hearts: top.hearts.get(capture.captureId) ?? 0 } : {})}
                               onPick={roll?.reactionsEnabled === true ? onPickToggle : null}
                               showClock={hourly}
                               eager={capture.captureId === cover?.captureId}

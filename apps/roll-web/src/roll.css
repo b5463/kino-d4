@@ -169,6 +169,23 @@ h1, h2, p, dl { margin-top: 0; }
 .k-nav button:active::before { color: var(--k-on-ink); }
 .k-nav .k-cnt { margin-left: auto; font: 700 1.125rem/1 var(--k-caps); font-variant-numeric: tabular-nums; }
 
+/* On a phone the sections are under the thumb (#339): a bar on the bottom
+   edge, outside the retracting top bar. The page is padded by its height so
+   the last photograph and the end mark clear it. */
+.k-nav--bottom {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 7;
+  border-bottom: 0;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.k-nav--bottom button { min-height: 56px; }
+.k-app:has(.k-nav--bottom) { padding-bottom: calc(56px + var(--k-frame) + env(safe-area-inset-bottom)); }
+/* The "newer version" bar sits above it, not on it. */
+body:has(.k-nav--bottom) .k-update { bottom: calc(66px + env(safe-area-inset-bottom)); }
+
 /* ---- day and clock marks ----
 
    The day is the loud one: the date in capitals on a 2 px rule across the
@@ -360,6 +377,9 @@ h1, h2, p, dl { margin-top: 0; }
   font-size: 1.25rem;
   line-height: 1;
 }
+/* PICKS prints the roll's count beside the heart. */
+.k-pick:has(.k-pick-n) { display: flex; align-items: center; gap: 6px; width: auto; min-width: 44px; padding: 0 12px; }
+.k-pick-n { font: 700 1rem/1 var(--k-caps); font-variant-numeric: tabular-nums; }
 .k-pick[aria-pressed='true'] { background: var(--k-sel); color: var(--k-sel-ink); }
 .k-pick:active { background: var(--k-on); color: var(--k-on-ink); }
 
@@ -1056,6 +1076,36 @@ button.k-landing-back { width: 100%; background: transparent; cursor: pointer; }
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+/* The way back to the roll: the capture page's key, top right, on its own
+   page-blue plate. Out of sight and out of the tab order while asleep. */
+.display-exit {
+  position: absolute;
+  z-index: 2;
+  top: calc(12px + env(safe-area-inset-top));
+  right: calc(12px + env(safe-area-inset-right));
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border: var(--k-frame) solid var(--k-ink);
+  background: var(--k-ground);
+  color: var(--k-ink);
+  font: 700 1.25rem/1 var(--k-caps);
+  text-decoration: none;
+  visibility: hidden;
+}
+.display-exit[data-awake] { visibility: visible; }
+.display-exit:active { background: var(--k-on); color: var(--k-on-ink); }
+/* A phone held upright: the name gets the top edge to itself. Beside the QR
+   plate it had 130 px and read "TUNN…". */
+@media (orientation: portrait) and (max-width: 640px) {
+  .display-title {
+    top: env(safe-area-inset-top);
+    bottom: auto;
+    max-width: calc(100% - 76px - env(safe-area-inset-right));
+    padding: 22px 16px 16px;
+  }
 }
 /* The QR as ROLL draws it: a cream plate, blue modules (ScanQr.tsx). */
 .display-qr {

@@ -268,7 +268,7 @@ static void activate(int item) {
        * beside the row rather than in a chain of index ranges here, so the
        * four cannot get out of step with the four bands that were drawn. */
       static const char *const DSP_PATH[DSP_ROWS] = {"body.autoDimS", "body.sleepS",
-                                                     "shoot.displayAfterShotS",
+                                                     "body.shutterMaxMs", "shoot.displayAfterShotS",
                                                      "body.camIdleTimeoutS", "shoot.attachedLight"};
       for (int r = 0; r < DSP_ROWS; r++) {
         const int rel = band_rel(item, DSP_ROW[r].base, DSP_ROW[r].count);

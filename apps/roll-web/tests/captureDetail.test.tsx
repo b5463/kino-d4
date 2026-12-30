@@ -59,6 +59,7 @@ function api(overrides: Partial<RollApi> = {}): RollApi {
     assetUrl: (id, options) => `/api/assets/${id}/content${options?.download ? '?download=1' : ''}`,
     react: vi.fn(),
     requestRender: vi.fn(),
+    listPicks: vi.fn().mockResolvedValue({ captures: [], hearts: new Map() }),
     events: vi.fn(),
     ...overrides,
   };

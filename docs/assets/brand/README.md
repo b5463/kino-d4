@@ -30,7 +30,7 @@ trimmed, transparent, single-ink derivation under `apps/<app>/src/assets/`:
 
 The Studio icons are the same artwork cropped to the `D4` badge, white on the
 header blue; the Roll icons are the badge in the page blue (`1a22e0`) on the
-acid launch colour (`d4ff00`), since #334. They are at `apps/<app>/public/icon-192.png` and `icon-512.png`. The
+acid launch colour (`d4ff00`), since #334. They are at `apps/<app>/public/icon-192.png` and `icon-512.png`. Roll web names its files `icon-192-acid.png`, `icon-512-acid.png` and `icon-apple-touch-acid.png`: a phone keeps a launcher icon by its address, so a recoloured icon needs a new name to show. The
 `kino` word was tried first and rejected on measurement: at 5.8:1 it is an
 unreadable smear in a 48px launcher tile, where the badge still reads. Art
 sits inside the middle 78% of the tile so the same file serves `maskable`

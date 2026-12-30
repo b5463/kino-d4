@@ -291,6 +291,13 @@ export const hostCaptureRoutes: FastifyPluginAsync = async (app) => {
           )
           .limit(1);
         if (mp4 !== undefined) jobs.push('render-wiggle-mp4');
+        // The GIF is the same sequence and is stale for the same reason (#340).
+        const [gif] = await app.db
+          .select({ id: assets.id })
+          .from(assets)
+          .where(and(eq(assets.captureId, capture.id), eq(assets.role, 'gif'), eq(assets.status, 'ready')))
+          .limit(1);
+        if (gif !== undefined) jobs.push('render-gif');
 
         // Rows first, queue second, same as capture-complete. A job that is
         // already `queued` is skipped here and picks the new settings up when

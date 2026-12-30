@@ -212,6 +212,19 @@ body[data-surface='host'] .host-check label {
   letter-spacing: 0.12em;
 }
 .roll-brand img { display: block; height: 14px; width: auto; }
+/* The way out of a host page (#339): an installed app has no address bar and
+   no back button, and these pages linked only to each other. */
+.roll-home { display: flex; align-items: center; min-height: 44px; }
+.roll-exit {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  margin-left: auto;
+  color: var(--k-ink);
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
 
 /* The header band: the roll's name as a screen title, the code as a big value. */
 .roll-head {

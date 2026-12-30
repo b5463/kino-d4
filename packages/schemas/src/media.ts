@@ -31,22 +31,9 @@ export const ROLL_STATUSES = ['draft', 'live', 'closed', 'archived', 'trash'] as
 /**
  * Asset roles (05§19). Fourteen values.
  *
- * `gif` stays, and it is the one name here that nothing produces: no worker job
- * writes it and no route can request it. That looks like a straight breach of
- * the rule stated below `ROLL_PRIVACY` — "a name nothing can produce would be a
- * promise, not a schema" — so the difference is worth writing down rather than
- * leaving for the next reader to rediscover.
- *
- * `public` was never in `ROLL_PRIVACY`; keeping it out costs nothing. `gif` is
- * already in this shipped closed enum, and taking it out is a narrowing: any
- * document that carries the name stops parsing, and there is no migration that
- * can repair a value the schema no longer admits. A role a parser accepts and a
- * producer never emits is inert. A role a document holds and the parser refuses
- * is an unreadable file.
- *
- * So it is reserved, not promised: 05§19 names it, nothing renders it, and it
- * comes out at the next `kino.asset` version bump with a migration, or when
- * something writes one.
+ * `gif` was reserved with no producer until #340. It is the wiggle as an
+ * animated GIF, rendered on a guest's request by the worker's `render-gif` job,
+ * like `wiggle-mp4`.
  */
 export const ASSET_ROLES = [
   'thumb',
@@ -55,7 +42,7 @@ export const ASSET_ROLES = [
   'wiggle-preview',
   'wiggle-webp',
   'wiggle-mp4',
-  /** Reserved — no producer. See the note above this list. */
+  /** The wiggle as an animated GIF, rendered on request (`render-gif`, #340). */
   'gif',
   'contact-sheet',
   'enhanced-still',

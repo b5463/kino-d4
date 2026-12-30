@@ -20,6 +20,7 @@ function api(submitPin: RollApi['submitPin']): RollApi {
     assetUrl: vi.fn(),
     react: vi.fn(),
     requestRender: vi.fn(),
+    listPicks: vi.fn().mockResolvedValue({ captures: [], hearts: new Map() }),
     events: vi.fn(),
   };
 }

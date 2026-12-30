@@ -94,6 +94,20 @@ export function streamItems(captures: readonly CaptureView[], columns: number): 
 }
 
 /**
+ * A ranked list as rows, with no day or clock marks: PICKS is in order of
+ * hearts, and a mark every time the hour changed would be one a tile.
+ */
+export function rankedItems(captures: readonly CaptureView[], columns: number): StreamItem[] {
+  const items: StreamItem[] = [];
+  const width = Math.max(1, columns);
+  for (let at = 0; at < captures.length; at += width) {
+    const row = captures.slice(at, at + width);
+    items.push({ kind: 'row', key: `p_${row[0]!.captureId}`, captures: row });
+  }
+  return items;
+}
+
+/**
  * A clock mark's own height: `.k-clock` is 7 + 5 px of padding around one
  * 13 px line. Measured, not guessed — the virtualiser corrects it from the
  * real element on the first measure anyway; this only has to be close enough
