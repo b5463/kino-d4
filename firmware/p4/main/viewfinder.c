@@ -133,7 +133,13 @@ static const char *TAG = "viewfinder";
  * capture's viewfinder_hold() timeout is arithmetic on them (VF_HOLD_MS) and
  * has to be derived from the same numbers rather than guessed beside them. */
 
-static uint16_t *s_tile[4];
+/* The frame on show, and the one the next decode writes. A picture is
+ * published by swapping them once it is whole: with one buffer the decoder
+ * wrote over a frame the UI was still drawing, and the glass showed the top
+ * of one moment over the bottom of another (seen 2026-12-31). A
+ * reader keeps its pointer for one draw, well inside a frame's period. */
+static uint16_t *volatile s_tile[4];
+static uint16_t *s_tile_next[4]; /* under s_decode_lock; NULL: decode in place */
 static uint8_t *s_jpeg[4];
 static jpeg_decoder_handle_t s_decoder;
 static SemaphoreHandle_t s_decode_lock;
@@ -164,7 +170,10 @@ static volatile int64_t s_review_until_us;
  * constant; see vf_read_quality(). */
 static volatile int s_quality = VF_QUALITY_NORMAL;
 static volatile int s_focus = -1;
-static uint16_t *s_tile_hi;         /* VF_HI_W x VF_HI_H, the focused lens's */
+static uint16_t *volatile s_tile_hi; /* VF_HI_W x VF_HI_H, the focused lens's */
+/* Two behind it, not one: at 28 frames a second a slow draw of the big frame
+ * can outlast one period. Under s_decode_lock; NULL: decode in place. */
+static uint16_t *s_tile_hi_next[2];
 static volatile int s_hi_cam = -1;  /* whose frame is in it */
 static volatile int64_t s_hi_us;
 static int64_t s_hi_tile_us;
@@ -682,8 +691,10 @@ static bool frame_decode(int cam, uint8_t *jpeg, size_t got_total, uint32_t decl
    * milliseconds, so the link is what the frame rate is made of. */
   const int64_t dec_start_us = esp_timer_get_time();
   xSemaphoreTake(s_decode_lock, portMAX_DELAY);
+  uint16_t *const spare = hi ? s_tile_hi_next[0] : s_tile_next[cam];
+  uint16_t *const dst = spare != NULL ? spare : hi ? s_tile_hi : s_tile[cam];
   const esp_err_t err = jpeg_decoder_process(s_decoder, &cfg, jpeg, got_total,
-                                             (uint8_t *)(hi ? s_tile_hi : s_tile[cam]),
+                                             (uint8_t *)dst,
                                              (uint32_t)(hi ? VF_HI_W * VF_HI_H * sizeof(uint16_t)
                                                            : VF_W * VF_H * sizeof(uint16_t)),
                                              &out_size);
@@ -692,13 +703,32 @@ static bool frame_decode(int cam, uint8_t *jpeg, size_t got_total, uint32_t decl
      * must not decode into it while this one is being halved. */
     const int64_t t = esp_timer_get_time();
     if (s_hi_cam != cam || t - s_hi_tile_us >= (int64_t)VF_HI_TILE_MS * 1000) {
-      hi_to_tile(s_tile_hi, s_tile[cam]);
+      uint16_t *const small = s_tile_next[cam] != NULL ? s_tile_next[cam] : s_tile[cam];
+      hi_to_tile(dst, small);
+      if (small != s_tile[cam]) {
+        s_tile_next[cam] = s_tile[cam];
+        s_tile[cam] = small;
+      }
       s_hi_tile_us = t;
+    }
+    if (spare != NULL) {
+      uint16_t *const shown = s_tile_hi;
+      s_tile_hi = dst;
+      if (s_tile_hi_next[1] != NULL) {
+        s_tile_hi_next[0] = s_tile_hi_next[1];
+        s_tile_hi_next[1] = shown;
+      } else {
+        s_tile_hi_next[0] = shown;
+      }
     }
     s_hi_cam = cam;
     s_hi_us = t;
-  } else if (err == ESP_OK && s_hi_cam == cam) {
-    s_hi_cam = -1;
+  } else if (err == ESP_OK) {
+    if (spare != NULL) {
+      s_tile_next[cam] = s_tile[cam];
+      s_tile[cam] = dst;
+    }
+    if (s_hi_cam == cam) s_hi_cam = -1;
   }
   xSemaphoreGive(s_decode_lock);
   if (err != ESP_OK) {
@@ -933,6 +963,9 @@ esp_err_t viewfinder_init(void) {
       ESP_LOGE(TAG, "no room for tile %d", i);
       return ESP_ERR_NO_MEM;
     }
+    s_tile_next[i] = heap_caps_aligned_calloc(64, 1, (size_t)VF_W * VF_H * sizeof(uint16_t),
+                                              MALLOC_CAP_SPIRAM);
+    if (s_tile_next[i] == NULL) ESP_LOGW(TAG, "no spare for tile %d: it can tear", i);
     s_status[i].state = VF_NO_LINK;
   }
   /* The focused lens's big frame. Without it the one view is the tile, as
@@ -940,6 +973,14 @@ esp_err_t viewfinder_init(void) {
   s_tile_hi = heap_caps_aligned_calloc(64, 1, (size_t)VF_HI_W * VF_HI_H * sizeof(uint16_t),
                                        MALLOC_CAP_SPIRAM);
   if (s_tile_hi == NULL) ESP_LOGW(TAG, "no room for the focused lens's frame");
+  for (int i = 0; i < 2 && s_tile_hi != NULL; i++) {
+    s_tile_hi_next[i] = heap_caps_aligned_calloc(64, 1, (size_t)VF_HI_W * VF_HI_H * sizeof(uint16_t),
+                                                 MALLOC_CAP_SPIRAM);
+    if (s_tile_hi_next[i] == NULL) {
+      ESP_LOGW(TAG, "no spare for the focused lens's frame: it can tear");
+      break;
+    }
+  }
   /* A staging buffer per camera, because four transfers are in flight at
    * once and they would otherwise write over each other. The JPEG engine
    * reads these by DMA, so they want the aligned, cache-friendly allocation

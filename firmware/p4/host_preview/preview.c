@@ -1362,6 +1362,7 @@ bool thumb_view_of(const uint16_t *tile, thumb_view_t *out) {
   (void)tile; (void)out;
   return false;
 }
+void thumb_view_forget(const uint16_t *tile) { (void)tile; }
 
 /* Every scene here goes through ui_render(): recorded into the display list
  * and replayed, exactly as the camera draws a frame. So the byte-compare of
