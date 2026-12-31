@@ -100,6 +100,10 @@ typedef struct {
 /** False for a tile nothing has been loaded into. Never waits on a decode. */
 bool thumb_view_of(const uint16_t *tile, thumb_view_t *out);
 
+/** Give a tile's view slot back. For a tile about to be freed: the slots are
+ *  counted for the tiles that live as long as the body is on. */
+void thumb_view_forget(const uint16_t *tile);
+
 /**
  * Like thumb_load, but placing the frame with a calibration alignment: crop the
  * source to the overlap all four lenses cover, shifted by camera `cam`'s stored

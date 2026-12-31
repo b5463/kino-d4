@@ -382,10 +382,12 @@ static void sh_blit_one(const uint16_t *tile, int dx, int dy, bool hi) {
  * on the top band of the frame, and for the live view against every lens.
  *
  * Depth is the difference between the two moves, in tile pixels for one
- * lens pitch. Measured on six reference reels at 560 wide: 3 to 4 px a lens
- * read flat, 30 read right, 76 to 96 read too much; the words below are
- * set at the same fractions of the width. The mount's own offset is in
- * both moves and cancels.
+ * lens pitch. The limits are this body's own photographs: 50 captures from
+ * one D4 V1, 2026-12-30 and 31, replayed at the tile's size. A portrait at
+ * arm's length to 1.5 m measures 4 to 12 px, people across a room 0 to 2.
+ * The limits before (6 and 29, off reels of another camera with a wider
+ * pitch) called 35 of the 50 flat. The mount's own offset is in both moves
+ * and cancels.
  *
  * On its own task, a pass every FM_PERIOD_MS at the lowest priority, so
  * the finder's loop and the link never wait on a face search, and never
@@ -395,8 +397,14 @@ static void sh_blit_one(const uint16_t *tile, int dx, int dy, bool hi) {
 #define FM_PERIOD_MS 500
 #define FM_RANGE 40  /* how far a lens may be out on the tile, px: 12 % of the width */
 #define FM_COARSE 4
-#define FM_FLAT_PX 6  /* under this a lens, the scene is flat: 1.9 % of the width */
-#define FM_MUCH_PX 29 /* over this a lens, too close: 9 % of the width */
+#define FM_FLAT_PX 3  /* under this a lens, the scene is flat: 0.9 % of the width */
+#define FM_MUCH_PX 24 /* over this a lens, too close: 7.5 % of the width */
+/* A region's match counts as the far plane only when it stands out this much
+ * and sits on the pin's row: two lenses side by side move a thing sideways,
+ * so a match that also went up or down is a wrong one. Both false TOO CLOSE
+ * in the 50 captures were matches at 0.28 and 0.31. */
+#define FM_FAR_CONF 0.35
+#define FM_FAR_DY 3.0
 #define FM_STALE_US 2000000
 typedef struct {
   bool valid;
@@ -471,14 +479,16 @@ static void finder_task(void *arg) {
     pure_cam_offset_t cal[PURE_WIGGLE_FRAMES_MAX];
     const bool have_cal = calib_load(cal);
     const int nb = rc + 1 < 4 ? rc + 1 : rc - 1; /* the neighbour: one pitch away */
+    double near_dy = 0;
     for (int i = 0; i < 4; i++) {
       if (i == rc || !have[i] || (!s_fm_all && i != nb)) continue;
-      p.guess_dx = have_cal ? cal_guess(cal[i].x - cal[rc].x) : 0;
-      p.guess_dy = have_cal ? cal_guess(cal[i].y - cal[rc].y) : 0;
+      p.guess_dx = have_cal ? cal_guess(cal[i].x - cal[rc].x, (double)PURE_ALIGN_SENSOR_BASE_W / VF_W) : 0;
+      p.guess_dy = have_cal ? cal_guess(cal[i].y - cal[rc].y, (double)PURE_ALIGN_SENSOR_BASE_W / VF_W) : 0;
       pure_match_t r;
       if (!pure_match_search(s_fm_luma[rc], s_fm_luma[i], VF_W, VF_H, &p, &r)) continue;
       if (i == nb) {
         m->near_dx = (float)r.dx;
+        near_dy = r.dy;
         m->conf = (float)r.conf;
       }
       if (r.conf < CAL_MIN_CONF) continue;
@@ -487,20 +497,39 @@ static void finder_task(void *arg) {
       m->off_y[i] = fm_round(-r.dy);
     }
     if (m->have & (1u << nb)) {
-      /* The far plane: the top band of the frame, against the neighbour. A
-       * tall subject reaches into it; then near and far agree and the word
-       * says flat, which for a wall of a person it is. */
-      pure_match_params_t f = p;
-      f.x0 = CAL_MARGIN_X;
-      f.x1 = VF_W - CAL_MARGIN_X;
-      f.y0 = 0;
-      f.y1 = VF_H / 4;
-      pure_match_t r;
-      if (pure_match_search(s_fm_luma[rc], s_fm_luma[nb], VF_W, VF_H, &f, &r) &&
-          r.conf >= CAL_MIN_CONF) {
-        m->far_dx = (float)r.dx;
+      /* The far plane: the farthest of five regions round the subject, against
+       * the neighbour. It was the top band alone, and a head that reaches into
+       * it made a close portrait read flat. The neighbour on the right sees a
+       * nearer thing further left, so the farthest region is the one with the
+       * largest move; for a neighbour on the left, the smallest. */
+      static const int FAR_WIN[5][4] = {
+          {64, 0, 256, 60},   /* the top band */
+          {40, 0, 136, 96},   /* the upper corners */
+          {184, 0, 280, 96},
+          {24, 72, 104, 192}, /* beside the subject */
+          {216, 72, 296, 192},
+      };
+      _Static_assert(VF_W == 320 && VF_H == 240, "FAR_WIN is in 320x240 tile pixels");
+      const double side = nb > rc ? 1.0 : -1.0;
+      double far_dx = 0;
+      for (int k = 0; k < 5; k++) {
+        pure_match_params_t f = p;
+        f.x0 = FAR_WIN[k][0];
+        f.y0 = FAR_WIN[k][1];
+        f.x1 = FAR_WIN[k][2];
+        f.y1 = FAR_WIN[k][3];
+        f.guess_dx = have_cal ? cal_guess(cal[nb].x - cal[rc].x, (double)PURE_ALIGN_SENSOR_BASE_W / VF_W) : 0;
+        f.guess_dy = have_cal ? cal_guess(cal[nb].y - cal[rc].y, (double)PURE_ALIGN_SENSOR_BASE_W / VF_W) : 0;
+        pure_match_t r;
+        if (!pure_match_search(s_fm_luma[rc], s_fm_luma[nb], VF_W, VF_H, &f, &r)) continue;
+        if (r.conf < FM_FAR_CONF || fabs(r.dy - near_dy) > FM_FAR_DY) continue;
+        if (!m->depth_ok || side * r.dx > side * far_dx) far_dx = r.dx;
         m->depth_ok = true;
       }
+      /* Nothing round the subject is farther than it: no depth, not a
+       * negative one. */
+      if (m->depth_ok && side * far_dx < side * (double)m->near_dx) far_dx = m->near_dx;
+      m->far_dx = (float)far_dx;
     }
     m->valid = true;
   }

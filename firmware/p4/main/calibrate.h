@@ -23,9 +23,13 @@
  * own four frames by translation search, or they do not exist and the player
  * takes the untouched path it takes today.
  *
- * Rotation is not measured and is stored as zero. A translation search cannot
- * see it, and writing a number this code did not measure into a field that
- * says `rot` is the same failure as inventing the offsets.
+ * Rotation is not measured here: a translation search cannot see it, and
+ * writing a number this code did not measure into a field that says `rot` is
+ * the same failure as inventing the offsets. It is READ when a host measured
+ * it (`body.calibration.camN.rot`, degrees, clockwise positive, the turn that
+ * straightens the frame) and applied by thumb_load_aligned(). Lens 3 of
+ * the bench body sits 0.60 deg round, the same in 46 photographs: 8 px up or down
+ * at the sides of a 1600-wide frame, which no shift can take out.
  *
  * ## Why the first photograph
  *
@@ -38,6 +42,7 @@
 #ifndef KINO_CALIBRATE_H
 #define KINO_CALIBRATE_H
 
+#include <math.h>
 #include <stdbool.h>
 #include <stdlib.h>
 #include <string.h>
@@ -50,15 +55,23 @@
 #include "pure.h"
 #include "thumb.h"
 
-/* The working resolution. 320x240 is a 4:3 tile the JPEG scaler reaches in
- * whole sixteenths; a full search over it is milliseconds, and one working
- * pixel is five sensor pixels at the 1600-wide base the stored offsets are
- * measured against. The parabola under the search reads to a fraction of
- * that, which is under a pixel of the 600-wide frame the player shows. It
- * was 160x120, which is 2.5 sensor pixels a step and a display pixel coarse. */
+/* The working resolution of the sweep, and the finer plane its answer is
+ * refined on.
+ *
+ * The scaler works in whole sixteenths, so a tile is not always FILLED: a
+ * 2048-wide photograph in a 320 tile comes out 256 wide with a border. Every
+ * offset used to be turned into sensor pixels as if the tile were full (x5),
+ * which left each one 20% short on 2048x1536 and 6% on 1600x1200: 3 px of
+ * vertical error at the median over 40 lens pairs off one body, against 0.6
+ * measured this way. So the photographs are loaded once at 640x480, the scale
+ * comes from what thumb_view_of() says was really drawn, the sweep runs on
+ * that plane halved, and the last step on the plane itself. */
 #define CAL_W 320
 #define CAL_H 240
-#define CAL_SCALE (PURE_ALIGN_SENSOR_BASE_W / CAL_W) /* 5 */
+#define CAL_FINE_W (CAL_W * 2)
+#define CAL_FINE_H (CAL_H * 2)
+/* The second pass: this far round the first one's answer, in fine pixels. */
+#define CAL_FINE_RANGE 4
 
 /* How far a camera can be out, in working pixels (120 sensor pixels), and how
  * the search gets there: a stride-4 sweep of the whole reach, then +-3 around
@@ -103,7 +116,10 @@ static bool calib_load(pure_cam_offset_t *out) {
     snprintf(ky, sizeof ky, "body.calibration.cam%d.y", i + 1);
     out[i].x = config_int(kx, 0);
     out[i].y = config_int(ky, 0);
-    out[i].rot = 0;
+    char kr[44];
+    snprintf(kr, sizeof kr, "body.calibration.cam%d.rot", i + 1);
+    double rot = 0;
+    if (config_num(kr, &rot) && rot >= -PURE_ALIGN_MAX_ROT_DEG && rot <= PURE_ALIGN_MAX_ROT_DEG) out[i].rot = rot;
   }
   return true;
 }
@@ -124,10 +140,18 @@ static void cal_luma(const uint16_t *px, uint8_t *y, size_t n) {
  * so it is checked, not trusted: not a number, or beyond the frame, and the
  * sweep centres on zero as it would with no prior at all. A double outside
  * int's range converts to nothing defined. */
-static int cal_guess(double sensor_px) {
-  const double g = -sensor_px / CAL_SCALE;
+static int cal_guess(double sensor_px, double scale) {
+  const double g = -sensor_px / scale;
   if (!(g == g) || g > CAL_W || g < -CAL_W) return 0;
   return (int)(g >= 0 ? g + 0.5 : g - 0.5);
+}
+
+/* A plane halved, two by two averaged. */
+static void cal_halve(const uint8_t *fine, uint8_t *out) {
+  for (int y = 0; y < CAL_H; y++) {
+    const uint8_t *a = fine + (size_t)(2 * y) * CAL_FINE_W, *b = a + CAL_FINE_W;
+    for (int x = 0; x < CAL_W; x++, a += 2, b += 2) *out++ = (uint8_t)((a[0] + a[1] + b[0] + b[1] + 2) >> 2);
+  }
 }
 
 /* PSRAM, which is where a tile and its luma belong; the internal pool is the
@@ -138,8 +162,9 @@ static void *cal_alloc(size_t n) {
 }
 
 /**
- * The window to match on: the faces' when the aiming lens's frame has one,
- * the middle otherwise. `tile` is a buffer of at least
+ * The window to match on, as if the photograph filled the CAL_W x CAL_H
+ * plane: the faces' when the aiming lens's frame has one, the middle
+ * otherwise. `tile` is a buffer of at least
  * THUMB_TILE_BYTES(CAL_FACE_W, CAL_FACE_H). True when a face set it.
  */
 static bool cal_face_window(const char *path, const faces_cascade_t *faces, uint16_t *tile,
@@ -157,11 +182,15 @@ static bool cal_face_window(const char *path, const faces_cascade_t *faces, uint
                              faces_scratch_bytes(CAL_FACE_DETS), found, CAL_FACES_MAX);
     int x0, y0, x1, y1;
     if (n > 0 && faces_window(found, n, CAL_FACE_W, CAL_FACE_H, 0.6f, 0.4f, &x0, &y0, &x1, &y1)) {
-      p->x0 = x0 * CAL_W / CAL_FACE_W;
-      p->y0 = y0 * CAL_H / CAL_FACE_H;
-      p->x1 = x1 * CAL_W / CAL_FACE_W;
-      p->y1 = y1 * CAL_H / CAL_FACE_H;
-      face = true;
+      /* Out of the tile and into the photograph: it has a border here too. */
+      thumb_view_t v;
+      if (thumb_view_of(tile, &v) && v.ow > 0 && v.oh > 0) {
+        p->x0 = (x0 - v.ox) * CAL_W / v.ow;
+        p->y0 = (y0 - v.oy) * CAL_H / v.oh;
+        p->x1 = (x1 - v.ox) * CAL_W / v.ow;
+        p->y1 = (y1 - v.oy) * CAL_H / v.oh;
+        face = true;
+      }
     }
   }
   free(luma);
@@ -233,10 +262,11 @@ static int calib_measure(const char *dir, int ref, const pure_cam_offset_t *prio
    * gave 4-byte alignment and every scale returned ESP_ERR_INVALID_ARG, so
    * the first photograph measured nothing on every body (#179). photo_open()
    * learned the same rule earlier; this is it applied where it was missed.
-   * Sized for the face tile, the larger of the two it serves. */
-  uint16_t *tile = heap_caps_aligned_calloc(64, 1, THUMB_TILE_BYTES(CAL_FACE_W, CAL_FACE_H),
+   * Sized for the fine plane, the larger of the two it serves. */
+  uint16_t *tile = heap_caps_aligned_calloc(64, 1, THUMB_TILE_BYTES(CAL_FINE_W, CAL_FINE_H),
                                             MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-  uint8_t *luma[4] = {0};
+  uint8_t *fine[4] = {0}, *luma[4] = {0};
+  thumb_view_t view = {0};
   bool have[4] = {0};
   int n = 0;
   if (tile == NULL) return 0;
@@ -260,22 +290,55 @@ static int calib_measure(const char *dir, int ref, const pure_cam_offset_t *prio
 
   for (int i = 0; i < 4; i++) {
     snprintf(path, sizeof path, "%s/C%d.JPG", dir, i + 1);
-    if (thumb_load(path, tile, CAL_W, CAL_H, 0) != ESP_OK) continue;
-    luma[i] = cal_alloc((size_t)CAL_W * CAL_H);
-    if (luma[i] == NULL) continue;
-    cal_luma(tile, luma[i], (size_t)CAL_W * CAL_H);
-    have[i] = true;
+    if (thumb_load(path, tile, CAL_FINE_W, CAL_FINE_H, 0) != ESP_OK) continue;
     if (decoded != NULL) *decoded |= (uint8_t)(1u << i);
+    thumb_view_t v;
+    if (!thumb_view_of(tile, &v) || v.ow <= 0 || v.oh <= 0) continue;
+    /* One scale for the set: a frame of another size is not comparable. */
+    if (view.ow == 0) view = v;
+    if (v.ow != view.ow || v.oh != view.oh) continue;
+    fine[i] = cal_alloc((size_t)CAL_FINE_W * CAL_FINE_H);
+    luma[i] = cal_alloc((size_t)CAL_W * CAL_H);
+    if (fine[i] == NULL || luma[i] == NULL) continue;
+    cal_luma(tile, fine[i], (size_t)CAL_FINE_W * CAL_FINE_H);
+    cal_halve(fine[i], luma[i]);
+    have[i] = true;
   }
+  thumb_view_forget(tile);
   free(tile);
 
   if (!have[rc]) {
     /* The aiming lens did not decode. Everything is measured against it, so
      * there is nothing to measure against and the body stays uncalibrated
      * rather than calibrated to whichever lens happened to answer. */
-    for (int i = 0; i < 4; i++) free(luma[i]);
+    for (int i = 0; i < 4; i++) {
+      free(fine[i]);
+      free(luma[i]);
+    }
     return 0;
   }
+  /* The window, from the photograph's fractions to where it is in the plane,
+   * and kept inside the picture: the border matches itself at no shift. */
+  {
+    const int ox = view.ox / 2, oy = view.oy / 2, ow = view.ow / 2, oh = view.oh / 2;
+    p.x0 = ox + p.x0 * ow / CAL_W;
+    p.x1 = ox + p.x1 * ow / CAL_W;
+    p.y0 = oy + p.y0 * oh / CAL_H;
+    p.y1 = oy + p.y1 * oh / CAL_H;
+    if (p.x0 < ox) p.x0 = ox;
+    if (p.y0 < oy) p.y0 = oy;
+    if (p.x1 > ox + ow) p.x1 = ox + ow;
+    if (p.y1 > oy + oh) p.y1 = oy + oh;
+  }
+  /* Sensor pixels in one fine pixel, and in one of the sweep's. */
+  const double fs = (double)PURE_ALIGN_SENSOR_BASE_W / view.ow, ws = 2.0 * fs;
+  /* The lenses' own turn, from the config. The frame is turned about its
+   * middle, which also moves whatever is not in the middle, so the shift is
+   * worked out for where the window's middle stands after the turn. */
+  pure_cam_offset_t turn[PURE_WIGGLE_FRAMES_MAX];
+  (void)calib_load(turn);
+  const double wx = ((p.x0 + p.x1) / 2.0 - CAL_W / 2.0) * ws;
+  const double wy = ((p.y0 + p.y1) / 2.0 - CAL_H / 2.0) * ws;
   for (int i = 0; i < 4; i++) {
     if (!have[i] || i == rc) continue;
     p.guess_dx = 0;
@@ -283,8 +346,8 @@ static int calib_measure(const char *dir, int ref, const pure_cam_offset_t *prio
     if (prior != NULL) {
       /* The prior is a correction at the sensor base; the search wants the
        * move it corrects, in working pixels, relative to the reference. */
-      p.guess_dx = cal_guess(prior[i].x - prior[rc].x);
-      p.guess_dy = cal_guess(prior[i].y - prior[rc].y);
+      p.guess_dx = cal_guess(prior[i].x - prior[rc].x, ws);
+      p.guess_dy = cal_guess(prior[i].y - prior[rc].y, ws);
     }
     pure_match_t m;
     if (!pure_match_search(luma[rc], luma[i], CAL_W, CAL_H, &p, &m)) continue;
@@ -292,12 +355,28 @@ static int calib_measure(const char *dir, int ref, const pure_cam_offset_t *prio
       ESP_LOGW("calib", "cam%d: match confidence %.2f, scene too flat; not used", i + 1, m.conf);
       continue;
     }
-    out[i].x = -m.dx * CAL_SCALE;
-    out[i].y = -m.dy * CAL_SCALE;
-    out[i].rot = 0;
+    /* Again on the fine plane, round that answer. The confidence stays the
+     * sweep's: this pass only looks at positions that are all nearly right. */
+    double mx = m.dx * ws, my = m.dy * ws;
+    const double gx = 2.0 * m.dx, gy = 2.0 * m.dy;
+    const pure_match_params_t q = {p.x0 * 2, p.y0 * 2, p.x1 * 2, p.y1 * 2, CAL_STEP, CAL_FINE_RANGE, 1,
+                                   (int)(gx >= 0 ? gx + 0.5 : gx - 0.5), (int)(gy >= 0 ? gy + 0.5 : gy - 0.5)};
+    pure_match_t f;
+    if (pure_match_search(fine[rc], fine[i], CAL_FINE_W, CAL_FINE_H, &q, &f)) {
+      mx = f.dx * fs;
+      my = f.dy * fs;
+    }
+    const double qx = wx + mx, qy = wy + my;
+    const double a = turn[i].rot * (3.14159265358979 / 180.0), ca = cos(a), sa = sin(a);
+    out[i].x = wx - (qx * ca - qy * sa);
+    out[i].y = wy - (qx * sa + qy * ca);
+    out[i].rot = turn[i].rot;
     n++;
   }
-  for (int i = 0; i < 4; i++) free(luma[i]);
+  for (int i = 0; i < 4; i++) {
+    free(fine[i]);
+    free(luma[i]);
+  }
   return n;
 }
 

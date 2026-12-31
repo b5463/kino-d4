@@ -1,4 +1,5 @@
 #include "thumb.h"
+#include <math.h>
 
 #include <stdio.h>
 #include <string.h>
@@ -61,6 +62,15 @@ static void view_note(const uint16_t *tile, const thumb_view_t *v) {
   if (at >= 0) {
     s_views[at].tile = tile;
     s_views[at].v = *v;
+  }
+  portEXIT_CRITICAL(&s_view_mux);
+}
+
+void thumb_view_forget(const uint16_t *tile) {
+  if (tile == NULL) return;
+  portENTER_CRITICAL(&s_view_mux);
+  for (int i = 0; i < VIEW_SLOTS; i++) {
+    if (s_views[i].tile == tile) s_views[i].tile = NULL;
   }
   portEXIT_CRITICAL(&s_view_mux);
 }
@@ -351,6 +361,50 @@ out:
 
 static int align_round(double v) { return (int)(v >= 0.0 ? v + 0.5 : v - 0.5); }
 
+/* Two RGB565 pixels mixed, `w` thirty-seconds of `b`. */
+static inline uint32_t mix565(uint32_t a, uint32_t b, uint32_t w) {
+  a = (a | (a << 16)) & 0x07E0F81Fu;
+  b = (b | (b << 16)) & 0x07E0F81Fu;
+  const uint32_t m = ((a * (32u - w) + b * w) >> 5) & 0x07E0F81Fu;
+  return (m | (m >> 16)) & 0xFFFFu;
+}
+
+/*
+ * Turn the picture in a tile by a small angle about (cx, cy), clockwise
+ * positive, in place. The PPA turns by quarters only, so this is the CPU's:
+ * about 270,000 pixels for the player's frame, once per frame loaded and not
+ * per frame shown. The few pixels a corner asks for from outside the picture
+ * take the nearest edge. False when there was no memory: the tile is as it
+ * was, straight-shifted only.
+ */
+static bool tile_turn(uint16_t *tile, int tile_w, int x0, int y0, int w, int h, double cx, double cy,
+                      double deg) {
+  uint16_t *src = heap_caps_malloc((size_t)w * h * 2, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  if (src == NULL) return false;
+  for (int y = 0; y < h; y++) memcpy(src + (size_t)y * w, tile + (size_t)(y0 + y) * tile_w + x0, (size_t)w * 2);
+  const double a = deg * (3.14159265358979 / 180.0), ca = cos(a), sa = sin(a);
+  const int32_t sxx = (int32_t)(ca * 65536.0), syx = (int32_t)(-sa * 65536.0);
+  const int32_t xmax = (w - 1) << 16, ymax = (h - 1) << 16;
+  for (int y = 0; y < h; y++) {
+    uint16_t *dst = tile + (size_t)(y0 + y) * tile_w + x0;
+    const double ux = -cx, uy = y - cy;
+    int32_t fx = (int32_t)((cx + ux * ca + uy * sa) * 65536.0);
+    int32_t fy = (int32_t)((cy - ux * sa + uy * ca) * 65536.0);
+    for (int x = 0; x < w; x++, fx += sxx, fy += syx) {
+      const int32_t px = fx < 0 ? 0 : fx > xmax ? xmax : fx;
+      const int32_t py = fy < 0 ? 0 : fy > ymax ? ymax : fy;
+      const int ix = px >> 16, iy = py >> 16;
+      const uint32_t wx = ((uint32_t)px >> 11) & 31u, wy = ((uint32_t)py >> 11) & 31u;
+      const uint16_t *r0 = src + (size_t)iy * w + ix;
+      const uint16_t *r1 = iy + 1 < h ? r0 + w : r0;
+      const int nx = ix + 1 < w ? 1 : 0;
+      dst[x] = (uint16_t)mix565(mix565(r0[0], r0[nx], wx), mix565(r1[0], r1[nx], wx), wy);
+    }
+  }
+  free(src);
+  return true;
+}
+
 esp_err_t thumb_load_aligned(const char *path, uint16_t *tile, int tile_w, int tile_h, uint16_t pad,
                              const pure_cam_offset_t *offsets, int cam) {
   if (!thumb_ready() || tile == NULL || tile_w < 8 || tile_h < 8 || offsets == NULL) {
@@ -449,9 +503,8 @@ esp_err_t thumb_load_aligned(const char *path, uint16_t *tile, int tile_w, int t
       .rotation_angle = PPA_SRM_ROTATION_ANGLE_0,
       /* One scale, in the engine's own sixteenths, so nothing is rounded
        * behind this call and the picture keeps its shape. The calibration's
-       * rotation term is NOT applied here - the SRM PPA rotates only in 90 deg
-       * steps, and a degree or two of lens-mount rotation is folded into the
-       * crop's slack rather than turned into pixels. */
+       * rotation is applied after it, by tile_turn(): the SRM PPA rotates
+       * only in 90 deg steps. */
       .scale_x = (float)n16 / 16.0f,
       .scale_y = (float)n16 / 16.0f,
       .mode = PPA_TRANS_MODE_BLOCKING,
@@ -459,6 +512,14 @@ esp_err_t thumb_load_aligned(const char *path, uint16_t *tile, int tile_w, int t
   const esp_err_t perr = ppa_do_scale_rotate_mirror(s_srm, &srm);
   if (perr == ESP_OK) {
     esp_cache_msync(tile, THUMB_TILE_BYTES(tile_w, tile_h), ESP_CACHE_MSYNC_FLAG_DIR_M2C);
+    if (xf[cam].rot_deg != 0.0) {
+      /* About the middle of the photograph, where the calibration measured
+       * it, in the scaled picture's own pixels. */
+      const double k = (double)n16 / 16.0;
+      (void)tile_turn(tile, tile_w, ox, oy, out_w, out_h, ((double)info.width / 2.0 - sx) * k,
+                      ((double)info.height / 2.0 - sy) * k, xf[cam].rot_deg);
+      esp_cache_msync(tile, THUMB_TILE_BYTES(tile_w, tile_h), ESP_CACHE_MSYNC_FLAG_DIR_C2M);
+    }
     const thumb_view_t view = {(int)info.width, (int)info.height, sx, sy, bw, bh,
                                ox, oy, out_w, out_h};
     view_note(tile, &view);

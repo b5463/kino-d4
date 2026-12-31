@@ -985,7 +985,8 @@ is the side the on-device UI puts its chrome on (`firmware/p4/main/ui.c`,
 as `right` through the accessor's fallback. Promote it into `BodyConfig` when a
 Studio control exists.
 
-`body.firstRunSeen` (0.4.58) is the same kind of key: `false` until the first
+`body.firstRunSeen` (0.4.58) is the same kind of key: `false` until the
+ first
 boot's note has been shown once, then `true`; the UI writes it, nothing reads
 it but the UI. `body.lastVersion` (0.4.58, #190) is the same kind: the firmware
 version the body last booted, so the first boot after an update shows one
@@ -1108,3 +1109,14 @@ and with the gain at its ceiling the picture is darker, not noisier.
 A finder frame is not limited. An OV3660 node ignores it. The key is not in
 the portable settings schema and the value is not written to `META.JSON`;
 Studio passes the key through untouched.
+
+### D32 — `body.calibration.camN.rot`, firmware-only
+
+`body.calibration.cam1` to `cam4` may carry `rot`: the turn, in degrees and
+clockwise positive, that straightens that lens's photograph about its middle.
+Absent is 0, and a value past the alignment plan's own limit
+(`PURE_ALIGN_MAX_ROT_DEG`) is ignored. The camera does not measure it: its
+search finds shifts only, so a host that measured the angle writes it. A new
+calibration from the camera writes `x` and `y` and leaves `rot` as it was. It
+is applied when a wiggle plays on the panel; the stored JPEGs are untouched,
+`META.JSON` does not carry it, and the Roll's renders do not use it.
