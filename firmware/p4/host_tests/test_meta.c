@@ -997,6 +997,39 @@ static void test_pivot(void) {
   CHECK(!meta_read_pivot(NULL, &x, &y), "NULL meta -> absent");
 }
 
+static void test_roll_calibration_written(void) {
+  /* What the Roll's worker reads: meta.calibration.{version,cams.camN}. The
+   * top-level `calibration` block stays absent, so the player on the camera
+   * keeps using the live calibration. */
+  cJSON *m = cJSON_CreateObject();
+  const pure_cam_offset_t cams[PURE_WIGGLE_FRAMES_MAX] = {
+      {-20, -17, 0}, {0, 0, 0}, {20, 5, -0.6}, {28, 31, 0}};
+  meta_add_roll_calibration(m, "CAP_003123", cams, 4);
+  const cJSON *cal = cJSON_GetObjectItem(cJSON_GetObjectItem(m, "meta"), "calibration");
+  CHECK(cJSON_IsObject(cal), "meta.calibration is written");
+  CHECK(strcmp(cJSON_GetObjectItem(cal, "version")->valuestring, "CAP_003123") == 0, "version names the source photograph");
+  const cJSON *c3 = cJSON_GetObjectItem(cJSON_GetObjectItem(cal, "cams"), "cam3");
+  CHECK(cJSON_GetObjectItem(c3, "x")->valuedouble == 20 && cJSON_GetObjectItem(c3, "y")->valuedouble == 5, "cam3 offsets carried");
+  CHECK(cJSON_GetObjectItem(c3, "rot")->valuedouble == -0.6, "cam3 turn carried");
+  CHECK(cJSON_GetObjectItem(m, "calibration") == NULL, "the player's own block is not written");
+  pure_cam_offset_t off[PURE_WIGGLE_FRAMES_MAX];
+  CHECK(!meta_read_calibration(m, off), "the player still reads no per-photograph calibration");
+  char *text = cJSON_PrintUnformatted(m);
+  CHECK(text != NULL && strlen(text) < 260, "the block costs under 260 bytes of META.JSON");
+  cJSON_free(text);
+  cJSON_Delete(m);
+
+  /* No version, no cameras, or a value no mount can be off by: nothing. */
+  m = cJSON_CreateObject();
+  meta_add_roll_calibration(m, "", cams, 4);
+  meta_add_roll_calibration(m, NULL, cams, 4);
+  meta_add_roll_calibration(m, "x", cams, 0);
+  const pure_cam_offset_t bad[PURE_WIGGLE_FRAMES_MAX] = {{1e9, 0, 0}, {0, 0, 0}, {0, 0, 0}, {0, 0, 0}};
+  meta_add_roll_calibration(m, "x", bad, 4);
+  CHECK(cJSON_GetObjectItem(m, "meta") == NULL, "a refused calibration writes nothing");
+  cJSON_Delete(m);
+}
+
 static void test_calibration_absent(void) {
   /* Every capture this firmware has written: no calibration block at all, so
    * the reader says absent and leaves four zeroed offsets - the no-op the
@@ -1062,6 +1095,7 @@ int main(void) {
 
   test_calibration_present();
   test_calibration_absent();
+  test_roll_calibration_written();
   test_calibration_absurd();
   test_pivot();
 
