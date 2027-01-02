@@ -118,9 +118,17 @@ export function heroMedia({
   } else if (capture.mode === 'wiggle') {
     // Playback is not a download: a host turning saves off must not freeze
     // the photograph or hide the frames it was built from.
-    heroBlank = originalUrls.length < 2 && still === undefined;
+    //
+    // The baked loop first. The worker measures each photograph the way the
+    // camera does and cuts the frames to the part all four lenses saw; the
+    // frames as uploaded swim, and the feed tile beside this page already
+    // shows the baked one. The frame player is for a capture not baked yet.
+    const baked = capture.assets.find((asset) => asset.role === 'wiggle-webp');
+    heroBlank = baked === undefined && originalUrls.length < 2 && still === undefined;
     media = heroBlank ? (
       <NoPicture status="processing" />
+    ) : baked !== undefined ? (
+      assetImage(baked, api, 'Wiggle photo')
     ) : originalUrls.length >= 2 ? (
       <WigglePlayer
         frames={originalUrls}

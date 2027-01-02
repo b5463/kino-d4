@@ -17,10 +17,11 @@ import type { CaptureRow } from './capture';
  * mechanical state the old capture may not have had.
  */
 
-/** Alignment bounds, from docs/reference/CALIBRATION.md: offsets are clamped to
- * ±20 px / ±2° everywhere they are edited, so anything the wire delivers
- * outside that is clamped back rather than trusted. */
-const MAX_OFFSET_PX = 20;
+/** Alignment bounds. docs/reference/CALIBRATION.md clamps an offset edited by
+ * hand to ±20 px / ±2°; the camera's own measurement reaches 24 sweep pixels,
+ * 120 at the sensor base, and the bench body stores 31. Anything the wire
+ * delivers outside the camera's reach is clamped back rather than trusted. */
+const MAX_OFFSET_PX = 120;
 const MAX_ROT_DEG = 2;
 
 export interface CaptureCalibration {

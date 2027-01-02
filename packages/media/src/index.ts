@@ -27,6 +27,17 @@ export {
   type MeasureOptions,
 } from './measure';
 export {
+  CAMERA_FINE_W,
+  CAMERA_MATCH_MIN_CONF,
+  cameraLuma,
+  cameraMatchSearch,
+  measureLikeCamera,
+  type CameraMeasureInput,
+  type CameraMeasured,
+  type Match,
+  type MatchParams,
+} from './cameraMeasure';
+export {
   parseFaceCascade,
   findFaces,
   clusterDetections,
