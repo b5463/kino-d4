@@ -324,9 +324,25 @@ describe('CaptureDetail', () => {
     await render(view, roll());
     await openSaveSheet();
 
+    // The full-size frame of the aiming lens, not the 1280 px gallery still (#349).
     const save = findAction('Original');
-    expect(save?.getAttribute('href')).toBe('/api/assets/asset_still/content?download=1');
+    expect(save?.getAttribute('href')).toBe('/api/assets/asset_2/content?download=1');
     expect(save?.hasAttribute('download')).toBe(true);
+  });
+
+  it('ORIGINAL falls back to the middle frame, then to the still', async () => {
+    const still: CaptureView['assets'][number] = { role: 'kino-still', assetId: 'asset_still', frameIndex: null, mime: 'image/webp', bytes: 9, width: 1280, height: 960 };
+    const sparse = capture('wiggle', 3, [1, 3, 4]);
+    sparse.assets = [...sparse.assets, still];
+    await render(sparse, roll());
+    await openSaveSheet();
+    expect(findAction('Original')?.getAttribute('href')).toBe('/api/assets/asset_3/content?download=1');
+
+    const bare = capture('single', 1);
+    bare.assets = [still];
+    await render(bare, roll());
+    await reopenSaveSheet();
+    expect(findAction('Original')?.getAttribute('href')).toBe('/api/assets/asset_still/content?download=1');
   });
 
   it('SAVE WIGGLE downloads the MP4 when it already exists', async () => {

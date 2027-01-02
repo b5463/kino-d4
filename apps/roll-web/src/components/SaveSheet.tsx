@@ -3,6 +3,9 @@ import type { AssetRole, CaptureAssetDetail, CaptureDetail as CaptureDetailView,
 import { assetsByRole, fileName } from '../capture/assets';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 
+/** The lens the camera frames and meters with; its frame is the photograph. */
+const AIMING_LENS = 2;
+
 /**
  * Hand the file to the system share sheet when the browser can, because a
  * plain download does not reach Photos on iOS — it lands in Files, if
@@ -135,8 +138,18 @@ export function SaveSheet({
   // SAVE PHOTO is a still, never an animation or a video — a guest tapping
   // "save photo" on a wiggle wants a picture their camera roll can show.
   // Never the thumb: a 720 px tile is not a photograph anyone wants to keep.
+  //
+  // The row says ORIGINAL and prints the capture's resolution, so it hands
+  // over a full-size frame (#349). It used to prefer the gallery still: a
+  // 1280 px WebP of about 50 kB under a label reading 2048x1536. The frame
+  // is the aiming lens's, lens 2, which is the picture the viewfinder
+  // showed; with that lens missing, the middle of what is stored. The still
+  // is what is left when no frame is.
   const stillRoles = ['enhanced-still', 'kino-still'];
-  const savablePhoto = stillRoles.flatMap((role) => assetsByRole(capture, role))[0] ?? originals[0];
+  const savablePhoto =
+    originals.find((frame) => frame.frameIndex === AIMING_LENS) ??
+    originals[Math.floor(originals.length / 2)] ??
+    stillRoles.flatMap((role) => assetsByRole(capture, role))[0];
   // The leading mark on a row IS the shape you are about to save.
   const box = (w: number, h: number): ReactElement => (
     <span className="k-lead" aria-hidden="true"><i style={{ width: w, height: h }} /></span>
@@ -176,7 +189,7 @@ export function SaveSheet({
               download
               onClick={(event) => {
                 event.preventDefault();
-                const name = fileName(capture, 'kino-still', savablePhoto.mime);
+                const name = fileName(capture, 'original', savablePhoto.mime);
                 void shareFile(originalHref, name, savablePhoto.mime).then((shared) => {
                   if (!shared) downloadHere(originalHref, name);
                   onClose();
