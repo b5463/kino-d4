@@ -760,8 +760,35 @@ static void worker_task(void *arg) {
 _Static_assert(sizeof(((capture_report_t *)0)->roll_id) == ROLL_ID_LEN,
                "capture_report_t.roll_id must hold a full roll id");
 
+/* The body's calibration as stored now, for the Roll's renders (#347). The
+ * Roll measures each photograph itself, as the player here does; this is where
+ * its sweep starts and the turn it gives each lens. Nothing when the body has
+ * never been measured. */
+static void meta_roll_calibration(void *cjson_object) {
+  if (!config_bool("body.calibration.done", false)) return;
+  pure_cam_offset_t cams[PURE_WIGGLE_FRAMES_MAX] = {0};
+  for (int i = 0; i < CAPTURE_CAMS && i < PURE_WIGGLE_FRAMES_MAX; i++) {
+    char key[44];
+    snprintf(key, sizeof key, "body.calibration.cam%d.x", i + 1);
+    cams[i].x = config_int(key, 0);
+    snprintf(key, sizeof key, "body.calibration.cam%d.y", i + 1);
+    cams[i].y = config_int(key, 0);
+    snprintf(key, sizeof key, "body.calibration.cam%d.rot", i + 1);
+    double rot = 0;
+    if (config_num(key, &rot) && rot >= -PURE_ALIGN_MAX_ROT_DEG && rot <= PURE_ALIGN_MAX_ROT_DEG) {
+      cams[i].rot = rot;
+    }
+  }
+  /* The photograph the calibration was measured off names it. */
+  char from[24] = "";
+  config_str_copy("body.calibration.from", from, sizeof from);
+  meta_add_roll_calibration(cjson_object, from[0] != '\0' ? from : "body", cams,
+                            CAPTURE_CAMS < PURE_WIGGLE_FRAMES_MAX ? CAPTURE_CAMS : PURE_WIGGLE_FRAMES_MAX);
+}
+
 void capture_meta_json(const capture_report_t *r, void *cjson_object) {
   meta_build_capture(r, s_device_id, cjson_object);
+  meta_roll_calibration(cjson_object);
 }
 
 /* ---------------------------------------------------------------- */

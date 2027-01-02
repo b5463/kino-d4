@@ -283,6 +283,30 @@ long meta_frames_bytes(const void *meta_in) {
   return any ? total : -1;
 }
 
+void meta_add_roll_calibration(void *meta_in, const char *version, const pure_cam_offset_t *cams,
+                               int count) {
+  cJSON *m = meta_in;
+  if (m == NULL || version == NULL || version[0] == '\0' || cams == NULL || count < 1) return;
+  if (count > PURE_WIGGLE_FRAMES_MAX) count = PURE_WIGGLE_FRAMES_MAX;
+  for (int i = 0; i < count; i++) {
+    if (!pure_cam_offset_ok(&cams[i])) return;
+  }
+  cJSON *meta = cJSON_AddObjectToObject(m, "meta");
+  cJSON *cal = meta ? cJSON_AddObjectToObject(meta, "calibration") : NULL;
+  cJSON *out = cal ? cJSON_AddObjectToObject(cal, "cams") : NULL;
+  if (out == NULL) return;
+  cJSON_AddStringToObject(cal, "version", version);
+  for (int i = 0; i < count; i++) {
+    char name[8];
+    snprintf(name, sizeof name, "cam%d", i + 1);
+    cJSON *c = cJSON_AddObjectToObject(out, name);
+    if (c == NULL) continue;
+    cJSON_AddNumberToObject(c, "x", cams[i].x);
+    cJSON_AddNumberToObject(c, "y", cams[i].y);
+    cJSON_AddNumberToObject(c, "rot", cams[i].rot);
+  }
+}
+
 bool meta_read_calibration(const void *meta_in, pure_cam_offset_t *out) {
   if (out == NULL) return false;
   for (int i = 0; i < PURE_WIGGLE_FRAMES_MAX; i++) {

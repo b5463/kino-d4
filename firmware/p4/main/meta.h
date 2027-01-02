@@ -51,6 +51,22 @@
 bool meta_read_calibration(const void *meta, pure_cam_offset_t *out);
 
 /**
+ * The body's stored calibration as it was at the shutter, for the Roll.
+ *
+ * Written as `meta.calibration`, which is where the Roll's worker reads it
+ * (`provenance.meta.calibration`): where its sweep starts for each lens and
+ * each lens's turn. NOT the top-level `calibration` block
+ * meta_read_calibration() reads: the player on this camera takes that block
+ * in place of the live calibration, and writing it would change how every new
+ * photograph plays on the glass.
+ *
+ * Nothing is written when `version` is NULL or empty, `count` is under 1, or
+ * any value is past what pure_cam_offset_ok() allows.
+ */
+void meta_add_roll_calibration(void *meta, const char *version, const pure_cam_offset_t *cams,
+                               int count);
+
+/**
  * Read the `pivot` block out of a parsed META.JSON: the point the wigglegram
  * is pinned on, as fractions of the aiming lens's frame (0..1 on each axis).
  * True when the document carries one with both numbers inside the frame;
