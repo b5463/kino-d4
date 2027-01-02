@@ -86,7 +86,8 @@ describe('measureLikeCamera', () => {
     const found = measureLikeCamera({ fine, ref: 0, prior });
     expect(found.offsets[1]!.x).toBeCloseTo(-175, 0);
     const blind = measureLikeCamera({ fine, ref: 0 });
-    expect(blind.offsets[1] === null || Math.abs(blind.offsets[1].x + 175) > 5).toBe(true);
+    const second = blind.offsets[1] ?? null;
+    expect(second === null || Math.abs(second.x + 175) > 5).toBe(true);
   });
 
   it('leaves a flat frame unmeasured', () => {
