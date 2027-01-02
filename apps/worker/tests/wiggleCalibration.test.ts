@@ -1,4 +1,5 @@
 import sharp from 'sharp';
+import { measurable, measureWiggle } from '../src/jobs/wiggleMeasure';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -317,6 +318,19 @@ async function parallaxFrames(shift: number): Promise<Buffer[]> {
   }
   return out;
 }
+
+describe('measureWiggle bounds', () => {
+  it('refuses a frame whose shape would ask for an unbounded plane', async () => {
+    expect(measurable(2048, 1536)).toBe(true);
+    expect(measurable(1536, 2048)).toBe(true);
+    expect(measurable(8, 1_000_000)).toBe(false);
+    expect(measurable(1_000_000, 8)).toBe(false);
+    expect(measurable(32, 32)).toBe(false);
+    // Nothing is resized for such a frame: the data is never read.
+    const sliver = { data: Buffer.alloc(0), width: 8, height: 1_000_000, frameIndex: 1 };
+    expect(await measureWiggle([sliver, { ...sliver, frameIndex: 2 }], null)).toBeNull();
+  });
+});
 
 describe('loadWiggleFrames measuring the photograph itself', () => {
   it(

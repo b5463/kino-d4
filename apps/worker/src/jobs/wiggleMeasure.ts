@@ -41,6 +41,11 @@ const AIMING_LENS = 2;
 const FACE_W = 384;
 /** `CAL_FACE_MIN_SCORE`. */
 const FACE_MIN_SCORE = 5;
+/** The widest and the tallest frame that is measured, as width over height.
+ * A plane is 640 wide whatever the frame's shape, so a frame 8 px wide and a
+ * million tall would ask for a plane of 80 million rows. No sensor on the
+ * camera is outside 3:4 to 4:3; anything past 1:3 to 3:1 is not a photograph. */
+const MAX_ASPECT = 3;
 
 /** The cascade the firmware embeds and Studio fetches: the one file. */
 const CASCADE_PATH = fileURLToPath(
@@ -61,6 +66,12 @@ function faceCascade(): Promise<FaceCascade | null> {
       return null;
     });
   return cascade;
+}
+
+/** True for a frame whose planes have a bounded size: see `MAX_ASPECT`. */
+export function measurable(width: number, height: number): boolean {
+  if (!Number.isInteger(width) || !Number.isInteger(height) || width < 64 || height < 64) return false;
+  return width <= height * MAX_ASPECT && height <= width * MAX_ASPECT;
 }
 
 function even(value: number): number {
@@ -97,6 +108,7 @@ export async function measureWiggle(
   if (frames.some((frame) => frame.width !== first.width || frame.height !== first.height)) {
     return null;
   }
+  if (!measurable(first.width, first.height)) return null;
 
   const aiming = frames.findIndex((frame) => frame.frameIndex === AIMING_LENS);
   const ref = aiming >= 0 ? aiming : Math.floor((frames.length - 1) / 2);
