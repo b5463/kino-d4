@@ -13,6 +13,7 @@ import { SHARP_INPUT } from '../images/decode';
 import { captureCalibration } from './calibration';
 import { loadAssets, originalFrames, readObject, type AssetRow, type CaptureRow } from './capture';
 import type { JobCtx } from './types';
+import { measureWiggle } from './wiggleMeasure';
 
 /**
  * What the two wiggle renders share: the geometry, the frame rate, the playback
@@ -153,6 +154,10 @@ export interface WiggleFrames {
   calibrationVersion: string | null;
   /** Whether the per-frame rotate + overlap crop was actually applied. */
   aligned: boolean;
+  /** True when the offsets were measured on this photograph's own frames, the
+   * way the camera does when it is opened on the glass; false when they are
+   * the capture's stored calibration, or there are none. */
+  measured: boolean;
   /** The overlap crop in source pixels, when `aligned`. */
   crop: { x: number; y: number; w: number; h: number } | null;
 }
@@ -209,8 +214,19 @@ export async function loadWiggleFrames(
   const sources: Buffer[] = [];
   for (const frame of stored) sources.push(await readObject(ctx, frame.objectKey));
 
+  // Measured on its own frames first, as the camera's player does; the stored
+  // calibration is where that measurement starts and what is left when the
+  // scene is too flat to measure. Neither, and the frames play as they came.
   const calibration = captureCalibration(capture);
-  const offsets = calibration === null ? null : offsetsFor(stored, calibration.cams);
+  const storedOffsets = calibration === null ? null : offsetsFor(stored, calibration.cams);
+  const decoded: RawFrame[] = [];
+  for (const source of sources) decoded.push(await orientedRaw(source));
+  const measuredOffsets = await measureWiggle(
+    decoded.map((frame, index) => ({ ...frame, frameIndex: stored[index]?.frameIndex ?? null })),
+    storedOffsets,
+  );
+  const measured = measuredOffsets !== null;
+  const offsets = measuredOffsets ?? storedOffsets;
   const aligned = offsets !== null && hasAnyOffset(offsets);
 
   let height: number;
@@ -223,9 +239,6 @@ export async function loadWiggleFrames(
     // uses (@kino/media `alignmentPlan`), so the baked file and the preview
     // are the same photograph. Doing it after the resize would quantise
     // sub-pixel offsets into the 960 px grid and drift the two.
-    const decoded: RawFrame[] = [];
-    for (const source of sources) decoded.push(await orientedRaw(source));
-
     const first = decoded[0];
     if (first === undefined) throw new Error('wiggle has no first frame');
     for (const frame of decoded) {
@@ -282,6 +295,7 @@ export async function loadWiggleFrames(
     order: wiggleSequence(frames.length, wiggleLoopFor(capture), wiggleDirectionFor(capture)),
     calibrationVersion: calibration?.version ?? null,
     aligned,
+    measured,
     crop,
   };
 }

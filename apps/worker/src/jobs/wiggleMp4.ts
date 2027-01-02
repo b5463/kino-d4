@@ -227,6 +227,7 @@ export async function renderWiggleMp4(payload: JobPayload, ctx: JobCtx): Promise
     // recorded, never applied (the P4 bakes it into the JPEGs).
     calibrationVersion: wiggle.calibrationVersion,
     aligned: wiggle.aligned,
+    measured: wiggle.measured,
     ...(wiggle.crop === null ? {} : { crop: wiggle.crop }),
     look: capture.look,
   };

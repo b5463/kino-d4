@@ -46,6 +46,7 @@ export async function renderWiggleGif(payload: JobPayload, ctx: JobCtx): Promise
     order: wiggle.order,
     calibrationVersion: wiggle.calibrationVersion,
     aligned: wiggle.aligned,
+    measured: wiggle.measured,
     ...(wiggle.crop === null ? {} : { crop: wiggle.crop }),
     look: capture.look,
   };

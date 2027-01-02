@@ -173,6 +173,19 @@ describe('CaptureDetail', () => {
     expect(container.querySelector('[data-wiggle-player]')).not.toBeNull();
   });
 
+  it('plays the baked loop, not the frames as uploaded, once the worker has made it', async () => {
+    const view = capture('wiggle', 4);
+    view.assets = [
+      ...view.assets,
+      { role: 'wiggle-webp', assetId: 'asset_webp', frameIndex: null, mime: 'image/webp', bytes: 9, width: 960, height: 712 },
+    ];
+    await render(view, roll());
+    // The worker's loop is measured and cut like the camera's own playback;
+    // four raw frames swapped in the browser are not.
+    expect(container.querySelector('[data-wiggle-player]')).toBeNull();
+    expect(container.querySelector('.k-stage img.photo-img, img.photo-img')?.getAttribute('src')).toContain('asset_webp');
+  });
+
   it('shows FAILED and mounts no player on a failed capture', async () => {
     const view = capture('wiggle', 4);
     view.status = 'failed';

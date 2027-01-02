@@ -82,6 +82,7 @@ export async function renderWiggleWebp(payload: JobPayload, ctx: JobCtx): Promis
       // JPEGs before upload; this is identity, not a promise of work done.
       calibrationVersion: wiggle.calibrationVersion,
       aligned: wiggle.aligned,
+      measured: wiggle.measured,
       ...(wiggle.crop === null ? {} : { crop: wiggle.crop }),
       look: capture.look,
     },

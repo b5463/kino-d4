@@ -1,3 +1,4 @@
+import sharp from 'sharp';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -57,6 +58,8 @@ interface NewCaptureOptions {
   provenance?: unknown;
   playback?: unknown;
   look?: string | null;
+  /** The four frames, instead of the fixtures. */
+  bodies?: Buffer[];
 }
 
 async function newCapture(options: NewCaptureOptions = {}): Promise<string> {
@@ -76,7 +79,7 @@ async function newCapture(options: NewCaptureOptions = {}): Promise<string> {
   `);
 
   for (let frameIndex = 1; frameIndex <= FRAME_COUNT; frameIndex += 1) {
-    const body = frames[frameIndex - 1];
+    const body = (options.bodies ?? frames)[frameIndex - 1];
     if (body === undefined) throw new Error(`no fixture for frame ${frameIndex}`);
     const key = `rolls/${rollId}/captures/${captureId}/original/cam-0${frameIndex}.jpg`;
     await seeder.send(
@@ -160,9 +163,13 @@ describe('captureCalibration', () => {
     const parsed = captureCalibration(
       wrap({ version: 'cal-9', cams: { cam1: { x: 35, y: -35, rot: 5.5 } } }),
     );
+    // The camera's sweep reaches 120 px at the sensor base; past that is not a calibration.
+    expect(
+      captureCalibration(wrap({ version: 'cal-9', cams: { cam1: { x: 400, y: -400, rot: 0 } } }))?.cams,
+    ).toEqual({ cam1: { x: 120, y: -120, rot: 0 } });
     expect(parsed).toEqual({
       version: 'cal-9',
-      cams: { cam1: { x: 20, y: -20, rot: 2 } },
+      cams: { cam1: { x: 35, y: -35, rot: 2 } },
     });
   });
 
@@ -275,6 +282,85 @@ describe('loadWiggleFrames with capture-time calibration', () => {
 
       expect(wiggle.fps).toBe(15);
       expect(wiggle.order).toEqual(wiggleSequence(FRAME_COUNT, 'bounce', 'ltr'));
+    },
+    120_000,
+  );
+});
+
+/* ------------------------------------------------ measured on its own frames */
+
+/** Four views of one textured scene, each lens's content `shift` px further right. */
+async function parallaxFrames(shift: number): Promise<Buffer[]> {
+  const w = 1600;
+  const h = 1200;
+  const pad = 64;
+  const sw = 54;
+  const sh = 42;
+  const small = Buffer.alloc(sw * sh * 3);
+  let seed = 11;
+  for (let i = 0; i < small.length; i += 3) {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    small.fill(seed >>> 24, i, i + 3);
+  }
+  const scene = await sharp(small, { raw: { width: sw, height: sh, channels: 3 } })
+    .resize(w + 2 * pad, h + 2 * pad, { kernel: 'cubic', fit: 'fill' })
+    .png()
+    .toBuffer();
+  const out: Buffer[] = [];
+  for (let lens = 0; lens < FRAME_COUNT; lens += 1) {
+    out.push(
+      await sharp(scene)
+        .extract({ left: pad - (lens - 1) * shift, top: pad, width: w, height: h })
+        .jpeg({ quality: 90 })
+        .toBuffer(),
+    );
+  }
+  return out;
+}
+
+describe('loadWiggleFrames measuring the photograph itself', () => {
+  it(
+    'pins the scene with no calibration on the capture, as the camera does on its glass',
+    async () => {
+      // Lens 2 aims. Content 10 px further right per lens: the corrections are
+      // +10, 0, -10, -20 and the crop gives up 20 px a side plus the pad.
+      const captureId = await newCapture({ bodies: await parallaxFrames(10) });
+      const wiggle = await loadWiggleFrames(runtime.ctx, await loadCapture(runtime.ctx.db, captureId));
+
+      expect(wiggle.measured).toBe(true);
+      expect(wiggle.aligned).toBe(true);
+      expect(wiggle.calibrationVersion).toBeNull();
+      expect(wiggle.crop).not.toBeNull();
+      expect(wiggle.crop!.x).toBeGreaterThanOrEqual(20);
+      expect(wiggle.crop!.x).toBeLessThanOrEqual(24);
+
+      // Pinned: the middle of every frame is the same picture.
+      const patch = async (frame: Buffer) =>
+        sharp(frame, { raw: { width: wiggle.width, height: wiggle.height, channels: 3 } })
+          .extract({ left: wiggle.width / 4, top: wiggle.height / 4, width: wiggle.width / 2, height: wiggle.height / 2 })
+          .greyscale()
+          .raw()
+          .toBuffer();
+      const ref = await patch(wiggle.frames[1]!);
+      for (const frame of wiggle.frames) {
+        const other = await patch(frame);
+        let sum = 0;
+        for (let i = 0; i < ref.length; i += 1) sum += Math.abs(ref[i]! - other[i]!);
+        expect(sum / ref.length).toBeLessThan(6);
+      }
+    },
+    120_000,
+  );
+
+  it(
+    'keeps the stored calibration when the frames cannot be measured',
+    async () => {
+      const captureId = await newCapture({
+        provenance: { device: { serial: `KD4-T59-${RUN}` }, meta: { calibration: CAL } },
+      });
+      const wiggle = await loadWiggleFrames(runtime.ctx, await loadCapture(runtime.ctx.db, captureId));
+      expect(wiggle.measured).toBe(false);
+      expect(wiggle.aligned).toBe(true);
     },
     120_000,
   );
